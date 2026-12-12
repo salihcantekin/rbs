@@ -66,8 +66,13 @@ sign_app() { # <RBS.app>
         done
         codesign --force --sign "$SIGN_IDENTITY" "$runner"
     fi
-    if [ -f "$1/Contents/MacOS/rbs-mcp" ]; then
-        codesign --force --sign "$SIGN_IDENTITY" "$1/Contents/MacOS/rbs-mcp"
-    fi
+    # Every extra executable in Contents/MacOS is a subcomponent the bundle signature
+    # needs signed first. arm64 linkers sign ad hoc on their own, x86_64 ones do not, so
+    # an unsigned one failed the Intel package ("code object is not signed at all").
+    for tool in rbs-mcp rbs-ndi-runner; do
+        if [ -f "$1/Contents/MacOS/$tool" ]; then
+            codesign --force --sign "$SIGN_IDENTITY" "$1/Contents/MacOS/$tool"
+        fi
+    done
     sign_bundle "$1"
 }
