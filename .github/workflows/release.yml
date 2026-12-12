@@ -68,6 +68,17 @@ jobs:
         with:
           name: notes
           path: notes.md
+
+  # The guest switch test builds rbs-app (about 7 minutes cold), so it runs beside the
+  # package builds instead of before them; only the draft release waits for it.
+  guest-switch:
+    name: guest switch test
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - run: bash .github/scripts/apt-install.sh "$RUNNER_TEMP/apt" --build-only
       # The guest feature is off in a download build whatever RBS_GUESTS says (ADR-0245).
@@ -135,6 +146,14 @@ jobs:
           path: .
       - if: steps.skip.outputs.skip != 'true'
         uses: dtolnay/rust-toolchain@stable
+      # Dependencies change far less often than RBS: one cache per package, kept from
+      # the last release (workspace crates are not kept, rust-cache drops them). A new
+      # Cargo.lock or toolchain falls back to the previous cache and rebuilds the rest.
+      - if: steps.skip.outputs.skip != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.label }}
+          cache-on-failure: true
       # The CEF browser runner needs cmake and ninja (tools/dev/README.md).
       - if: steps.skip.outputs.skip != 'true' && runner.os == 'macOS'
         run: brew install ninja
@@ -228,7 +247,7 @@ jobs:
 
   release:
     name: draft release
-    needs: [check, licences, build, stream-deck]
+    needs: [check, guest-switch, licences, build, stream-deck]
     runs-on: ubuntu-latest
     permissions:
       contents: write

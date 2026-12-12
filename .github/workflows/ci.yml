@@ -12,10 +12,13 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older run; runs on main are never cancelled.
+# A new push cancels the older run of the same pull request or branch, main included:
+# with several direct pushes to main, each started a full run (about an hour cold on
+# three systems) and four ran side by side. The newest run checks everything the older
+# ones would have, and it is the one that saves main's cache.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
