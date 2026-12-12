@@ -4,7 +4,7 @@ use rbs_ui::command::{CommandId, CommandState, Disabled};
 use rbs_ui::projector::ProjectorCanvas;
 
 use crate::studio_host::OutputCanvas;
-use crate::studio_ui::filters::filter_types;
+use crate::studio_ui::filters::filter_types_for;
 use crate::studio_ui::{VerticalOut, rec_state, st_state};
 use rbs_app::host_text::streaming_off;
 
@@ -115,10 +115,10 @@ impl Shown<'_> {
             "item.move" => self.enabled_item_move(id),
             "filter.add" => self.running().and_then(|()| {
                 id.param("source").ok_or("No source is selected.")?;
-                self.source(id)?;
+                let pointer = self.studio.takes_pointer_filters(self.source(id)?.id);
                 match id.param("type") {
                     Some(t)
-                        if !filter_types(id.param("audio") == Some("1"))
+                        if !filter_types_for(id.param("audio") == Some("1"), pointer)
                             .iter()
                             .any(|(_, i)| i == t) =>
                     {

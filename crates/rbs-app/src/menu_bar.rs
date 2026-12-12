@@ -17,7 +17,7 @@ use rbs_ui::projector::{ProjectorCanvas, ProjectorSize};
 use rbs_ui::workspace::{MixerOrientation, Side, Workspace};
 
 use crate::studio_host::{OutputCanvas, TransformOp};
-use crate::studio_ui::filters::filter_types;
+use crate::studio_ui::filters::filter_types_for;
 use crate::studio_ui::multi_select::ArrangeOp;
 use crate::studio_ui::{SourceFacts, StudioUi, rec_state, st_state};
 use crate::title_bar::WindowCommand;
@@ -549,10 +549,14 @@ impl CommandState for Shown<'_> {
                 ("Center horizontally".into(), "horizontal".into(), false),
                 ("Center vertically".into(), "vertical".into(), false),
             ],
-            "filter.add" => filter_types(id.param("audio") == Some("1"))
-                .into_iter()
-                .map(|(name, type_id)| (name, type_id, false))
-                .collect(),
+            "filter.add" => filter_types_for(
+                id.param("audio") == Some("1"),
+                self.source(id)
+                    .map_or(true, |f| self.studio.takes_pointer_filters(f.id)),
+            )
+            .into_iter()
+            .map(|(name, type_id)| (name, type_id, false))
+            .collect(),
             "source.add" => {
                 let mut list: Vec<(String, String, bool)> = self
                     .studio

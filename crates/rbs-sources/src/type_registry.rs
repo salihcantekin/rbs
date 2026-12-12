@@ -132,6 +132,10 @@ pub struct SourceType {
     /// `guest-source.md`): a guest share is refused while the program draws one
     /// (ADR-0139 decision 13), read from this flag, not the type id.
     pub carries_peer_program: bool,
+    /// Whether pointer filters (halo, click rings, pointer zoom) fit it: it is a capture
+    /// of a display, window or application, whose picture the pointer can be placed on.
+    /// The Filters menus offer pointer filters only to such a source.
+    pub pointer_filters: bool,
     /// The built-in code that runs it.
     pub(crate) family: SourceClass,
 }
@@ -187,6 +191,12 @@ impl SourceType {
             live_keys,
             activity,
             carries_peer_program: family == SourceClass::Guest,
+            pointer_filters: matches!(
+                family,
+                SourceClass::Capture(
+                    TargetKind::Display | TargetKind::Window | TargetKind::Application
+                )
+            ),
             family,
         }
     }
@@ -353,6 +363,24 @@ mod tests {
             .map(|t| t.id.as_str())
             .collect();
         assert_eq!(carrying, [crate::types::GUEST_SOURCE]);
+    }
+
+    #[test]
+    fn only_display_window_and_application_captures_take_pointer_filters() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let fitting: Vec<_> = reg
+            .types()
+            .filter(|t| t.pointer_filters)
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(
+            fitting,
+            [
+                types::DISPLAY_SOURCE,
+                types::WINDOW_SOURCE,
+                types::APPLICATION_SOURCE
+            ]
+        );
     }
 
     #[test]
