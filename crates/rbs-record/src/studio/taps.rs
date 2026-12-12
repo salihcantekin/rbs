@@ -36,6 +36,14 @@ impl Studio {
             .collect()
     }
 
+    /// The listened sources that have a tap now, in id order. Borrowed, so a host can
+    /// put the tap set into its change check every round without allocating: a tap
+    /// often comes back a few rounds after the scene change that removed it (when the
+    /// transition ends), with nothing else changed.
+    pub fn tapped_sources(&self) -> impl Iterator<Item = SourceId> + '_ {
+        self.taps.keys().copied()
+    }
+
     /// Adds, relinks and removes taps in the studio's graph to match the listened set
     /// (decision 7), before the plan is made so the sound is scheduled and the meter
     /// exists. True when a tap came or went. A source heard by the program mixer has

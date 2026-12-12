@@ -160,6 +160,8 @@ mod groups;
 mod held_cue_tests;
 mod history;
 mod items;
+#[cfg(test)]
+mod level_list_tests;
 mod outputs;
 mod pickers;
 mod pointer_chain;
@@ -1221,6 +1223,12 @@ impl Host {
                     .hash(&mut hasher);
             }
             // Device peers come from the collection alone: its generation covers them.
+        }
+        // The level taps of listened off-air sources (ADR-0231): a tap comes back when
+        // the transition away from its scene ends, rounds after the switch, and only
+        // a publish puts its meter into `audio.levels` for automation.
+        for id in self.studio.tapped_sources() {
+            id.hash(&mut hasher);
         }
         for scene_id in [Some(self.scene), self.preview(), Some(self.edited())]
             .into_iter()
