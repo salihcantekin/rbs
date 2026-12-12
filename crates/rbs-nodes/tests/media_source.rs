@@ -154,6 +154,18 @@ fn a_file_with_no_audio_stream_gives_a_silent_sound_node_without_underruns() {
 }
 
 #[test]
+fn the_picture_size_is_known_once_the_first_picture_is_cued() {
+    let mut rig = rig(ScriptClip::silent_frames(), true, true);
+    assert_eq!(rig.pair.picture.stats().picture_size(), None);
+    rig.pair.picture.wake(Timestamp::ZERO).unwrap();
+    rig.settle(ms(0));
+    // The studio's crop needs this size (a media source had none, so no crop applied).
+    let size = rig.pair.picture.stats().picture_size();
+    assert!(size.is_some_and(|(w, h)| w > 0 && h > 0), "{size:?}");
+    rig.pair.picture.standby();
+}
+
+#[test]
 fn the_cued_picture_shows_at_once_and_motion_starts_one_lead_later() {
     let mut rig = rig(ScriptClip::silent_frames(), true, true);
     rig.pair.picture.wake(Timestamp::ZERO).unwrap();

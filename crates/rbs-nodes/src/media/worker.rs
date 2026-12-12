@@ -860,6 +860,9 @@ impl Run<'_> {
         if refuse_picture(picture.width, picture.height, picture.system_bytes()).is_some() {
             return Err(());
         }
+        job.shared
+            .stats
+            .set_picture_size(picture.width, picture.height);
         let start_master = to_timestamp(master);
         let index = self.index;
         self.index = self.index.wrapping_add(1);

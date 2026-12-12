@@ -145,6 +145,25 @@ pub struct MediaStats {
     pub native_waiting: AtomicU32,
     /// Native pictures dropped because the import failed (the last texture repeats).
     pub import_failures: AtomicU64,
+    /// Upright size of the pictures the file decodes, `width << 32 | height`; 0 until
+    /// the first picture was opened. Read by the studio for crop (ADR-0058).
+    size: AtomicU64,
+}
+
+impl MediaStats {
+    /// Records the upright size of a decoded picture.
+    pub(crate) fn set_picture_size(&self, width: u32, height: u32) {
+        self.size.store(
+            u64::from(width) << 32 | u64::from(height),
+            Ordering::Relaxed,
+        );
+    }
+
+    /// Width and height of the file's pictures; `None` before the first picture.
+    pub fn picture_size(&self) -> Option<(u32, u32)> {
+        let v = self.size.load(Ordering::Relaxed);
+        (v != 0).then_some(((v >> 32) as u32, v as u32))
+    }
 }
 
 /// One block of sound at the graph's format, stamped at the master time of its first

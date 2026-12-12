@@ -1809,7 +1809,8 @@ impl Studio {
             Watch::Video(stats) => stats.picture_size(),
             Watch::Text(stats) => stats.picture_size(),
             Watch::Sized { size } => Some(*size),
-            Watch::Media(_) | Watch::Audio(_, _) => None,
+            Watch::Media(stats) => stats.picture_size(),
+            Watch::Audio(_, _) => None,
         }
     }
 
