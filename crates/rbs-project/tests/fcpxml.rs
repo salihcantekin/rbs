@@ -324,7 +324,9 @@ fn export_leaves_out_missing_tracks_and_never_replaces_a_project() {
     let dir = TempDir::new("export");
     let folder = dir.0.join("Interview");
     std::fs::create_dir_all(&folder).unwrap();
-    let manifest = interview();
+    // Windows refuses `"` in file names, so the files on disk use `'` here.
+    let mut manifest = interview();
+    manifest.files[2].file_name = "Mic 'Host'.wav".to_owned();
     rbs_manifest::write(&folder, rbs_manifest::FOLDER_MANIFEST, &manifest).unwrap();
 
     // No master yet.
@@ -337,7 +339,7 @@ fn export_leaves_out_missing_tracks_and_never_replaces_a_project() {
         ),
         Err(ProjectError::MissingMaster)
     );
-    for name in ["master.mkv", "Screen.mkv", "Mic \"Host\".wav"] {
+    for name in ["master.mkv", "Screen.mkv", "Mic 'Host'.wav"] {
         std::fs::write(folder.join(name), b"").unwrap();
     }
     assert_eq!(
@@ -354,7 +356,7 @@ fn export_leaves_out_missing_tracks_and_never_replaces_a_project() {
     assert_eq!(first.path, folder.join("Interview.fcpxml"));
     assert_eq!(first.missing, vec!["Guest & Co.wav".to_owned()]);
     let text = std::fs::read_to_string(&first.path).unwrap();
-    assert!(text.contains("Mic%20%22Host%22.wav"));
+    assert!(text.contains("Mic%20%27Host%27.wav"));
     assert!(!text.contains("Guest"));
 
     let second = export(

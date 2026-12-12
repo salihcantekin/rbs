@@ -2,6 +2,7 @@
 //! for each test (rcgen), so the RTMPS tests need no files and no system root.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
@@ -28,8 +29,13 @@ impl Identity {
         let ca_key = KeyPair::generate().unwrap();
         let mut ca = CertificateParams::new(Vec::<String>::new()).unwrap();
         ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        // Each authority gets its own name: Windows' verifier matches an issuer by name
+        // first, so two authorities with one name fail as a bad signature there instead
+        // of as an unknown authority.
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
         ca.distinguished_name
-            .push(DnType::CommonName, "RBS test authority");
+            .push(DnType::CommonName, format!("RBS test authority {n}"));
         ca.key_usages = vec![
             KeyUsagePurpose::KeyCertSign,
             KeyUsagePurpose::CrlSign,

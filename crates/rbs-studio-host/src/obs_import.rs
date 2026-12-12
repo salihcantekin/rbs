@@ -280,7 +280,7 @@ pub fn output_profile(
     (profile, notes)
 }
 
-/// What [`write`] wrote.
+/// What [`write()`] wrote.
 #[derive(Debug)]
 pub struct Written {
     /// The new scene collection's id and name.

@@ -66,7 +66,7 @@ struct Entry {
     committed: u64,
 }
 
-/// What one [`CopyQueue::collect`] did.
+/// What one `CopyQueue::collect` did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Collected {
     /// Pictures published, in claim order.

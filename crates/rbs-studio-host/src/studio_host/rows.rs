@@ -211,7 +211,7 @@ pub struct MediaTick {
     pub id: SourceId,
     /// 0 playing, 1 paused, 2 cued, 3 ended, 4 standby, 5 unavailable.
     pub state: u8,
-    /// The cursor, in steps of [`MEDIA_TICK`].
+    /// The cursor, in steps of `MEDIA_TICK`.
     pub cursor_ms: u32,
     /// The file's length; 0 while unknown.
     pub duration_ms: u32,

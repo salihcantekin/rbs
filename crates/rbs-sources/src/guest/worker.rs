@@ -148,7 +148,7 @@ pub struct GuestCounts {
     pub late_pictures: u64,
     /// The sum of how late those were, in nanoseconds.
     pub late_ns: u64,
-    /// Pictures handed on more than [`EARLY`] before their stamp: the node waits that
+    /// Pictures handed on more than `EARLY` before their stamp: the node waits that
     /// long before it shows them (a Host view that stayed black, 12-09).
     pub early_pictures: u64,
     /// The most any picture was handed on before its stamp, in nanoseconds.

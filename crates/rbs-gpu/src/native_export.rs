@@ -6,8 +6,8 @@
 //! gives a native exporter the same calls: it keeps the exports and repeat entries in
 //! the order queued and hands frames out like the readback does, so the node's rules
 //! keep their meaning in native mode. The queue logic is platform-neutral and tested
-//! without a GPU; [`NativeDownload`] (macOS and Windows) joins it to the platform's
-//! exporter ([`PlatformExporter`]).
+//! without a GPU; `NativeDownload` (macOS and Windows) joins it to the platform's
+//! exporter (`PlatformExporter`).
 //!
 //! Hot path: no call allocates. The entry ring is sized once.
 

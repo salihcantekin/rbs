@@ -4050,7 +4050,7 @@ impl StudioUi {
         self.send_settings(id, patch, ui_gesture(gesture));
     }
 
-    /// The Text tab's Kind (an index of [`text_props::KINDS`]).
+    /// The Text tab's Kind (an index of `text_props::KINDS`).
     pub fn set_text_kind(&mut self, id: i32, kind: i32) {
         let Some(patch) = self
             .text_settings

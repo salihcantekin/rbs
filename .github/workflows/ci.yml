@@ -72,8 +72,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # A hung test is killed by nextest after 60 s; this bounds everything else.
-    timeout-minutes: 60
+    # A hung test is killed by nextest after 60 s; this bounds everything else. A cold
+    # cache on macOS (tests, clippy and both doc builds on one runner) took over 60.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,6 +93,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Save even when a test or lint failed: the build itself is what the next
+          # run needs, and an unsaved cache makes every run start cold (45+ minutes).
+          cache-on-failure: true
       # Link with the toolchain's rust-lld instead of MSVC link.exe: dozens of test
       # binaries are linked per run and link.exe is the slowest step on Windows. Set
       # after the cache step so the cache key stays the same (only links change; the
@@ -216,6 +220,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Save even when a test or lint failed: the build itself is what the next
+          # run needs, and an unsaved cache makes every run start cold (45+ minutes).
+          cache-on-failure: true
       # The same .deb cache as the test job, which is the one that saves it; only the
       # build's headers and libraries are installed here.
       # Keyed by runner image and package list, so each new image starts a fresh cache.

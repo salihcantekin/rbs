@@ -201,7 +201,7 @@ impl GroupRuns {
         self.origins.get(&scene).copied().unwrap_or(scene)
     }
 
-    /// The run key of a mark, once [`Self::keep`] has seen it.
+    /// The run key of a mark, once `Self::keep` has seen it.
     pub fn key(&self, mark: &GroupMark) -> Option<GroupRunKey> {
         let (_, generation) = self.versions.get(&(mark.canvas, mark.scene, mark.group))?;
         Some(GroupRunKey {
