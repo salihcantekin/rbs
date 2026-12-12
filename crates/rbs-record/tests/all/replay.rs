@@ -277,7 +277,8 @@ fn a_recording_sharing_the_buffers_chain_pauses_at_its_output() {
     assert!(run_until(&mut studio, &clock, |s| held(s) >= 8));
 
     // The pause cuts the recording's output, never the chain: the buffer keeps
-    // filling while the recording is paused.
+    // filling while the recording is paused. A few packets' worth shows it; 4096 bytes
+    // took the WARP runner over the 20 s guard (1617 bytes in 20 s).
     studio.pause_output(rec).unwrap();
     let before = studio.replay_status().unwrap().bytes;
     let mut last = None;
@@ -286,7 +287,7 @@ fn a_recording_sharing_the_buffers_chain_pauses_at_its_output() {
             let bytes = s.replay_status().map(|st| st.bytes);
             let paused = s.output_progress(rec).map(|p| p.paused);
             last = Some((bytes, paused));
-            bytes.is_some_and(|b| b > before + 4096) && paused == Some(true)
+            bytes.is_some_and(|b| b > before + 256) && paused == Some(true)
         }),
         "buffer bytes and recording paused at the end: {last:?}, bytes at the pause {before}"
     );
