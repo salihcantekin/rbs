@@ -5,7 +5,7 @@
 //!   is never a timing (ADR-0032).
 //! - `gpu` (feature `gpu`): one GPU context per test process, or a skip when the
 //!   machine has no adapter.
-//! - [`bench`](mod@bench) (feature `bench`): this process's CPU time and peak memory.
+//! - `bench` (feature `bench`): this process's CPU time and peak memory.
 //!
 //! Only ever a dev-dependency (`cargo xtask check-layers`). It may write to standard
 //! error: a skipped GPU test says so there.
