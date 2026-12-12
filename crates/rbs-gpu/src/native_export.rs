@@ -35,8 +35,8 @@ pub struct ExportStats {
 }
 
 /// The exporter of this platform's render API (ADR-0147 decision 6): IOSurfaces on
-/// macOS ([`crate::export::SurfaceExporter`]), shared D3D12 buffers on Windows
-/// ([`crate::export_d3d12::D3dBufferExporter`]). Both have the same calls.
+/// macOS (`crate::export::SurfaceExporter`), shared D3D12 buffers on Windows
+/// (`crate::export_d3d12::D3dBufferExporter`). Both have the same calls.
 #[cfg(target_vendor = "apple")]
 pub type PlatformExporter = crate::export::SurfaceExporter;
 /// The exporter of this platform's render API (ADR-0147 decision 6).
