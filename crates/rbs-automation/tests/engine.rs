@@ -582,6 +582,38 @@ fn a_firing_skipped_by_the_manual_hold_is_tried_again_while_the_sound_stays_up()
 }
 
 #[test]
+fn a_rule_whose_scene_is_on_air_already_does_not_run_or_retry() {
+    let r = rule(
+        1,
+        trigger("audio-level", json!({"source": 10})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    rig.event(scenes(2));
+    rig.input(levels(-20.0));
+    rig.advance(Duration::from_millis(500));
+    assert!(
+        rig.input(levels(-20.0)).is_empty(),
+        "its scene is on air: no run, no skip"
+    );
+    // The sound stays up past the hold and the cooldown: no retry either.
+    rig.advance(Duration::from_secs(12));
+    assert!(rig.input(levels(-20.0)).is_empty());
+    // Elsewhere by hand while the sound stays up: still nothing until it resets.
+    rig.event(scenes(1));
+    rig.advance(Duration::from_secs(11));
+    assert!(rig.input(levels(-20.0)).is_empty());
+    // Silence past the reset level and the sound again: the rule runs.
+    rig.input(levels(-60.0));
+    rig.input(levels(-20.0));
+    rig.advance(Duration::from_millis(500));
+    assert_eq!(
+        requests(&rig.input(levels(-20.0))),
+        vec![(1, switch_command(2))]
+    );
+}
+
+#[test]
 fn silence_waits_for_its_hold_time() {
     let r = rule(
         1,

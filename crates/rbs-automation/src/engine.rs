@@ -497,6 +497,21 @@ impl Engine {
                 fired.push(i);
             }
         }
+        // A rule whose scene is on air already would change nothing (owner,
+        // 2026-12-12): it is not run, so it starts no cooldown and no retry. The
+        // trigger stays fired, so a sound level rule waits for its reset level.
+        let program = self.studio.program;
+        fired.retain(|&i| {
+            let on_air = self.slots[i].rule.only_switches_to(program);
+            if on_air {
+                rbs_core::debug!(
+                    rbs_core::log::Area::Automation,
+                    "rule {} fired but its scene is on air already",
+                    self.slots[i].rule.id
+                );
+            }
+            !on_air
+        });
         let mut ready = Vec::new();
         for i in fired {
             match self.guard(i, depth) {
