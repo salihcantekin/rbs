@@ -436,8 +436,30 @@ fn a_group_placed_twice_in_a_scene_keeps_the_first() {
     );
 }
 
+/// Like `run`, split into one seed range per core: every seed is independent, so the
+/// slow tier checks the same 20 000 seeds in a fraction of the time (one thread took
+/// over 60 s on the 4-core CI runners and hit nextest's terminate-after).
+fn run_on_every_core(from: u64, cases: u64) {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
+    let chunk = cases.div_ceil(threads);
+    let planned: u64 = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|i| {
+                let start = from + i * chunk;
+                let end = (start + chunk).min(from + cases);
+                s.spawn(move || (start..end).filter(|seed| case(*seed)).count() as u64)
+            })
+            .collect();
+        workers.into_iter().map(|w| w.join().unwrap()).sum()
+    });
+    assert!(
+        planned * 2 >= cases,
+        "only {planned} of {cases} cases made a plan"
+    );
+}
+
 #[test]
-#[ignore = "slow: 20 000 damaged OBS files, about a minute"]
+#[ignore = "slow: 20 000 damaged OBS files, about a minute on one core"]
 fn slow_damaged_obs_files_never_panic_and_never_build_a_bad_collection() {
-    run(1_000_000, 20_000);
+    run_on_every_core(1_000_000, 20_000);
 }
