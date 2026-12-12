@@ -355,11 +355,21 @@ fn an_arrow_points_right_and_leaves_the_corners() {
         return;
     };
     // The shaft is the left middle; the head reaches the right middle. Corners stay clear.
-    assert_close(at(&px, W, 2, 2), NONE, TOL);
-    assert_close(at(&px, W, 61, 2), NONE, TOL);
-    assert_close(at(&px, W, 4, 32), RED, TOL);
-    assert_close(at(&px, W, 60, 32), RED, TOL);
-    assert_close(at(&px, W, 32, 32), RED, TOL);
+    let wrong: Vec<String> = [
+        (2, 2, NONE),
+        (61, 2, NONE),
+        (4, 32, RED),
+        (60, 32, RED),
+        (32, 32, RED),
+    ]
+    .into_iter()
+    .filter_map(|(x, y, want)| {
+        let got = at(&px, W, x, y);
+        let off = (0..4).any(|i| (got[i] - want[i]).abs() > TOL);
+        off.then(|| format!("({x},{y}) got {got:?} want {want:?}"))
+    })
+    .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("; "));
 }
 
 #[test]

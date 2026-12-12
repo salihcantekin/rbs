@@ -175,8 +175,11 @@ mod windows {
         let mut chunks = 0;
         let mut loudest = 0.0f32;
         let mut first = None;
+        // (pts, frames) of every chunk, for the failure message.
+        let mut seen = Vec::new();
         while let Some(sound) = dec.next_sound().unwrap() {
             first.get_or_insert(sound.pts);
+            seen.push((sound.pts, sound.pcm.samples.len() / 2));
             assert_eq!(sound.pcm.sample_rate, 48_000);
             assert_eq!(sound.pcm.channels, 2);
             assert_eq!(sound.pcm.samples.len() % 2, 0);
@@ -199,7 +202,12 @@ mod windows {
         // Rounding to Media Foundation's 100 ns stamps may cost one frame.
         let first = first.flatten().expect("a stamped first chunk");
         assert!(first <= Duration::from_micros(100), "{first:?}");
-        assert!((23_999..=24_000).contains(&frames), "{frames}");
+        assert!(
+            (23_999..=24_000).contains(&frames),
+            "{frames} frames in {chunks} chunks; first {:?}, last {:?}",
+            &seen[..seen.len().min(4)],
+            &seen[seen.len().saturating_sub(3)..]
+        );
     }
 
     /// The first DXGI adapter's LUID and a D3D11 device on it, to read native pictures.
