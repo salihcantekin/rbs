@@ -1666,7 +1666,7 @@ export component PanelTab inherits Rectangle {
     Rectangle {
         x: title.x + (root.visible-title - self.width) / 2;
         width: root.line;
-        y: parent.height - Tokens.size-tab-indicator;
+        y: parent.height - Tokens.size-tab-indicator - Tokens.size-border;
         height: Tokens.size-tab-indicator;
         border-radius: self.height / 2;
         background: Theme.accent;
@@ -2451,7 +2451,7 @@ component TabItem inherits Rectangle {
     Rectangle {
         width: root.checked ? min(label.preferred-width, max(0px, parent.width - 2 * Tokens.space-2)) : 0px;
         x: (parent.width - self.width) / 2;
-        y: parent.height - Tokens.size-tab-indicator;
+        y: parent.height - Tokens.size-tab-indicator - Tokens.size-border;
         height: Tokens.size-tab-indicator;
         border-radius: self.height / 2;
         background: Theme.accent;
@@ -6540,16 +6540,17 @@ export component FeatureSection inherits VerticalLayout {
     // a distinct sub-group under their heading.
     Rectangle {
         visible: !root.closed;
-        height: root.closed ? 0px : inner.preferred-height + 2 * Tokens.space-2;
-        min-width: root.closed ? 0px : inner.min-width + 2 * Tokens.space-2;
+        // The card's size comes from its layout, so the last row is always inside it.
+        // Closed, it takes no room at all (a hidden item still holds its place).
+        min-width: root.closed ? 0px : inner.min-width;
+        min-height: root.closed ? 0px : inner.min-height;
+        max-height: root.closed ? 0px : inner.max-height;
         background: Theme.surface-sunken;
         border-radius: Tokens.radius-md;
         border-width: Tokens.size-border;
         border-color: Theme.border-subtle;
         inner := VerticalLayout {
-            x: Tokens.space-2;
-            y: Tokens.space-2;
-            width: max(0px, parent.width - 2 * Tokens.space-2);
+            padding: Tokens.space-2;
             spacing: Tokens.size-field-gap;
             @children
             if root.more-hidden && !root.show-all: MoreHidden {
