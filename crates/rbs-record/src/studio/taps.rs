@@ -66,6 +66,11 @@ impl Studio {
             .collect();
         for id in stale {
             if let Some(tap) = self.taps.remove(&id) {
+                rbs_core::debug!(
+                    rbs_core::log::Area::Audio,
+                    "level tap of source {} removed",
+                    id.get()
+                );
                 let _ = self.graph.set_state(tap.node, Lifecycle::Standby);
                 let _ = self.graph.remove_node(tap.node);
                 self.pending_takes.push((
@@ -95,6 +100,11 @@ impl Studio {
             self.graph.connect(producer, &pin, node, "in")?;
             self.engine.adopt::<()>(partition, node, Box::new(tap))?;
             self.taps.insert(id, LevelTap { node, producer });
+            rbs_core::debug!(
+                rbs_core::log::Area::Audio,
+                "level tap of source {} added",
+                id.get()
+            );
             changed = true;
         }
         Ok(changed)

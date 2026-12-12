@@ -501,7 +501,20 @@ impl Engine {
         for i in fired {
             match self.guard(i, depth) {
                 Ok(()) => ready.push(i),
-                Err(why) => out.push(Output::Skipped(self.slots[i].rule.id, why)),
+                Err(why) => {
+                    rbs_core::debug!(
+                        rbs_core::log::Area::Automation,
+                        "rule {} fired but was skipped: {:?}",
+                        self.slots[i].rule.id,
+                        why
+                    );
+                    if matches!(why, Skip::Cooldown | Skip::ManualHold | Skip::Running)
+                        && let Ok(c) = self.slots[i].compiled.as_mut()
+                    {
+                        c.trigger.skipped(&cx);
+                    }
+                    out.push(Output::Skipped(self.slots[i].rule.id, why));
+                }
             }
         }
         let Some(&winner) = ready
@@ -515,6 +528,11 @@ impl Engine {
                 out.push(Output::Skipped(self.slots[i].rule.id, Skip::Priority));
             }
         }
+        rbs_core::debug!(
+            rbs_core::log::Area::Automation,
+            "rule {} fired",
+            self.slots[winner].rule.id
+        );
         self.start(winner, depth, out);
     }
 

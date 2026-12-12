@@ -26,7 +26,8 @@ fn every_builtin_type_is_described_with_its_settings() {
         .find(|t| t.id == "org.rbs.trigger.audio-level")
         .unwrap();
     let on = level.fields.iter().find(|f| f.key == "on_db").unwrap();
-    assert!(on.optional && on.default.is_none());
+    assert!(!on.optional);
+    assert_eq!(on.default, Some(json!(-30.0)));
     assert_eq!(on.min, Some(-120.0));
     let window = t
         .conditions

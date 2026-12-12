@@ -523,9 +523,9 @@ fn audio_level_needs_the_hold_time_and_re_arms_past_the_off_level() {
     let mut rig = Rig::new(vec![r]);
     assert!(rig.engine.needs().levels);
     assert!(rig.input(levels(-20.0)).is_empty());
-    rig.advance(Duration::from_millis(500));
+    rig.advance(Duration::from_millis(200));
     assert!(rig.input(levels(-20.0)).is_empty());
-    rig.advance(Duration::from_millis(500));
+    rig.advance(Duration::from_millis(300));
     let out = rig.input(levels(-25.0));
     assert_eq!(requests(&out).len(), 1);
     rig.input(Input::Done {
@@ -545,10 +545,50 @@ fn audio_level_needs_the_hold_time_and_re_arms_past_the_off_level() {
 }
 
 #[test]
-fn silence_defaults_to_ten_seconds() {
+fn a_short_dip_does_not_restart_the_hold() {
     let r = rule(
         1,
-        trigger("audio-level", json!({"source": 10, "when": "below"})),
+        trigger("audio-level", json!({"source": 10})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    rig.input(levels(-20.0));
+    rig.advance(Duration::from_millis(200));
+    assert!(rig.input(levels(-50.0)).is_empty(), "a dip");
+    rig.advance(Duration::from_millis(200));
+    assert_eq!(requests(&rig.input(levels(-20.0))).len(), 1);
+}
+
+#[test]
+fn a_firing_skipped_by_the_manual_hold_is_tried_again_while_the_sound_stays_up() {
+    let r = rule(
+        1,
+        trigger("audio-level", json!({"source": 10})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    rig.event(scenes(3));
+    rig.input(levels(-20.0));
+    rig.advance(Duration::from_millis(500));
+    assert_eq!(
+        rig.input(levels(-20.0)),
+        vec![Output::Skipped(1, Skip::ManualHold)]
+    );
+    // The hold ends with the sound still up: the rule runs without a new start.
+    rig.advance(Duration::from_secs(10));
+    rig.input(levels(-20.0));
+    rig.advance(Duration::from_millis(500));
+    assert_eq!(requests(&rig.input(levels(-20.0))).len(), 1);
+}
+
+#[test]
+fn silence_waits_for_its_hold_time() {
+    let r = rule(
+        1,
+        trigger(
+            "audio-level",
+            json!({"source": 10, "when": "below", "on_db": -40.0, "off_db": -30.0, "hold_ms": 10000}),
+        ),
         vec![switch_to(2)],
     );
     let mut rig = Rig::new(vec![r]);
