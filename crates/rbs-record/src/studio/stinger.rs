@@ -87,7 +87,14 @@ pub(super) fn arm(
     };
     *pending = None;
     *armed_now = Some(source);
+    let before = control.state();
     let armed = control.arm();
+    rbs_core::info!(
+        rbs_core::log::Area::Engine,
+        "stinger armed (was {before:?}, now {:?}, ok {})",
+        control.state(),
+        armed.is_ok()
+    );
     if let Some(run) = transitions
         .get_mut(&main)
         .and_then(|t| t.stinger.as_mut())
@@ -198,13 +205,20 @@ impl Studio {
             _ => false,
         };
         if pictures && stinger {
-            rbs_core::debug!(
+            rbs_core::info!(
                 rbs_core::log::Area::Engine,
                 "stinger ready after {} ms (incoming and first picture)",
                 now.saturating_since(since).as_millis()
             );
             return Some(match control.map(|c| c.play_now()) {
-                Some(Ok(at)) => Gate::Play(at),
+                Some(Ok(at)) => {
+                    rbs_core::info!(
+                        rbs_core::log::Area::Engine,
+                        "stinger plays from {} ms after the gate opened",
+                        at.saturating_since(now).as_millis()
+                    );
+                    Gate::Play(at)
+                }
                 _ => Gate::Cut,
             });
         }

@@ -2786,7 +2786,41 @@ fn a_stinger_waits_for_its_first_picture_plays_its_length_and_disarms() {
     assert!(!studio.stinger_armed(sting));
     assert!(!control.is_armed(), "its own keys are back");
 
+    // A second change plays as promptly as the first (a stinger that ended once is
+    // armed again, not held at its end).
+    col.set_program(canvas, Some(other)).unwrap();
+    studio.update(&col, &r.adapters.sources).unwrap();
+    assert_eq!(
+        studio.transition_state(canvas),
+        Some(TransitionState::Waiting)
+    );
+    let control = studio.media_control(sting).cloned().unwrap();
+    assert!(control.is_armed(), "armed again");
+    let waited = clock.now();
+    assert!(run_until(&mut studio, &clock, |s| {
+        s.transition_state(canvas) == Some(TransitionState::Running)
+    }));
+    let waited_for = clock.now().saturating_since(waited);
+    assert!(
+        waited_for < Duration::from_millis(200),
+        "the second stinger waited {waited_for:?} for its first picture"
+    );
+    assert_eq!(studio.stinger_late_cuts(), 0);
+    let started = clock.now();
+    assert!(run_until(&mut studio, &clock, |s| {
+        s.transition_state(canvas) == Some(TransitionState::Ending)
+    }));
+    assert!(clock.now().saturating_since(started) >= length);
+    assert!(run_until(&mut studio, &clock, |s| {
+        s.transition_state(canvas) == Some(TransitionState::Ending)
+            && s.transition_wait(clock.now()) == Some(Duration::ZERO)
+    }));
+    assert!(studio.take_transition_done());
+    studio.settle_transitions(&r.adapters.sources);
+    assert_eq!(studio.transition_state(canvas), None, "settled again");
+
     // A file whose alpha is not kept here runs as a Cut.
+    col.set_program(canvas, Some(live)).unwrap();
     studio.set_stinger(Some(StingerFacts {
         source: sting,
         length: Some(length),
