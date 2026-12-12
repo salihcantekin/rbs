@@ -949,6 +949,26 @@ pub struct StartFailure {
     pub exit: bool,
 }
 
+/// A page that did not start leaves a line in the normal log (diagnostics log spec,
+/// `browser` row): a helper that could not be started at Error, a missing or
+/// mismatched browser engine or helper at Warn. A full slot cap or an empty address is
+/// the user's own setting and stays quiet; an exit is logged by the supervisor.
+fn log_start_failure(failure: &StartFailure) {
+    match &failure.error {
+        BrowserStartError::Failed(error) => rbs_core::error!(
+            rbs_core::log::Area::Browser,
+            "the browser helper could not start: {error}"
+        ),
+        BrowserStartError::Unavailable(reason) if *reason != BROWSER_NO_ADDRESS => {
+            rbs_core::warn!(
+                rbs_core::log::Area::Browser,
+                "a browser page cannot start: {reason}"
+            );
+        }
+        BrowserStartError::Unavailable(_) | BrowserStartError::Cap | BrowserStartError::Exited => {}
+    }
+}
+
 fn encode_engine(reason: Option<&'static str>) -> u8 {
     match reason {
         Some(BROWSER_RUNTIME_MISSING) => 1,
@@ -1007,6 +1027,14 @@ impl BrowserControlSidecar {
     /// studio for a background page). `Ok(true)` when it started one now, `Ok(false)`
     /// when one already runs. Control path; never waits on the page.
     pub fn start(&self) -> Result<bool, StartFailure> {
+        let result = self.start_once();
+        if let Err(failure) = &result {
+            log_start_failure(failure);
+        }
+        result
+    }
+
+    fn start_once(&self) -> Result<bool, StartFailure> {
         if self.helper_running() {
             return Ok(false);
         }
