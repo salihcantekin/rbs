@@ -74,6 +74,9 @@ struct Compiled {
     retry_at: Option<Timestamp>,
     /// The source had a row in the last sample (logged when this changes).
     listed: bool,
+    /// When a fired trigger's level first passed the reset level; it re-arms once
+    /// that has lasted [`DIP_MS`], so one silent reading does not re-arm it.
+    quiet: Option<Timestamp>,
 }
 
 /// A dip out of the entering side shorter than this does not restart the hold.
@@ -132,6 +135,7 @@ impl TriggerType for AudioLevel {
             dip: None,
             retry_at: None,
             listed: true,
+            quiet: None,
         }))
     }
 }
@@ -183,9 +187,22 @@ impl Trigger for Compiled {
                 if listed { "is in" } else { "left" }
             );
         }
+        // Not listed is not silence: a source drops out of the list for a moment when
+        // it leaves the air (between the program strip and its level tap). Reading
+        // that gap as silence re-armed a fired rule, which then switched back to its
+        // scene while the sound never stopped. Nothing changes until it is listed.
+        if !listed {
+            return false;
+        }
         if self.active {
-            if self.leaving(db) {
+            if !self.leaving(db) {
+                self.quiet = None;
+                return false;
+            }
+            let quiet = *self.quiet.get_or_insert(now);
+            if now.saturating_since(quiet) >= Duration::from_millis(DIP_MS) {
                 self.active = false;
+                self.quiet = None;
                 rbs_core::debug!(
                     rbs_core::log::Area::Automation,
                     "sound level: source {} passed the reset level at {db:.1} dBFS, armed again",
@@ -212,6 +229,7 @@ impl Trigger for Compiled {
         if now.saturating_since(since) >= self.hold {
             self.active = true;
             self.since = None;
+            self.quiet = None;
             rbs_core::debug!(
                 rbs_core::log::Area::Automation,
                 "sound level: source {} held {db:.1} dBFS, firing",
@@ -228,6 +246,7 @@ impl Trigger for Compiled {
         self.active = false;
         self.since = None;
         self.dip = None;
+        self.quiet = None;
         self.retry_at = Some(cx.at.now + Duration::from_millis(RETRY_MS));
     }
 
