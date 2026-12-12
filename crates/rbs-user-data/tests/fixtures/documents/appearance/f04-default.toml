@@ -1,0 +1,8 @@
+compact_steps = 1
+dark = "builtin:dark"
+density = "regular"
+format = 4
+kind = "appearance"
+light = "builtin:light"
+mode = "system"
+theme = "builtin:dark"

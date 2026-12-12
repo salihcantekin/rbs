@@ -1,0 +1,370 @@
+// The sources of the scene and their Properties: the Sources list, groups, the
+// Source settings, Paste attributes and Measure sync offset windows, text, browser,
+// media, slide show and filter settings, and the Library.
+// Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
+import { AttributesData, BrowserData, FilterLevels, GroupPropsData, KindData, LookData, SampleData, SourceData, SourceSettingsData, SourceTargetData, SyncMeasureData, TextData } from "types.slint";
+
+export global Sources {
+    in property <[SourceData]> sources;
+    in property <[KindData]> kinds;
+    // The Source tab's list of what the selected source's kind can capture.
+    in property <[SourceTargetData]> source-targets;
+    // The Source settings window's content: empty until the host answers, then one entry.
+    in property <[SourceSettingsData]> source-settings;
+    // The Measure sync offset window's content: empty until the host answers, then one entry.
+    in property <[SyncMeasureData]> sync-measure;
+    // The Paste attributes or Reset source window's content: empty until the host answers.
+    in property <[AttributesData]> attributes;
+    // The source whose sync offset was just changed in Properties: its row offers
+    // "Apply to N sources" while other sources of its device differ (ADR-0126).
+    in-out property <int> sync-offer-for: -1;
+    // Name of the source just deleted (an undo toast shows while it is set);
+    // `deleted-from-scene`: only removed from one scene (ADR-0065).
+    in property <string> deleted;
+    in property <bool> deleted-from-scene;
+    // Bumps on each delete, so the toast's countdown starts again.
+    in property <int> deleted-generation;
+    callback list-targets(int /* kind */);
+    callback list-source-targets(int /* source */);
+    // The Source settings window opens for a source.
+    callback open-source-settings(int /* source */);
+    // The declared range of a typed number, by key (`rbs_scene::limits::KEYS`): the
+    // one place a limit is written, shared with the model, the API and file load.
+    pure callback limit-min(string /* key */) -> float;
+    pure callback limit-max(string /* key */) -> float;
+    // Ask for the windows on a display source's screen, to crop to one (ADR-0210).
+    callback list-windows(int /* source */);
+    // The Measure sync offset window opens for a source with sound (ADR-0126).
+    callback open-sync-measure(int /* source */);
+    // Start in that window, clapping in view of a picture source.
+    callback start-sync-measure(int /* reference */);
+    // The Measure window closes (Cancel, Apply, its close button).
+    callback close-sync-measure();
+    // The other sources of a source's audio device take its sync offset.
+    callback apply-sync-to-device-sources(int /* source */);
+    // The Paste attributes window's checks (ADR-0133): a group, a source to paste
+    // onto, Same type only and the filter mode; then the confirm button.
+    callback attributes-group(int /* index */, bool);
+    callback attributes-target(int /* index */, bool);
+    callback attributes-same-type(bool);
+    callback attributes-append(bool);
+    callback attributes-apply();
+    // Apply or OK in the Source settings window: the chosen mode (cameras), rate and cursor.
+    callback apply-source-settings(int /* source */, int /* mode */, int /* rate */, bool /* cursor */, int /* colour matrix: 0 auto, 1 709, 2 601 */, int /* colour range: 0 auto, 1 limited, 2 full */, bool /* an application's menu bar */, bool /* an application's window shadows */);
+    // "Show it and take a picture": bring a window or application the OS does not draw now forward for one preview picture (ADR-0212).
+    callback show-for-preview(int /* source */);
+    callback filter-source-targets(string);
+    callback retarget-source(int /* source */, int /* index */);
+    callback reload-source(int /* source */);
+    // Adds or removes the "Capture audio too" companion sound of a display or window (ADR-0096).
+    callback set-companion-audio(int /* source */, bool /* on */);
+    // Opens or closes the sound rows under a picture in the Sources list (ADR-0173).
+    callback open-sound(int /* picture */, bool /* open */);
+    // A group's row in the Sources list (ADR-0182): its arrow, a click, a rename and the
+    // combined Show/Hide and Lock.
+    callback open-group(int /* group */, bool /* open */);
+    callback select-group(int /* group */);
+    callback rename-group(int /* group */, string /* name */);
+    callback set-group-visible(int /* group */, bool /* visible */);
+    callback set-group-locked(int /* group */, bool /* locked */);
+    // Delete on a group's row, once confirmed: every member leaves the scene, one step.
+    callback remove-group(int /* group */);
+    // Media files (ADR-0108 decision 10): live playback actions, then stored settings.
+    // "m:ss" of a media time; hours as "h:mm:ss".
+    pure public function media-clock(ms: int) -> string {
+        let s = Math.floor(ms / 1000);
+        let h = Math.floor(s / 3600);
+        let m = Math.floor(Math.mod(s, 3600) / 60);
+        let sec = Math.mod(s, 60);
+        let mm = h > 0 && m < 10 ? "0" + m : "" + m;
+        let ss = sec < 10 ? "0" + sec : "" + sec;
+        return h > 0 ? h + ":" + mm + ":" + ss : mm + ":" + ss;
+    }
+    // "m:ss.t" of a media time, to the tenth of a second: a play range's ends.
+    pure public function media-mark(ms: int) -> string {
+        return media-clock(ms) + "." + Math.floor(Math.mod(ms, 1000) / 100);
+    }
+    // The time left on a timed show, rounded up to the second, as "mm:ss".
+    pure public function cue-left-text(ms: int) -> string {
+        let s = Math.ceil(ms / 1000);
+        let m = Math.floor(s / 60);
+        let sec = Math.mod(s, 60);
+        return (m < 10 ? "0" + m : "" + m) + ":" + (sec < 10 ? "0" + sec : "" + sec);
+    }
+    // A media file's play state in words (ADR-0108 decision 10).
+    pure public function media-state-text(state: int) -> string {
+        return state == 0 ? @tr("Playing")
+            : state == 1 ? @tr("Paused")
+            : state == 2 ? @tr("Cued: plays when it goes on air")
+            : state == 3 ? @tr("Ended")
+            : state == 5 ? @tr("The file cannot be opened")
+            : @tr("Not shown");
+    }
+    callback media-play-pause(int /* source */);
+    callback media-restart(int /* source */);
+    callback media-seek(int /* source */, int /* ms */);
+    callback set-media-loop(int /* source */, bool /* on */);
+    // Properties' "Runs" and "When it comes back" (ADR-0152): a position in the list.
+    callback set-source-run(int /* source */, int /* index */);
+    callback set-source-on-return(int /* source */, int /* index */);
+    // "Keep running for" (ADR-0152 decision 3): a position in the list.
+    callback set-source-linger(int /* source */, int /* index */);
+    // A scroll's "When it comes back": Start over (0) or Continue (1); one undo step.
+    callback set-source-scroll-return(int /* source */, int /* index */);
+    // Sets the play range's start (0) or end (1) at a media time, or plays the whole
+    // file again (2); one undo step (ADR-0108 decision 11).
+    callback set-media-range-mark(int /* source */, int /* mark */, int /* ms */);
+    callback change-media-file(int /* source */);
+    // A slide show (ADR-0171): another folder, Previous (-1) or Next (1), and its
+    // schema settings; a slider shows its position while dragged and stores it on
+    // release (one undo step).
+    callback choose-slides-folder(int /* source */);
+    callback slides-step(int /* source */, int /* direction */);
+    callback set-slides-option(int /* source */, int /* field */, int /* option */);
+    callback preview-slides-number(int /* source */, int /* field */, float /* position */);
+    callback commit-slides-number(int /* source */, int /* field */);
+    callback cancel-slides-number(int /* source */);
+    callback reset-slides-field(int /* source */, int /* field */);
+    // Delete source: from every scene and the global sources (ADR-0065).
+    callback delete-source(int /* id */);
+    // Remove from scene: this scene only (the global sources for a global row); the
+    // source goes too when it was its last placement.
+    callback remove-from-scene(int /* id */);
+    // Delete or Backspace on the editable picture: the source row asks, and the
+    // Sources panel opens if it is closed. The selected source is the one to remove.
+    callback ask-remove-selected();
+    // Show in every scene (ADR-0065): on makes the source global, off moves it into the
+    // edited scene.
+    callback set-global(int /* id */, bool /* global */);
+    // Settings › Global sources: the global sources (rows of `sources` with `global`),
+    // the kind picked (an index into `kinds`, -1 none), the Source field's options (the
+    // kind's devices, then the collection's sources of that kind that are not global)
+    // and how many of them are devices.
+    in-out property <int> global-kind: -1;
+    in property <[string]> global-options;
+    in property <int> global-devices;
+    // The kinds Add source offers, by name, for the Kind field; how many global
+    // sources there are.
+    in property <[string]> global-kind-names;
+    in property <int> global-count;
+    in-out property <int> global-option: -1;
+    callback pick-global-kind(int /* kind index */);
+    callback add-global(int /* option */);
+    callback remove-global(int /* id */);
+    // The source selected in the Sources panel (its id; -1 none). Every window shows
+    // the same selection. The Sources rows follow this, including when it is none.
+    in property <int> selected-source: -1;
+    // Properties edits the vertical canvas's own layout of the selected source
+    // (ADR-0093 decision 4); `props-can-vertical` while that source can be placed there.
+    in property <bool> props-vertical;
+    in property <bool> props-can-vertical;
+    callback set-props-vertical(bool);
+    // The source Properties shows: the selection, else the last selected source that
+    // still exists, else -1 (the Nothing selected state).
+    in property <int> properties-source: -1;
+    // The selected whole group (none or one row): Properties then edits the group, not
+    // its first member (ADR-0184). Each edit is one `group.apply` on Properties' canvas.
+    in property <[GroupPropsData]> group-props;
+    // Timed show duration of every member; 0 clears it. `group-show` is live.
+    callback group-set-show-for(int /* show_for_ms */);
+    callback group-show();
+    // The covering box in canvas pixels; members keep their places inside it.
+    callback group-set-box(float /* x */, float /* y */, float /* w */, float /* h */, int /* gesture */);
+    // The group's own Scroll, with `set-source-scroll`'s codes.
+    callback group-set-scroll(bool /* on */, int /* direction */, float /* speed */, float /* gap */, int /* repeat */, int /* start */, float /* fade */, int /* gesture */);
+    // Live, not an undo step: 0 pause, 1 resume, 2 restart, 3 speed.
+    callback group-scroll-live(int /* action */, float /* speed */);
+    callback select-source(int /* id */);
+    // A Sources row clicked with Ctrl/Cmd (add or remove) or Shift (range).
+    callback select-source-with(int /* id */, bool /* ctrl */, bool /* shift */);
+    // One layer up (over the source above it in the list) or down.
+    callback move-source(int /* id */, bool /* up */);
+    // A Sources row dragged onto another row: it takes that row's place.
+    callback move-source-to(int /* id */, int /* to */);
+    // The source whose row is being dragged, or -1.
+    in-out property <int> dragging-source: -1;
+    pure callback source-data(int /* id */) -> data-transfer;
+    // Show or hide a source in the program scene.
+    callback set-source-visible(int /* id */, bool /* visible */);
+    // Lock a source so the picture panel does not move it (ADR-0059).
+    callback set-source-locked(int /* id */, bool /* locked */);
+    // A source's sound: mute, and the volume as a fader position from 0 to 1.
+    // Separate files (ADR-0086): mark a source's main feed (a picture source's picture,
+    // anything else's sound) to record as its own file.
+    callback set-source-record-separately(int, bool);
+    // The form of a marked picture (ADR-0117): for a still source 0 Automatic (image),
+    // 1 Image, 2 Video; for a media file 0 Picture and sound, 1 Picture, 2 Sound.
+    callback set-source-record-form(int, int);
+    in property <bool> show-hidden-sources: true;
+    // Whether each source category is listed, in the order of rbs_sources::SOURCE_CATEGORIES.
+    in property <[bool]> source-category-shown;
+    // Whether the filter card lists each category: it has a source in this scene, or is hidden.
+    in property <[bool]> source-category-present;
+    // A Sources filter choice differs from the default (the funnel is drawn filled).
+    in property <bool> sources-filtered;
+    callback set-show-hidden-sources(bool);
+    callback set-source-category(int, bool);
+    callback set-all-source-categories(bool);
+    callback rename-source(int /* id */, string /* name */);
+    // Per-source slide override (ADR-0100). `custom` false clears it.
+    callback set-source-glide(int /* id */, bool /* custom */, int /* duration_ms */, int /* easing */);
+    // The sync offset of a source's sound in milliseconds (ADR-0062): a live control.
+    callback set-source-sync-offset(int /* id */, int /* ms */);
+    // The Library panel (ADR-0075): the built-in looks and sample pictures. The samples'
+    // thumbnails are made when the panel first shows (`library-shown`), not before.
+    in property <[LookData]> library-looks;
+    in property <[string]> library-look-names;
+    in property <[SampleData]> library-samples;
+    // The argument is the physical pixel height a sample's picture is shown at.
+    callback library-shown(int /* picture_px */);
+    callback apply-look(string /* look id */);
+    callback apply-look-at(int /* index in library-looks */);
+    callback add-sample(string /* sample id */);
+    callback add-stamp(int /* 0 circle … 6 arrow */);
+    callback add-image();
+    callback set-source-fill(int /* id */, string /* #rrggbb */);
+    // A text source (ADR-0129 decision 13): what the Text tab shows, and its edits.
+    // Each edit is one undo step; `key` is a setting key of the text source type.
+    in property <TextData> text-props;
+    callback set-text-kind(int /* id */, int /* kind */);
+    callback set-text-value(int /* id */, string /* key */, string /* value; "" removes it */);
+    callback set-text-number(int /* id */, string /* key */, float /* value */, int /* gesture: a dragged field's, 0 for none */);
+    callback set-text-flag(int /* id */, string /* key */, bool /* value */);
+    // Outline, Shadow and Background on or off.
+    callback set-text-effect(int /* id */, int /* 0 outline, 1 shadow, 2 background */, bool /* on */);
+    callback set-text-countdown(int /* id */, bool /* until a time */, string /* target */, int /* length in seconds */, int /* gesture: a dragged field's, 0 for none */);
+    callback choose-text-font(int /* id */);
+    callback choose-text-file(int /* id */);
+    callback fit-text-box(int /* id */);
+    callback text-timer(int /* id */, int /* 0 start, 1 pause, 2 reset */);
+    // A browser source (ADR-0109, ADR-0132, ADR-0149): what the Page tab shows, and its
+    // edits. Each edit is one undo step; `key` is a setting key of the browser source type.
+    in property <BrowserData> browser-props;
+    callback set-browser-value(int /* id */, string /* key */, string /* value */);
+    callback set-browser-number(int /* id */, string /* key */, float /* value */);
+    callback set-browser-flag(int /* id */, string /* key */, bool /* value */);
+    // Web address (false) or local file (true); a file opens the file picker.
+    callback set-browser-local(int /* id */, bool /* local file */);
+    callback choose-browser-file(int /* id */);
+    callback browser-reload(int /* id */, bool /* bypass the cache */);
+    callback browser-run-script(int /* id */, string /* script */);
+    callback browser-interact(int /* id */);
+    callback browser-forget-sign-in(int /* id */);
+    // Settings › Add-ons with the browser engine's row shown (ADR-0145).
+    callback open-browser-engine();
+    callback set-source-filled(int /* id */, bool /* draw the fill */);
+    callback open-filter-settings(int /* source */, int /* filter */);
+    callback open-shape-settings(int /* source */);
+    // The Library gear: open Properties on the look's settings. `look-reveal`
+    // counts those asks; the section reports its place in `look-anchor-y`.
+    callback open-look-settings(string /* look id */);
+    in-out property <int> look-reveal: 0;
+    in-out property <int> look-anchor-serial: 0;
+    in-out property <length> look-anchor-y: 0px;
+    // Filters (ADR-0062).
+    // The Properties tab picked last: 0 Transform, 1 Filters, 2 Audio, 3 Source (shown first),
+    // 4 Text (a text source's first tab).
+    in-out property <int> properties-tab;
+    // The ids of the sections Properties draws now, comma separated: the panel's title
+    // row folds them all with one button (Collapse all / Expand all).
+    in-out property <string> properties-folds;
+    // Properties: W and H change together (the proportions kept), and the text the
+    // search field above the body holds.
+    in-out property <bool> props-aspect;
+    in-out property <string> props-query;
+    // The topmost section that answers the search reports its place: `props-found(y)`
+    // keeps the smallest `y` since the query changed (the field sets `props-found-y`
+    // high first) and asks Properties to scroll to it.
+    in-out property <length> props-found-y;
+    public function props-found(y: length) {
+        if y < props-found-y {
+            props-found-y = y;
+            look-anchor-y = y;
+            look-anchor-serial += 1;
+        }
+    }
+    callback select-filter(int /* source */, int /* filter */);
+    callback remove-filter(int /* filter */);
+    callback move-filter(int /* filter */, int /* index */);
+    callback set-filter-enabled(int /* filter */, bool /* on */);
+    // A slider drag shows on the picture; release commits it as one undo step, cancel
+    // puts the stored values back.
+    callback preview-filter(int /* filter */, int /* field */, float /* position */);
+    callback commit-filter(int /* filter */);
+    // Puts one field of a filter back to its default (one change).
+    callback reset-filter-field(int /* filter */, int /* field */);
+    callback cancel-filter(int /* filter */);
+    callback set-filter-colour(int /* filter */, int /* field */, string /* colour */);
+    callback reset-filter(int /* filter */);
+    // The source's own Show the cursor, from a Pointer halo's settings (owner 2026-11-22).
+    callback set-source-cursor(int /* source */, bool /* on */);
+    // A key source picked in a source field: option 0 is none, then the other sound sources.
+    callback set-filter-source(int /* filter */, int /* field */, int /* option */);
+    // A choice field's option, or a switch (0 off, 1 on), of a filter (ADR-0130).
+    callback set-filter-option(int /* filter */, int /* field */, int /* option */);
+    // The live levels of a filter's meter as bar positions; read by the gate bar's timer.
+    callback filter-levels(int /* filter */) -> FilterLevels;
+    // The noise gate's bar in Properties on its own native layer (ADR-0035, spec
+    // `audio-filters.md`): while `gate-native` is true the layer draws the input fill,
+    // the threshold lines and the gain reduction, and the bar's own timer stops. The bar
+    // tells where its two bars are and where its thresholds sit (`gate-placed`), the
+    // Properties body where its viewport is (`gate-viewport`); a change of `gate-epoch`
+    // asks the bar to tell again, and `gate-relayout` asks for that after the next redraw
+    // (another source, tab or filter, or a section opened or closed).
+    in property <bool> gate-native;
+    // The Properties body bumps it as it scrolls: a scroll moves the bar without a
+    // change Slint reports to the bar, and the layer must follow at once.
+    in-out property <int> gate-epoch;
+    callback gate-placed(/* filter */ int, /* input x */ length, /* y */ length, /* w */ length, /* h */ length, /* reduction x */ length, /* y */ length, /* w */ length, /* h */ length, /* close */ float, /* open */ float, /* shown */ bool);
+    callback gate-viewport(/* x */ length, /* y */ length, /* w */ length, /* h */ length);
+    callback gate-relayout();
+    in-out property <int> renaming-source: -1;
+    in-out property <int> rename-source-asked;
+    in-out property <int> confirming-source: -1;
+    in-out property <int> confirm-source-kind: 0;
+    in-out property <int> confirm-source-asked;
+    // The same for a group's row in the Sources list (ADR-0182): its menu asks for the
+    // name field or the remove confirm.
+    in-out property <int> renaming-group: -1;
+    in-out property <int> rename-group-asked;
+    in-out property <int> confirming-group: -1;
+    in-out property <int> confirm-group-asked;
+    // A video source's box on the canvas, in canvas pixels.
+    callback set-source-box(int /* id */, float /* x */, float /* y */, float /* w */, float /* h */, int /* gesture: a dragged field's, 0 for none */);
+    // Shape and border of a video source (ADR-0053); a colour that is not #rrggbb or
+    // #rrggbbaa is ignored.
+    // Source pixels cut from each edge (ADR-0058); the box changes so the scale stays.
+    // Zoom of the item's crop (ADR-0242): factor 1 to 8, centre 0..1 of the region's rectangle.
+    callback set-source-zoom(int /* id */, float /* factor */, float /* centre x */, float /* centre y */, int /* gesture: a drag's number, 0 for none */);
+    callback set-source-crop(int /* id */, int /* left */, int /* top */, int /* right */, int /* bottom */, int /* gesture: a dragged field's, 0 for none */);
+    // 0 full picture, 1 canvas size centred, 2 left half, 3 right half.
+    callback set-source-region(int /* id */, int /* region */);
+    // Capture region on the source (ADR-0103), not item crop.
+    // The visible area of a source's item in one call (ADR-0204): the region (cleared when `clear`) and the item's crop, one undo step.
+    callback set-source-area(int /* source id */, bool /* clear */, int /* region left */, int /* top */, int /* right */, int /* bottom */, int /* crop left */, int /* top */, int /* right */, int /* bottom */);
+    callback set-source-capture-region(int /* id */, bool /* clear */, int /* left */, int /* top */, int /* right */, int /* bottom */);
+    // Display chrome (ADR-0104); fill 0 cover, 1 fit.
+    callback set-display-chrome(int /* id */, bool /* on */, int /* top */, int /* right */, int /* bottom */, int /* left */, int /* fill */);
+    callback fit-display-chrome(int /* id */);
+    callback reset-display-chrome(int /* id */);
+    // Timed show (ADR-0105): `show_for_ms` 0 clears; `show-item` is live.
+    callback set-item-show-for(int /* item */, int /* show_for_ms */);
+    callback show-item(int /* item */);
+    // 0 flip horizontally, 1 flip vertically, 2 turn 90 clockwise, 3 turn 90 counter-clockwise,
+    // 4 reserved (was 180°; use two 90° turns), 5 fit, 6 fill, 7 stretch, 8 centre, 9 reset (ADR-0084).
+    callback transform-source(int /* id */, int /* op */);
+    // Degrees clockwise about the box centre, wrapped into 0..360. Moves that share a
+    // non-zero `gesture` are one undo step. 0 never joins.
+    callback set-source-rotation(int /* id */, float /* degrees */, int /* gesture */);
+    // `colour2` is "" for a solid border, "auto" for a gradient the host gives an end colour (ADR-0214).
+    // Motion of a gradient border (ADR-0214 phase 2): `kind` 0 off, 1 slide, 2 rotate; a changed kind
+    // starts at its default speed (`speed` ignored then when 0).
+    callback set-border-motion(int /* id */, int /* kind */, float /* speed */, int /* gesture */);
+    callback set-source-style(int /* id */, int /* shape */, float /* radius */, bool /* border */, float /* width */, string /* colour */, string /* colour2 */, float /* gradient angle */, int /* gesture: a dragged field's, 0 for none */);
+    // Scroll (ADR-0150 decision 12): direction 0 left, 1 right, 2 up, 3 down; repeat 0 loop, 1 once; start 0 inside, 1 outside.
+    callback set-source-scroll(int /* id */, bool /* on */, int /* direction */, float /* speed */, float /* gap */, int /* repeat */, int /* start */, float /* fade */, int /* gesture */);
+    // Live, not an undo step: 0 pause, 1 resume, 2 restart.
+    callback scroll-live(int /* id */, int /* action */);
+    callback undo-delete();
+    callback dismiss-deleted();
+}

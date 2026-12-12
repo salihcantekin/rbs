@@ -1,0 +1,58 @@
+[package]
+name = "rbs-record"
+description = "Records a canvas of an RBS scene collection: binds the scene, attaches the video and audio encoders and a muxed output, and runs it on the engine (ADR-0040)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Engine layer (docs/architecture/overview.md#layers): the engine loop, the scene, the
+# node crates and the ports, never an adapter (P1). The composition roots (`rbs-cli`,
+# `rbs-app`) hand adapters in as probed port registries.
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-graph = { path = "../rbs-graph" }
+rbs-engine = { path = "../rbs-engine" }
+rbs-scene = { path = "../rbs-scene" }
+rbs-sources = { path = "../rbs-sources" }
+rbs-gpu = { path = "../rbs-gpu" }
+rbs-audio = { path = "../rbs-audio" }
+rbs-audio-io = { path = "../rbs-audio-io" }
+rbs-nodes = { path = "../rbs-nodes" }
+rbs-filters = { path = "../rbs-filters" }
+rbs-audio-filters = { path = "../rbs-audio-filters" }
+rbs-codec = { path = "../rbs-codec" }
+rbs-mux = { path = "../rbs-mux" }
+rbs-transport = { path = "../rbs-transport" }
+rbs-vcam = { path = "../rbs-vcam" }
+# The recording manifest model (data only; ADR-0089 decision 7).
+rbs-manifest = { path = "../rbs-manifest" }
+# PNG encoding of image tracks (ADR-0117 decision 5); already in the tree for image
+# sources (ADR-0074). Pure Rust, no OS code.
+png = "0.18"
+
+[dev-dependencies]
+# Background removal with a fake person mask backend (ADR-0179).
+rbs-filters-segment = { path = "../rbs-filters-segment" }
+rbs-segment = { path = "../rbs-segment" }
+# The input port, for a scripted input backend (ADR-0165).
+rbs-input = { path = "../rbs-input" }
+# Reference adapters of the capture and audio input ports (deterministic, no devices).
+rbs-capture-test = { path = "../rbs-capture-test" }
+rbs-audio-io-test = { path = "../rbs-audio-io-test" }
+# Fake media decoder. Production does not register FFmpeg (ADR-0007, ADR-0108).
+rbs-media-decode-test = { path = "../rbs-media-decode-test" }
+rbs-browser-ipc = { path = "../rbs-browser-ipc" }
+# The in-process virtual camera (records what it takes).
+rbs-vcam-test = { path = "../rbs-vcam-test" }
+# Deterministic text renderer (ADR-0129).
+rbs-text-test = { path = "../rbs-text-test" }
+# The real AAC session over its fake engine (runs on every platform).
+rbs-codec-mf = { path = "../rbs-codec-mf", features = ["testing"] }
+# Shared test helpers: the one GPU context of the test binary.
+rbs-test-support = { path = "../rbs-test-support", features = ["gpu"] }
+
+[lints]
+workspace = true

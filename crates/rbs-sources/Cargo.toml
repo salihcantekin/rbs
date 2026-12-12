@@ -1,0 +1,80 @@
+[package]
+name = "rbs-sources"
+description = "RBS scene source types: maps scene sources (display, window, camera, audio input) to capture and audio input graph nodes through the registered adapters (ADR-0039)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Engine layer (docs/architecture/overview.md#layers): depends on the scene model, the
+# graph, the node crates and the ports, never on an adapter. The composition root
+# registers adapters as port factory trait objects.
+[dependencies]
+rbs-text = { path = "../rbs-text" }
+rbs-core = { path = "../rbs-core" }
+rbs-graph = { path = "../rbs-graph" }
+rbs-scene = { path = "../rbs-scene" }
+rbs-gpu = { path = "../rbs-gpu" }
+rbs-capture = { path = "../rbs-capture" }
+# The input monitor lent to pointer filters (ADR-0165): a port crate.
+rbs-input = { path = "../rbs-input" }
+rbs-audio-io = { path = "../rbs-audio-io" }
+rbs-audio = { path = "../rbs-audio" }
+rbs-nodes = { path = "../rbs-nodes" }
+rbs-filters = { path = "../rbs-filters" }
+rbs-params = { path = "../rbs-params" }
+rbs-audio-filters = { path = "../rbs-audio-filters" }
+rbs-media-decode = { path = "../rbs-media-decode" }
+rbs-browser-ipc = { path = "../rbs-browser-ipc" }
+rbs-ndi-ipc = { path = "../rbs-ndi-ipc" }
+# The guest source (ADR-0139 phase 1c): the peer port's receiving half and the live
+# decoder ports. Port crates only; the adapters come from the composition root.
+rbs-peer = { path = "../rbs-peer" }
+rbs-codec = { path = "../rbs-codec" }
+bytes = "1.9"
+# Lock-free sound ring between the browser feed and the sound node (as rbs-nodes media).
+rtrb = "0.4"
+# PNG files for image sources (ADR-0074): pure Rust, MIT or Apache-2.0, control thread only.
+png = "0.18"
+# JPEG files for image and slide show sources (ADR-0171): pure Rust, MIT, Apache-2.0 or
+# Zlib, already in Cargo.lock through Slint; control side and decode thread only.
+zune-jpeg = { version = "0.5", default-features = false, features = ["std", "x86", "neon"] }
+zune-core = { version = "0.5", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Shared test helpers (rbs-test-support): the one GPU context of the test process, waits.
+rbs-test-support = { path = "../rbs-test-support", features = ["gpu"] }
+# Reference adapters of the capture and audio input ports (deterministic, no devices).
+rbs-capture-test = { path = "../rbs-capture-test" }
+rbs-audio-io-test = { path = "../rbs-audio-io-test" }
+rbs-media-decode-test = { path = "../rbs-media-decode-test" }
+# Deterministic text renderer (ADR-0129) for the text worker tests.
+rbs-text-test = { path = "../rbs-text-test" }
+# Allocation guard for the browser sound node's block path (no allocation on hot paths).
+allocation-counter = "0.8"
+# Browser sound node and feed benchmark (measure-performance skill).
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "browser_sound"
+harness = false
+
+[[bench]]
+name = "browser_picture"
+harness = false
+
+[[bench]]
+name = "guest_handoff"
+harness = false
+
+[[bench]]
+name = "clock_map"
+harness = false
+
+[lints]
+workspace = true
+
+# The Windows hardware check that wires real adapters (scene_sources) lives in
+# rbs-platform's examples, so this crate's tests never build an adapter.

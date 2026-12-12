@@ -1,0 +1,224 @@
+name: Release
+
+# Builds the download zips for one version and puts them on a draft GitHub release.
+# Started by hand only (Actions tab > Release > Run workflow). Nothing is published
+# until a maintainer opens the draft and presses Publish.
+#
+# Every zip comes from tools/package (the same script a maintainer runs locally),
+# which builds without the guest feature (ADR-0245). Builds are not code-signed:
+# Windows shows SmartScreen, macOS asks for right-click > Open on first start.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the leading v, for example 0.1.0-beta.1"
+        required: true
+        type: string
+      ref:
+        description: "Branch, tag or commit to build"
+        required: true
+        default: main
+        type: string
+      prerelease:
+        description: "Mark the release as a pre-release"
+        required: true
+        default: true
+        type: boolean
+      mac_intel:
+        description: "Also build macOS Intel (x64)"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  check:
+    name: check version and notes
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: version format
+        run: |
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' ||
+            { echo "::error::version '$VERSION' is not like 0.1.0 or 0.1.0-beta.1"; exit 1; }
+      - name: version matches Cargo.toml
+        run: |
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$cargo_version" = "$VERSION" ] ||
+            { echo "::error::Cargo.toml says $cargo_version; bump it to $VERSION first"; exit 1; }
+      - name: CHANGELOG has a section for this version
+        run: python3 .github/scripts/release-notes.py "$VERSION" CHANGELOG.md > notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bash .github/scripts/apt-install.sh "$RUNNER_TEMP/apt" --build-only
+      # The guest feature is off in a download build whatever RBS_GUESTS says (ADR-0245).
+      - name: guest switch test
+        run: cargo test -p rbs-app --lib guest_feature
+        env:
+          CARGO_BUILD_JOBS: 2
+
+  licences:
+    name: third-party licences
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about,cargo-deny
+      - name: licences allowed
+        run: cargo deny check bans licenses
+      - name: THIRD_PARTY_LICENSES.txt
+        run: |
+          cargo about generate --workspace --fail -c tools/release/about.toml \
+            tools/release/third-party-licenses.hbs > THIRD_PARTY_LICENSES.txt
+          cat tools/release/third-party-extra.txt >> THIRD_PARTY_LICENSES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: licences
+          path: THIRD_PARTY_LICENSES.txt
+
+  build:
+    name: build (${{ matrix.label }})
+    needs: [check, licences]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x64
+            os: windows-latest
+          - label: macos-arm64
+            os: macos-15
+          - label: macos-x64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - name: skip macOS Intel when not asked for
+        id: skip
+        shell: bash
+        run: |
+          if [ "${{ matrix.label }}" = macos-x64 ] && [ "${{ inputs.mac_intel }}" != true ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.skip.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+      # The package scripts put it in the zip beside LICENSE and NOTICE.
+      - if: steps.skip.outputs.skip != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: licences
+          path: .
+      - if: steps.skip.outputs.skip != 'true'
+        uses: dtolnay/rust-toolchain@stable
+      # The CEF browser runner needs cmake and ninja (tools/dev/README.md).
+      - if: steps.skip.outputs.skip != 'true' && runner.os == 'macOS'
+        run: brew install ninja
+      - if: steps.skip.outputs.skip != 'true' && runner.os == 'Windows'
+        run: choco install ninja --no-progress -y
+      # RBS.app is signed with a self-signed identity (tools/dev/macos-bundle.sh never
+      # signs ad hoc). With the MACOS_SIGN_P12 secret every release carries the same
+      # certificate, so macOS keeps camera and screen grants across updates; without it
+      # a fresh certificate is made for this run.
+      - if: steps.skip.outputs.skip != 'true' && runner.os == 'macOS'
+        name: signing keychain
+        env:
+          P12: ${{ secrets.MACOS_SIGN_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
+        run: |
+          kc="$RUNNER_TEMP/rbs-sign.keychain-db"
+          kpw=$(uuidgen)
+          security create-keychain -p "$kpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kpw" "$kc"
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          if [ -n "$P12" ]; then
+            printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
+            pass=$P12_PASSWORD
+          else
+            cat > "$RUNNER_TEMP/cert.cnf" <<'EOF'
+          [req]
+          distinguished_name = dn
+          x509_extensions = ext
+          prompt = no
+          [dn]
+          CN = RBS Release
+          [ext]
+          basicConstraints = critical, CA:false
+          keyUsage = critical, digitalSignature
+          extendedKeyUsage = critical, codeSigning
+          EOF
+            /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$RUNNER_TEMP/cert.cnf" \
+              -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" 2>/dev/null
+            pass=rbs
+            /usr/bin/openssl pkcs12 -export -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/cert.pem" \
+              -name "RBS Release" -passout pass:$pass -out "$RUNNER_TEMP/id.p12"
+          fi
+          security import "$RUNNER_TEMP/id.p12" -k "$kc" -P "$pass" -T /usr/bin/codesign >/dev/null
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kpw" "$kc" >/dev/null
+          rm -f "$RUNNER_TEMP/id.p12" "$RUNNER_TEMP/key.pem"
+          echo "RBS_SIGN_IDENTITY=RBS Release" >> "$GITHUB_ENV"
+      - if: steps.skip.outputs.skip != 'true' && runner.os == 'macOS'
+        name: package
+        run: tools/package/package.sh --version "$VERSION" --label "${{ matrix.label }}" --out dist
+      - if: steps.skip.outputs.skip != 'true' && runner.os == 'Windows'
+        name: package
+        shell: pwsh
+        run: .\tools\package\package.ps1 -Version $env:VERSION -Label '${{ matrix.label }}' -Out dist
+      - if: steps.skip.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zip-${{ matrix.label }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: [check, licences, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: create the draft and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.check.outputs.sha }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        shell: bash
+        run: |
+          tag="v$VERSION"
+          flags=(--draft --title "RBS $VERSION")
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          mapfile -t files < <(find out -type f \( -name '*.zip' -o -name '*.zip.sha256' -o -name 'THIRD_PARTY_LICENSES.txt' \))
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --notes-file out/notes/notes.md "${flags[@]}" "${files[@]}"
+          echo "Draft release $tag created. Open it on the Releases page and press Publish."

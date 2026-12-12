@@ -1,0 +1,133 @@
+// A projector window (ADR-0125): the program of a canvas, and nothing else. A video
+// call captures everything in the window, so it draws no text, control or border
+// over the picture (decision 5). The picture is a native layer the shell places over
+// the whole window; around it is the canvas's own black. The menu is native
+// (decision 6): the OS draws it in its own window, outside what is shared.
+//
+// The guest's Host view (`call`, ADR-0233 decision 2) is the exception: it is never
+// shared into a call, keeps its title bar, and has a control strip under the picture.
+// The strip is outside the picture's rectangle, so nothing is drawn over the picture;
+// the self-view tile in the picture's corner is a second native layer.
+
+import { Theme, Tokens } from "tokens.slint";
+import { NativeCommandMenu } from "context_menu.slint";
+import { Button, Checkbox } from "components.slint";
+import { IconName } from "base/types.slint";
+
+export component ProjectorWindow inherits Window {
+    // What the menu's commands act on: `canvas=main` or `canvas=vertical`.
+    in property <string> menu-target;
+    // The title sharing apps list the window by; never drawn (decision 5).
+    in property <string> window-title;
+    // No frame (Windows, decision 5). The toolkit applies `no-frame` to the OS window
+    // after it is made, so a frameless window asked for at creation alone got its
+    // caption back. macOS keeps its frame with a hidden, transparent title bar, which
+    // still resizes at the edges.
+    in property <bool> frameless;
+    // The guest's Host view: the control strip under the picture.
+    in property <bool> call;
+    // The self-view tile is on.
+    in property <bool> self-view: false;
+    // No picture from the host yet: the picture area says so.
+    in property <bool> waiting;
+    // Leave was pressed: the strip asks before the call ends.
+    in-out property <bool> confirm-leave;
+    // What this side sends, in words (ADR-0244 decision 9); empty before it is live.
+    in property <string> call-line;
+    callback self-view-toggled();
+    callback leave();
+    no-frame: root.frameless;
+    title: root.window-title;
+    background: Theme.projector-backdrop;
+    icon: @image-url("../assets/brand/icon-win-256.png");
+    menu := NativeCommandMenu {
+        context: "projector";
+        target: root.menu-target;
+    }
+
+    if root.call && root.waiting: Text {
+        y: 0;
+        height: root.height - Tokens.size-call-strip-h;
+        width: root.width;
+        text: @tr("Waiting for the host's picture…");
+        // The backdrop is black in every theme; white text stays readable on it.
+        color: Theme.text-on-live;
+        font-size: Tokens.type-body-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.call: Rectangle {
+        y: root.height - Tokens.size-call-strip-h;
+        height: Tokens.size-call-strip-h;
+        background: Theme.surface-raised;
+        HorizontalLayout {
+            padding-left: Tokens.space-3;
+            padding-right: Tokens.space-3;
+            spacing: Tokens.space-2;
+            alignment: space-between;
+            VerticalLayout {
+                alignment: center;
+                Checkbox {
+                    text: @tr("Show me");
+                    checked: root.self-view;
+                    toggled => { root.self-view-toggled(); }
+                }
+            }
+            if !root.confirm-leave && root.call-line != "": Text {
+                text: root.call-line;
+                color: Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            if !root.confirm-leave: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: @tr("Leave");
+                    lead: IconName.power;
+                    clicked => { root.confirm-leave = true; }
+                }
+            }
+            // Leave ends the call for the host too, so it asks first (U4, owner
+            // 2026-12-11); Stay has the focus, so a stray Enter does not leave.
+            if root.confirm-leave: HorizontalLayout {
+                spacing: Tokens.space-2;
+                accessible-role: groupbox;
+                accessible-label: @tr("Leave the call?");
+                init => { stay.focus(); }
+                Text {
+                    text: @tr("Leave the call?");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: @tr("Yes, leave");
+                        kind: "live";
+                        clicked => {
+                            root.confirm-leave = false;
+                            root.leave();
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    stay := Button {
+                        text: @tr("Stay");
+                        clicked => { root.confirm-leave = false; }
+                    }
+                }
+            }
+        }
+    }
+
+    // Opens the projector's menu at `x`, `y` (logical pixels in the window). The shell
+    // calls it on a right click, the Menu key or Shift+F10.
+    public function open-menu(x: length, y: length) {
+        menu.open({ x: x, y: y });
+    }
+}

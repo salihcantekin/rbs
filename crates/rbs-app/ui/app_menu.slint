@@ -1,0 +1,612 @@
+// The RBS menu (spec `ui-design-system.md`, "RBS menu"; mockup G's app menu): a
+// flyout from the RBS button with a search field, the menus as a column of
+// categories, the chosen menu's items in sections, the Output profile and Scene
+// collection in use and Settings. Every item is a command registry id (ADR-0050); Rust builds the rows
+// (`app_menu.rs`) when the menu opens or its view changes, so nothing is computed
+// while it is closed (P13).
+import { Theme, Tokens } from "tokens.slint";
+import { ScrollArea, Button, Icon, ListRow, MenuSurface, Tabs } from "components.slint";
+import { AppMenuRow, AppMenuPicker, AppMenus, IconName, Icons, OverlayCover, ContextMenus, Studio } from "base/types.slint";
+export { AppMenuRow, AppMenuPicker, AppMenus }
+
+// A category (one menu) in the left column.
+component CategoryRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback picked();
+    callback hovered();
+    property <bool> over: touch.has-hover;
+    changed over => { if self.over && !root.selected { root.hovered(); } }
+    height: Tokens.size-control-md;
+    border-radius: Tokens.radius-sm;
+    background: selected ? Theme.accent : touch.has-hover ? Theme.surface-raised : transparent;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-item-selected: selected;
+    accessible-action-default => { picked(); }
+    touch := TouchArea { clicked => { root.picked(); } }
+    HorizontalLayout {
+        padding-left: Tokens.space-2;
+        padding-right: Tokens.space-2;
+        spacing: Tokens.space-2;
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.text-inverse : Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon { name: IconName.chevron-right; ink: root.selected ? Theme.text-inverse : Theme.text-secondary; }
+        }
+    }
+}
+
+// A row of the item column: a ListRow on the menu's overlay surface (owner decision
+// 2026-11-13). The menu moves the current row with the keys, so the row takes no
+// focus of its own.
+component ItemRow inherits Rectangle {
+    in property <AppMenuRow> data;
+    in property <bool> current;
+    callback hovered();
+    callback activated();
+    height: row.height;
+    row := ListRow {
+        width: parent.width;
+        selectable: false;
+        on-overlay: true;
+        has-icon: true;
+        // A checked item shows its checkmark in its icon's place (spec, "Icons").
+        icon: data.kind == 5 ? IconName.chevron-left : data.checked ? IconName.check : Icons.named(data.icon);
+        icon-ink: !data.enabled ? Theme.text-disabled : data.checked ? Theme.accent : Theme.text-primary;
+        name: data.title;
+        note: data.value != "" ? data.value : data.shortcut;
+        note-beside: true;
+        // A disabled row can still be the current one (its reason shows below), so it
+        // keeps the pointer: hovering makes it current.
+        dimmed: !data.enabled;
+        selected: root.current;
+        accessible-name: data.kind == 4 && data.value != "" ? @tr("{}: {}", data.title, data.value) : data.title;
+        accessible-hint: data.reason;
+        changed hovered => { if self.hovered { root.hovered(); } }
+        activated => { if data.enabled { root.activated(); } }
+        VerticalLayout {
+            alignment: center;
+            width: Tokens.size-icon-box;
+            Icon { name: data.kind == 4 ? IconName.chevron-right : IconName.none; ink: Theme.text-secondary; }
+        }
+    }
+}
+
+// A picker in the bottom row: the Output profile or Scene collection in use, a dense
+// ghost Button with its icon; a click opens its choices in the item column.
+component PickerButton inherits Button {
+    in property <string> label;
+    kind: "ghost";
+    dense: true;
+    tooltip: label;
+    accessible-name: @tr("{}: {}", label, self.text);
+}
+
+// The flyout. The owner places it under the RBS button and shows it.
+// It is a layer of the main window (ADR-0094: a `PopupWindow` takes no keyboard focus),
+// instantiated only while `AppMenus.open`; the owner places it under the RBS button and
+// a click outside it closes it.
+export component AppMenu inherits Rectangle {
+    property <int> category;
+    property <string> picker;
+    property <string> picker-title;
+    property <[AppMenuRow]> shown;
+    property <int> current: -1;
+    // 0 the item column has the keys, 1 the category column.
+    property <int> column;
+    width: Tokens.size-app-menu-w;
+    height: surface.preferred-height;
+
+    // The content is made each time it opens: fill it then.
+    init => {
+        // One layer at a time (ADR-0137 decision 2): a drawn context menu gives way.
+        ContextMenus.close();
+        root.category = AppMenus.category;
+        AppMenus.prepare();
+        refresh();
+        AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height };
+    }
+    changed x => { AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+    changed y => { AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+    changed height => { AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+    // Focusing in `init` is too early (see MenuItem): once, after the first frame.
+    property <bool> focused-once;
+    Timer {
+        interval: 1ms; // literal: one-shot timer that fires after the first frame, not a design value
+        running: !root.focused-once;
+        triggered => { root.focused-once = true; query.focus(); }
+    }
+    function refresh() {
+        // The keys stay with the menu after a click (the field forwards what it
+        // does not use).
+        query.focus();
+        shown = AppMenus.rows(category, picker, query.text);
+        current = shown.length == 0 ? -1 : live(0) ? 0 : shown[0].down;
+    }
+    function live(i: int) -> bool {
+        return shown[i].kind == 1 || shown[i].kind == 4 || shown[i].kind == 5;
+    }
+    // Scrolls the item column so a row at `y` (`h` high) is in view.
+    function reveal(y: length, h: length) {
+        item-list.scroll-into-view(y, h);
+    }
+    function move(step: int) {
+        if column == 1 {
+            pick-category(Math.mod(category + step + AppMenus.categories.length, AppMenus.categories.length));
+            return;
+        }
+        if current < 0 { return; }
+        let next = step > 0 ? shown[current].down : shown[current].up;
+        if next >= 0 { current = next; }
+    }
+    function pick-category(i: int) {
+        category = i;
+        AppMenus.category = i;
+        picker = "";
+        query.text = "";
+        refresh();
+    }
+    // Shows a picker's choices in the item column, its menu chosen in the categories.
+    function open-picker(p: AppMenuPicker) {
+        if p.category < 0 { return; }
+        column = 0;
+        category = p.category;
+        AppMenus.category = p.category;
+        query.text = "";
+        picker = p.picker;
+        refresh();
+    }
+    function activate(i: int) {
+        if i < 0 || i >= shown.length || !shown[i].enabled { return; }
+        if shown[i].kind == 4 {
+            picker = shown[i].id;
+            refresh();
+        } else if shown[i].kind == 5 {
+            picker = "";
+            refresh();
+        } else if shown[i].kind == 1 {
+            AppMenus.run(shown[i].id);
+            AppMenus.open = false;
+        }
+    }
+    surface := MenuSurface {
+        width: root.width;
+        // Arrows, Return and Escape reach the menu before the search field; typing
+        // goes to the field.
+        keys := FocusScope {
+            capture-key-pressed(e) => {
+                if e.text == Key.DownArrow { move(1); return accept; }
+                if e.text == Key.UpArrow { move(-1); return accept; }
+                if e.text == Key.Return && column == 1 { column = 0; return accept; }
+                if e.text == Key.Return { activate(current); return accept; }
+                if e.text == Key.RightArrow && column == 0 && current >= 0 && shown[current].kind == 4 { activate(current); return accept; }
+                if e.text == Key.RightArrow && column == 1 { column = 0; return accept; }
+                if e.text == Key.LeftArrow && picker != "" { picker = ""; refresh(); return accept; }
+                if e.text == Key.LeftArrow && query.text == "" && column == 0 { column = 1; return accept; }
+                if e.text == Key.Escape {
+                    if picker != "" { picker = ""; refresh(); return accept; }
+                    AppMenus.open = false;
+                    return accept;
+                }
+                reject
+            }
+            VerticalLayout {
+                // Search (Ctrl/Cmd+K): every command, setting and panel.
+                Rectangle {
+                    height: Tokens.size-control-md + 2 * Tokens.space-2;
+                    Rectangle {
+                        x: Tokens.space-2;
+                        y: Tokens.space-2;
+                        width: parent.width - 2 * Tokens.space-2;
+                        height: Tokens.size-control-md;
+                        border-radius: Tokens.radius-sm;
+                        background: Theme.surface-raised;
+                        border-width: Tokens.size-border;
+                        border-color: query.has-focus ? Theme.border-focus : Theme.border-subtle;
+                        HorizontalLayout {
+                            padding-left: Tokens.space-2;
+                            padding-right: Tokens.space-2;
+                            spacing: Tokens.space-2;
+                            VerticalLayout { alignment: center; Icon { name: IconName.search; ink: Theme.text-secondary; } }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                Text {
+                                    visible: query.text == "";
+                                    x: 0;
+                                    width: parent.width;
+                                    text: @tr("Type a command, setting or panel");
+                                    color: Theme.text-secondary;
+                                    font-size: Tokens.type-body-size;
+                                    vertical-alignment: center;
+                                }
+                                query := TextInput {
+                                    width: parent.width;
+                                    color: Theme.text-primary;
+                                    font-size: Tokens.type-body-size;
+                                    vertical-alignment: center;
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-inverse;
+                                    text-cursor-width: Tokens.size-focus-ring;
+                                    accessible-label: @tr("Search commands, settings and panels");
+                                    edited => { column = 0; picker = ""; root.refresh(); }
+                                }
+                            }
+                            if AppMenus.search-shortcut != "": Rectangle {
+                                width: kbd.preferred-width + 2 * Tokens.space-1;
+                                height: Tokens.size-control-sm - Tokens.space-1;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: Tokens.radius-sm;
+                                border-width: Tokens.size-border;
+                                border-color: Theme.border-subtle;
+                                kbd := Text {
+                                    text: AppMenus.search-shortcut;
+                                    color: Theme.text-secondary;
+                                    font-size: Tokens.type-caption-size;
+                                    vertical-alignment: center;
+                                    horizontal-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: Tokens.size-border; background: Theme.border-subtle; }
+                HorizontalLayout {
+                    // The menus, as categories; hidden while search results show.
+                    if query.text == "": VerticalLayout {
+                        width: Tokens.size-app-menu-categories;
+                        padding: Tokens.space-1;
+                        spacing: Tokens.size-border;
+                        alignment: start;
+                        accessible-role: tab-list;
+                        accessible-label: @tr("Menus");
+                        for c[i] in AppMenus.categories: CategoryRow {
+                            text: c;
+                            selected: i == root.category;
+                            picked => { root.column = 0; root.pick-category(i); }
+                            // Hovering shows the menu: it only rebuilds the rows of an open menu.
+                            hovered => { root.column = 0; root.pick-category(i); }
+                        }
+                    }
+                    if query.text == "": Rectangle { width: Tokens.size-border; background: Theme.border-subtle; }
+                    item-list := ScrollArea {
+                        height: min(rows.preferred-height, Tokens.size-app-menu-list-h);
+                        content-height: rows.preferred-height;
+                        rows := VerticalLayout {
+                            padding: Tokens.space-1;
+                            // The bar sits in the trailing padding (ScrollArea).
+                            padding-right: max(0px, Tokens.space-1 - item-list.bar-room);
+                            spacing: Tokens.size-border;
+                            alignment: start;
+                            accessible-role: list;
+                            if root.shown.length == 0: Text {
+                                height: Tokens.size-control-md;
+                                x: Tokens.space-2;
+                                text: query.text == "" ? "" : @tr("No command matches “{}”.", query.text);
+                                color: Theme.text-secondary;
+                                font-size: Tokens.type-body-size;
+                                vertical-alignment: center;
+                            }
+                            for r[i] in root.shown: Rectangle {
+                                height: r.kind == 2 ? Tokens.size-control-sm : r.kind == 3 ? Tokens.space-2 : Tokens.size-control-md;
+                                Rectangle {
+                                    visible: r.kind == 3;
+                                    y: (parent.height - self.height) / 2;
+                                    x: Tokens.space-2;
+                                    width: parent.width - 2 * Tokens.space-2;
+                                    height: Tokens.size-border;
+                                    background: Theme.border-subtle;
+                                }
+                                Text {
+                                    visible: r.kind == 2;
+                                    x: Tokens.space-2;
+                                    y: parent.height - self.height;
+                                    text: r.title.to-uppercase();
+                                    color: Theme.text-secondary;
+                                    font-size: Tokens.type-caption-size;
+                                    font-weight: Tokens.type-label-weight;
+                                    accessible-role: text;
+                                    accessible-label: r.title;
+                                }
+                                if r.kind == 1 || r.kind == 4 || r.kind == 5: ItemRow {
+                                    width: parent.width;
+                                    data: r;
+                                    current: i == root.current && root.column == 0;
+                                    // The current row stays in view as the keys move it.
+                                    changed current => { if self.current { root.reveal(parent.y, parent.height); } }
+                                    hovered => { root.column = 0; root.current = i; }
+                                    activated => { root.activate(i); }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Why the current item is disabled (ADR-0050 decision 4).
+                // The line is always there, so the panel keeps its height while the pointer moves.
+                Text {
+                    x: Tokens.space-3;
+                    height: Tokens.size-control-sm;
+                    text: current >= 0 && current < shown.length ? shown[current].reason : "";
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    vertical-alignment: center;
+                }
+                Rectangle { height: Tokens.size-border; background: Theme.border-subtle; }
+                HorizontalLayout {
+                    height: Tokens.size-control-md + 2 * Tokens.space-2;
+                    padding-left: Tokens.space-3;
+                    padding-right: Tokens.space-2;
+                    spacing: Tokens.space-2;
+                    if Studio.profile-name != "": VerticalLayout {
+                        alignment: center;
+                        PickerButton {
+                            lead: IconName.sliders;
+                            label: @tr("Output profile");
+                            text: Studio.profile-name;
+                            enabled: AppMenus.profile-picker.category >= 0;
+                            clicked => { root.open-picker(AppMenus.profile-picker); }
+                        }
+                    }
+                    if Studio.collection-name != "": VerticalLayout {
+                        alignment: center;
+                        PickerButton {
+                            lead: IconName.folder;
+                            label: @tr("Scene collection");
+                            text: Studio.collection-name;
+                            enabled: AppMenus.collection-picker.category >= 0;
+                            clicked => { root.open-picker(AppMenus.collection-picker); }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            kind: "ghost";
+                            dense: true;
+                            lead: IconName.gear;
+                            text: @tr("Settings");
+                            hint: AppMenus.settings-shortcut;
+                            clicked => { AppMenus.run("ui.settings.open"); AppMenus.open = false; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Floating VS Code-style Command Palette: runs studio, selected-source, scene, panel,
+// and settings commands directly from the command registry without opening the RBS menu.
+export component CommandPalette inherits Rectangle {
+    property <[AppMenuRow]> shown;
+    property <int> current: -1;
+    // 0 Commands (default), 1 Settings, 2 All.
+    property <int> scope: 0;
+    property <string> scope-key: scope == 0 ? "__palette_commands" : scope == 1 ? "__palette_settings" : "__palette_all";
+    width: Tokens.size-app-menu-w;
+    height: surface.preferred-height;
+
+    init => {
+        ContextMenus.close();
+        AppMenus.prepare();
+        refresh();
+        AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height };
+    }
+    changed x => { AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+    changed y => { AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+    changed height => { AppMenus.cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+
+    property <bool> focused-once;
+    Timer {
+        interval: 1ms; // literal: one-shot timer that fires after the first frame, not a design value
+        running: !root.focused-once;
+        triggered => {
+            root.focused-once = true;
+            query.focus();
+        }
+    }
+
+    function first-live() -> int {
+        if shown.length == 0 { return -1; }
+        if shown[0].kind == 1 || shown[0].kind == 4 || shown[0].kind == 5 { return 0; }
+        return shown[0].down;
+    }
+
+    function refresh() {
+        query.focus();
+        shown = AppMenus.rows(0, root.scope-key, query.text);
+        current = first-live();
+    }
+
+    function move(step: int) {
+        if current < 0 {
+            current = first-live();
+            return;
+        }
+        let next = step > 0 ? shown[current].down : shown[current].up;
+        if next >= 0 { current = next; }
+    }
+
+    function activate(i: int) {
+        if i < 0 || i >= shown.length { return; }
+        if !shown[i].enabled { return; }
+        AppMenus.run(shown[i].id);
+        AppMenus.palette-open = false;
+    }
+
+    surface := MenuSurface {
+        width: parent.width;
+        // Capture arrows, Return and Escape before TextInput consumes them.
+        keys := FocusScope {
+            capture-key-pressed(e) => {
+                if e.text == Key.Escape {
+                    if query.text != "" {
+                        query.text = "";
+                        root.refresh();
+                    } else {
+                        AppMenus.palette-open = false;
+                    }
+                    return accept;
+                }
+                if e.text == Key.DownArrow {
+                    root.move(1);
+                    return accept;
+                }
+                if e.text == Key.UpArrow {
+                    root.move(-1);
+                    return accept;
+                }
+                if e.text == Key.Return {
+                    root.activate(current);
+                    return accept;
+                }
+                reject
+            }
+            VerticalLayout {
+                // Command prompt input row.
+                Rectangle {
+                    height: Tokens.size-control-lg + 2 * Tokens.space-2;
+                    Rectangle {
+                        x: Tokens.space-2;
+                        y: Tokens.space-2;
+                        width: parent.width - 2 * Tokens.space-2;
+                        height: Tokens.size-control-lg;
+                        border-radius: Tokens.radius-md;
+                        background: Theme.surface-sunken;
+                        border-width: Tokens.size-border;
+                        border-color: query.has-focus ? Theme.border-focus : Theme.border-subtle;
+                        HorizontalLayout {
+                            padding-left: Tokens.space-2;
+                            padding-right: Tokens.space-2;
+                            spacing: Tokens.space-2;
+                            VerticalLayout {
+                                alignment: center;
+                                Icon { name: IconName.search; ink: Theme.accent; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                Text {
+                                    visible: query.text == "";
+                                    x: 0;
+                                    width: parent.width;
+                                    text: @tr("Run a command, switch scene, or open settings…");
+                                    color: Theme.text-secondary;
+                                    font-size: Tokens.type-body-size;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                query := TextInput {
+                                    width: parent.width;
+                                    color: Theme.text-primary;
+                                    font-size: Tokens.type-body-size;
+                                    vertical-alignment: center;
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-inverse;
+                                    text-cursor-width: Tokens.size-focus-ring;
+                                    accessible-label: @tr("Command palette");
+                                    edited => { root.refresh(); }
+                                }
+                            }
+                            if AppMenus.search-shortcut != "": Rectangle {
+                                width: kbd.preferred-width + 2 * Tokens.space-1;
+                                height: Tokens.size-control-sm - Tokens.space-1;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: Tokens.radius-sm;
+                                border-width: Tokens.size-border;
+                                border-color: Theme.border-subtle;
+                                kbd := Text {
+                                    text: AppMenus.search-shortcut;
+                                    color: Theme.text-secondary;
+                                    font-size: Tokens.type-caption-size;
+                                    vertical-alignment: center;
+                                    horizontal-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+                // Filter tabs: Commands (default), Settings, All.
+                HorizontalLayout {
+                    padding-left: Tokens.space-2;
+                    padding-right: Tokens.space-2;
+                    padding-bottom: Tokens.space-2;
+                    Tabs {
+                        label: @tr("Command palette filter");
+                        options: [@tr("Commands"), @tr("Settings"), @tr("All")];
+                        index: root.scope;
+                        selected(i) => {
+                            root.scope = i;
+                            root.refresh();
+                        }
+                    }
+                }
+                Rectangle { height: Tokens.size-border; background: Theme.border-subtle; }
+                // Matching commands list.
+                scroll := ScrollArea {
+                    width: parent.width;
+                    height: min(Tokens.size-app-menu-list-h, max(Tokens.size-control-lg * 2, list.preferred-height));
+                    content-height: list.preferred-height;
+                    list := VerticalLayout {
+                        padding: Tokens.space-1;
+                        spacing: Tokens.size-border;
+                        alignment: start;
+                        if shown.length == 0: Rectangle {
+                            height: Tokens.size-control-lg * 2;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: @tr("No matching commands");
+                                color: Theme.text-secondary;
+                                font-size: Tokens.type-body-size;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        for r[i] in shown: row := ItemRow {
+                            data: r;
+                            current: i == root.current;
+                            changed current => {
+                                if self.current { scroll.scroll-into-view(self.y, self.height); }
+                            }
+                            hovered => { root.current = i; }
+                            activated => { root.activate(i); }
+                        }
+                    }
+                }
+                Rectangle { height: Tokens.size-border; background: Theme.border-subtle; }
+                // Quiet footer hint.
+                Rectangle {
+                    height: Tokens.size-control-sm + Tokens.space-1;
+                    HorizontalLayout {
+                        padding-left: Tokens.space-3;
+                        padding-right: Tokens.space-3;
+                        spacing: Tokens.space-3;
+                        Text {
+                            text: @tr("Enter to run · Up/Down to select · Esc to close");
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The RBS button at the start of the toolbar row: opens the RBS menu (a library
+// Button in its menu form, with the app's mark).
+export component AppMenuButton inherits Button {
+    brand: true;
+    menu: true;
+    text: "RBS"; // tr: none (the product name)
+    accessible-name: @tr("RBS menu");
+    description: @tr("Every command, with search");
+}

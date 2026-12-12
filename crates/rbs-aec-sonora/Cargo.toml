@@ -1,0 +1,26 @@
+[package]
+name = "rbs-aec-sonora"
+description = "Echo canceller adapter for RBS on sonora, a pure-Rust port of WebRTC's AEC3 (ADR-0207)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rbs-aec = { path = "../rbs-aec" }
+# Pure Rust, BSD-3-Clause. Only its echo canceller is switched on.
+sonora = { version = "=0.3.0", default-features = false }
+
+[dev-dependencies]
+rbs-aec = { path = "../rbs-aec", features = ["conformance"] }
+allocation-counter = "0.8"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "aec"
+harness = false
+
+[lints]
+workspace = true

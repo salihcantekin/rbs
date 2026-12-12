@@ -1,0 +1,147 @@
+// The Automation panel (ADR-0200 phase 2, proposal approved 2026-12-03): the rules of
+// the scene collection in use. A title row says whether automation runs and holds
+// Pause or Resume and Add rule; each rule is a small card with its name, an on/off
+// switch, a one-line summary, what last happened to it, an edit button and its menu
+// (Run now, Rule on, Remove rule).
+import { Theme, Tokens } from "tokens.slint";
+import { StatusLine, IconButton, EmptyState, ScrollArea, Icon, MenuArea, Toggle } from "components.slint";
+import { CommandMenu } from "context_menu.slint";
+import { Automation, IconName } from "base/types.slint";
+
+export component AutomationPanel inherits Rectangle {
+    background: Theme.surface-raised;
+    if Automation.rules.length == 0: EmptyState {
+        width: parent.width;
+        height: parent.height;
+        title: @tr("No rules yet");
+        message: @tr("Rules switch scenes or start recording for you.");
+        action: Automation.ready ? @tr("Add rule") : "";
+        act => { Automation.add(); }
+    }
+    if Automation.rules.length > 0: area := ScrollArea {
+        width: parent.width;
+        height: parent.height;
+        content-height: list.preferred-height;
+        focusable: true;
+        list := VerticalLayout {
+            padding: Tokens.size-panel-pad;
+            padding-right: max(0px, Tokens.size-panel-pad - area.bar-room);
+            spacing: Tokens.size-field-gap;
+            alignment: start;
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                if Automation.by-limit: StatusLine {
+                    horizontal-stretch: 1;
+                    tone: 2;
+                    text: Automation.state-text;
+                }
+                if !Automation.by-limit: Text {
+                    text: Automation.state-text;
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+                IconButton {
+                    icon: Automation.paused ? IconName.play : IconName.pause;
+                    name: Automation.paused ? @tr("Resume automation") : @tr("Pause automation");
+                    enabled: Automation.ready;
+                    clicked => { Automation.pause(!Automation.paused); }
+                }
+                IconButton {
+                    icon: IconName.plus;
+                    name: @tr("Add rule");
+                    enabled: Automation.ready;
+                    clicked => { Automation.add(); }
+                }
+            }
+            Rectangle {
+                height: Tokens.size-border;
+                background: Theme.border-subtle;
+            }
+            // Each rule is its own small card (owner, 2026-12-03): name and switch on
+            // top, what it does under them, then what last happened and its buttons.
+            for r in Automation.rules: Rectangle {
+                border-width: Tokens.size-border;
+                border-color: Theme.border-subtle;
+                border-radius: Tokens.radius-md;
+                menu := CommandMenu {
+                    width: 0px;
+                    height: 0px;
+                    context: "automation-rule";
+                    target: "id=" + r.id;
+                }
+                // Right-click opens the rule's menu; a double click edits it.
+                MenuArea {
+                    menu-at(x, y) => { menu.open({ x: x, y: y }); }
+                    double-clicked => { if Automation.ready { Automation.edit(r.id); } }
+                }
+                VerticalLayout {
+                    padding: Tokens.space-3;
+                    spacing: Tokens.space-1;
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        if r.problem: VerticalLayout {
+                            alignment: center;
+                            Icon { name: IconName.warning; ink: Theme.state-warning; }
+                        }
+                        Text {
+                            text: r.name;
+                            color: r.enabled ? Theme.text-primary : Theme.text-secondary;
+                            font-size: Tokens.type-body-size;
+                            font-weight: Tokens.type-title-weight;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        Toggle {
+                            label: r.enabled ? @tr("Turn {} off", r.name) : @tr("Turn {} on", r.name);
+                            checked: r.enabled;
+                            enabled: Automation.ready;
+                            toggled(on) => { Automation.set-enabled(r.id, on); }
+                        }
+                    }
+                    Text {
+                        text: r.summary;
+                        color: Theme.text-secondary;
+                        font-size: Tokens.type-caption-size;
+                        wrap: word-wrap;
+                    }
+                    Rectangle {
+                        height: Tokens.size-border;
+                        background: Theme.border-subtle;
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        // When it last ran and who saved it, when a token did (ADR-0200
+                        // decision 5); a problem says why it did not run, in plain
+                        // words, and the edit button fixes it (U9).
+                        Text {
+                            text: r.problem ? r.status
+                                : r.author == "" ? r.status
+                                : r.status == "" ? @tr("by {}", r.author)
+                                : @tr("{} · by {}", r.status, r.author);
+                            color: r.problem ? Theme.text-primary : Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                        IconButton {
+                            icon: IconName.pencil;
+                            name: @tr("Edit {}", r.name);
+                            enabled: Automation.ready;
+                            clicked => { Automation.edit(r.id); }
+                        }
+                        more := IconButton {
+                            icon: IconName.more;
+                            name: @tr("More for {}", r.name);
+                            clicked => { menu.open-from({ x: more.absolute-position.x - menu.absolute-position.x, y: more.absolute-position.y - menu.absolute-position.y + more.height }, more.width, more.height); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

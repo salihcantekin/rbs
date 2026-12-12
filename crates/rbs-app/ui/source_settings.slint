@@ -1,0 +1,1044 @@
+// The Source settings window (ADR-0077 decision 5): a floating, non-modal window for the
+// settings of one source that the Properties panel does not carry: a camera's mode and
+// frame rate, a screen's or window's frame rate and cursor. Apply sends the choice and
+// keeps the window; OK sends it and closes; Cancel closes. The choice is a draft until
+// then. The preview and the main window stay usable while it is open.
+import { Theme, Tokens } from "tokens.slint";
+import { Button, DialogActions, Select, Toggle, OverlayHost, NumberField, SettingRow, SegmentedControl } from "components.slint";
+import { SettingsCard } from "settings.slint";
+import { BrowserFields } from "browser_fields.slint";
+import { Studio, SourceSettingsData, WindowAreaData, IconName } from "base/types.slint";
+import { Sources } from "base/sources.slint";
+import { Outputs } from "base/outputs.slint";
+
+// One resize/move handle on the capture-region preview (matches preview canvas marks).
+component CaptureRegionHandle inherits Rectangle {
+    in property <float> center-x;
+    in property <float> center-y;
+    property <float> half: 4.0; // literal: mirrors rbs_ui::transform::HANDLE_SIZE / 2
+    x: (center-x - half) * 1px;
+    y: (center-y - half) * 1px;
+    width: 8px; // literal: mirrors rbs_ui::transform::HANDLE_SIZE
+    height: 8px; // literal: mirrors rbs_ui::transform::HANDLE_SIZE
+    background: Theme.surface-raised;
+    border-width: Tokens.size-border;
+    border-color: Theme.accent;
+}
+
+export component SourceSettingsWindow inherits Window {
+    default-font-family: Theme.font-family;
+    default-font-size: Tokens.type-body-size;
+    title: @tr("{}: Source settings", d.name);
+    icon: @image-url("../assets/brand/icon-win-256.png");
+    preferred-width: Tokens.size-floating-w;
+    // The host sizes the window to `fit-height` (it opens at that size and follows
+    // the content until the user resizes it); this is only the size before that,
+    // the least, so opening never makes it taller than its content (window_place).
+    preferred-height: Tokens.size-floating-min-h;
+    min-width: Tokens.size-menu-md;
+    min-height: Tokens.size-floating-min-h;
+    background: Theme.surface-base;
+    // Escape or Cancel: the window closes without sending anything.
+    callback dismiss();
+    // The height the content asks for changed; the host sizes the window to it.
+    callback fit-changed();
+    // True once the host answered with this source's settings.
+    out property <bool> loaded: d.id >= 0;
+    // The window height that shows everything without scrolling, between the
+    // floating window bounds. The region preview counts at its preferred height,
+    // so the value does not depend on the window's own height.
+    out property <length> fit-height: clamp(
+        Tokens.size-panel-pad * 2 + Tokens.size-section-gap + actions.preferred-height
+            + body.preferred-height
+            - (root.cap-has ? root.region-preview-h - Tokens.size-target-preview-h : 0px),
+        Tokens.size-floating-min-h,
+        Tokens.size-floating-max-h);
+    // The height the host last sized the window to; the preview takes what the user
+    // adds to (or takes from) it.
+    in property <length> fitted-height: root.height;
+    changed fit-height => { root.fit-changed(); }
+    forward-focus: keys;
+    // What the host answered (empty while it has not).
+    property <SourceSettingsData> d: Sources.source-settings.length > 0 ? Sources.source-settings[0] : {
+        id: -1, name: "", kind-code: -1, modes: [], mode-labels: [], mode-index: -1, rates: [], rate-index: -1,
+        has-cursor: false, cursor: true, cap-has: false, cap-l: 0, cap-t: 0, cap-r: 0, cap-b: 0,
+        chrome-on: false, chrome-t: 0, chrome-r: 0, chrome-b: 0, chrome-l: 0, chrome-fill: 0, has-work-rect: false,
+        pic-w: 0, pic-h: 0, has-region-preview: false, region-preview: @image-url("../assets/brand/icon-win-256.png"),
+        has-color: false, color-matrix: 0, color-range: 0, has-menu-bar: false, menu-bar: false, has-window-shadows: false, window-shadows: true, hidden: false, can-show: false, load: 0, has-item: false, crop-l: 0, crop-t: 0, crop-r: 0, crop-b: 0
+    };
+    // A browser source: the window shows its Page fields, which apply at once.
+    property <bool> browser: Sources.browser-props.on && Sources.browser-props.id == d.id;
+    // The draft.
+    in-out property <int> mode-index: -1;
+    in-out property <int> rate-index: -1;
+    in-out property <bool> cursor: true;
+    // An application's menu bar and window shadows (ADR-0212).
+    in-out property <bool> menu-bar: false;
+    in-out property <bool> window-shadows: true;
+    // A camera's colour choice (ADR-0175): 0 Automatic, then Rec. 709 / Rec. 601 and
+    // Limited / Full.
+    in-out property <int> color-matrix: 0;
+    in-out property <int> color-range: 0;
+    // The visible area has two stored values (ADR-0204): the source's region
+    // (scope 0, Everywhere) and this scene's crop (scope 1). The drag code edits the
+    // `cap-*` quad of the chosen scope; the other scope's quad waits in `alt-*`.
+    in-out property <int> scope: 0;
+    in-out property <bool> alt-has: false;
+    in-out property <int> alt-l: 0;
+    in-out property <int> alt-t: 0;
+    in-out property <int> alt-r: 0;
+    in-out property <int> alt-b: 0;
+    in-out property <bool> cap-has: false;
+    in-out property <int> cap-l: 0;
+    in-out property <int> cap-t: 0;
+    in-out property <int> cap-r: 0;
+    in-out property <int> cap-b: 0;
+    in-out property <bool> chrome-on: false;
+    in-out property <int> chrome-t: 0;
+    in-out property <int> chrome-r: 0;
+    in-out property <int> chrome-b: 0;
+    in-out property <int> chrome-l: 0;
+    in-out property <int> chrome-fill: 0;
+    // Simple chrome UI: one edge + thickness (ADR-0104 still stores four insets).
+    // 0 top, 1 right, 2 bottom, 3 left. Windows taskbar defaults to bottom.
+    in-out property <int> chrome-edge: 2;
+    in-out property <int> chrome-thickness: 48;
+    // Region drag on the preview (widget px → full-capture insets). Grip 0–7 handles, 8 move.
+    property <bool> region-dragging: false;
+    property <int> region-grip: -1;
+    property <float> region-drag-mx0: 0;
+    property <float> region-drag-my0: 0;
+    property <int> region-start-l: 0;
+    property <int> region-start-t: 0;
+    property <int> region-start-r: 0;
+    property <int> region-start-b: 0;
+    // Live size of `preview-host` (bound below). Stale values misalign the crop frame.
+    property <float> preview-w-px: 1;
+    property <float> preview-h-px: 1;
+    // True while the pointer is down on the region preview (blocks Flickable scroll).
+    property <bool> region-pointer-down: false;
+    // What the preview draws, for tests: the preview box and the selection over it.
+    out property <length> shown-preview-w: root.preview-w-px * 1px;
+    out property <length> shown-preview-h: root.preview-h-px * 1px;
+    out property <length> shown-area-w: (root.region-sel-x1 - root.region-sel-x0) * 1px;
+    out property <length> shown-area-h: (root.region-sel-y1 - root.region-sel-y0) * 1px;
+    property <float> region-sel-x0: root.cap-preview-x(root.cap-l);
+    property <float> region-sel-y0: root.cap-preview-y(root.cap-t);
+    property <float> region-sel-x1: root.cap-preview-x-right(root.cap-r);
+    property <float> region-sel-y1: root.cap-preview-y-bottom(root.cap-b);
+    function region-handle-reach() -> float {
+        8.0 // literal: mirrors rbs_ui::transform::HANDLE_REACH
+    }
+    function region-handle-half() -> float {
+        4.0 // literal: mirrors rbs_ui::transform::HANDLE_SIZE / 2
+    }
+    function region-hx(g: int) -> float {
+        if g == 0 || g == 6 || g == 7 { return root.region-sel-x0; }
+        if g == 2 || g == 3 || g == 4 { return root.region-sel-x1; }
+        return (root.region-sel-x0 + root.region-sel-x1) * 0.5;
+    }
+    function region-hy(g: int) -> float {
+        if g == 0 || g == 1 || g == 2 { return root.region-sel-y0; }
+        if g == 4 || g == 5 || g == 6 { return root.region-sel-y1; }
+        return (root.region-sel-y0 + root.region-sel-y1) * 0.5;
+    }
+    property <int> region-pick-grip: -1;
+    property <float> region-pick-best: 9.0;
+    function region-pointer-in-sel(mx: float, my: float) -> bool {
+        mx >= root.region-sel-x0 && mx <= root.region-sel-x1 && my >= root.region-sel-y0 && my <= root.region-sel-y1
+    }
+    function region-grip-consider(g: int, mx: float, my: float) {
+        let d = max(Math.abs(mx - root.region-hx(g)), Math.abs(my - root.region-hy(g)));
+        if d <= root.region-handle-reach() && d < root.region-pick-best {
+            root.region-pick-best = d;
+            root.region-pick-grip = g;
+        }
+    }
+    function region-grip-at(mx: float, my: float) -> int {
+        if !root.cap-has && !root.region-dragging { return -1; }
+        root.region-pick-best = root.region-handle-reach() + 1.0;
+        root.region-pick-grip = -1;
+        root.region-grip-consider(0, mx, my);
+        root.region-grip-consider(1, mx, my);
+        root.region-grip-consider(2, mx, my);
+        root.region-grip-consider(3, mx, my);
+        root.region-grip-consider(4, mx, my);
+        root.region-grip-consider(5, mx, my);
+        root.region-grip-consider(6, mx, my);
+        root.region-grip-consider(7, mx, my);
+        if root.region-pick-grip >= 0 { return root.region-pick-grip; }
+        return root.region-pointer-in-sel(mx, my) ? 8 : -1;
+    }
+    function region-clamp-insets() {
+        if d.pic-w <= 0 || d.pic-h <= 0 { return; }
+        root.cap-l = max(0, min(root.cap-l, d.pic-w - 1));
+        root.cap-t = max(0, min(root.cap-t, d.pic-h - 1));
+        root.cap-r = max(0, min(root.cap-r, d.pic-w - 1));
+        root.cap-b = max(0, min(root.cap-b, d.pic-h - 1));
+        if root.cap-l + root.cap-r >= d.pic-w {
+            let over = root.cap-l + root.cap-r - (d.pic-w - 1);
+            if root.cap-l >= over {
+                root.cap-l = root.cap-l - over;
+            } else {
+                root.cap-r = d.pic-w - 1 - root.cap-l;
+            }
+        }
+        if root.cap-t + root.cap-b >= d.pic-h {
+            let over = root.cap-t + root.cap-b - (d.pic-h - 1);
+            if root.cap-t >= over {
+                root.cap-t = root.cap-t - over;
+            } else {
+                root.cap-b = d.pic-h - 1 - root.cap-t;
+            }
+        }
+    }
+    // A typed edge, in capture pixels: it stops one pixel short of the opposite edge,
+    // so a number past the picture never turns the rectangle inside out.
+    public function type-edge(edge: int, v: float) {
+        let n = max(0, round(v));
+        let known = d.pic-w > 0 && d.pic-h > 0;
+        if edge == 0 { root.cap-l = known ? min(n, max(0, d.pic-w - root.cap-r - 1)) : n; }
+        if edge == 1 { root.cap-r = known ? min(n, max(0, d.pic-w - root.cap-l - 1)) : n; }
+        if edge == 2 { root.cap-t = known ? min(n, max(0, d.pic-h - root.cap-b - 1)) : n; }
+        if edge == 3 { root.cap-b = known ? min(n, max(0, d.pic-h - root.cap-t - 1)) : n; }
+        root.forget-picks();
+    }
+    function region-cancel-drag() {
+        if root.region-dragging {
+            root.cap-l = root.region-start-l;
+            root.cap-t = root.region-start-t;
+            root.cap-r = root.region-start-r;
+            root.cap-b = root.region-start-b;
+        }
+        root.region-pointer-down = false;
+        root.region-dragging = false;
+        root.region-grip = -1;
+    }
+    function region-apply-grip(mx: float, my: float) {
+        if d.pic-w <= 0 || d.pic-h <= 0 || root.preview-scale() <= 0 { return; }
+        let sc = root.preview-scale();
+        let ox = root.preview-ox();
+        let oy = root.preview-oy();
+        if root.region-grip == 8 {
+            let dx = round((mx - root.region-drag-mx0) / sc);
+            let dy = round((my - root.region-drag-my0) / sc);
+            let w = d.pic-w - root.region-start-l - root.region-start-r;
+            let h = d.pic-h - root.region-start-t - root.region-start-b;
+            let nl = max(0, min(root.region-start-l + dx, d.pic-w - w));
+            let nt = max(0, min(root.region-start-t + dy, d.pic-h - h));
+            root.cap-l = nl;
+            root.cap-r = d.pic-w - w - nl;
+            root.cap-t = nt;
+            root.cap-b = d.pic-h - h - nt;
+            return;
+        }
+        if root.region-grip == 0 || root.region-grip == 6 || root.region-grip == 7 {
+            root.cap-l = min(max(0, round((mx - ox) / sc)), d.pic-w - root.cap-r - 1);
+        }
+        if root.region-grip == 2 || root.region-grip == 3 || root.region-grip == 4 {
+            root.cap-r = min(max(0, d.pic-w - round((mx - ox) / sc)), d.pic-w - root.cap-l - 1);
+        }
+        if root.region-grip == 0 || root.region-grip == 1 || root.region-grip == 2 {
+            root.cap-t = min(max(0, round((my - oy) / sc)), d.pic-h - root.cap-b - 1);
+        }
+        if root.region-grip == 4 || root.region-grip == 5 || root.region-grip == 6 {
+            root.cap-b = min(max(0, d.pic-h - round((my - oy) / sc)), d.pic-h - root.cap-t - 1);
+        }
+    }
+    function cap-preview-x(left: int) -> float {
+        root.preview-ox() + left * root.preview-scale();
+    }
+    function cap-preview-y(top: int) -> float {
+        root.preview-oy() + top * root.preview-scale();
+    }
+    function cap-preview-x-right(right: int) -> float {
+        root.preview-ox() + (max(1, d.pic-w) - right) * root.preview-scale();
+    }
+    function cap-preview-y-bottom(bottom: int) -> float {
+        root.preview-oy() + (max(1, d.pic-h) - bottom) * root.preview-scale();
+    }
+    function preview-scale() -> float {
+        max(0.001, min(root.preview-w-px / max(1., d.pic-w), root.preview-h-px / max(1., d.pic-h)));
+    }
+    function preview-ox() -> float {
+        (root.preview-w-px - max(1., d.pic-w) * root.preview-scale()) * 0.5;
+    }
+    function preview-oy() -> float {
+        (root.preview-h-px - max(1., d.pic-h) * root.preview-scale()) * 0.5;
+    }
+    property <bool> camera: d.kind-code == 3;
+    property <bool> capture-kind: d.kind-code >= 0 && d.kind-code <= 3;
+    property <bool> display: d.kind-code == 0;
+    // The rates of the chosen mode for a camera; a screen's and window's own list.
+    property <[string]> rates: camera ? (mode-index >= 0 && mode-index < d.modes.length ? d.modes[mode-index].rates : []) : d.rates;
+    property <[string]> chrome-edge-labels: [@tr("Top"), @tr("Right"), @tr("Bottom"), @tr("Left")];
+    property <[string]> chrome-fill-labels: [@tr("Cover"), @tr("Fit")];
+    function pick-chrome-edge(t: int, r: int, b: int, l: int) -> int {
+        // No insets yet: Windows taskbar defaults to the bottom edge.
+        if t == 0 && r == 0 && b == 0 && l == 0 { return 2; }
+        // Strict greater-than so a tie does not prefer Top; bottom wins ties.
+        if t > r && t > b && t > l { return 0; }
+        if r > b && r > l && r > t { return 1; }
+        if b >= t && b >= r && b >= l { return 2; }
+        return 3;
+    }
+    // The preview opens at its preferred height and takes what the user adds to the
+    // window's fitted height (layout stretch alone was ignored inside the Flickable).
+    property <length> region-preview-h: max(
+        Tokens.size-target-preview-min-h,
+        Tokens.size-target-preview-h + root.height - root.fitted-height
+    );
+    function chrome-edge-thickness(edge: int, t: int, r: int, b: int, l: int) -> int {
+        if edge == 0 { return t; }
+        if edge == 1 { return r; }
+        if edge == 2 { return b; }
+        return l;
+    }
+    function write-chrome-from-edge() {
+        root.chrome-t = 0;
+        root.chrome-r = 0;
+        root.chrome-b = 0;
+        root.chrome-l = 0;
+        if root.chrome-edge == 0 { root.chrome-t = root.chrome-thickness; }
+        if root.chrome-edge == 1 { root.chrome-r = root.chrome-thickness; }
+        if root.chrome-edge == 2 { root.chrome-b = root.chrome-thickness; }
+        if root.chrome-edge == 3 { root.chrome-l = root.chrome-thickness; }
+    }
+    // A new answer of the host resets the draft; a later picture, window list or
+    // hidden note for the same answer keeps what the user changed.
+    property <int> load: d.id < 0 ? -1 : d.load;
+    changed load => {
+        root.mode-index = d.mode-index;
+        root.rate-index = d.rate-index;
+        root.cursor = d.cursor;
+        root.menu-bar = d.menu-bar;
+        root.window-shadows = d.window-shadows;
+        root.color-matrix = d.color-matrix;
+        root.color-range = d.color-range;
+        root.cap-has = d.cap-has;
+        root.cap-l = d.cap-l;
+        root.cap-t = d.cap-t;
+        root.cap-r = d.cap-r;
+        root.cap-b = d.cap-b;
+        root.scope = 0;
+        root.forget-picks();
+        root.alt-l = d.crop-l;
+        root.alt-t = d.crop-t;
+        root.alt-r = d.crop-r;
+        root.alt-b = d.crop-b;
+        root.alt-has = d.crop-l + d.crop-t + d.crop-r + d.crop-b > 0;
+        root.chrome-on = d.chrome-on;
+        root.chrome-t = d.chrome-t;
+        root.chrome-r = d.chrome-r;
+        root.chrome-b = d.chrome-b;
+        root.chrome-l = d.chrome-l;
+        root.chrome-fill = d.chrome-fill;
+        root.chrome-edge = root.pick-chrome-edge(d.chrome-t, d.chrome-r, d.chrome-b, d.chrome-l);
+        // Zero insets: keep a usable default thickness (48), not 1 px from max(1, 0).
+        root.chrome-thickness = d.chrome-t == 0 && d.chrome-r == 0 && d.chrome-b == 0 && d.chrome-l == 0
+            ? 48
+            : max(1, root.chrome-edge-thickness(root.chrome-edge, d.chrome-t, d.chrome-r, d.chrome-b, d.chrome-l));
+        // Only this scene's crop is set: open on it, so its controls show.
+        if !d.cap-has && root.alt-has && d.has-item { root.switch-scope(1); }
+    }
+    // Preset sizes of the visible area: the canvas, aspect ratios and common
+    // resolutions. The largest rectangle of the size that fits the picture, centred.
+    property <[string]> size-labels: [@tr("Canvas size"), "16:9", "4:3", "1:1", "9:16", "1920 × 1080", "1280 × 720", "1080 × 1920"];
+    function size-w(i: int) -> float {
+        if i == 0 { return max(1., Outputs.canvas-width); }
+        if i == 1 { return 16.; }
+        if i == 2 { return 4.; }
+        if i == 3 { return 1.; }
+        if i == 4 { return 9.; }
+        if i == 5 { return 1920.; }
+        if i == 6 { return 1280.; }
+        return 1080.;
+    }
+    function size-h(i: int) -> float {
+        if i == 0 { return max(1., Outputs.canvas-height); }
+        if i == 1 { return 9.; }
+        if i == 2 { return 3.; }
+        if i == 3 { return 1.; }
+        if i == 4 { return 16.; }
+        if i == 5 { return 1080.; }
+        if i == 6 { return 720.; }
+        return 1920.;
+    }
+    // Crop to a window of this display (ADR-0210): its rectangle becomes the draft.
+    // The choice just made stays shown until the rectangle is edited by hand.
+    in-out property <int> size-pick: -1;
+    in-out property <int> window-pick: -1;
+    function forget-picks() {
+        root.size-pick = -1;
+        root.window-pick = -1;
+    }
+    function apply-window(i: int) {
+        if d.pic-w <= 0 || d.pic-h <= 0 || i < 0 || i >= d.windows.length { return; }
+        let w = d.windows[i];
+        root.cap-has = true;
+        root.cap-l = max(0, w.x);
+        root.cap-t = max(0, w.y);
+        root.cap-r = max(0, d.pic-w - w.x - w.w);
+        root.cap-b = max(0, d.pic-h - w.y - w.h);
+        if root.scope == 0 { root.chrome-on = false; }
+    }
+    function apply-size(i: int) {
+        if d.pic-w <= 0 || d.pic-h <= 0 { return; }
+        let tw = root.size-w(i);
+        let th = root.size-h(i);
+        // Pixel sizes (index 0, 5..7) stay as they are when they fit; ratios and
+        // larger sizes are scaled down to the largest rectangle of that shape.
+        let k = min(1., min(d.pic-w / tw, d.pic-h / th));
+        let ratio = i >= 1 && i <= 4;
+        let f = ratio ? min(d.pic-w / tw, d.pic-h / th) : k;
+        let w = max(1, min(d.pic-w, round(tw * f)));
+        let h = max(1, min(d.pic-h, round(th * f)));
+        root.cap-has = true;
+        root.cap-l = round((d.pic-w - w) / 2);
+        root.cap-r = d.pic-w - w - root.cap-l;
+        root.cap-t = round((d.pic-h - h) / 2);
+        root.cap-b = d.pic-h - h - root.cap-t;
+        if root.scope == 0 { root.chrome-on = false; }
+    }
+    public function switch-scope(to: int) {
+        if to == root.scope { return; }
+        root.forget-picks();
+        let h = root.cap-has;
+        let l = root.cap-l;
+        let t = root.cap-t;
+        let r = root.cap-r;
+        let b = root.cap-b;
+        root.cap-has = root.alt-has;
+        root.cap-l = root.alt-l;
+        root.cap-t = root.alt-t;
+        root.cap-r = root.alt-r;
+        root.cap-b = root.alt-b;
+        root.alt-has = h;
+        root.alt-l = l;
+        root.alt-t = t;
+        root.alt-r = r;
+        root.alt-b = b;
+        root.scope = to;
+        // The switch stays on: the scope is chosen under it. The other scope starts
+        // at the whole picture; one turned on only to get here goes back off.
+        if h && !root.cap-has {
+            root.cap-has = true;
+            if l == 0 && t == 0 && r == 0 && b == 0 { root.alt-has = false; }
+        }
+    }
+    // The two stored values, whichever scope is being edited.
+    function region-has() -> bool { return root.scope == 0 ? root.cap-has : root.alt-has; }
+    function region-l() -> int { return root.scope == 0 ? root.cap-l : root.alt-l; }
+    function region-t() -> int { return root.scope == 0 ? root.cap-t : root.alt-t; }
+    function region-r() -> int { return root.scope == 0 ? root.cap-r : root.alt-r; }
+    function region-b() -> int { return root.scope == 0 ? root.cap-b : root.alt-b; }
+    function crop-has() -> bool { return root.scope == 1 ? root.cap-has : root.alt-has; }
+    function crop-l() -> int { return crop-has() ? (root.scope == 1 ? root.cap-l : root.alt-l) : 0; }
+    function crop-t() -> int { return crop-has() ? (root.scope == 1 ? root.cap-t : root.alt-t) : 0; }
+    function crop-r() -> int { return crop-has() ? (root.scope == 1 ? root.cap-r : root.alt-r) : 0; }
+    function crop-b() -> int { return crop-has() ? (root.scope == 1 ? root.cap-b : root.alt-b) : 0; }
+    function crop-changed() -> bool {
+        return d.has-item && (root.crop-l() != d.crop-l || root.crop-t() != d.crop-t || root.crop-r() != d.crop-r || root.crop-b() != d.crop-b);
+    }
+    function apply-region-chrome() {
+        // Manual region and display chrome both write Source.region; only one applies.
+        // Clearing chrome also clears the region, so when saving a crop: clear chrome
+        // first (if any), then write the region.
+        if root.capture-kind && root.region-has() {
+            root.chrome-on = false;
+            if root.display {
+                Sources.set-display-chrome(d.id, false, 0, 0, 0, 0, root.chrome-fill);
+            }
+            if d.has-item {
+                // The region and this scene's crop are one undo step (ADR-0204).
+                Sources.set-source-area(d.id, false, root.region-l(), root.region-t(), root.region-r(), root.region-b(), root.crop-l(), root.crop-t(), root.crop-r(), root.crop-b());
+            } else {
+                Sources.set-source-capture-region(d.id, false, root.region-l(), root.region-t(), root.region-r(), root.region-b());
+            }
+            return;
+        }
+        if root.display && root.chrome-on {
+            root.write-chrome-from-edge();
+            Sources.set-display-chrome(d.id, true, root.chrome-t, root.chrome-r, root.chrome-b, root.chrome-l, root.chrome-fill);
+        } else {
+            // Both off: clear chrome (and its region) then clear any manual region.
+            if root.display {
+                Sources.set-display-chrome(d.id, false, 0, 0, 0, 0, root.chrome-fill);
+            }
+            if root.capture-kind {
+                Sources.set-source-capture-region(d.id, true, 0, 0, 0, 0);
+            }
+        }
+        if root.crop-changed() {
+            Sources.set-source-crop(d.id, root.crop-l(), root.crop-t(), root.crop-r(), root.crop-b(), 0);
+        }
+    }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.dismiss(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: Tokens.size-panel-pad;
+            spacing: Tokens.size-section-gap;
+            vertical-stretch: 1;
+            if d.id < 0: Text {
+                text: @tr("Loading the settings…");
+                color: Theme.text-secondary;
+                font-size: Tokens.type-body-size;
+            }
+            // Body scrolls; Cancel / Apply / OK stay visible below.
+            // A Flickable pans on a mouse drag and, within 500 ms of the press, steals
+            // the pointer from a child once the drag moves 8 px. The crop handles are
+            // that size, so a crop drag was taken as a page scroll as soon as it left
+            // the preview. While a region is being edited, mouse drags do not pan;
+            // wheel and trackpad scrolling stay. Touch panning stays except during the drag.
+            // Always built, so `fit-height` can read the body; hidden while loading.
+            Flickable {
+                visible: d.id >= 0;
+                vertical-stretch: 1;
+                // The body scrolls, so the Flickable asks nothing of the window (no
+                // limit, no preferred height); `fit-height` sizes the window instead.
+                // Taking the body's sizes made a layout loop through the window's
+                // height, which sizes the region preview.
+                preferred-height: 0px;
+                max-height: 100000px;
+                interactive: !root.region-pointer-down;
+                mouse-drag-pan-enabled: !root.cap-has;
+                viewport-width: self.width;
+                viewport-height: body.preferred-height;
+                body := VerticalLayout {
+                    width: parent.width;
+                    spacing: Tokens.size-section-gap;
+
+                // A browser source (ADR-0109): the Page fields of Properties. Each change
+                // is one undo step and applies at once, so the window only closes.
+                if root.browser: BrowserFields { name: d.name; }
+                if !root.browser: SettingsCard {
+                    title: @tr("Video");
+                    id: "source-settings.video";
+                    description: camera && d.has-color ? @tr("Mode, frame rate and colours for this camera.") : @tr("Mode, frame rate and cursor for this capture.");
+                    if camera: SettingRow {
+                        label: @tr("Mode");
+                        summary: @tr("Picture size from the camera");
+                        hint: @tr("The picture sizes the camera offers, largest first. RBS picks the best colour format for the size.");
+                        divider: false;
+                        Select {
+                            label: @tr("Mode");
+                            options: d.mode-labels;
+                            index: root.mode-index;
+                            placeholder: @tr("Not listed by this camera");
+                            enabled: d.modes.length > 0;
+                            selected(i) => {
+                                root.mode-index = i;
+                                root.rate-index = root.rate-index < d.modes[i].rates.length ? root.rate-index : 0;
+                            }
+                        }
+                    }
+                    SettingRow {
+                        label: @tr("Frame rate");
+                        summary: @tr("How often a new picture is taken");
+                        divider: camera;
+                        Select {
+                            label: @tr("Frame rate");
+                            options: root.rates;
+                            index: root.rate-index;
+                            placeholder: @tr("Default");
+                            selected(i) => { root.rate-index = i; }
+                        }
+                    }
+                    if camera && d.has-color: SettingRow {
+                        label: @tr("Colour space");
+                        summary: @tr("How colours are read");
+                        hint: @tr("Automatic uses what the camera reports. Pick another if colours look off.");
+                        changed: root.color-matrix != 0;
+                        default-text: @tr("Automatic");
+                        reset => { root.color-matrix = 0; }
+                        Select {
+                            label: @tr("Colour space");
+                            options: Studio.color-matrix-options;
+                            index: root.color-matrix;
+                            selected(i) => { root.color-matrix = i; }
+                        }
+                    }
+                    if camera && d.has-color: SettingRow {
+                        label: @tr("Colour range");
+                        summary: @tr("Black and white levels");
+                        hint: @tr("Automatic uses what the camera reports. Pick Full if blacks look grey, Limited if they look crushed.");
+                        changed: root.color-range != 0;
+                        default-text: @tr("Automatic");
+                        reset => { root.color-range = 0; }
+                        Select {
+                            label: @tr("Colour range");
+                            options: Studio.color-range-options;
+                            index: root.color-range;
+                            selected(i) => { root.color-range = i; }
+                        }
+                    }
+                    if d.has-cursor: SettingRow {
+                        label: @tr("Show the cursor");
+                        summary: @tr("Draw the pointer in the picture");
+                        fill: false;
+                        Toggle {
+                            label: @tr("Show the cursor");
+                            checked: root.cursor;
+                            toggled(v) => { root.cursor = v; }
+                        }
+                    }
+                    if d.has-menu-bar: SettingRow {
+                        label: @tr("Show the menu bar");
+                        summary: @tr("Draw the menu bar above the app");
+                        hint: @tr("The menu bar shows the app in front, which may not be the captured one.");
+                        fill: false;
+                        Toggle {
+                            label: @tr("Show the menu bar");
+                            checked: root.menu-bar;
+                            toggled(v) => { root.menu-bar = v; }
+                        }
+                    }
+                    if d.has-window-shadows: SettingRow {
+                        label: @tr("Window shadows");
+                        summary: @tr("Draw the shadow around each window");
+                        fill: false;
+                        Toggle {
+                            label: @tr("Window shadows");
+                            checked: root.window-shadows;
+                            toggled(v) => { root.window-shadows = v; }
+                        }
+                    }
+                }
+
+                if capture-kind: Rectangle {
+                    background: Theme.surface-raised;
+                    border-radius: Tokens.radius-lg;
+                    border-width: Tokens.size-border;
+                    border-color: Theme.border-subtle;
+                    accessible-role: groupbox;
+                    accessible-label: @tr("Visible area");
+                    VerticalLayout {
+                        padding: Tokens.size-panel-pad;
+                        spacing: Tokens.size-field-gap;
+                        Text {
+                            text: @tr("Visible area").to-uppercase();
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                            font-weight: Tokens.type-title-weight;
+                            letter-spacing: Tokens.size-tracking-caps;
+                            accessible-role: none;
+                        }
+                        SettingRow {
+                            label: root.scope == 0 ? @tr("Use a region") : @tr("Use a crop");
+                            summary: root.scope == 0 ? @tr("Crop the capture to a rectangle") : @tr("Show only a rectangle in this scene");
+                            hint: root.scope == 0
+                                ? @tr("Crop the capture to a rectangle. Turns off Hide taskbar. Apply keeps the item in place and does not restart capture.")
+                                : @tr("Show only a rectangle of the picture in this scene. Other scenes are not changed.");
+                            divider: false;
+                            fill: false;
+                            Toggle {
+                                label: root.scope == 0 ? @tr("Use a region") : @tr("Use a crop");
+                                checked: root.cap-has;
+                                toggled(v) => {
+                                    root.cap-has = v;
+                                    // Chrome and a manual region both own Source.region.
+                                    if v && root.scope == 0 { root.chrome-on = false; }
+                                }
+                            }
+                        }
+                        if d.has-item && root.cap-has: SettingRow {
+                            label: @tr("Applies to");
+                            summary: @tr("Everywhere or only this scene");
+                            hint: @tr("Everywhere changes the source in every scene. This scene crops only this scene's placement. Both can be set; the picture shows what is left.");
+                            fill: false;
+                            SegmentedControl {
+                                label: @tr("Applies to");
+                                options: [@tr("Everywhere"), @tr("This scene")];
+                                index: root.scope;
+                                selected(i) => { root.switch-scope(i); }
+                            }
+                        }
+                        // A full-screen window or app on a desktop that is not shown:
+                        // macOS draws no picture of it here (ADR-0212). Showing it
+                        // switches the desktop, so it is only done on request.
+                        if d.hidden && root.cap-has: Text {
+                            text: d.can-show
+                                ? @tr("This is on a desktop that is not shown, so its picture cannot be seen here. Show it to take a picture for this preview; RBS comes back by itself.")
+                                : @tr("This is on a desktop that is not shown, so its picture cannot be seen here.");
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                            wrap: word-wrap;
+                        }
+                        if d.hidden && d.can-show && root.cap-has: HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                lead: IconName.eye;
+                                text: @tr("Show it and take a picture");
+                                accessible-name: @tr("Show {} and take a picture", d.name);
+                                dense: true;
+                                clicked => { Sources.show-for-preview(d.id); }
+                            }
+                        }
+                        if root.cap-has && d.pic-w > 0 && d.pic-h > 0: SettingRow {
+                            label: @tr("Preset size");
+                            summary: @tr("Fit a ready-made shape in the picture");
+                            hint: @tr("Places the largest rectangle of that size in the middle of the picture. Drag it to move it. Nothing is written until Apply.");
+                            fill: false;
+                            Select {
+                                preferred-width: Tokens.size-transition-short;
+                                label: @tr("Preset size");
+                                placeholder: @tr("Choose a size");
+                                options: root.size-labels;
+                                index: root.size-pick;
+                                selected(i) => { root.apply-size(i); root.size-pick = i; root.window-pick = -1; }
+                            }
+                        }
+                        if root.cap-has && d.has-windows && d.pic-w > 0 && d.pic-h > 0: SettingRow {
+                            label: @tr("Crop to window");
+                            summary: @tr("Use the frame of a window on this display");
+                            hint: @tr("Lists the windows on this display. The rectangle is the window's frame now and does not follow it; windows on top of it show in the crop. Nothing is written until Apply.");
+                            fill: false;
+                            HorizontalLayout {
+                                spacing: Tokens.size-field-gap;
+                                alignment: end;
+                                if d.windows.length > 0: Select {
+                                    preferred-width: Tokens.size-transition-short;
+                                    label: @tr("Crop to window");
+                                    placeholder: @tr("Choose a window");
+                                    options: d.window-labels;
+                                    index: root.window-pick;
+                                    selected(i) => { root.apply-window(i); root.window-pick = i; root.size-pick = -1; }
+                                }
+                                Button {
+                                    lead: IconName.refresh;
+                                    text: d.windows.length > 0 ? @tr("Refresh") : @tr("List windows");
+                                    dense: true;
+                                    kind: "ghost";
+                                    clicked => { root.forget-picks(); Sources.list-windows(d.id); }
+                                }
+                            }
+                        }
+                        if root.cap-has && d.windows-note != "": Text {
+                            text: d.windows-note;
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                            wrap: word-wrap;
+                        }
+                        if root.cap-has && d.pic-w > 0 && d.pic-h > 0: Text {
+                            text: @tr("Full capture: {} × {} px", d.pic-w, d.pic-h);
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                        }
+                        if root.cap-has: Text {
+                            horizontal-stretch: 1;
+                            text: d.has-region-preview
+                                ? @tr("Drag the handles or edges. Enlarge this window for a larger preview.")
+                                : @tr("Waiting for a preview… You can still type edges in capture pixels.");
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                            wrap: word-wrap;
+                        }
+                        if root.cap-has: preview-host := Rectangle {
+                            height: root.region-preview-h;
+                            width: 100%;
+                            horizontal-stretch: 1;
+                            clip: true;
+                            background: Theme.surface-sunken;
+                            border-radius: Tokens.radius-sm;
+                            // Keep crop math on the same box the Image letterboxes into.
+                            changed width => { root.preview-w-px = max(1., self.width / 1px); }
+                            changed height => { root.preview-h-px = max(1., self.height / 1px); }
+                            init => {
+                                root.preview-w-px = max(1., self.width / 1px);
+                                root.preview-h-px = max(1., self.height / 1px);
+                            }
+                            if d.has-region-preview: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: d.region-preview;
+                                image-fit: contain;
+                            }
+                            // The other scope's rectangle, faint, so both can be seen.
+                            Rectangle {
+                                visible: root.alt-has && d.has-item;
+                                x: root.cap-preview-x(root.alt-l) * 1px;
+                                y: root.cap-preview-y(root.alt-t) * 1px;
+                                width: (root.cap-preview-x-right(root.alt-r) - root.cap-preview-x(root.alt-l)) * 1px;
+                                height: (root.cap-preview-y-bottom(root.alt-b) - root.cap-preview-y(root.alt-t)) * 1px;
+                                border-width: Tokens.size-border;
+                                border-color: Theme.text-secondary;
+                                background: #00000000; // literal: outline hole, not chrome
+                            }
+                            Rectangle {
+                                visible: root.cap-has || root.region-dragging;
+                                x: root.region-sel-x0 * 1px;
+                                y: root.region-sel-y0 * 1px;
+                                width: (root.region-sel-x1 - root.region-sel-x0) * 1px;
+                                height: (root.region-sel-y1 - root.region-sel-y0) * 1px;
+                                border-width: Tokens.size-focus-ring;
+                                border-color: Theme.accent;
+                                background: #00000000; // literal: selection hole, not chrome
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(0);
+                                center-y: root.region-hy(0);
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(1);
+                                center-y: root.region-hy(1);
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(2);
+                                center-y: root.region-hy(2);
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(3);
+                                center-y: root.region-hy(3);
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(4);
+                                center-y: root.region-hy(4);
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(5);
+                                center-y: root.region-hy(5);
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(6);
+                                center-y: root.region-hy(6);
+                            }
+                            CaptureRegionHandle {
+                                visible: root.cap-has || root.region-dragging;
+                                center-x: root.region-hx(7);
+                                center-y: root.region-hy(7);
+                            }
+                            TouchArea {
+                                width: parent.width;
+                                height: parent.height;
+                                pointer-event(e) => {
+                                    let mx = self.mouse-x / 1px;
+                                    let my = self.mouse-y / 1px;
+                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                                        root.region-pointer-down = true;
+                                        root.preview-w-px = max(1., preview-host.width / 1px);
+                                        root.preview-h-px = max(1., preview-host.height / 1px);
+                                        let grip = root.region-grip-at(mx, my);
+                                        if grip >= 0 {
+                                            root.region-dragging = true;
+                                            root.region-grip = grip;
+                                            root.region-drag-mx0 = mx;
+                                            root.region-drag-my0 = my;
+                                            root.region-start-l = root.cap-l;
+                                            root.region-start-t = root.cap-t;
+                                            root.region-start-r = root.cap-r;
+                                            root.region-start-b = root.cap-b;
+                                            root.cap-has = true;
+                                        }
+                                    }
+                                    if e.kind == PointerEventKind.move && root.region-dragging {
+                                        root.region-apply-grip(mx, my);
+                                    }
+                                    if e.kind == PointerEventKind.up {
+                                        root.region-pointer-down = false;
+                                        if root.region-dragging {
+                                            root.region-dragging = false;
+                                            root.region-grip = -1;
+                                            root.region-clamp-insets();
+                                            root.forget-picks();
+                                        }
+                                    }
+                                    if e.kind == PointerEventKind.cancel {
+                                        root.region-cancel-drag();
+                                    }
+                                }
+                                // The grab continues after the pointer leaves this box.
+                                moved => {
+                                    if root.region-dragging {
+                                        root.region-apply-grip(self.mouse-x / 1px, self.mouse-y / 1px);
+                                    }
+                                }
+                            }
+                        }
+                        if root.cap-has: HorizontalLayout {
+                            spacing: Tokens.size-field-gap;
+                            alignment: start;
+                            NumberField {
+                                preferred-width: Tokens.size-field-compact;
+                                prefix: @tr("L");
+                                label: @tr("Region left of {}", d.name);
+                                value: root.cap-l;
+                                edited(v) => { root.type-edge(0, v); }
+                            }
+                            NumberField {
+                                preferred-width: Tokens.size-field-compact;
+                                prefix: @tr("R");
+                                label: @tr("Region right of {}", d.name);
+                                value: root.cap-r;
+                                edited(v) => { root.type-edge(1, v); }
+                            }
+                            NumberField {
+                                preferred-width: Tokens.size-field-compact;
+                                prefix: @tr("T");
+                                label: @tr("Region top of {}", d.name);
+                                value: root.cap-t;
+                                edited(v) => { root.type-edge(2, v); }
+                            }
+                            NumberField {
+                                preferred-width: Tokens.size-field-compact;
+                                prefix: @tr("B");
+                                label: @tr("Region bottom of {}", d.name);
+                                value: root.cap-b;
+                                edited(v) => { root.type-edge(3, v); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    lead: IconName.eraser;
+                                    text: @tr("Clear");
+                                    dense: true;
+                                    kind: "ghost";
+                                    enabled: root.cap-has;
+                                    clicked => {
+                                        root.cap-has = false;
+                                        root.forget-picks();
+                                        root.cap-l = 0;
+                                        root.cap-t = 0;
+                                        root.cap-r = 0;
+                                        root.cap-b = 0;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if display: SettingsCard {
+                    title: @tr("Display chrome");
+                    id: "source-settings.chrome";
+                    description: @tr("Cut taskbar or Dock insets from the capture without restarting it.");
+                    SettingRow {
+                        label: @tr("Hide taskbar and Dock");
+                        summary: @tr("Cut the bar off the capture");
+                        hint: @tr("Choose the edge and thickness in capture pixels. Turns off Use a region.");
+                        divider: false;
+                        fill: false;
+                        Toggle {
+                            label: @tr("Hide taskbar and Dock");
+                            checked: root.chrome-on;
+                            toggled(v) => {
+                                root.chrome-on = v;
+                                // Chrome and a manual region both own Source.region.
+                                if v {
+                                    if root.scope == 0 { root.cap-has = false; } else { root.alt-has = false; }
+                                    if root.chrome-t == 0 && root.chrome-r == 0 && root.chrome-b == 0 && root.chrome-l == 0 {
+                                        root.chrome-edge = 2;
+                                        root.chrome-thickness = max(48, root.chrome-thickness);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.chrome-on: SettingRow {
+                        label: @tr("Bar edge");
+                        summary: @tr("Which edge holds the bar");
+                        hint: @tr("Which edge holds the bar. Bottom is usual on Windows.");
+                        Select {
+                            preferred-width: Tokens.size-transition-short;
+                            label: @tr("Bar edge");
+                            options: root.chrome-edge-labels;
+                            index: root.chrome-edge;
+                            selected(i) => { root.chrome-edge = i; }
+                        }
+                    }
+                    if root.chrome-on: SettingRow {
+                        label: @tr("Thickness");
+                        summary: @tr("Height or width of the bar");
+                        hint: @tr("Height or width of the bar in capture pixels.");
+                        fill: false;
+                        NumberField {
+                            minimum: Sources.limit-min("chrome-thickness");
+                            maximum: Sources.limit-max("chrome-thickness");
+                            preferred-width: Tokens.size-field-compact;
+                            label: @tr("Bar thickness of {} in pixels", d.name);
+                            unit: @tr("px");
+                            value: root.chrome-thickness;
+                            edited(v) => { root.chrome-thickness = round(v); }
+                        }
+                    }
+                    if root.chrome-on: SettingRow {
+                        label: @tr("Place the work area");
+                        summary: @tr("How the cut area fills the box");
+                        hint: @tr("Cover fills the item box; Fit keeps the cut area's shape.");
+                        Select {
+                            preferred-width: Tokens.size-transition-short;
+                            label: @tr("Place the work area");
+                            options: root.chrome-fill-labels;
+                            index: root.chrome-fill;
+                            selected(i) => { root.chrome-fill = i; }
+                        }
+                    }
+                    if root.chrome-on: SettingRow {
+                        label: @tr("Chrome actions");
+                        summary: @tr("Apply, fit or reset the cut");
+                        hint: @tr("Apply writes the cut. Fit places the item. Reset uses the system work area.");
+                        fill: false;
+                        Button {
+                            lead: IconName.check;
+                            text: @tr("Apply");
+                            dense: true;
+                            kind: "primary";
+                            clicked => { root.apply-region-chrome(); }
+                        }
+                        Button {
+                            lead: IconName.fit;
+                            text: @tr("Fit item");
+                            dense: true;
+                            clicked => { Sources.fit-display-chrome(d.id); }
+                        }
+                        Button {
+                            lead: IconName.reset;
+                            text: @tr("Reset");
+                            dense: true;
+                            kind: "ghost";
+                            enabled: d.has-work-rect;
+                            clicked => { Sources.reset-display-chrome(d.id); }
+                        }
+                    }
+                }
+
+                if !root.browser: Text {
+                    horizontal-stretch: 1;
+                    text: @tr("A change opens the source again with the new settings. Its name, layout and filters stay. One Undo step.");
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    wrap: word-wrap;
+                }
+                } // body
+            } // Flickable
+            actions := DialogActions {
+                cancel-text: root.browser ? @tr("Close") : @tr("Cancel");
+                confirm-text: root.browser ? "" : @tr("OK");
+                confirm-enabled: d.id >= 0;
+                extra-text: root.browser ? "" : @tr("Apply");
+                extra-enabled: d.id >= 0;
+                cancelled => { root.dismiss(); }
+                extra-clicked => {
+                    Sources.apply-source-settings(d.id, root.mode-index, root.rate-index, root.cursor, root.color-matrix, root.color-range, root.menu-bar, root.window-shadows);
+                    root.apply-region-chrome();
+                }
+                confirmed => {
+                    Sources.apply-source-settings(d.id, root.mode-index, root.rate-index, root.cursor, root.color-matrix, root.color-range, root.menu-bar, root.window-shadows);
+                    root.apply-region-chrome();
+                    root.dismiss();
+                }
+            }
+        }
+    }
+    // The info hint and tooltip layer, drawn last (ADR-0094).
+    OverlayHost { width: parent.width; height: parent.height; }
+}

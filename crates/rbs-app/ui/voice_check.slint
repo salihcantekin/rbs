@@ -1,0 +1,299 @@
+// The Voice check window (ADR-0236): opened from Settings › Audio › Voice check, centred
+// over the studio, so the steps of a check are in front of the user instead of at the
+// bottom of a page. First it says what will happen and offers Start; a short "get ready"
+// countdown follows, then "Stay quiet" with the seconds left (the room's noise), then
+// the text to read aloud in large type with the seconds left (the voice), then the
+// measurements and the suggested filters with Apply. Cancel, Escape or closing the
+// window ends a check that runs. The state is the `Mixer.voice` the card also shows.
+import { Theme, Tokens } from "tokens.slint";
+import { StatusLine, DialogActions, OverlayHost, ScrollArea, SettingRow, SettingValue } from "components.slint";
+import { SettingsStatus } from "settings.slint";
+import { Mixer } from "base/mixer.slint";
+
+// A big number of seconds with what it counts under it.
+component Countdown inherits VerticalLayout {
+    in property <int> seconds;
+    in property <string> caption;
+    spacing: Tokens.space-1;
+    accessible-role: text;
+    accessible-label: root.caption + " " + root.seconds;
+    Text {
+        text: root.seconds;
+        color: Theme.text-primary;
+        font-size: Tokens.type-display-size;
+        font-weight: Tokens.type-display-weight;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: root.caption;
+        color: Theme.text-secondary;
+        font-size: Tokens.type-caption-size;
+        horizontal-alignment: center;
+    }
+}
+
+// The text read aloud: large while it is read, dimmed while the user waits for it.
+component ReadAloud inherits Rectangle {
+    in property <bool> now;
+    background: Theme.surface-raised;
+    border-radius: Tokens.radius-lg;
+    min-height: inner.min-height;
+    preferred-height: inner.preferred-height;
+    inner := VerticalLayout {
+        padding: Tokens.space-4;
+        Text {
+            text: @tr("Hello, and welcome. I am checking how my microphone sounds, so I talk the way I always do, at my usual distance from it. Today is a good day to try something new, and I will keep reading until the check ends.");
+            color: root.now ? Theme.text-primary : Theme.text-secondary;
+            font-size: Tokens.type-heading-size;
+            font-weight: root.now ? Tokens.type-heading-weight : Tokens.type-body-weight;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component VoiceCheckWindow inherits Window {
+    default-font-family: Theme.font-family;
+    default-font-size: Tokens.type-body-size;
+    title: @tr("Voice check");
+    icon: @image-url("../assets/brand/icon-win-256.png");
+    min-width: Tokens.size-menu-md;
+    background: Theme.surface-base;
+    // Close or Escape while no check runs: the window closes.
+    callback dismiss();
+    forward-focus: keys;
+    property <int> phase: Mixer.voice.phase;
+    // Seconds left of the "get ready" countdown before Start is sent; 0 while none runs.
+    property <int> ready: 0;
+    property <bool> busy: root.ready > 0 || (root.phase >= 1 && root.phase <= 3);
+    property <string> microphone: Mixer.voice.source >= 0 && Mixer.voice.source < Mixer.voice.sources.length ? Mixer.voice.sources[Mixer.voice.source] : "";
+
+    function begin() {
+        if Mixer.voice.can-start {
+            root.ready = 3;
+        }
+    }
+    function stop() {
+        if root.ready > 0 {
+            root.ready = 0;
+        } else {
+            Mixer.voice-cancel();
+        }
+    }
+
+    Timer {
+        interval: 1s; // literal: one second of the "get ready" countdown, a unit of time, not a design value
+        running: root.ready > 0;
+        triggered => {
+            root.ready -= 1;
+            if root.ready == 0 {
+                Mixer.voice-start();
+            }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                if root.busy {
+                    root.stop();
+                } else {
+                    root.dismiss();
+                }
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            padding: Tokens.space-6;
+            spacing: Tokens.space-4;
+            VerticalLayout {
+                spacing: Tokens.space-1;
+                Text {
+                    text: @tr("Voice check");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-heading-size;
+                    font-weight: Tokens.type-heading-weight;
+                }
+                Text {
+                    text: root.microphone;
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-body-size;
+                    overflow: elide;
+                }
+            }
+
+            // Before a check, or after one failed: what will happen.
+            if !root.busy && (root.phase == 0 || root.phase == 5): VerticalLayout {
+                spacing: Tokens.space-3;
+                Text {
+                    text: @tr("The check takes about 15 seconds:");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("1. Sit where you usually speak, at your usual distance from the microphone, with the room as it is when you stream.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("2. After Start, a countdown gives you 3 seconds to get ready.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("3. Stay quiet for 3 seconds: do not speak or type. RBS listens to the room.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("4. Then read the text that appears aloud for 10 seconds, in your normal voice.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("Nothing changes until you press Apply at the end.");
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    wrap: word-wrap;
+                }
+                if Mixer.voice.live: StatusLine {
+                    tone: 2;
+                    text: @tr("You are live: what you say during the check goes out.");
+                }
+                if root.phase == 5 && Mixer.voice.status != "": SettingsStatus {
+                    text: Mixer.voice.status;
+                    tone: Mixer.voice.tone;
+                }
+            }
+
+            // Get ready: the check starts when the count ends.
+            if root.ready > 0: VerticalLayout {
+                spacing: Tokens.space-4;
+                Text {
+                    text: @tr("Get ready");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-heading-size;
+                    font-weight: Tokens.type-heading-weight;
+                    horizontal-alignment: center;
+                }
+                Countdown {
+                    seconds: root.ready;
+                    caption: @tr("Then stay quiet");
+                }
+                ReadAloud { now: false; }
+            }
+
+            // Opening the microphone, then the quiet phase.
+            if root.ready == 0 && root.phase == 1: VerticalLayout {
+                spacing: Tokens.space-4;
+                Text {
+                    text: Mixer.voice.seconds > 0 ? @tr("Stay quiet") : @tr("Opening the microphone…");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-heading-size;
+                    font-weight: Tokens.type-heading-weight;
+                    horizontal-alignment: center;
+                }
+                if Mixer.voice.seconds > 0: Countdown {
+                    seconds: Mixer.voice.seconds;
+                    caption: @tr("Then read the text below aloud");
+                }
+                Text {
+                    text: @tr("Do not speak or type. RBS listens to the room.");
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-body-size;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                ReadAloud { now: false; }
+            }
+
+            // Reading aloud.
+            if root.ready == 0 && root.phase == 2: VerticalLayout {
+                spacing: Tokens.space-4;
+                Text {
+                    text: @tr("Read this aloud now");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-heading-size;
+                    font-weight: Tokens.type-heading-weight;
+                    horizontal-alignment: center;
+                }
+                Countdown {
+                    seconds: Mixer.voice.seconds;
+                    caption: @tr("Seconds left: keep reading until the count ends");
+                }
+                ReadAloud { now: true; }
+            }
+
+            if root.ready == 0 && root.phase == 3: Text {
+                text: @tr("Working out the suggestion…");
+                color: Theme.text-primary;
+                font-size: Tokens.type-heading-size;
+                font-weight: Tokens.type-heading-weight;
+                horizontal-alignment: center;
+            }
+
+            // The result.
+            if root.ready == 0 && root.phase == 4: ScrollArea {
+                vertical-stretch: 1;
+                content-height: result.preferred-height;
+                result := VerticalLayout {
+                    spacing: Tokens.space-1;
+                    for line in Mixer.voice.measured: SettingRow {
+                        // find: none (the Voice check window; its Settings card is indexed).
+                        label: line.label;
+                        help: line.detail;
+                        fill: false;
+                        SettingValue { text: line.value; }
+                    }
+                    for line in Mixer.voice.filters: SettingRow {
+                        // find: none (the Voice check window; its Settings card is indexed).
+                        label: line.label;
+                        help: line.detail;
+                        fill: false;
+                        SettingValue { text: line.value; }
+                    }
+                    for line in Mixer.voice.advice: SettingsStatus {
+                        text: line;
+                        tone: 0;
+                    }
+                    Text {
+                        text: Mixer.voice.predicted;
+                        color: Theme.text-secondary;
+                        font-size: Tokens.type-caption-size;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            if !root.busy && root.phase != 4: DialogActions {
+                cancel-text: @tr("Close");
+                confirm-text: root.phase == 5 && Mixer.voice.status != "" ? @tr("Try again") : @tr("Start");
+                confirm-enabled: Mixer.voice.can-start;
+                cancelled => { root.dismiss(); }
+                confirmed => { root.begin(); }
+            }
+            if root.busy: DialogActions {
+                confirm-text: "";
+                cancelled => { root.stop(); }
+            }
+            if !root.busy && root.phase == 4: DialogActions {
+                cancel-text: @tr("Close");
+                confirm-text: @tr("Apply");
+                confirm-enabled: Mixer.voice.can-apply;
+                extra-text: @tr("Check again");
+                cancelled => { root.dismiss(); }
+                extra-clicked => { root.begin(); }
+                confirmed => { Mixer.voice-apply(); }
+            }
+        }
+    }
+    // The info hint and tooltip layer, drawn last (ADR-0094).
+    OverlayHost { width: parent.width; height: parent.height; }
+}

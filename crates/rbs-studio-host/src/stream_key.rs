@@ -1,0 +1,162 @@
+//! Where the stream key is kept: the operating system's credential store (the macOS
+//! Keychain, the Windows Credential Manager), never a settings file, log or URL. Where
+//! RBS has no credential store yet (Linux today) the key is kept in memory until the app
+//! closes. The studio's control thread reads it only when a stream starts and writes it
+//! only when the user saves or removes it, so nothing touches the store at start-up and
+//! an OS prompt to allow access never blocks the window.
+//!
+//! Each output profile has its own key, kept under an account named after the
+//! profile's id ([`account`], ADR-0051 decision 5). The account RBS used before
+//! profiles existed belongs to the `default` profile, so a key saved then keeps working.
+
+use rbs_ui::text::Message;
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Mutex;
+
+use rbs_transport::Secret;
+
+/// The credential store's service name.
+pub const SERVICE: &str = "RBS";
+/// The credential store's account name of the stream key saved before output profiles
+/// existed; it is the `default` profile's.
+pub const ACCOUNT: &str = "stream key";
+
+/// The credential store's account for the stream key of the output profile with id
+/// `profile` (an `rbs_user_data::EntryId`): `stream-key/<id>`, or [`ACCOUNT`] for
+/// `default`. Ids are never reused, so a key never passes to another profile.
+pub fn account(profile: &str) -> String {
+    if profile == "default" {
+        ACCOUNT.to_owned()
+    } else {
+        format!("stream-key/{profile}")
+    }
+}
+
+/// The account of the vertical canvas's stream key beside the main key's `account`
+/// (ADR-0093 decision 6): `stream-key/<id>/vertical`, or `stream key/vertical` for the
+/// `default` profile.
+pub fn vertical_account(account: &str) -> String {
+    format!("{account}/vertical")
+}
+
+/// Why the key store did not read, save or remove a key. The text is shown to the user
+/// after "could not be read from <place>: ".
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyStoreError {
+    /// The store cannot be used any more (a lock broke).
+    Broken,
+    /// The operating system's store refused or failed (its reason).
+    Os(String),
+}
+
+impl fmt::Display for KeyStoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            KeyStoreError::Broken => f.write_str("the key store broke"),
+            KeyStoreError::Os(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for KeyStoreError {}
+
+/// Keeps stream keys, one per account ([`account`]).
+pub trait KeyStore: Send + Sync + fmt::Debug {
+    /// Where keys are kept, for the Stream section's hint ("the macOS Keychain").
+    fn place(&self) -> &'static str;
+    /// A saved key is still there after a restart.
+    fn persistent(&self) -> bool;
+    /// The key saved for `account`, `None` when there is none. May block (an OS
+    /// prompt).
+    fn read(&self, account: &str) -> Result<Option<Secret>, KeyStoreError>;
+    /// Saves `key` for `account`, replacing any saved one.
+    fn write(&self, account: &str, key: &Secret) -> Result<(), KeyStoreError>;
+    /// Removes the key saved for `account`; removing none is not an error.
+    fn remove(&self, account: &str) -> Result<(), KeyStoreError>;
+}
+
+/// Keys kept in memory until the app closes: where there is no credential store, and
+/// in tests.
+#[derive(Default)]
+pub struct MemoryKeyStore {
+    keys: Mutex<HashMap<String, Secret>>,
+}
+
+impl fmt::Debug for MemoryKeyStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("MemoryKeyStore")
+    }
+}
+
+impl MemoryKeyStore {
+    /// An empty store.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl KeyStore for MemoryKeyStore {
+    fn place(&self) -> &'static str {
+        "memory only (this system has no credential store RBS can use yet)"
+    }
+    fn persistent(&self) -> bool {
+        false
+    }
+    fn read(&self, account: &str) -> Result<Option<Secret>, KeyStoreError> {
+        let keys = self.keys.lock().map_err(|_| KeyStoreError::Broken)?;
+        Ok(keys.get(account).cloned())
+    }
+    fn write(&self, account: &str, key: &Secret) -> Result<(), KeyStoreError> {
+        let mut keys = self.keys.lock().map_err(|_| KeyStoreError::Broken)?;
+        keys.insert(account.to_owned(), key.clone());
+        Ok(())
+    }
+    fn remove(&self, account: &str) -> Result<(), KeyStoreError> {
+        let mut keys = self.keys.lock().map_err(|_| KeyStoreError::Broken)?;
+        keys.remove(account);
+        Ok(())
+    }
+}
+
+/// The hint under the Stream key field.
+pub fn hint(store: &dyn KeyStore) -> String {
+    if store.persistent() {
+        Message::stream_kept_never_settings_file_srt(store.place()).english()
+    } else {
+        Message::stream_kept_memory_until_rbs_closes().english()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_memory_store_keeps_one_key_per_account() {
+        let s = MemoryKeyStore::new();
+        assert!(s.read(ACCOUNT).unwrap().is_none());
+        s.write(ACCOUNT, &Secret::new("abc")).unwrap();
+        assert_eq!(s.read(ACCOUNT).unwrap().unwrap().expose(), "abc");
+        s.write(ACCOUNT, &Secret::new("def")).unwrap();
+        assert_eq!(s.read(ACCOUNT).unwrap().unwrap().expose(), "def");
+        let other = account("studio-b");
+        assert!(s.read(&other).unwrap().is_none());
+        s.write(&other, &Secret::new("ghi")).unwrap();
+        s.remove(ACCOUNT).unwrap();
+        s.remove(ACCOUNT).unwrap();
+        assert!(s.read(ACCOUNT).unwrap().is_none());
+        assert_eq!(s.read(&other).unwrap().unwrap().expose(), "ghi");
+        assert!(!s.persistent());
+        assert!(hint(&s).contains("until RBS closes"));
+        assert_eq!(format!("{s:?}"), "MemoryKeyStore", "no key in debug output");
+    }
+
+    #[test]
+    fn the_default_profile_keeps_the_key_saved_before_profiles() {
+        assert_eq!(account("default"), ACCOUNT);
+        assert_eq!(account("studio-b"), "stream-key/studio-b");
+        assert_ne!(account("default-2"), ACCOUNT);
+    }
+}

@@ -1,0 +1,31 @@
+[package]
+name = "rbs-ndi-runner"
+description = "Helper executable that dynamically loads the user's NDI runtime and feeds shared-memory rings (ADR-0229)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-log = { path = "../rbs-log" }
+rbs-ndi-ipc = { path = "../rbs-ndi-ipc" }
+rbs-ndi-shm = { path = "../rbs-ndi-shm" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rbs-ndi-runner"
+path = "src/main.rs"

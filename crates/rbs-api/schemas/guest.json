@@ -1,0 +1,1729 @@
+{
+  "guest.host_feed.set": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`guest.host_feed.set` (`admin`, `live`, protocol 1.127, ADR-0206): this RBS as a\nguest says whether it is on headphones and where and how it plays the sound the\nhost sends back. Every field is optional; absent keeps it. The host sends a return\nonly to a guest on headphones until echo cancellation exists (ADR-0206 decision 8).\n`headphones: false` set explicitly adds the echo cancellation filter (ADR-0207, its\nreference is the return playback) to every microphone (audio input source) that\nhas none, in one undo step, and the answer counts them.",
+      "properties": {
+        "device": {
+          "description": "The playback device id; empty: the system default output.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headphones": {
+          "description": "The guest is on headphones.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "playout_ms": {
+          "description": "The playout target, 40 to 200 ms (clamped); default 60.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "window": {
+          "description": "Opens (`true`) or closes the Host view window, which shows the host's return\npicture while one arrives (protocol 1.139, ADR-0206 decision 9). The window\nitself is the client's; the studio runs its picture only while it is open.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "title": "GuestHostFeedSet",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The answer of `guest.host_feed.set`.",
+      "properties": {
+        "echo_cancellation_added": {
+          "description": "How many microphones got the echo cancellation filter now (0 when `headphones`\nis not set to false, or every microphone has it already). A client tells the\nguest when it is above 0: the filter is an ordinary, saved filter of the\nsource, named \"Echo cancellation\", that the guest may remove.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "echo_cancellation_added"
+      ],
+      "title": "GuestHostFeedState",
+      "type": "object"
+    }
+  },
+  "guest.return.set": {
+    "input_schema": {
+      "$defs": {
+        "GuestReturnPicture": {
+          "description": "The picture `guest.return.set` sends back (protocol 1.139, ADR-0206 decision 7):\none picture for every guest that gets one (ADR-0208 rule 5).",
+          "oneOf": [
+            {
+              "const": "off",
+              "description": "No picture. The default.",
+              "type": "string"
+            },
+            {
+              "const": "program",
+              "description": "The main canvas's program as it is, this guest included.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestReturnSound": {
+          "description": "What `guest.return.set` sends back to the guest (ADR-0206 decision 5).",
+          "oneOf": [
+            {
+              "const": "off",
+              "description": "No return sound: the return output stops.",
+              "type": "string"
+            },
+            {
+              "const": "host_mic",
+              "description": "The host's microphones (every audio input source). The default.",
+              "type": "string"
+            },
+            {
+              "const": "sources",
+              "description": "The sources in `sources`.",
+              "type": "string"
+            },
+            {
+              "const": "main",
+              "description": "The whole mix, every source on `main` (the other guests included, ADR-0208 rule\n4b), without this guest's own sources.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`guest.return.set` (`admin`, `live`, protocol 1.127, ADR-0206): sets the sound the\nhost sends back to one guest, or turns it off. The guest's own sources are never\nin it. `conflict` with `data.reason` `guest_not_live` (no live pairing),\n`guest_return_unsupported` (the guest's RBS cannot receive a return),\n`check_skipped` (the pairing's check was skipped), `guest_no_headphones` (the\nguest is not on headphones; echo cancellation is not on yet), `too_many_returns`\n(4 run) or `no_encoder_slot`; `invalid_params` with `no_such_source` for a source\nthat does not exist.",
+      "properties": {
+        "picture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GuestReturnPicture"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The picture sent with the sound (protocol 1.139); absent: kept as it is (off\nfor a new return)."
+        },
+        "sound": {
+          "$ref": "#/$defs/GuestReturnSound",
+          "default": "host_mic",
+          "description": "What is sent back; absent: the host's microphones."
+        },
+        "source": {
+          "description": "The guest source whose pairing gets the return.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sources": {
+          "description": "For `sound` `sources`: the sources sent (at their faders).",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "GuestReturnSet",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "guest.return.status": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GuestReturnPicture": {
+          "description": "The picture `guest.return.set` sends back (protocol 1.139, ADR-0206 decision 7):\none picture for every guest that gets one (ADR-0208 rule 5).",
+          "oneOf": [
+            {
+              "const": "off",
+              "description": "No picture. The default.",
+              "type": "string"
+            },
+            {
+              "const": "program",
+              "description": "The main canvas's program as it is, this guest included.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestReturnRow": {
+          "description": "One running return, in `guest.return.status`.",
+          "properties": {
+            "picture": {
+              "$ref": "#/$defs/GuestReturnPicture",
+              "description": "The picture sent with it (protocol 1.139); absent: off."
+            },
+            "sound": {
+              "$ref": "#/$defs/GuestReturnSound",
+              "description": "What is sent back."
+            },
+            "source": {
+              "description": "The guest source.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sources": {
+              "description": "For `sources`: which.",
+              "items": {
+                "format": "uint32",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "source",
+            "sound"
+          ],
+          "type": "object"
+        },
+        "GuestReturnSound": {
+          "description": "What `guest.return.set` sends back to the guest (ADR-0206 decision 5).",
+          "oneOf": [
+            {
+              "const": "off",
+              "description": "No return sound: the return output stops.",
+              "type": "string"
+            },
+            {
+              "const": "host_mic",
+              "description": "The host's microphones (every audio input source). The default.",
+              "type": "string"
+            },
+            {
+              "const": "sources",
+              "description": "The sources in `sources`.",
+              "type": "string"
+            },
+            {
+              "const": "main",
+              "description": "The whole mix, every source on `main` (the other guests included, ADR-0208 rule\n4b), without this guest's own sources.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`guest.return.status` (`admin`, `read`, protocol 1.127): the running returns.",
+      "properties": {
+        "returns": {
+          "description": "One row per running return.",
+          "items": {
+            "$ref": "#/$defs/GuestReturnRow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "returns"
+      ],
+      "title": "GuestReturnStatus",
+      "type": "object"
+    }
+  },
+  "guest.share": {
+    "input_schema": {
+      "$defs": {
+        "GuestShareMode": {
+          "description": "How a share pairs (protocol 1.119, ADR-0203).",
+          "oneOf": [
+            {
+              "const": "same_network",
+              "description": "A share number on the local network; no check, no STUN.",
+              "type": "string"
+            },
+            {
+              "const": "internet",
+              "description": "An invite code and an answer code, with the check number.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestShareVideo": {
+          "additionalProperties": false,
+          "description": "The picture of [`GuestShare`].",
+          "properties": {
+            "bitrate_kbps": {
+              "description": "Start and highest bitrate, 300 to 25000 kbit/s; the network may lower it.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "height": {
+              "description": "Even.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Even. The long side is 320 to 3840, the short side 180 to 2160, and neither\nis larger than the canvas's (protocol 1.121).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "width",
+            "height",
+            "bitrate_kbps"
+          ],
+          "type": "object"
+        },
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`guest.share` (`admin`, `live`): an invite of the main canvas's program. Refused\nwith `conflict` and `data.reason` `guest_return_feed` while the program or a\nbound hold scene draws a guest, `no_encoder_slot` or `too_many_outputs` when no\nslot is free; nothing is opened then.",
+      "properties": {
+        "canvas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputCanvas"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The canvas whose program is sent: `main` (default) or `vertical`; `vertical`\nwithout a vertical canvas is `not_found` (protocol 1.121, ADR-0205)."
+        },
+        "check_phrase": {
+          "description": "Compare the check phrase before the program is sent; default true.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "lifetime_s": {
+          "description": "How long the invite stays valid, 60 to 1800 seconds; default 600.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "local_only": {
+          "description": "Private addresses only, no STUN query; default false.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "max_short_side": {
+          "description": "*Send at most*: the picture's shorter side at most 360, 540, 720 or 1080, after\nthe host's limit; another value is `invalid_params` (protocol 1.147, ADR-0244\ndecision 5). Absent: no extra limit.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GuestShareMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`same_network` (default): a 6-digit share number the host types; `internet`: an\ninvite code and an answer code (protocol 1.119, ADR-0203)."
+        },
+        "video": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GuestShareVideo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The picture. Default (protocol 1.121, ADR-0205): the canvas's size fitted in\n3840x2160 either way, at a bitrate by its size. The frame rate is the canvas's,\nat most 60 fps (a faster canvas sends every second or third frame)."
+        }
+      },
+      "title": "GuestShare",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GuestState": {
+          "description": "Where a share is.",
+          "oneOf": [
+            {
+              "const": "gathering",
+              "description": "Gathering candidates; no code yet.",
+              "type": "string"
+            },
+            {
+              "const": "waiting_for_answer",
+              "description": "The invite code (or share number) is ready and waits for the answer (or the\nhost).",
+              "type": "string"
+            },
+            {
+              "const": "pairing",
+              "description": "`same_network`: a host's number check runs (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "connecting",
+              "description": "Connectivity checks and DTLS run.",
+              "type": "string"
+            },
+            {
+              "const": "check_phrase",
+              "description": "Connected; this side has not confirmed the phrase.",
+              "type": "string"
+            },
+            {
+              "const": "live",
+              "description": "Sending.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Ended for `reason`; new codes are needed.",
+              "type": "string"
+            },
+            {
+              "const": "closed",
+              "description": "Stopped or closed.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The result of `guest.share`.",
+      "properties": {
+        "share": {
+          "description": "The share's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/GuestState",
+          "description": "Its state, `gathering` at first."
+        }
+      },
+      "required": [
+        "share",
+        "state"
+      ],
+      "title": "GuestShareStarted",
+      "type": "object"
+    }
+  },
+  "guest.share.accept_answer": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`guest.share.accept_answer` (`admin`, `live`): the guest's answer code. A bad\nanswer is `invalid_params` with `data.reason` set to a `guest_*` code reason, and\nthe share keeps waiting.",
+      "properties": {
+        "answer": {
+          "description": "The answer code, a secret.",
+          "type": "string"
+        },
+        "share": {
+          "description": "The share's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "share",
+        "answer"
+      ],
+      "title": "GuestAcceptAnswer",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GuestState": {
+          "description": "Where a share is.",
+          "oneOf": [
+            {
+              "const": "gathering",
+              "description": "Gathering candidates; no code yet.",
+              "type": "string"
+            },
+            {
+              "const": "waiting_for_answer",
+              "description": "The invite code (or share number) is ready and waits for the answer (or the\nhost).",
+              "type": "string"
+            },
+            {
+              "const": "pairing",
+              "description": "`same_network`: a host's number check runs (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "connecting",
+              "description": "Connectivity checks and DTLS run.",
+              "type": "string"
+            },
+            {
+              "const": "check_phrase",
+              "description": "Connected; this side has not confirmed the phrase.",
+              "type": "string"
+            },
+            {
+              "const": "live",
+              "description": "Sending.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Ended for `reason`; new codes are needed.",
+              "type": "string"
+            },
+            {
+              "const": "closed",
+              "description": "Stopped or closed.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The state after `guest.share.accept_answer` or `guest.share.confirm`.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/GuestState",
+          "description": "Its state."
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "GuestShareState",
+      "type": "object"
+    }
+  },
+  "guest.share.code": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "One share, for `guest.share.code`, `guest.share.confirm` and `guest.share.stop`.",
+      "properties": {
+        "share": {
+          "description": "The share's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "share"
+      ],
+      "title": "GuestShareRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`guest.share.code` (`admin`, `read`): the invite code, or in `same_network` mode\nthe share number. `conflict` while it is still being made or after the answer was\ntaken.",
+      "properties": {
+        "code": {
+          "description": "The invite code (`internet` mode), a secret: show it, copy it, never log it.",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "When it expires, seconds since the Unix epoch.",
+          "format": "uint64",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "share_number": {
+          "description": "The share number (`same_network` mode, protocol 1.119): six digits, a secret,\nshown as `482 913`. It changes after three failed tries.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "expires_at"
+      ],
+      "title": "GuestCode",
+      "type": "object"
+    }
+  },
+  "guest.share.confirm": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "One share, for `guest.share.code`, `guest.share.confirm` and `guest.share.stop`.",
+      "properties": {
+        "share": {
+          "description": "The share's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "share"
+      ],
+      "title": "GuestShareRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GuestState": {
+          "description": "Where a share is.",
+          "oneOf": [
+            {
+              "const": "gathering",
+              "description": "Gathering candidates; no code yet.",
+              "type": "string"
+            },
+            {
+              "const": "waiting_for_answer",
+              "description": "The invite code (or share number) is ready and waits for the answer (or the\nhost).",
+              "type": "string"
+            },
+            {
+              "const": "pairing",
+              "description": "`same_network`: a host's number check runs (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "connecting",
+              "description": "Connectivity checks and DTLS run.",
+              "type": "string"
+            },
+            {
+              "const": "check_phrase",
+              "description": "Connected; this side has not confirmed the phrase.",
+              "type": "string"
+            },
+            {
+              "const": "live",
+              "description": "Sending.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Ended for `reason`; new codes are needed.",
+              "type": "string"
+            },
+            {
+              "const": "closed",
+              "description": "Stopped or closed.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The state after `guest.share.accept_answer` or `guest.share.confirm`.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/GuestState",
+          "description": "Its state."
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "GuestShareState",
+      "type": "object"
+    }
+  },
+  "guest.share.stop": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "One share, for `guest.share.code`, `guest.share.confirm` and `guest.share.stop`.",
+      "properties": {
+        "share": {
+          "description": "The share's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "share"
+      ],
+      "title": "GuestShareRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "guest.source.add": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`guest.source.add` (`admin`, `edit`, network): answers an invite and adds a guest\nsource to `scene` in one undo step. A bad invite is `invalid_params` with a\n`guest_*` code reason; more than 4 pairing or live guests is `conflict` with\n`data.reason` `guest_cap`.",
+      "properties": {
+        "check_phrase": {
+          "description": "Compare the check phrase before the guest is shown; default true.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "invite": {
+          "description": "The guest's invite code, a secret. Give this or `number`; give neither to add an\nempty guest to pair later (protocol 1.123).",
+          "type": "string"
+        },
+        "jitter_ms": {
+          "description": "The jitter buffer, 40 to 1000 ms; default 150.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "local_only": {
+          "description": "Private addresses only, no STUN query; default false.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Its name; absent: \"Guest\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "description": "The guest's 6-digit share number (same network, protocol 1.119), a secret. Give\nthis or `invite`. A number whose check failed is refused until restart with\n`data.reason` `guest_wrong_number`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scene": {
+          "description": "The scene it is placed in; absent: the current scene.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "title": "GuestSourceAdd",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The result of `guest.source.add`.",
+      "properties": {
+        "answer_expires_at": {
+          "description": "When the answer code expires, seconds since the Unix epoch; 0 for an empty guest\n(protocol 1.123), which has no answer yet.",
+          "format": "uint64",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item": {
+          "description": "The new item's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "description": "The new source's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source",
+        "item",
+        "answer_expires_at"
+      ],
+      "title": "GuestSourceAdded",
+      "type": "object"
+    }
+  },
+  "guest.source.answer": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "One guest source, for `guest.source.answer` and `guest.source.confirm`.",
+      "properties": {
+        "source": {
+          "description": "The guest source.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "GuestSourceRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`guest.source.answer` (`admin`, `read`): the answer code for the guest. `conflict`\nwhile it is still being made or once the pairing is past it.",
+      "properties": {
+        "answer": {
+          "description": "The code, a secret: show it, copy it, never log it.",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "When it expires, seconds since the Unix epoch.",
+          "format": "uint64",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "answer",
+        "expires_at"
+      ],
+      "title": "GuestAnswer",
+      "type": "object"
+    }
+  },
+  "guest.source.confirm": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "One guest source, for `guest.source.answer` and `guest.source.confirm`.",
+      "properties": {
+        "source": {
+          "description": "The guest source.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "GuestSourceRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GuestSourceState": {
+          "description": "Where a guest source's pairing is.",
+          "oneOf": [
+            {
+              "const": "unpaired",
+              "description": "No pairing: after a load, an undo, or the end of a pairing (`guest.source.pair`).",
+              "type": "string"
+            },
+            {
+              "const": "gathering",
+              "description": "Gathering candidates; no answer code yet.",
+              "type": "string"
+            },
+            {
+              "const": "discovering",
+              "description": "Same network: looking for the guest's share (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "pairing",
+              "description": "Same network: the number check runs (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "waiting_for_guest",
+              "description": "The answer code is ready; the guest has not connected.",
+              "type": "string"
+            },
+            {
+              "const": "connecting",
+              "description": "Connectivity checks and DTLS run.",
+              "type": "string"
+            },
+            {
+              "const": "check_phrase",
+              "description": "Connected; this side has not confirmed the phrase.",
+              "type": "string"
+            },
+            {
+              "const": "live",
+              "description": "Showing the guest.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Ended for `reason`; pair again.",
+              "type": "string"
+            },
+            {
+              "const": "closed",
+              "description": "Closed by either side.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The state after `guest.source.confirm`.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/GuestSourceState",
+          "description": "Its state."
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "GuestSourceConfirmed",
+      "type": "object"
+    }
+  },
+  "guest.source.disconnect": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "One guest source, for `guest.source.answer` and `guest.source.confirm`.",
+      "properties": {
+        "source": {
+          "description": "The guest source.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "GuestSourceRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "guest.source.pair": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`guest.source.pair` (`admin`, `edit`, network): pairs an unpaired guest source\nagain with a new invite.",
+      "properties": {
+        "invite": {
+          "description": "The guest's invite code, a secret. Give this or `number`; give neither to add an\nempty guest to pair later (protocol 1.123).",
+          "type": "string"
+        },
+        "number": {
+          "description": "The guest's share number (protocol 1.119), a secret.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "The guest source.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "GuestSourcePair",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The result of `guest.source.pair`.",
+      "properties": {
+        "answer_expires_at": {
+          "description": "When the answer code expires, seconds since the Unix epoch.",
+          "format": "uint64",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "answer_expires_at"
+      ],
+      "title": "GuestSourcePaired",
+      "type": "object"
+    }
+  },
+  "guest.source.use": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`guest.source.use` (`admin`, `edit`, protocol 1.125): an unpaired guest source\nhands every placement to another guest source and is deleted, in one undo step.\nEach item keeps its place, box, crop, style, visibility and group; the unpaired\nsource's filters and volume go with it. `invalid_params` when either is not a\nguest source or both are the same, `conflict` with `data.reason` `guest_paired`\nwhile `source` has a pairing that has not ended.",
+      "properties": {
+        "source": {
+          "description": "The unpaired guest source whose placements move.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "with": {
+          "description": "The guest source that takes them.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source",
+        "with"
+      ],
+      "title": "GuestSourceUse",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "guest.status": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GuestHostOnAir": {
+          "description": "Whether the host records or streams (`guest.status` share rows, protocol 1.139).",
+          "oneOf": [
+            {
+              "const": "none",
+              "description": "Neither.",
+              "type": "string"
+            },
+            {
+              "const": "recording",
+              "description": "The host records.",
+              "type": "string"
+            },
+            {
+              "const": "live",
+              "description": "The host streams (it may record too).",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestPath": {
+          "description": "Which way a connected pairing's media goes (protocol 1.146).",
+          "oneOf": [
+            {
+              "const": "direct",
+              "description": "Straight between the two computers.",
+              "type": "string"
+            },
+            {
+              "const": "relayed",
+              "description": "Through a relay server.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A path this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestPictureInfo": {
+          "description": "What a guest said it sends (`guest.status` source rows, protocol 1.147).",
+          "properties": {
+            "fps_den": {
+              "description": "Its denominator.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fps_num": {
+              "description": "The frame rate sent, as a fraction.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "height": {
+              "description": "Encoded height.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kbps": {
+              "description": "The start bitrate in kbit/s.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Encoded width.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "width",
+            "height",
+            "fps_num",
+            "fps_den",
+            "kbps"
+          ],
+          "type": "object"
+        },
+        "GuestPictureLimit": {
+          "description": "The host's picture limit (`guest.status` share rows, protocol 1.147).",
+          "properties": {
+            "fps": {
+              "description": "The highest canvas rate, whole frames per second.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "height": {
+              "description": "Its height.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "width": {
+              "description": "Width of the box that holds every canvas of the host.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "width",
+            "height",
+            "fps"
+          ],
+          "type": "object"
+        },
+        "GuestRelayState": {
+          "description": "The relay's state (protocol 1.146).",
+          "oneOf": [
+            {
+              "const": "off",
+              "description": "No relay is set.",
+              "type": "string"
+            },
+            {
+              "const": "pending",
+              "description": "A relay is set and no pairing used it yet, or one is allocating.",
+              "type": "string"
+            },
+            {
+              "const": "ready",
+              "description": "The last pairing got an allocation on it.",
+              "type": "string"
+            },
+            {
+              "const": "not_reached",
+              "description": "The last pairing could not use it.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestRelayStatus": {
+          "description": "This side's relay server in `guest.status` (protocol 1.146).",
+          "properties": {
+            "reason": {
+              "description": "Why it could not be used, in plain English (`not_reached` only).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "$ref": "#/$defs/GuestRelayState",
+              "description": "Where it is."
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        "GuestShareMode": {
+          "description": "How a share pairs (protocol 1.119, ADR-0203).",
+          "oneOf": [
+            {
+              "const": "same_network",
+              "description": "A share number on the local network; no check, no STUN.",
+              "type": "string"
+            },
+            {
+              "const": "internet",
+              "description": "An invite code and an answer code, with the check number.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestShareRow": {
+          "description": "One share of [`GuestStatus`]. Never holds a code.",
+          "properties": {
+            "bitrate_kbps": {
+              "description": "The start and highest bitrate in kbit/s, likewise.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "canvas": {
+              "$ref": "#/$defs/OutputCanvas",
+              "default": "main",
+              "description": "The canvas it sends (protocol 1.121; absent: main)."
+            },
+            "expires_at": {
+              "description": "When the invite expires, seconds since the Unix epoch, while it waits.",
+              "format": "uint64",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "fps_den": {
+              "description": "Its denominator.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "fps_num": {
+              "description": "The frame rate sent once live, as a fraction (protocol 1.147).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "height": {
+              "description": "The picture's height, likewise.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "host_limit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GuestPictureLimit"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The host's picture limit, once it came; absent from an older host (protocol\n1.147, ADR-0244 decision 2)."
+            },
+            "host_on_air": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GuestHostOnAir"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Whether the host of a live share records or streams, as it said (protocol 1.139,\nADR-0208 rule 9); absent before it said so or from an older host."
+            },
+            "host_picture": {
+              "description": "The host's return picture arrives (protocol 1.139, ADR-0206 decision 7): a frame\ncame within the last second. Absent: false.",
+              "type": "boolean"
+            },
+            "mode": {
+              "$ref": "#/$defs/GuestShareMode",
+              "default": "internet",
+              "description": "How it pairs (protocol 1.119)."
+            },
+            "path": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GuestPath"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The media path of a live share (protocol 1.146); absent before it is live or\nfrom an older server."
+            },
+            "phrase": {
+              "description": "The six check words, once connected; not a secret.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "description": "Why it failed or closed: a `guest_*` id.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "send_kbps": {
+              "description": "The current send rate in kbit/s while live (protocol 1.147, ADR-0244\ndecision 8).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "share": {
+              "description": "The share's id.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "state": {
+              "$ref": "#/$defs/GuestState",
+              "description": "Its state."
+            },
+            "width": {
+              "description": "The picture's width: planned, and once live the width encoded after the host's\nlimit (protocol 1.147, ADR-0244 decision 10).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "share",
+            "state",
+            "mode",
+            "canvas",
+            "width",
+            "height",
+            "bitrate_kbps"
+          ],
+          "type": "object"
+        },
+        "GuestSourceRow": {
+          "description": "One guest source of `guest.status`. Never holds a code.",
+          "properties": {
+            "decoding": {
+              "description": "A video decoder runs for it (it is shown and within the decode cap).",
+              "type": "boolean"
+            },
+            "expires_at": {
+              "description": "When the answer code expires, seconds since the Unix epoch, while it waits.",
+              "format": "uint64",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "height": {
+              "description": "The picture's height, once known.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "jitter_target_ms": {
+              "description": "The jitter target in use while its worker runs, in milliseconds: the saved\n`jitter_ms`, or the automatic target's current value (protocol 1.146,\nADR-0243 decision 3).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GuestPath"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The media path once live (protocol 1.146)."
+            },
+            "phrase": {
+              "description": "The six check words, once connected; not a secret.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "picture": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GuestPictureInfo"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the guest said it sends (protocol 1.147, ADR-0244 decision 6); absent from\nan older guest. `width` and `height` above stay the decoded size."
+            },
+            "reason": {
+              "description": "Why it failed or closed: a `guest_*` id.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "receive_kbps": {
+              "description": "The received media rate in kbit/s while live (protocol 1.147).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "source": {
+              "description": "The guest source.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "state": {
+              "$ref": "#/$defs/GuestSourceState",
+              "description": "Its state."
+            },
+            "width": {
+              "description": "The picture's width, once known.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "source",
+            "state",
+            "decoding"
+          ],
+          "type": "object"
+        },
+        "GuestSourceState": {
+          "description": "Where a guest source's pairing is.",
+          "oneOf": [
+            {
+              "const": "unpaired",
+              "description": "No pairing: after a load, an undo, or the end of a pairing (`guest.source.pair`).",
+              "type": "string"
+            },
+            {
+              "const": "gathering",
+              "description": "Gathering candidates; no answer code yet.",
+              "type": "string"
+            },
+            {
+              "const": "discovering",
+              "description": "Same network: looking for the guest's share (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "pairing",
+              "description": "Same network: the number check runs (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "waiting_for_guest",
+              "description": "The answer code is ready; the guest has not connected.",
+              "type": "string"
+            },
+            {
+              "const": "connecting",
+              "description": "Connectivity checks and DTLS run.",
+              "type": "string"
+            },
+            {
+              "const": "check_phrase",
+              "description": "Connected; this side has not confirmed the phrase.",
+              "type": "string"
+            },
+            {
+              "const": "live",
+              "description": "Showing the guest.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Ended for `reason`; pair again.",
+              "type": "string"
+            },
+            {
+              "const": "closed",
+              "description": "Closed by either side.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestState": {
+          "description": "Where a share is.",
+          "oneOf": [
+            {
+              "const": "gathering",
+              "description": "Gathering candidates; no code yet.",
+              "type": "string"
+            },
+            {
+              "const": "waiting_for_answer",
+              "description": "The invite code (or share number) is ready and waits for the answer (or the\nhost).",
+              "type": "string"
+            },
+            {
+              "const": "pairing",
+              "description": "`same_network`: a host's number check runs (protocol 1.119).",
+              "type": "string"
+            },
+            {
+              "const": "connecting",
+              "description": "Connectivity checks and DTLS run.",
+              "type": "string"
+            },
+            {
+              "const": "check_phrase",
+              "description": "Connected; this side has not confirmed the phrase.",
+              "type": "string"
+            },
+            {
+              "const": "live",
+              "description": "Sending.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Ended for `reason`; new codes are needed.",
+              "type": "string"
+            },
+            {
+              "const": "closed",
+              "description": "Stopped or closed.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "GuestStatus": {
+          "description": "`guest.status` (`read`) and `guest.changed`.",
+          "properties": {
+            "relay": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GuestRelayStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This side's relay server (protocol 1.146, ADR-0243 decision 1); absent from an\nolder server. Never its address, user name or password."
+            },
+            "shares": {
+              "description": "The shares, oldest first; an ended one stays until the next `guest.share`.",
+              "items": {
+                "$ref": "#/$defs/GuestShareRow"
+              },
+              "type": "array"
+            },
+            "sources": {
+              "default": [],
+              "description": "The guest sources, by source id (protocol 1.117).",
+              "items": {
+                "$ref": "#/$defs/GuestSourceRow"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "shares",
+            "sources"
+          ],
+          "type": "object"
+        },
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A state query's answer: the data and the `seq` of each state key it includes, so a\nclient ignores events with an equal or lower `seq`.",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/GuestStatus",
+          "description": "The state."
+        },
+        "seq": {
+          "additionalProperties": {
+            "format": "uint64",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "`seq` per state key included in `data`.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "seq",
+        "data"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    }
+  }
+}

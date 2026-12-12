@@ -1,0 +1,188 @@
+// The Guests panel (ADR-0208 rule 3b): live control of remote guests. Pairing stays in
+// Settings > Output > Guests. Each guest is a row with its state and the controls the
+// host needs on air: Mute, Add to Preview, Assign to a slot, Disconnect (with Undo)
+// for a connected guest, Pair again and Remove for one that is not. A line under the
+// count says when guests get the program as their return picture, with Stop. A slot
+// is a placeholder guest waiting in the scenes. A choice (which slot, which scene) and
+// the question before replacing a slot that is on air open under the row.
+import { Theme, Tokens } from "tokens.slint";
+import { Button, IconButton, ListRow, EmptyState, ScrollArea, Icon } from "components.slint";
+import { Studio, IconName } from "base/types.slint";
+import { Guests } from "base/guests.slint";
+
+component ChoiceList inherits Rectangle {
+    background: Theme.surface-sunken;
+    border-radius: Tokens.radius-md;
+    border-width: Tokens.size-border;
+    border-color: Theme.border-subtle;
+    VerticalLayout {
+        padding: Tokens.space-2;
+        spacing: Tokens.size-field-gap;
+        Text {
+            text: Guests.guests-choosing == 1 ? @tr("Which slot does this guest take?") : @tr("Which scene goes to Preview?");
+            color: Theme.text-secondary;
+            font-size: Tokens.type-caption-size;
+            wrap: word-wrap;
+        }
+        for c in Guests.guests-choices: ListRow {
+            name: c.name;
+            selectable: false;
+            activated => { Guests.guests-choose(c.id); }
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button {
+                text: @tr("Cancel");
+                clicked => { Guests.guests-choice-cancel(); }
+            }
+        }
+    }
+}
+
+export component GuestsPanel inherits Rectangle {
+    background: Theme.surface-raised;
+    if Guests.guests-need-studio-mode: EmptyState {
+        width: parent.width;
+        height: parent.height;
+        title: @tr("Guests need Studio mode");
+        message: @tr("Put a guest in Preview, check it, then take it to the program.");
+        action: @tr("Turn on Studio mode");
+        action-icon: IconName.layout;
+        act => { Guests.guests-turn-on-studio-mode(); }
+    }
+    if !Guests.guests-need-studio-mode: area := ScrollArea {
+        width: parent.width;
+        height: parent.height;
+        content-height: list.preferred-height;
+        focusable: true;
+        list := VerticalLayout {
+            padding: Tokens.size-panel-pad;
+            padding-right: max(0px, Tokens.size-panel-pad - area.bar-room);
+            spacing: Tokens.size-field-gap;
+            alignment: start;
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                Text {
+                    text: Guests.guests-count;
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    icon: IconName.plus;
+                    name: @tr("Add guest");
+                    enabled: Guests.guests-can-add;
+                    clicked => { Guests.guests-add(); }
+                }
+            }
+            if Guests.guests-sending != "": HorizontalLayout {
+                spacing: Tokens.space-2;
+                Text {
+                    text: Guests.guests-sending;
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: @tr("Stop");
+                    clicked => { Guests.guests-stop-sending(); }
+                }
+            }
+            Rectangle {
+                height: Tokens.size-border;
+                background: Theme.border-subtle;
+            }
+            if Guests.guests-rows.length == 0: Text {
+                text: @tr("No guests yet. Add one in Settings > Output > Guests, or add an empty guest to set up scenes first.");
+                color: Theme.text-secondary;
+                font-size: Tokens.type-body-size;
+                wrap: word-wrap;
+            }
+            for g[i] in Guests.guests-rows: VerticalLayout {
+                spacing: Tokens.size-field-gap;
+                if i > 0 && g.kind == 2 && Guests.guests-rows[i - 1].kind != 2: Text {
+                    text: @tr("Free slots in the scenes");
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                }
+                ListRow {
+                    name: g.name;
+                    note: g.detail;
+                    selectable: false;
+                    has-icon: true;
+                    icon: g.kind == 2 ? IconName.window : IconName.user;
+                    dimmed: g.kind != 0;
+                    warning: g.kind == 1;
+                    if g.leaving: Button {
+                        text: @tr("Undo");
+                        clicked => { Guests.guests-keep(g.source); }
+                    }
+                    if g.kind == 0 && !g.leaving: IconButton {
+                        icon: g.muted ? IconName.speaker-off : IconName.speaker;
+                        name: g.muted ? @tr("Unmute {}", g.name) : @tr("Mute {}", g.name);
+                        checked: g.muted;
+                        clicked => { Guests.guests-mute(g.source, !g.muted); }
+                    }
+                    if g.can-preview && !g.leaving: IconButton {
+                        icon: IconName.eye;
+                        name: @tr("Add {} to Preview", g.name);
+                        clicked => { Guests.guests-preview(g.source); }
+                    }
+                    if g.can-assign && !g.leaving: IconButton {
+                        icon: IconName.link;
+                        name: @tr("Assign {} to a slot", g.name);
+                        clicked => { Guests.guests-assign(g.source); }
+                    }
+                    if g.kind != 0: IconButton {
+                        icon: IconName.refresh;
+                        name: @tr("Pair {} again", g.name);
+                        clicked => { Guests.guests-pair(g.source); }
+                    }
+                    if g.kind == 0 && !g.leaving: IconButton {
+                        icon: IconName.power;
+                        name: @tr("Disconnect {}", g.name);
+                        clicked => { Guests.guests-disconnect(g.source); }
+                    }
+                    if g.kind != 0: IconButton {
+                        icon: IconName.trash;
+                        name: @tr("Remove {}", g.name);
+                        clicked => { Guests.guests-remove(g.source); }
+                    }
+                }
+                if Guests.guests-choosing != 0 && Guests.guests-choosing-source == g.source: ChoiceList { }
+                if Guests.guests-confirm != "" && Guests.guests-choosing-source == g.source: Rectangle {
+                    background: Theme.surface-sunken;
+                    border-radius: Tokens.radius-md;
+                    border-width: Tokens.size-border;
+                    border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: Tokens.space-2;
+                        spacing: Tokens.size-field-gap;
+                        Text {
+                            text: Guests.guests-confirm;
+                            color: Theme.text-primary;
+                            font-size: Tokens.type-body-size;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: Tokens.space-2;
+                            Button {
+                                text: @tr("Cancel");
+                                clicked => { Guests.guests-confirmed(false); }
+                            }
+                            Button {
+                                text: @tr("Replace now");
+                                kind: "primary";
+                                clicked => { Guests.guests-confirmed(true); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

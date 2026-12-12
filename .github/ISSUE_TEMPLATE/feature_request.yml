@@ -1,0 +1,38 @@
+name: Feature request
+description: Something RBS should do that it does not do yet.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Check the [roadmap](https://github.com/salihcantekin/rbs/blob/main/docs/roadmap.md) and the open issues first. For an open-ended idea, a [discussion](https://github.com/salihcantekin/rbs/discussions/categories/ideas) is often a better start.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation and what gets in the way today. Describe the problem before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you imagine it working. Screenshots or a sketch are welcome.
+  - type: textarea
+    id: today
+    attributes:
+      label: How you do it today
+      description: A workaround, or how another tool does it.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Sources and capture
+        - Scenes and layout
+        - Audio
+        - Recording
+        - Streaming
+        - Remote control, Stream Deck, AI tools
+        - Settings and appearance
+        - Other

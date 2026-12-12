@@ -1,0 +1,134 @@
+// The Mixer: level meters (native meters, ADR-0035), faders, mute, monitoring,
+// tracks (ADR-0170), scene levels (ADR-0091) and loudness (ADR-0092).
+// Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
+import { LoudnessData, MeterRow, ScaleMark, VoiceCheckData } from "types.slint";
+
+export global Mixer {
+    // The kind `targets` lists; -1 while a list is being made.
+    in property <[MeterRow]> meters;
+    // Sources kept out of the Mixer, still heard (ADR-0080); no meter runs for them.
+    in property <[MeterRow]> hidden-meters;
+    // The master strip (ADR-0081): one row while the studio has a mixer, else none.
+    in property <[MeterRow]> master-meter;
+    // The meters' accessible values (U16), by the row of `meters` and of `master-meter`.
+    // Apart from the rows: only the accessible elements read them, so the value's
+    // change once a second redraws nothing (Slint redraws when a row it draws from
+    // changes, even when the drawn parts stay the same).
+    in property <[string]> meter-values;
+    in property <[string]> master-meter-values;
+    // The tracks (ADR-0170 decision 9): the main canvas's buses other than the master,
+    // one row each (`id` is its place in the list), and their accessible values.
+    in property <[MeterRow]> track-meters;
+    in property <[string]> track-meter-values;
+    // How many of `meters` are the scene's own and how many are global (Mixer groups).
+    in property <int> meter-scenes;
+    in property <int> meter-globals;
+    // Native meters (ADR-0035): while true, a native layer over the Mixer draws the
+    // moving parts of its level bars (lit zones and peak line) and Slint draws only the
+    // bars' backgrounds, so a meter update redraws nothing here. Each bar tells the
+    // shell where it is (`meter-placed`), the panel where its viewport is
+    // (`mixer-placed`), and a change of `meter-epoch` asks every bar to tell again.
+    in property <bool> native-meters;
+    // The Mixer's row bumps it as it scrolls, so the layer follows the bars at once.
+    in-out property <int> meter-epoch;
+    // A level bar's place in the window (logical pixels); `key` is the source id, or
+    // -1 for the master. `shown` is false while the bar is in a zero-wide cell.
+    callback meter-placed(/* key */ int, /* x */ length, /* y */ length, /* w */ length, /* h */ length, /* vertical */ bool, /* shown */ bool);
+    // The Mixer's viewport in the window, which the native layer clips to.
+    callback mixer-placed(/* x */ length, /* y */ length, /* w */ length, /* h */ length);
+    // The Mixer's bars may have been made or dropped (arrangement, a group opened or
+    // closed, a source added or removed): after the next redraw every bar is asked again
+    // and the native layer keeps only the bars that answer.
+    callback meters-relayout();
+    in property <string> scene-levels;
+    in property <[ScaleMark]> scale;
+    // The scene just put back in Shared levels from the confirm dialog (ADR-0091): an
+    // undo toast shows while it is set; the generation bumps for each new one.
+    in property <string> levels-undo;
+    in property <int> levels-undo-generation;
+    callback set-source-muted(int /* id */, bool /* muted */);
+    callback set-source-mixer-hidden(int /* id */, bool /* hidden */);
+    // Removes the program scene's own level for a source (ADR-0091 reset_source): the
+    // source's own level is heard again in that scene.
+    callback reset-scene-level(int /* source */);
+    // The Shared levels toast's answer (ADR-0091): `undo` brings the scene's own levels
+    // back; false: dismissed or timed out.
+    callback shared-levels-toast(bool /* undo */);
+    // The monitor output (ADR-0097): a source's mode (0 off, 1 monitor and output,
+    // 2 monitor only) and solo, and the Mixer row's and Settings › Audio's controls.
+    callback set-source-monitor(int /* id */, int /* mode */);
+    callback set-source-solo(int /* id */, bool /* on */);
+    callback end-monitor-solo();
+    // The volume as a fader position (sent when a drag ends) and the device by its
+    // index in `monitor-devices` (0: System default).
+    // The words for a position while a drag runs (`-1` clears them). The host is told
+    // only from `set-monitor-volume`, when the pointer is released.
+    callback preview-monitor-volume(float);
+    callback set-monitor-volume(float);
+    callback set-monitor-device(int);
+    // A device picker is shown: list the playback devices (only then, ADR-0097).
+    callback list-monitor-devices();
+    // Some adapter can play on this computer.
+    in property <bool> monitor-available;
+    // A source is monitored or soloed: the Mixer shows the monitor row.
+    in property <bool> monitor-wanted;
+    // 0 neutral (not in use, opening), 1 playing, 2 a problem; the state in words, and
+    // the latency while it plays ("42 ms").
+    in property <int> monitor-tone;
+    in property <string> monitor-status;
+    in property <string> monitor-latency;
+    in property <float> monitor-volume;
+    in property <string> monitor-volume-text;
+    in property <[string]> monitor-devices;
+    in property <int> monitor-device;
+    in property <string> monitor-device-name;
+    // The soloed sources' names; empty while solo is off.
+    in property <string> monitor-solo;
+    callback set-source-volume(int /* id */, float /* position */);
+    callback reset-clip(int /* source id */);
+    callback reset-master-clip();
+    // The master's fader position (0 to 1, the strips' fader law) and its mute (ADR-0081).
+    callback set-master-volume(float);
+    callback set-master-muted(bool);
+    // A track's fader position, mute and clip latch (by its place in `track-meters`),
+    // and Add track (ADR-0170 decision 9).
+    callback set-track-volume(int, float);
+    callback set-track-muted(int, bool);
+    callback reset-track-clip(int);
+    callback add-track();
+    // The master's loudness meter (ADR-0092): Show loudness (`loudness.set_enabled`),
+    // Reset loudness (`loudness.reset`) and what both show.
+    // One row while Show loudness is on (a model, so the Mixer's 30 Hz refresh does not
+    // touch the global); `loudness` reads it.
+    in property <[LoudnessData]> loudness-rows;
+    property <LoudnessData> loudness-off;
+    out property <LoudnessData> loudness: Mixer.loudness-rows.length > 0 ? Mixer.loudness-rows[0] : Mixer.loudness-off;
+    callback set-loudness-shown(bool);
+    callback reset-loudness();
+    // Settings › Audio › Loudness (`ui.settings.open {setting}`).
+    callback open-loudness-settings();
+    // Settings › Audio › Loudness (ADR-0092 decision 5): the target presets and Custom
+    // (the last option), the chosen one, its value in LUFS and the true-peak limit (dBTP).
+    in property <[string]> loudness-targets;
+    in property <int> loudness-target;
+    in property <float> loudness-target-lufs;
+    in property <float> loudness-limit;
+    callback set-loudness-target(int);
+    callback set-loudness-target-lufs(float);
+    callback set-loudness-limit(float);
+    // Settings › Audio › Voice check (ADR-0236): what the card shows, the choices made
+    // (by index into its lists), Start, Cancel and Apply.
+    in property <VoiceCheckData> voice;
+    callback voice-source(int);
+    callback voice-target(int);
+    callback voice-noise(int);
+    callback voice-speech(int);
+    callback voice-start();
+    // Opens the Voice check window, or brings it forward.
+    callback voice-open();
+    callback voice-cancel();
+    callback voice-apply();
+    // The fader position (0 to 1) of a level the user typed, such as "-6 dB"; -1 when the
+    // text is not a level. Pure: it reads nothing from the app.
+    pure callback level-position(string) -> float;
+}

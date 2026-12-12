@@ -1,0 +1,14 @@
+# Weekly updates for the actions the workflows use. Cargo dependencies are pinned on
+# purpose (exact versions for Slint, wgpu and others, see the specs); security updates
+# for them come from Dependabot alerts, turned on in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

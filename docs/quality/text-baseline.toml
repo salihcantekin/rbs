@@ -1,0 +1,5 @@
+# Ceilings of `cargo xtask check-text` (xtask/src/check_text.rs, ADR-0215 decision 9):
+# user-facing sentences built in the studio host and the OBS importer, per file.
+# Each may only fall. Never edit by hand: `cargo xtask check-text --lower`.
+
+[files]

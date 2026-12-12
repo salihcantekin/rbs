@@ -1,0 +1,39 @@
+# Line ceilings for `cargo xtask check-size` (quality plan WP-03). Do not edit by hand.
+# A file over 2000 lines or a function over 200 lines is listed here and
+# may not grow. A lower number is written with `cargo xtask check-size --lower`; an
+# increase the owner approved goes to size-exceptions.toml with `--except`.
+
+[files]
+"crates/rbs-api/tests/json.rs" = 2380
+"crates/rbs-app/src/main.rs" = 4052
+"crates/rbs-app/src/studio_ui.rs" = 5321
+"crates/rbs-record/tests/all/studio.rs" = 3237
+"crates/rbs-scene/tests/binder.rs" = 2473
+"crates/rbs-scene/tests/collection.rs" = 2577
+
+[functions]
+"crates/rbs-api/tests/json.rs::every_result_and_event_type_round_trips" = 326
+"crates/rbs-app/examples/audio_graph.rs::main" = 248
+"crates/rbs-app/examples/remote_preview.rs::run" = 313
+"crates/rbs-app/examples/transition_cost.rs::main" = 203
+"crates/rbs-app/src/shortcuts_page.rs::install" = 203
+"crates/rbs-audio-io-pipewire/src/linux.rs::run_stream" = 212
+"crates/rbs-audio-io/src/conformance.rs::endpoint" = 298
+"crates/rbs-cli/src/main.rs::record" = 319
+"crates/rbs-codec-vaapi/src/engine.rs::open" = 204
+"crates/rbs-codec-videotoolbox/src/mac/session.rs::new" = 235
+"crates/rbs-gpu/benches/compositor.rs::bench" = 417
+"crates/rbs-import-obs/src/build.rs::build" = 262
+"crates/rbs-import-obs/src/profile.rs::read" = 239
+"crates/rbs-mux-fmp4/src/muxer.rs::new" = 323
+"crates/rbs-mux-matroska/src/muxer.rs::new" = 242
+"crates/rbs-mux-matroska/tests/ffmpeg_interop.rs::run" = 216
+"crates/rbs-platform/examples/record.rs::run" = 243
+"crates/rbs-platform/examples/scene_sources.rs::run" = 321
+"crates/rbs-project/src/fcpxml.rs::write" = 241
+"crates/rbs-project/src/xmeml.rs::write" = 231
+"crates/rbs-record/src/estimate.rs::rows_of" = 281
+"crates/rbs-record/src/studio/iso_video.rs::start_iso_video" = 278
+"crates/rbs-scene/tests/binder.rs::check_consistent" = 218
+"crates/rbs-studio-host/tests/studio/api.rs::a_control_api_client_adds_and_edits_a_text_source" = 225
+"crates/rbs-studio-host/tests/studio/api.rs::a_control_api_client_drives_the_studio" = 598

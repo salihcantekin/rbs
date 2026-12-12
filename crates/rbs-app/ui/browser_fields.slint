@@ -1,0 +1,560 @@
+// The Page fields of a browser source (ADR-0109, ADR-0132, ADR-0149), shared by the
+// Properties panel's Page tab and the Source settings window, and the collapsible
+// Section both use.
+import { Theme, Tokens } from "tokens.slint";
+import { Button, IconButton, InfoHint, NumberField, HeaderBand, SectionHeader, SegmentedControl, Select, TextArea, TextField, Toggle, CaptionField as Field } from "components.slint";
+import { SettingsCallout } from "settings.slint";
+import { ToggleRow } from "properties_parts.slint";
+import { BrowserData, Studio, Sections, IconName } from "base/types.slint";
+import { Sources } from "base/sources.slint";
+
+// A collapsible group of fields under a SectionHeader. A closed section draws nothing and
+// takes no room. Its state is saved in the workspace file under `id` (ADR-0078).
+export component Section inherits VerticalLayout {
+    in property <string> title;
+    in property <string> id;
+    // The explanation behind an info button at the end of the header (ADR-0094 rule A1);
+    // empty draws no button.
+    in property <string> hint;
+    // A section with one value and a known default (owner decision 2026-11-14, ADR-0114
+    // decision 4): while the value differs, a reset button sits at the trailing end of
+    // the header, before the info button. `default-text` names the default.
+    in property <bool> changed;
+    in property <string> default-text;
+    callback reset();
+    property <bool> closed: Sections.closed(root.id, Sections.rev);
+    // Whether the body shows. A child the native meter layer draws binds its `shown` to
+    // this, since a hidden ancestor does not hide a native layer (ADR-0035).
+    out property <bool> open: !root.closed;
+    // The Properties search (the field above the body): a section whose title answers
+    // it opens and reports its place; the topmost one is scrolled to.
+    property <string> query: Sources.props-query;
+    changed query => {
+        if root.id != "" && Sections.props-matches(root.id, root.title, root.query) {
+            Sections.set-closed(root.id, false);
+            Sources.props-found(root.absolute-position.y);
+        }
+    }
+    // A section drawn after the search was typed (the search switched the tab) answers
+    // it too: it opens now and reports its place once the layout has put it there.
+    property <bool> awaiting-place;
+    init => {
+        if root.id != "" && root.query != "" && Sections.props-matches(root.id, root.title, root.query) {
+            root.awaiting-place = true;
+            Sections.set-closed(root.id, false);
+        }
+    }
+    changed absolute-position => {
+        if root.awaiting-place {
+            root.awaiting-place = false;
+            Sources.props-found(root.absolute-position.y);
+        }
+    }
+    spacing: 0px;
+    // A quiet bordered group card so each Properties section reads as a distinct block.
+    Rectangle {
+        width: 100%;
+        height: card.preferred-height;
+        border-radius: Tokens.radius-md;
+        border-width: Tokens.size-border;
+        border-color: Theme.border-subtle;
+        clip: true;
+        card := VerticalLayout {
+            width: 100%;
+            spacing: 0px;
+            // The header is a subtle elevated band so each category stands out cleanly.
+            Rectangle {
+                background: Theme.surface-overlay;
+                height: head-band.preferred-height;
+                head-band := HeaderBand {
+                    width: parent.width;
+                    open: !root.closed;
+                    HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding-left: Tokens.space-2;
+                        padding-right: Tokens.space-1;
+                        spacing: Tokens.size-field-gap;
+                        SectionHeader {
+                            horizontal-stretch: 1;
+                            title: root.title;
+                            collapsible: true;
+                            open: !root.closed;
+                            band: true;
+                            toggled(o) => { Sections.set-closed(root.id, !o); }
+                        }
+                        if root.changed && !root.closed: IconButton {
+                            icon: IconName.reset;
+                            name: @tr("Reset {} to {}", root.title, root.default-text);
+                            clicked => { root.reset(); }
+                        }
+                        if root.hint != "" && !root.closed: InfoHint {
+                            label: root.title;
+                            text: root.hint;
+                        }
+                    }
+                }
+            }
+            if !root.closed: Rectangle {
+                height: Tokens.size-border;
+                background: Theme.border-subtle;
+            }
+            // Slint cannot put @children in an `if`, so a closed section is hidden and takes
+            // no room (like Shown): it draws and handles no input. Width follows the section
+            // so a stretched slider (volume) fills the panel instead of staying at preferred width.
+            Rectangle {
+                visible: !root.closed;
+                width: 100%;
+                height: root.closed ? 0px : inner.preferred-height;
+                inner := VerticalLayout {
+                    width: 100%;
+                    padding: Tokens.space-2;
+                    spacing: Tokens.size-field-gap;
+                    @children
+                }
+            }
+        }
+    }
+}
+
+// "Runs", "When it comes back" and "Keep running for" of a media file, a web page or
+// a capture source (ADR-0152, owner approvals 2026-11-18 and 2026-11-21): the
+// source's activity policy, each a list with an info hint.
+// "Runs" shows -1 (no choice) for a saved value the kind's list leaves out.
+// The lists' order is `studio_ui::activity_choice`'s. Each pick is one undo step.
+export component ActivityFields inherits VerticalLayout {
+    // The source, for accessible names.
+    in property <string> name;
+    in property <int> id;
+    // Positions in the lists; -1 shows none.
+    in property <int> run;
+    in property <int> on-return;
+    in property <int> linger;
+    // False for a kind without "When it comes back" (a live capture).
+    in property <bool> has-return: true;
+    // The "Runs" and "When it comes back" words of this kind (the order of
+    // `studio_ui::activity_choice`), and what they do.
+    in property <[string]> run-options;
+    in property <[string]> return-options;
+    in property <string> return-hint;
+    // What "While in a scene" costs for this kind.
+    in property <string> run-hint;
+    // What "Keep running for" keeps of this kind.
+    in property <string> linger-hint;
+    spacing: Tokens.size-section-gap;
+    Field {
+        label: @tr("Runs");
+        HorizontalLayout {
+            spacing: Tokens.space-1;
+            Select {
+                horizontal-stretch: 1;
+                label: @tr("When {} runs", root.name);
+                options: root.run-options;
+                index: root.run;
+                selected(i) => { if i != root.run { Sources.set-source-run(root.id, i); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                InfoHint {
+                    label: @tr("Runs");
+                    text: root.run-hint;
+                }
+            }
+        }
+    }
+    if root.has-return: Field {
+        label: @tr("When it comes back");
+        HorizontalLayout {
+            spacing: Tokens.space-1;
+            Select {
+                horizontal-stretch: 1;
+                label: @tr("What {} does when it comes back", root.name);
+                options: root.return-options;
+                index: root.on-return;
+                selected(i) => { if i != root.on-return { Sources.set-source-on-return(root.id, i); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                InfoHint {
+                    label: @tr("When it comes back");
+                    text: root.return-hint;
+                }
+            }
+        }
+    }
+    Field {
+        label: @tr("Keep running for");
+        HorizontalLayout {
+            spacing: Tokens.space-1;
+            Select {
+                horizontal-stretch: 1;
+                label: @tr("How long {} keeps running after it leaves the screen", root.name);
+                options: Studio.linger-options;
+                index: root.linger;
+                selected(i) => { if i != root.linger { Sources.set-source-linger(root.id, i); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                InfoHint {
+                    label: @tr("Keep running for");
+                    text: root.linger-hint;
+                }
+            }
+        }
+    }
+}
+
+// The Page tab of a browser source (ADR-0109, ADR-0132, ADR-0149): the page, its size
+// and rate, then Custom CSS, Automation and Behaviour. Every change is one undo step and
+// reaches a running page without a restart.
+export component BrowserFields inherits VerticalLayout {
+    // The source name, for accessible names.
+    in property <string> name;
+    property <BrowserData> b: Sources.browser-props;
+    // Forget sign-in asks first: it cannot be undone (ADR-0132 decision 10). Another
+    // source, or the switch turned off, closes the question.
+    property <bool> confirm-forget;
+    property <int> forget-for: b.id;
+    changed forget-for => { root.confirm-forget = false; }
+    // A section's gap between rows, so a tall tab reads top to bottom (owner 2026-11-17).
+    spacing: Tokens.size-section-gap;
+    // Why the page is not on air, with the action that fixes it (U9).
+    if b.state == 1: SettingsCallout {
+        label: @tr("Browser engine not installed");
+        Text {
+            text: @tr("Pages need the browser engine. Install it once in Settings › Add-ons.");
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                lead: IconName.gear;
+                text: @tr("Open Add-ons");
+                kind: "primary";
+                dense: true;
+                clicked => { Sources.open-browser-engine(); }
+            }
+        }
+    }
+    if b.state == 2 || b.state == 3 || b.state == 5: SettingsCallout {
+        label: b.state == 2 ? @tr("No page slot free")
+            : b.state == 5 ? @tr("Drawn without the graphics card")
+            : @tr("The page did not load");
+        Text {
+            text: b.state == 2
+                ? @tr("Two pages already run. This page starts when one of them is hidden.")
+                : b.state == 5
+                ? @tr("This page could not be drawn on the graphics card, so the processor draws it, which uses more CPU. The graphics card is tried again the next time the source starts.")
+                : b.status;
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            wrap: word-wrap;
+        }
+    }
+    SegmentedControl {
+        label: @tr("Page of {}", root.name);
+        options: [@tr("Web address"), @tr("Local file")];
+        index: b.file ? 1 : 0;
+        selected(i) => { if (i == 1) != b.file { Sources.set-browser-local(b.id, i == 1); } }
+    }
+    if !b.file: Field {
+        label: @tr("Address");
+        TextField {
+            label: @tr("Web address of {}", root.name);
+            text: b.url;
+            placeholder: "https://";
+            accepted(v) => { if v != b.url { Sources.set-browser-value(b.id, "url", v); } }
+        }
+    }
+    if b.file: Field {
+        label: @tr("File");
+        HorizontalLayout {
+            spacing: Tokens.space-1;
+            Text {
+                horizontal-stretch: 1;
+                text: b.file-name == "" ? @tr("No file") : b.file-name;
+                color: b.file-name == "" ? Theme.text-secondary : Theme.text-primary;
+                font-size: Tokens.type-body-size;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Button {
+                lead: IconName.folder;
+                text: @tr("Choose…");
+                accessible-name: @tr("Choose a page file for {}", root.name);
+                dense: true;
+                clicked => { Sources.choose-browser-file(b.id); }
+            }
+        }
+    }
+    if b.file: ToggleRow {
+        text: @tr("Reload when the file changes");
+        label: @tr("Reload {} when its file changes", root.name);
+        checked: b.reload-on-file-change;
+        toggled(on) => { Sources.set-browser-flag(b.id, "reload_on_file_change", on); }
+    }
+    // Live actions on the running page: not undo steps (ADR-0132 decisions 5 and 6).
+    // One button a row, so a narrow panel or a longer translation never makes the
+    // tab wider than the panel.
+    VerticalLayout {
+        spacing: Tokens.space-1;
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                lead: IconName.refresh;
+                text: @tr("Reload");
+                accessible-name: @tr("Reload {}", root.name);
+                dense: true;
+                enabled: b.running;
+                clicked => { Sources.browser-reload(b.id, false); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                lead: IconName.refresh;
+                text: @tr("Reload without cache");
+                accessible-name: @tr("Reload {} without the cache", root.name);
+                dense: true;
+                enabled: b.running;
+                clicked => { Sources.browser-reload(b.id, true); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                lead: IconName.window;
+                text: @tr("Interact…");
+                accessible-name: @tr("Interact with {}", root.name);
+                dense: true;
+                enabled: b.state == 0 || b.state == 4 || b.state == 5;
+                clicked => { Sources.browser-interact(b.id); }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.size-field-gap;
+        Field {
+            horizontal-stretch: 1;
+            label: @tr("Width");
+            NumberField {
+                minimum: Sources.limit-min("browser.width");
+                maximum: Sources.limit-max("browser.width");
+                live: false;
+                label: @tr("Page width of {}", root.name);
+                unit: @tr("px");
+                value: b.width;
+                edited(v) => { Sources.set-browser-number(b.id, "width", 2 * round(v / 2)); }
+            }
+        }
+        Field {
+            horizontal-stretch: 1;
+            label: @tr("Height");
+            NumberField {
+                minimum: Sources.limit-min("browser.height");
+                maximum: Sources.limit-max("browser.height");
+                live: false;
+                label: @tr("Page height of {}", root.name);
+                unit: @tr("px");
+                value: b.height;
+                edited(v) => { Sources.set-browser-number(b.id, "height", 2 * round(v / 2)); }
+            }
+        }
+    }
+    if b.width != b.canvas-w || b.height != b.canvas-h: HorizontalLayout {
+        alignment: start;
+        Button {
+            lead: IconName.fill-canvas;
+            text: @tr("Use canvas size");
+            accessible-name: @tr("Use the canvas size for {}", root.name);
+            dense: true;
+            clicked => {
+                Sources.set-browser-number(b.id, "width", b.canvas-w);
+                Sources.set-browser-number(b.id, "height", b.canvas-h);
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.size-field-gap;
+        Field {
+            horizontal-stretch: 1;
+            label: @tr("Frame rate");
+            NumberField {
+                minimum: Sources.limit-min("browser.fps");
+                maximum: Sources.limit-max("browser.fps");
+                live: false;
+                label: @tr("Frame rate of {}", root.name);
+                unit: @tr("fps");
+                value: b.fps;
+                edited(v) => { Sources.set-browser-number(b.id, "fps", round(v)); }
+            }
+        }
+        Field {
+            horizontal-stretch: 1;
+            label: @tr("Zoom");
+            NumberField {
+                minimum: Sources.limit-min("browser.zoom_percent");
+                maximum: Sources.limit-max("browser.zoom_percent");
+                live: false;
+                label: @tr("Page zoom of {}", root.name);
+                unit: "%";
+                value: b.zoom;
+                edited(v) => { Sources.set-browser-number(b.id, "zoom_percent", round(v)); }
+            }
+        }
+    }
+    ToggleRow {
+        text: @tr("Transparent background");
+        label: @tr("Transparent background for {}", root.name);
+        checked: b.transparent;
+        toggled(on) => { Sources.set-browser-flag(b.id, "transparent", on); }
+    }
+    Section {
+        title: @tr("Custom CSS");
+        id: "properties.browser-css";
+        hint: @tr("Added to the page as a style sheet when it loads, and at once while it runs. For example: body {{ background-color: rgba(0, 0, 0, 0); overflow: hidden; }}");
+        TextArea {
+            label: @tr("Custom CSS of {}", root.name);
+            text: b.css;
+            lines: 4;
+            placeholder: @tr("No custom CSS");
+            accepted(v) => { if v != b.css { Sources.set-browser-value(b.id, "css", v); } }
+        }
+    }
+    Section {
+        title: @tr("Automation");
+        id: "properties.browser-automation";
+        hint: @tr("Reloads the page or runs your script on a timer. The script runs inside the page with the page's own rights; it cannot reach RBS.");
+        Field {
+            label: @tr("Reload every");
+            NumberField {
+                minimum: Sources.limit-min("browser.reload_every_s");
+                maximum: Sources.limit-max("browser.reload_every_s");
+                live: false;
+                label: @tr("Reload {} every so many seconds, 0 for never", root.name);
+                unit: @tr("s");
+                value: b.reload-every;
+                edited(v) => { Sources.set-browser-number(b.id, "reload_every_s", v < 10 ? 0 : round(v)); }
+            }
+        }
+        Field {
+            label: @tr("Script");
+            script := TextArea {
+                label: @tr("JavaScript for {}", root.name);
+                text: b.script;
+                lines: 4;
+                placeholder: @tr("No script");
+                accepted(v) => { if v != b.script { Sources.set-browser-value(b.id, "script", v); } }
+            }
+        }
+        ToggleRow {
+            text: @tr("Run when the page loads");
+            label: @tr("Run the script of {} when the page loads", root.name);
+            checked: b.script-on-load;
+            enabled: b.script != "";
+            toggled(on) => { Sources.set-browser-flag(b.id, "script_on_load", on); }
+        }
+        Field {
+            label: @tr("Run every");
+            NumberField {
+                minimum: Sources.limit-min("browser.script_every_s");
+                maximum: Sources.limit-max("browser.script_every_s");
+                live: false;
+                label: @tr("Run the script of {} every so many seconds, 0 for never", root.name);
+                unit: @tr("s");
+                value: b.script-every;
+                enabled: b.script != "";
+                edited(v) => { Sources.set-browser-number(b.id, "script_every_s", round(v)); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                lead: IconName.play;
+                text: @tr("Run now");
+                accessible-name: @tr("Run the script of {} now", root.name);
+                dense: true;
+                // The text as typed: Run now saves it (no restart, ADR-0149) and runs it.
+                enabled: b.running && script.text != "";
+                clicked => { Sources.browser-run-script(b.id, script.text); }
+            }
+        }
+    }
+    Section {
+        title: @tr("Behaviour");
+        id: "properties.browser-behaviour";
+        ActivityFields {
+            name: root.name;
+            id: b.id;
+            run: b.run;
+            on-return: b.on-return;
+            run-options: Studio.placed-run-options;
+            return-options: Studio.browser-return-options;
+            run-hint: @tr("While shown: the page sleeps when no scene on Program or Preview shows it. While in a scene: chat and timers keep their state across scene changes; this costs one browser process and one of the two page slots while the source is in any scene, and a shown page takes that slot first. Only on air: the page starts when it goes on air.");
+            return-hint: @tr("Reload loads the page again when it goes on air; the last picture stays until the new one is drawn. A page that slept always loads fresh.");
+            linger: b.linger;
+            linger-hint: @tr("Keeps the page running for this long after it leaves the screen. Like While in a scene, a running page can connect to the internet while nothing shows it, so a remote control that may not reach the network cannot set this.");
+        }
+        ToggleRow {
+                text: @tr("Retry when the page fails");
+                label: @tr("Retry {} when the page fails to load", root.name);
+                checked: b.retry-on-error;
+                toggled(on) => { Sources.set-browser-flag(b.id, "retry_on_error", on); }
+            hint: @tr("The last good picture stays on air while RBS loads the page again, never an error page.");
+        }
+        ToggleRow {
+            text: @tr("Keep signed in");
+            label: @tr("Keep {} signed in", root.name);
+            checked: b.keep-signed-in;
+            toggled(on) => { Sources.set-browser-flag(b.id, "keep_signed_in", on); }
+        }
+        if b.keep-signed-in && !root.confirm-forget: HorizontalLayout {
+            alignment: start;
+            Button {
+                lead: IconName.eraser;
+                text: @tr("Forget sign-in");
+                accessible-name: @tr("Forget the sign-in of {}", root.name);
+                dense: true;
+                clicked => { root.confirm-forget = true; }
+            }
+        }
+        if b.keep-signed-in && root.confirm-forget: HorizontalLayout {
+            spacing: Tokens.space-1;
+            accessible-role: groupbox;
+            accessible-label: @tr("Forget the sign-in of {}?", root.name);
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Forget the sign-in? The page opens again signed out.");
+                color: Theme.text-primary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: @tr("Forget");
+                    accessible-name: @tr("Forget the sign-in of {}", root.name);
+                    kind: "danger";
+                    dense: true;
+                    clicked => {
+                        root.confirm-forget = false;
+                        Sources.browser-forget-sign-in(b.id);
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: @tr("Keep");
+                    accessible-name: @tr("Keep the sign-in of {}", root.name);
+                    dense: true;
+                    clicked => { root.confirm-forget = false; }
+                }
+            }
+        }
+    }
+}
+

@@ -1,0 +1,19 @@
+[package]
+name = "rbs-peer"
+description = "Peer port for RBS: guest pairing codes, sessions, check phrase and failure reasons (ADR-0139)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[features]
+# The adapter conformance suite (`rbs_peer::conformance`); adapter crates enable it in
+# their dev-dependencies.
+conformance = []
+
+[lints]
+workspace = true

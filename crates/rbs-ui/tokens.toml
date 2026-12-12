@@ -1,0 +1,444 @@
+# RBS design tokens (docs/specs/ui-design-system.md, "Tokens").
+# The single source of visual values. Shells generate their toolkit format from
+# this file; UI code refers to tokens by name only (rule U6). Values are initial
+# and are tuned in usability testing; names are a contract.
+format = 4
+
+# Live and recording colours are the same in every theme (rule U12): themes cannot change them.
+[fixed]
+"color.state.live" = "#c4262e"
+"color.text.on-live" = "#ffffff"
+# The Windows close button's hover, as the OS draws it (ADR-0071): fixed as well.
+"color.caption.close-hover" = "#c42b1c"
+"color.caption.close-text" = "#ffffff"
+# Around a projector's picture (ADR-0125): part of what a video call receives, so the
+# same black in every theme, like the canvas's own background.
+"color.projector.backdrop" = "#000000"
+
+[themes.dark]
+"color.surface.base" = "#0b0b0d"
+"color.surface.raised" = "#1c1d21"
+"color.surface.overlay" = "#27282d"
+"color.surface.sunken" = "#0f1012"
+"color.surface.checker" = "#1e2025"
+"color.scrollbar.thumb" = "#6e7683"
+"color.scrollbar.thumb-hot" = "#a8afbb"
+# Notice card: a blue fill and a light edge, so it does not blend into the grey panels.
+"color.toast.surface" = "#1e2026"
+"color.toast.edge" = "#6e7683"
+"color.text.primary" = "#eceef2"
+"color.text.secondary" = "#a8afbb"
+"color.text.disabled" = "#6b717c"
+"color.text.inverse" = "#0c0e10"
+"color.border.subtle" = "#303136"
+"color.border.strong" = "#6e7683"
+"color.border.focus" = "#6ea8ff"
+# A calmer blue (owner 2026-12-05: the old one glared on the dark ground).
+"color.accent" = "#4f8ae6"
+"color.accent.hover" = "#6a9ff0"
+"color.accent.subtle" = "#1d2b44"
+"color.button.fill" = "#292b31"
+"color.button.hover" = "#33363e"
+"color.button.pressed" = "#393c45"
+"color.button.chip" = "#2c3e5e"
+"color.accent.pressed" = "#487dd8"
+"color.accent.subtle.hover" = "#26385a"
+"color.action.destructive.subtle" = "#38303f"
+"color.action.destructive.subtle.hover" = "#3f3548"
+"color.brand" = "#8a63ff"
+"color.state.warning" = "#e3b341"
+"color.state.healthy" = "#3fb950"
+"color.state.error" = "#c38bf0"
+"color.action.destructive" = "#c38bf0"
+"color.meter.low" = "#3fb950"
+"color.meter.mid" = "#e3b341"
+"color.meter.high" = "#f0883e"
+"color.meter.clip" = "#ff4d4d"
+"color.loudness.fill" = "#4cc2d6"
+"color.loudness.target" = "#eceef2"
+# The window ground's two corner tints (top left, bottom right), fading into
+# `surface.base`; panels float over them on a soft lift (owner 2026-12-05, "tinted").
+"color.ground.tint-a" = "#2a2250"
+"color.ground.tint-b" = "#13323b"
+# A panel's rim and the colour of its lift shadow.
+"color.panel.rim" = "#2e3036"
+"color.panel.lift" = "#000000"
+# Rim-light buttons: the face's top and bottom stops around its fill, the rim, the
+# lift shadow, and the ring round a hovered button (neutral, so it never reads as the
+# blue keyboard focus ring).
+"color.button.top" = "#31343c"
+"color.button.bottom" = "#24262c"
+"color.button.rim" = "#3d4049"
+"color.button.lift" = "#000000"
+"color.button.ring" = "#7d838e"
+# The picture panel around the canvas, and the faint line round the canvas itself; neither
+# is a source's selection frame (accent, 2 px handles).
+"color.preview.ground" = "#2a2c33"
+"color.preview.frame" = "#4a4d57"
+# The line a dragged source shares with another source or the canvas (ADR-0232).
+"color.guide.align" = "#e05cf0"
+"color.accent.top" = "#679cee"
+"color.accent.bottom" = "#487dd8"
+"color.accent.rim" = "#7aa8ee"
+
+[themes.light]
+"color.surface.base" = "#ececf0"
+"color.surface.raised" = "#ffffff"
+"color.surface.overlay" = "#e0e1e7"
+"color.surface.sunken" = "#f1f1f4"
+"color.surface.checker" = "#d6d7de"
+"color.scrollbar.thumb" = "#767c86"
+"color.scrollbar.thumb-hot" = "#4f555e"
+"color.toast.surface" = "#ffffff"
+"color.toast.edge" = "#7a808a"
+"color.text.primary" = "#15171a"
+"color.text.secondary" = "#4f555e"
+"color.text.disabled" = "#9aa0a8"
+"color.text.inverse" = "#ffffff"
+"color.border.subtle" = "#d0d3da"
+"color.border.strong" = "#7a808a"
+"color.border.focus" = "#1f6feb"
+"color.accent" = "#1f6feb"
+"color.accent.hover" = "#1a5fcc"
+"color.accent.subtle" = "#dbe7fd"
+"color.button.fill" = "#eff0f3"
+"color.button.hover" = "#e3e5ea"
+"color.button.pressed" = "#d7dae0"
+"color.button.chip" = "#d2e2fc"
+"color.accent.pressed" = "#1752b0"
+"color.accent.subtle.hover" = "#c9dbfb"
+"color.action.destructive.subtle" = "#f4ecf8"
+"color.action.destructive.subtle.hover" = "#efe3f5"
+"color.brand" = "#5326d9"
+"color.state.warning" = "#8f6000"
+"color.state.healthy" = "#1a7f37"
+"color.state.error" = "#8e3fb5"
+"color.action.destructive" = "#8e3fb5"
+"color.meter.low" = "#1a7f37"
+"color.meter.mid" = "#9a6700"
+"color.meter.high" = "#bc4c00"
+"color.meter.clip" = "#f05436"
+"color.loudness.fill" = "#0b7285"
+"color.loudness.target" = "#15171a"
+"color.ground.tint-a" = "#f0e9ff"
+"color.ground.tint-b" = "#e0f1f5"
+"color.panel.rim" = "#dcdee4"
+"color.panel.lift" = "#c9cbd4"
+"color.button.top" = "#fbfbfc"
+"color.button.bottom" = "#e2e4e9"
+"color.button.rim" = "#c6c9d1"
+"color.button.lift" = "#c3c6cf"
+"color.button.ring" = "#6b707a"
+"color.preview.ground" = "#e0e2e8"
+"color.preview.frame" = "#aeb2bd"
+"color.guide.align" = "#a21cc2"
+"color.accent.top" = "#2b6fdc"
+"color.accent.bottom" = "#1959c8"
+"color.accent.rim" = "#1752b0"
+
+# Logical pixels at 100 % scale.
+[length]
+"space.1" = 4
+"space.2" = 8
+"space.3" = 12
+"space.4" = 16
+"space.6" = 24
+"space.8" = 32
+# Properties-style panels: padding round the content, gap between sections, gap between
+# fields. A theme may not go below the minimums (ADR-0076), whatever it does to space.*.
+"size.panel.pad" = 12
+"size.section.gap" = 16
+"size.field.gap" = 8
+# Short NumberField for insets and bar thickness (about four digits plus steppers).
+"size.field.compact" = 96
+# Pointer travel for one step when a NumberField value is dragged; less than one
+# step is a click.
+"size.field.drag-step" = 4
+# Thickness of the chosen tab's underline.
+"size.tab.indicator" = 2
+"size.control.sm" = 24
+"size.control.md" = 28
+"size.control.lg" = 32
+# Width of a colour code field: #rrggbbaa and the copy button that appears on it.
+"size.color.code" = 128
+"radius.sm" = 4
+"radius.md" = 6
+"radius.lg" = 12
+"radius.button" = 8
+# The tinted look (owner 2026-12-05): how far the window ground's corner tints reach,
+# a panel's lift shadow (blur and drop), a button's lift shadow, and the gap between a
+# hovered button and its ring.
+"size.ground.tint" = 1100
+"size.panel.lift" = 4
+"size.panel.lift-y" = 1
+"size.button.lift" = 2
+"size.button.lift-y" = 0
+"size.ring.gap" = 1
+# The accent mark at the left edge of a chosen list row: its width and height.
+"size.row.mark" = 3
+"size.row.mark-h" = 16
+"size.button.chip" = 20
+# The switch: the size of the state mark in its track (the bar's length, the ring's
+# diameter), and how much the knob grows while it is pressed.
+"size.toggle.mark" = 8
+"size.toggle.stretch" = 4
+"size.border" = 1
+"size.focus-ring" = 2
+"size.icon.box" = 16
+"size.icon.stroke" = 1.25
+"size.menu.sm" = 220
+"size.menu.md" = 300
+# A setting row narrower than this puts its control under its name (ADR-0114).
+"size.row.stack-below" = 280
+# Properties: the narrowest and widest one column of its fields gets. The panel shows two
+# columns of sections from twice the narrowest (and a gap), and never makes a column wider.
+"size.props.column-min" = 240
+"size.props.column-max" = 440
+# Height of a picture at the start of a ListRow (16:9 well): small, medium, large.
+"size.row.picture.sm" = 24
+"size.row.picture.md" = 36
+"size.row.picture.lg" = 54
+# Square of the pattern behind a picture's transparent parts.
+"size.row.picture.check" = 6
+# ScrollArea: the thumb idle and under the pointer, the room always kept for the
+# bar (also its track), and the shortest thumb.
+"size.scrollbar.thumb" = 4
+"size.scrollbar.thumb-hot" = 8
+"size.scrollbar.hit" = 12
+"size.scrollbar.thumb-min" = 24
+# ListBox in automatic columns: the narrowest a cell may be.
+"size.list.cell-min-w" = 120
+# A row nested under another (a picture's sound, ADR-0173): its start moves in by the
+# icon and its gap, so its icon sits under the parent's name.
+"size.list.indent" = 24
+"size.select.list-h" = 320
+# The searchable picker (Add source, fonts): its width, the most its list grows before it
+# scrolls, and the height of a badge on a row ("Main", "Current").
+"size.picker.w" = 420
+"size.picker.list-h" = 372
+"size.picker.badge" = 20
+"size.app-menu.w" = 600
+"size.app-menu.categories" = 165
+"size.app-menu.list-h" = 450
+"size.caption.w" = 46
+"size.window.w" = 1440
+"size.window.h" = 900
+"size.window.min-w" = 880
+"size.window.min-h" = 520
+"size.floating.w" = 640
+"size.floating.h" = 420
+# A window sized to its content (Source settings): the least and the most it opens at.
+# Beyond the most, the content scrolls.
+"size.floating.min-h" = 240
+"size.floating.max-h" = 760
+"size.settings.w" = 920
+"size.settings.h" = 680
+# The Rule window (automation, ADR-0200): its first width and the least it shrinks to.
+"size.rule.w" = 640
+"size.rule.min-w" = 360
+# The Voice check window (ADR-0236): its first size.
+"size.voice-check.w" = 600
+"size.voice-check.h" = 640
+"step.nudge" = 8
+"step.nudge-large" = 128
+# Letter spacing of uppercase section titles.
+"size.tracking.caps" = 0.5
+# Width of the peak hold marker in a level bar.
+"size.meter.peak" = 2
+# Thickness of a level bar (its short side), so the low, mid and high zones read as bands.
+"size.meter.bar" = 12
+# Font size of the dB scale under the Mixer faders, and the height of that row.
+# Smaller than type.caption: the scale is a tick label, and the fader and the readout
+# stay the level's other cues. Not a text style: those cannot go below 11.
+"size.meter.scale" = 9
+"size.meter.scale-line" = 12
+# Fixed width of a level readout ("0 dB", "−60.0 dB", "Silent") beside a fader.
+"size.meter.readout" = 56
+# Thickness of the master's loudness bar (ADR-0092 decision 7), beside or under its level bar.
+"size.meter.loudness" = 6
+# Thickness of a slider's track (its short side), horizontal and vertical alike.
+"size.slider.track" = 4
+# Height of the equaliser's response curve in its editor (ADR-0130 decision 10).
+"size.eq.curve-h" = 72
+# Line width of that curve.
+"size.eq.curve-line" = 1.5
+# Thickness of the target mark across the loudness bar.
+"size.meter.target" = 2
+# Thickness of the clip strip at the end of a level bar (a lit strip: the level reached 0 dBFS).
+"size.meter.clip" = 3
+# Width of one Mixer column strip (columns): padding + meter + VSlider + control column.
+# Must stay tight; the VSlider must not horizontal-stretch (its track is centred in its width).
+"size.mixer.strip" = 104
+# Drag handle between This scene and Global panes in the Mixer columns layout (reserved).
+"size.mixer.splitter" = 6
+# Width of the columns strip's control column (level readout above the icon buttons).
+"size.mixer.controls" = 48
+# Minimum height of a columns strip: panel pad is outside this box. Inside it,
+# top pad + name + gap + five control slots + bottom pad
+# (space.1 + control.sm + space.1 + 5*control.sm + 4*space.1 + space.1).
+# A shorter Mixer scrolls; the fader track stays at least as tall as that control column.
+"size.mixer.min-h" = 172
+# Transition panel widths: below `narrow` only the button shows, below `short`
+# the button says "Go" and the studio mode hint is hidden.
+"size.transition.narrow" = 40
+"size.transition.short" = 120
+"size.transition.between" = 100
+# Rail width up to which the rail between the pictures shows icons only.
+"size.transition.icons" = 120
+"size.transition.below" = 44
+"size.transition.min-picture" = 160
+"size.transition.min-h" = 240
+"size.transition.type" = 112
+"size.transition.type-min" = 72
+"size.transition.duration" = 88
+# The narrowest T-bar below the pictures (ADR-0135).
+"size.transition.tbar" = 240
+"size.transition.compact" = 840
+# Source tab: a window or display's picture in front of its name in the target list (16:9).
+"size.target.thumb-w" = 96
+"size.target.thumb-h" = 54
+# Source settings: the capture region preview opens this tall and never gets
+# smaller than the minimum when the window shrinks.
+"size.target.preview-h" = 280
+"size.target.preview-min-h" = 160
+# Notice card (redesign, owner 2026-11-22): the outline, the time line along its
+# bottom edge, and the widest the card may be. A longer message elides; the card never
+# grows with the window.
+"size.toast.border" = 1
+"size.toast.rail" = 2
+# The coloured edge down the left side that says what kind of notice it is.
+"size.toast.edge" = 4
+"size.toast.max" = 480
+# The widest the error bar may be: its message wraps to two lines first (CopyText).
+"size.toast.wide" = 720
+
+# The first-run card (ADR-0113 decision 5): wide enough for the three choices with
+# their one-line descriptions. Not themeable.
+"size.first-run.w" = 480
+# The guest window (ADR-0139 phase 1d): its width, the code box (a share's invite or
+# answer code, two lines of text), a word of the check phrase, a step's
+# number circle in the header and the dot of a status badge. Not themeable.
+"size.guest.w" = 480
+"size.guest.code-h" = 56
+"size.guest.word-h" = 44
+"size.guest.step-dot" = 18
+"size.guest.status-dot" = 8
+# The share number and the check number, as big digits: their text size and box height.
+"size.guest.number" = 40
+"size.guest.number-h" = 84
+# Where a code or number is typed or pasted: tall enough for a long code over four lines.
+"size.guest.entry-h" = 96
+# The header's picture: its tile and the icon on it.
+"size.guest.header-tile" = 40
+"size.guest.header-icon" = 22
+# The guest's call window (ADR-0233 decision 2): the control strip under the host's
+# picture, and the width of the self-view tile in the picture's corner.
+"size.call.strip-h" = 56
+"size.call.self-view-w" = 200
+# How far from a projector's edge a press resizes it on Windows, where it has no frame
+# (ADR-0125 decision 5).
+"size.projector.resize-edge" = 8
+
+# Milliseconds. Every animation is off under "reduce motion".
+[duration]
+"motion.fast" = 120
+"motion.normal" = 180
+# Not motion, so not off under "reduce motion": a held stepper button waits
+# `delay.repeat-start`, then steps every `delay.repeat`.
+"delay.repeat-start" = 400
+"delay.repeat" = 80
+# Not motion: a NumberField being dragged sends a new value at most once per
+# `delay.live-edit` (about one frame), so a fast drag does not queue edits.
+"delay.live-edit" = 16
+# Not motion: how long the pointer rests on a control before its tooltip shows.
+"delay.tooltip" = 500
+# Not motion: how long the pointer rests on a menu row with a submenu before it opens
+# (ADR-0137).
+"delay.submenu" = 120
+# Not motion: how long a toast stays before it closes, and how often the time left steps.
+"delay.toast" = 8000
+"delay.toast-tick" = 1000
+# Not motion: how often Settings > Guests reads the share's state while the page shows.
+"delay.guest-refresh" = 1000
+# Not motion: how long the undo toast after deleting a source stays (shorter than
+# `delay.toast`: Undo is wanted at once or not at all, owner 2026-11-22).
+"delay.toast-undo" = 3000
+# Not motion: how long copied words read "Copied to the clipboard." (CopyText).
+"delay.copied" = 1500
+# Not motion: Settings search (settings-search.md). How long the window waits for the
+# setting's row to answer before it shows the card instead, and how long the row
+# found stays marked.
+"delay.find-fallback" = 120
+"delay.find-mark" = 2000
+# Not motion: how long the pointer rests on a projector before it hides (ADR-0125).
+"delay.projector-cursor" = 2000
+
+# Size and line height in logical pixels, weight 100-900.
+[type]
+"type.caption" = { size = 12, line = 16, weight = 400 }
+"type.body" = { size = 13, line = 20, weight = 400 }
+"type.label" = { size = 13, line = 20, weight = 500 }
+"type.title" = { size = 15, line = 22, weight = 600 }
+"type.heading" = { size = 20, line = 28, weight = 600 }
+# A big number read from across the room: the Voice check countdown (ADR-0236).
+"type.display" = { size = 40, line = 48, weight = 600 }
+
+# Font families in order of preference; the first one installed is used.
+# Empty: the OS UI font.
+[font]
+"font.family" = []
+
+# Theme effects (ADR-0120, ADR-0122): the values of the lively settings a theme may choose.
+# Calm has no table: it is all zero. Lengths in logical pixels, fractions 0 to 1. Each
+# table keeps effects.press <= effects.key.edge,
+# effects.key.edge + effects.shadow.offset + effects.shadow.blur <= 4, and
+# effects.key.edge = 0 while effects.halo.alpha is above 0. Every value but the halo is
+# scaled down into a slot's extent (4 px regular and roomy, 2 px compact). effects.face.dark
+# is a ceiling: each kind of button gets as much as its text contrast allows.
+[effects.glow]
+"effects.shadow.blur" = 3
+"effects.shadow.offset" = 1
+"effects.shadow.alpha.dark" = 0.5
+"effects.shadow.alpha.light" = 0.3
+"effects.halo.blur" = 12
+"effects.halo.alpha" = 0.6
+"effects.key.edge" = 0
+"effects.key.shade" = 0
+"effects.press" = 0
+"effects.gloss" = 0
+"effects.face.dark" = 0
+"effects.rim.mix" = 0.55
+"effects.inner.blur" = 6
+"effects.inner.alpha" = 0.25
+
+[effects.glass]
+"effects.shadow.blur" = 3
+"effects.shadow.offset" = 1
+"effects.shadow.alpha.dark" = 0.5
+"effects.shadow.alpha.light" = 0.3
+"effects.halo.blur" = 0
+"effects.halo.alpha" = 0
+"effects.key.edge" = 0
+"effects.key.shade" = 0
+"effects.press" = 0
+"effects.gloss" = 0.3
+"effects.face.dark" = 0.3
+"effects.rim.mix" = 0
+"effects.inner.blur" = 0
+"effects.inner.alpha" = 0
+
+[effects.tactile]
+"effects.shadow.blur" = 1
+"effects.shadow.offset" = 0
+"effects.shadow.alpha.dark" = 0.5
+"effects.shadow.alpha.light" = 0.3
+"effects.halo.blur" = 0
+"effects.halo.alpha" = 0
+"effects.key.edge" = 3
+"effects.key.shade" = 0.55
+"effects.press" = 2
+"effects.gloss" = 0.12
+"effects.face.dark" = 0
+"effects.rim.mix" = 0
+"effects.inner.blur" = 0
+"effects.inner.alpha" = 0

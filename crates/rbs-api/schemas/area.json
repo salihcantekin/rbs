@@ -1,0 +1,416 @@
+{
+  "area.get": {
+    "input_schema": {
+      "$defs": {
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`area.get` (protocol 1.126, ADR-0204): the stored region and crop of an item and\nthe part of its picture they leave.",
+      "properties": {
+        "canvas": {
+          "$ref": "#/$defs/OutputCanvas",
+          "description": "The canvas whose layout is read: `\"main\"` (the default) or `\"vertical\"`."
+        },
+        "item": {
+          "description": "The item's id (a source item).",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "title": "AreaGet",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "Zoom": {
+          "additionalProperties": false,
+          "description": "A zoom of one scope's visible area (protocol 1.145, ADR-0242): the factor (1 to 8)\nand the centre in 0..1 of the scope's base rectangle (the whole picture for the\nsource region, the region's rectangle for the item crop).",
+          "properties": {
+            "centre": {
+              "description": "`[x, y]` of the centre of what is shown, in 0..1 of the base.",
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "factor": {
+              "description": "1 shows the whole base; up to 8.",
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "factor",
+            "centre"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The answer of `area.get`.",
+      "properties": {
+        "crop": {
+          "description": "The item's crop as stored (`[left, top, right, bottom]`).",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "item": {
+          "description": "The item's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "picture_size": {
+          "description": "The picture size the studio has seen, `[width, height]`; `null` before the\nsource ran.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "region": {
+          "description": "The source's region as stored (`[left, top, right, bottom]`), `null` when absent.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "scene_zoom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Zoom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The zoom of the item crop against the region's rectangle (protocol 1.145);\n`null` while `picture_size` is `null`."
+        },
+        "source_zoom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Zoom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The zoom of the source region against the whole picture (protocol 1.145);\n`null` while `picture_size` is `null`."
+        },
+        "visible": {
+          "description": "The part of the whole picture the item shows, `[x, y, width, height]`, clamped\nto the picture; `null` while `picture_size` is `null` or no pixel is left.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "item",
+        "picture_size",
+        "region",
+        "crop",
+        "visible"
+      ],
+      "title": "AreaInfo",
+      "type": "object"
+    }
+  },
+  "area.set": {
+    "input_schema": {
+      "$defs": {
+        "AreaPart": {
+          "additionalProperties": false,
+          "description": "One part of `area.set`: new insets (`null` clears), a preset or (source part only) a\nzoom, exactly one.",
+          "properties": {
+            "insets": {
+              "description": "`[left, top, right, bottom]` in full-picture pixels, or `null` to clear.",
+              "items": {
+                "format": "uint32",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "preset": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ShownRegion"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Show a part of the picture instead of insets (the Show buttons)."
+            },
+            "zoom": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Zoom"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Zoom the scope instead (protocol 1.145, ADR-0242)."
+            }
+          },
+          "type": "object"
+        },
+        "AreaScope": {
+          "description": "Which stored value an `area.set` shorthand writes.",
+          "oneOf": [
+            {
+              "const": "source",
+              "description": "The source's region, the same in every scene (`source.set_region`).",
+              "type": "string"
+            },
+            {
+              "const": "scene",
+              "description": "This item's crop (`item.set_crop`, `item.set_shown_region` with a `preset`).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        },
+        "ShownRegion": {
+          "description": "A part of a video source's picture, shown as large as fits the canvas.",
+          "oneOf": [
+            {
+              "const": "full",
+              "description": "The whole picture, fitted like a new source.",
+              "type": "string"
+            },
+            {
+              "const": "canvas_centred",
+              "description": "The centre, as large as the canvas (or the picture, if smaller).",
+              "type": "string"
+            },
+            {
+              "const": "left_half",
+              "description": "The left half.",
+              "type": "string"
+            },
+            {
+              "const": "right_half",
+              "description": "The right half.",
+              "type": "string"
+            }
+          ]
+        },
+        "Zoom": {
+          "additionalProperties": false,
+          "description": "A zoom of one scope's visible area (protocol 1.145, ADR-0242): the factor (1 to 8)\nand the centre in 0..1 of the scope's base rectangle (the whole picture for the\nsource region, the region's rectangle for the item crop).",
+          "properties": {
+            "centre": {
+              "description": "`[x, y]` of the centre of what is shown, in 0..1 of the base.",
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "factor": {
+              "description": "1 shows the whole base; up to 8.",
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "factor",
+            "centre"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`area.set` (protocol 1.126, ADR-0204). Two forms:\n\n- the shorthand `{item, scope, insets | preset, keep_scale?, canvas?, gesture?}`,\n  one call of `source.set_region` or `item.set_crop` (`item.set_shown_region`);\n- the both-scopes form `{item, source_part, scene_part, canvas?}`, written as one\n  undo step, all or nothing, region first and then the crop. A `preset` is not\n  accepted in `scene_part`.\n\nThe parts are named `source_part` and `scene_part` so the on-air check does not\nread them as the ids `source` and `scene`.",
+      "properties": {
+        "canvas": {
+          "$ref": "#/$defs/OutputCanvas",
+          "description": "The canvas whose layout changes (scene scope): `\"main\"` (default) or `\"vertical\"`."
+        },
+        "gesture": {
+          "description": "Gesture id of a drag (scene scope), as on `item.set_crop`.",
+          "format": "uint64",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "insets": {
+          "description": "Shorthand: new insets, or `null` to clear.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "item": {
+          "description": "The item's id (a source item).",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keep_scale": {
+          "description": "Scene scope: keep the size of a source pixel (default `true`, as `item.set_crop`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShownRegion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shorthand: a preset instead of insets."
+        },
+        "scene_part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AreaPart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Both-scopes form: the item crop part (insets only)."
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AreaScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shorthand: which stored value to write."
+        },
+        "source_part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AreaPart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Both-scopes form: the source region part."
+        },
+        "zoom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Zoom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shorthand: zoom the scope instead (protocol 1.145, ADR-0242). It never changes the\nitem's box (the scene scope is written with `keep_scale: false`)."
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "title": "SetArea",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  }
+}

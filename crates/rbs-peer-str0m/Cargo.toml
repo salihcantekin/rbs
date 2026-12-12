@@ -1,0 +1,61 @@
+[package]
+name = "rbs-peer-str0m"
+description = "WebRTC adapter of the RBS peer port on str0m (sans-IO), with a pure-Rust crypto provider (ADR-0139)."
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-crash = { path = "../rbs-crash" }
+rbs-media-format = { path = "../rbs-media-format" }
+rbs-peer = { path = "../rbs-peer" }
+rbs-transport = { path = "../rbs-transport" }
+rtrb = "0.4"
+# SO_REUSEADDR and SO_REUSEPORT on the share-number responder (ADR-0203 decision 1).
+socket2 = { version = "=0.6.5", features = ["all"] }
+# ADR-0139 decision 3: no str0m crypto feature (each pulls aws-lc-sys or OpenSSL, banned
+# by ADR-0046). The provider in `crypto` is built from RustCrypto crates, dimpl's
+# rust-crypto backend and rcgen on ring (ring is ADR-0046's provider). Exact pins.
+str0m = { version = "=0.26.0", default-features = false }
+str0m-proto = { version = "=0.8.0", default-features = false, features = ["dtls"] }
+dimpl = { version = "=0.9.0", default-features = false, features = ["rust-crypto"] }
+rcgen = { workspace = true, features = ["ring"] }
+aes = "0.9"
+aes-gcm = "0.11"
+ctr = "0.10"
+hmac = "0.13"
+p256 = { version = "0.14", features = ["ecdh"] }
+sha1 = "0.11"
+sha2 = "0.11"
+ring = "0.17"
+time = "0.3"
+# Same-network pairing (ADR-0203 decision 1): SPAKE2 on Ed25519, HKDF and
+# ChaCha20-Poly1305 from RustCrypto, on the curve25519-dalek, sha2 and rand_core
+# versions already in the tree. spake2 0.5 is the first release on them (a pre-release,
+# pinned exactly).
+spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
+hkdf = "=0.13.0"
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
+# TURN long-term credential key: MD5(user:realm:password) (ADR-0243 decision 1).
+md-5 = "0.11"
+# Raw deflate for the SDP inside a code (pure Rust).
+miniz_oxide = "0.8"
+
+[dev-dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+rbs-peer = { path = "../rbs-peer", features = ["conformance"] }
+
+[[bench]]
+name = "send"
+harness = false
+
+[[bench]]
+name = "relay"
+harness = false
+
+[lints]
+workspace = true

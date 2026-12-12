@@ -1,0 +1,889 @@
+{
+  "voice_check.apply": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`voice_check.apply` and `voice_check.cancel` (protocol 1.142).",
+      "properties": {
+        "check": {
+          "description": "The id `voice_check.start` answered.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check"
+      ],
+      "title": "VoiceCheckRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`voice_check.apply`'s answer (protocol 1.142).",
+      "properties": {
+        "changed": {
+          "description": "Whether anything changed (false when the filters already were so).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "changed"
+      ],
+      "title": "VoiceCheckApplied",
+      "type": "object"
+    }
+  },
+  "voice_check.cancel": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`voice_check.apply` and `voice_check.cancel` (protocol 1.142).",
+      "properties": {
+        "check": {
+          "description": "The id `voice_check.start` answered.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check"
+      ],
+      "title": "VoiceCheckRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "voice_check.set_goals": {
+    "input_schema": {
+      "$defs": {
+        "VoiceCheckGoals": {
+          "additionalProperties": false,
+          "description": "What the user wants; an absent goal takes its default (ADR-0236 decision 7).",
+          "properties": {
+            "noise": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/VoiceNoise"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default `auto`."
+            },
+            "peak_limit": {
+              "description": "The highest true peak, dBTP, -9 to 0. Default: the Loudness card's limit.",
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "speech": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/VoiceSpeech"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default `natural`."
+            },
+            "target": {
+              "description": "Speech loudness, LUFS, -40 to -5. Default: the Loudness card's target.",
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "VoiceNoise": {
+          "description": "How much background noise to remove.",
+          "oneOf": [
+            {
+              "const": "auto",
+              "description": "As measured: only when the noise would be heard after the gain.",
+              "type": "string"
+            },
+            {
+              "const": "off",
+              "description": "None.",
+              "type": "string"
+            },
+            {
+              "const": "light",
+              "description": "Some, keeping the voice natural.",
+              "type": "string"
+            },
+            {
+              "const": "strong",
+              "description": "As much as possible, muting between words.",
+              "type": "string"
+            }
+          ]
+        },
+        "VoiceSpeech": {
+          "description": "How even the speech should be.",
+          "oneOf": [
+            {
+              "const": "natural",
+              "description": "Light compression.",
+              "type": "string"
+            },
+            {
+              "const": "even",
+              "description": "More compression.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`voice_check.set_goals` (protocol 1.142).",
+      "properties": {
+        "check": {
+          "description": "The id `voice_check.start` answered.",
+          "type": "string"
+        },
+        "goals": {
+          "$ref": "#/$defs/VoiceCheckGoals",
+          "description": "The new goals; absent ones take their defaults."
+        }
+      },
+      "required": [
+        "check",
+        "goals"
+      ],
+      "title": "VoiceCheckSetGoals",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "voice_check.start": {
+    "input_schema": {
+      "$defs": {
+        "VoiceCheckGoals": {
+          "additionalProperties": false,
+          "description": "What the user wants; an absent goal takes its default (ADR-0236 decision 7).",
+          "properties": {
+            "noise": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/VoiceNoise"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default `auto`."
+            },
+            "peak_limit": {
+              "description": "The highest true peak, dBTP, -9 to 0. Default: the Loudness card's limit.",
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "speech": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/VoiceSpeech"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default `natural`."
+            },
+            "target": {
+              "description": "Speech loudness, LUFS, -40 to -5. Default: the Loudness card's target.",
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "VoiceNoise": {
+          "description": "How much background noise to remove.",
+          "oneOf": [
+            {
+              "const": "auto",
+              "description": "As measured: only when the noise would be heard after the gain.",
+              "type": "string"
+            },
+            {
+              "const": "off",
+              "description": "None.",
+              "type": "string"
+            },
+            {
+              "const": "light",
+              "description": "Some, keeping the voice natural.",
+              "type": "string"
+            },
+            {
+              "const": "strong",
+              "description": "As much as possible, muting between words.",
+              "type": "string"
+            }
+          ]
+        },
+        "VoiceSpeech": {
+          "description": "How even the speech should be.",
+          "oneOf": [
+            {
+              "const": "natural",
+              "description": "Light compression.",
+              "type": "string"
+            },
+            {
+              "const": "even",
+              "description": "More compression.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`voice_check.start` (protocol 1.142).",
+      "properties": {
+        "goals": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VoiceCheckGoals"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The goals; absent ones take their defaults."
+        },
+        "source": {
+          "description": "The audio source to check.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "VoiceCheckStart",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`voice_check.start`'s answer (protocol 1.142).",
+      "properties": {
+        "check": {
+          "description": "The check's id, as `voice_check.changed` names it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check"
+      ],
+      "title": "VoiceCheckStarted",
+      "type": "object"
+    }
+  },
+  "voice_check.status": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "VoiceAdvice": {
+          "description": "What the filters cannot fix. A client reads an unknown value as `other`.",
+          "oneOf": [
+            {
+              "const": "raise_input",
+              "description": "Raise the microphone's input level on the device or in the system.",
+              "type": "string"
+            },
+            {
+              "const": "lower_input",
+              "description": "Lower the microphone's input level: it clips.",
+              "type": "string"
+            },
+            {
+              "const": "fader_not_zero",
+              "description": "The source's fader is not at 0 dB: the program differs by that much.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "Advice this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "VoiceCheckChanged": {
+          "description": "The topic `voice_check.changed` (protocol 1.142).",
+          "oneOf": [
+            {
+              "description": "The source is opening: nothing recorded yet.",
+              "properties": {
+                "state": {
+                  "const": "waiting",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The user stays quiet; `progress` 0 to 1.",
+              "properties": {
+                "progress": {
+                  "description": "How much of the phase is recorded.",
+                  "format": "float",
+                  "type": "number"
+                },
+                "state": {
+                  "const": "quiet",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state",
+                "progress"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The user reads the text; `progress` 0 to 1.",
+              "properties": {
+                "progress": {
+                  "description": "How much of the phase is recorded.",
+                  "format": "float",
+                  "type": "number"
+                },
+                "state": {
+                  "const": "speak",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state",
+                "progress"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The recording is measured and the suggestion computed.",
+              "properties": {
+                "state": {
+                  "const": "analysing",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Measured and suggested. Nothing was applied.",
+              "properties": {
+                "measured": {
+                  "$ref": "#/$defs/VoiceMeasured",
+                  "description": "The measurement of the raw sound."
+                },
+                "state": {
+                  "const": "done",
+                  "type": "string"
+                },
+                "suggestion": {
+                  "$ref": "#/$defs/VoiceSuggestion",
+                  "description": "The suggestion for the current goals."
+                }
+              },
+              "required": [
+                "state",
+                "measured",
+                "suggestion"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Ended without a result; nothing changed.",
+              "properties": {
+                "reason": {
+                  "$ref": "#/$defs/VoiceCheckFailure",
+                  "description": "Why."
+                },
+                "state": {
+                  "const": "failed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state",
+                "reason"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A state this client does not know.",
+              "properties": {
+                "state": {
+                  "const": "other",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            }
+          ],
+          "properties": {
+            "check": {
+              "description": "The id `voice_check.start` answered.",
+              "type": "string"
+            },
+            "source": {
+              "description": "The checked source.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "check",
+            "source"
+          ],
+          "type": "object"
+        },
+        "VoiceCheckFailure": {
+          "description": "Why a check ended without a result. A client reads an unknown reason as `other`.",
+          "oneOf": [
+            {
+              "const": "no_sound",
+              "description": "Nothing was recorded for 3 s: the microphone sends no sound.",
+              "type": "string"
+            },
+            {
+              "const": "no_speech",
+              "description": "The speech was not louder than -60 LUFS and 6 LU above the noise.",
+              "type": "string"
+            },
+            {
+              "const": "source_changed",
+              "description": "The source was replaced or removed while recording.",
+              "type": "string"
+            },
+            {
+              "const": "studio_restarted",
+              "description": "The studio restarted (a canvas change, a collection switch).",
+              "type": "string"
+            },
+            {
+              "const": "cancelled",
+              "description": "`voice_check.cancel`, or a new check replaced this one.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "The suggestion could not be computed.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A reason this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "VoiceCheckSource": {
+          "description": "A source a voice check can take.",
+          "properties": {
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Its id.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "name"
+          ],
+          "type": "object"
+        },
+        "VoiceFilterOff": {
+          "description": "A managed filter type the suggestion turns off.",
+          "properties": {
+            "exists": {
+              "description": "The source has a filter of this type now (it is turned off).",
+              "type": "boolean"
+            },
+            "reason": {
+              "$ref": "#/$defs/VoiceReason",
+              "description": "Why."
+            },
+            "type_id": {
+              "description": "The filter type id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type_id",
+            "reason",
+            "exists"
+          ],
+          "type": "object"
+        },
+        "VoiceGoalsUsed": {
+          "description": "The goals a suggestion was made for, every one resolved.",
+          "properties": {
+            "noise": {
+              "$ref": "#/$defs/VoiceNoise",
+              "description": "Noise removal."
+            },
+            "peak_limit": {
+              "description": "dBTP.",
+              "format": "float",
+              "type": "number"
+            },
+            "speech": {
+              "$ref": "#/$defs/VoiceSpeech",
+              "description": "Evenness."
+            },
+            "target": {
+              "description": "LUFS.",
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "target",
+            "noise",
+            "speech",
+            "peak_limit"
+          ],
+          "type": "object"
+        },
+        "VoiceMeasured": {
+          "description": "What the check measured on the raw sound (ADR-0236 decision 6).",
+          "properties": {
+            "clipped": {
+              "description": "Samples at full scale.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "dynamics_lu": {
+              "description": "How far apart quiet and loud speech are, LU.",
+              "format": "float",
+              "type": "number"
+            },
+            "noise_dbfs": {
+              "description": "Background noise, dBFS RMS.",
+              "format": "float",
+              "type": "number"
+            },
+            "noise_lufs": {
+              "description": "Background noise, LUFS; `null` below -70 LUFS.",
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "speech_lufs": {
+              "description": "Speech loudness, LUFS.",
+              "format": "float",
+              "type": "number"
+            },
+            "true_peak": {
+              "description": "Highest true peak of the speech, dBTP.",
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "noise_dbfs",
+            "noise_lufs",
+            "speech_lufs",
+            "true_peak",
+            "dynamics_lu",
+            "clipped"
+          ],
+          "type": "object"
+        },
+        "VoiceNoise": {
+          "description": "How much background noise to remove.",
+          "oneOf": [
+            {
+              "const": "auto",
+              "description": "As measured: only when the noise would be heard after the gain.",
+              "type": "string"
+            },
+            {
+              "const": "off",
+              "description": "None.",
+              "type": "string"
+            },
+            {
+              "const": "light",
+              "description": "Some, keeping the voice natural.",
+              "type": "string"
+            },
+            {
+              "const": "strong",
+              "description": "As much as possible, muting between words.",
+              "type": "string"
+            }
+          ]
+        },
+        "VoicePrediction": {
+          "description": "The result the suggested filters give on the recording, before the fader.",
+          "properties": {
+            "noise_dbfs": {
+              "description": "Background noise, dBFS RMS.",
+              "format": "float",
+              "type": "number"
+            },
+            "speech_lufs": {
+              "description": "Speech loudness, LUFS.",
+              "format": "float",
+              "type": "number"
+            },
+            "true_peak": {
+              "description": "Highest true peak, dBTP.",
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "speech_lufs",
+            "true_peak",
+            "noise_dbfs"
+          ],
+          "type": "object"
+        },
+        "VoiceReason": {
+          "description": "Why a filter is suggested or left out. A client reads an unknown reason as\n`other`.",
+          "oneOf": [
+            {
+              "const": "noise_audible",
+              "description": "The room's noise would be heard after the gain.",
+              "type": "string"
+            },
+            {
+              "const": "noise_requested",
+              "description": "The user asked for noise removal.",
+              "type": "string"
+            },
+            {
+              "const": "quiet_room",
+              "description": "The room is quiet enough.",
+              "type": "string"
+            },
+            {
+              "const": "noise_off",
+              "description": "The user turned noise removal off.",
+              "type": "string"
+            },
+            {
+              "const": "rate_unsupported",
+              "description": "Noise suppression runs at 48 kHz only.",
+              "type": "string"
+            },
+            {
+              "const": "low_cut",
+              "description": "The low cut removes rumble below 80 Hz.",
+              "type": "string"
+            },
+            {
+              "const": "rumble",
+              "description": "Strong low rumble: the low cut is at 100 Hz.",
+              "type": "string"
+            },
+            {
+              "const": "to_target",
+              "description": "The gain brings the speech to the target.",
+              "type": "string"
+            },
+            {
+              "const": "compress_natural",
+              "description": "Light compression keeps the voice natural.",
+              "type": "string"
+            },
+            {
+              "const": "compress_even",
+              "description": "More compression evens the speech.",
+              "type": "string"
+            },
+            {
+              "const": "key_cleared",
+              "description": "The compressor's sidechain key was cleared.",
+              "type": "string"
+            },
+            {
+              "const": "peak_limit",
+              "description": "The limiter keeps peaks under the true-peak limit.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A reason this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "VoiceSpeech": {
+          "description": "How even the speech should be.",
+          "oneOf": [
+            {
+              "const": "natural",
+              "description": "Light compression.",
+              "type": "string"
+            },
+            {
+              "const": "even",
+              "description": "More compression.",
+              "type": "string"
+            }
+          ]
+        },
+        "VoiceSuggestedFilter": {
+          "description": "One suggested filter.",
+          "properties": {
+            "exists": {
+              "description": "The source has a filter of this type now (it is changed, not added).",
+              "type": "boolean"
+            },
+            "reasons": {
+              "description": "Why, most important first.",
+              "items": {
+                "$ref": "#/$defs/VoiceReason"
+              },
+              "type": "array"
+            },
+            "settings": {
+              "additionalProperties": true,
+              "description": "Its complete settings, as `filter.set_settings` takes them.",
+              "type": "object"
+            },
+            "type_id": {
+              "description": "The filter type id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type_id",
+            "settings",
+            "reasons",
+            "exists"
+          ],
+          "type": "object"
+        },
+        "VoiceSuggestion": {
+          "description": "A suggestion (ADR-0236 decision 8).",
+          "properties": {
+            "advice": {
+              "description": "What the filters cannot fix.",
+              "items": {
+                "$ref": "#/$defs/VoiceAdvice"
+              },
+              "type": "array"
+            },
+            "filters": {
+              "description": "The filters to have on, in chain order.",
+              "items": {
+                "$ref": "#/$defs/VoiceSuggestedFilter"
+              },
+              "type": "array"
+            },
+            "goals": {
+              "$ref": "#/$defs/VoiceGoalsUsed",
+              "description": "The goals it was made for."
+            },
+            "off": {
+              "description": "The managed types to turn off.",
+              "items": {
+                "$ref": "#/$defs/VoiceFilterOff"
+              },
+              "type": "array"
+            },
+            "predicted": {
+              "$ref": "#/$defs/VoicePrediction",
+              "description": "The predicted result."
+            }
+          },
+          "required": [
+            "goals",
+            "filters",
+            "off",
+            "predicted",
+            "advice"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`voice_check.status`'s answer (protocol 1.142): the last state published, `null`\nbefore the first check, and the microphones a check can take.",
+      "properties": {
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VoiceCheckChanged"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last `voice_check.changed`."
+        },
+        "sources": {
+          "default": [],
+          "description": "Every audio input source of the collection, in any scene or none, in the\ncollection's order.",
+          "items": {
+            "$ref": "#/$defs/VoiceCheckSource"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "last",
+        "sources"
+      ],
+      "title": "VoiceCheckStatusInfo",
+      "type": "object"
+    }
+  }
+}

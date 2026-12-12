@@ -1,0 +1,31 @@
+[package]
+name = "rbs-browser-shm"
+description = "Studio-allocated shared memory for browser helper frames (ADR-0109 decision 8). OS shared memory only; no CEF."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_System_Memory",
+    "Win32_System_Performance",
+    "Win32_System_Threading",
+] }
+
+# Model-checked tests of the GPU slot protocol (ADR-0157 decisions 4 and 11), only
+# under `RUSTFLAGS="--cfg loom"` in tests; never part of a normal build.
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"

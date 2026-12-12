@@ -1,0 +1,386 @@
+//! The source type registry (ADR-0162 decision 4, step 2; ADR-0221 part A).
+//!
+//! Every source type is a [`SourceType`] record found by its type id: what it declares
+//! (category, adapter port, separate-recording tracks, stillness, live settings,
+//! activity traits) is data the host and engine read, never a `match` on built-in
+//! types. How a built-in type probes, lists targets and instantiates is the private
+//! code of this crate behind the record's backend; a plugin backend arrives with the
+//! loader (ADR-0162 step 3). The session has one registry ([`registry`]), the
+//! built-in types unless the composition root [`install`]s another.
+
+use std::borrow::Cow;
+use std::fmt;
+use std::sync::OnceLock;
+
+use rbs_audio_io::EndpointKind;
+use rbs_capture::TargetKind;
+use rbs_graph::node::NodeTypeId;
+use rbs_scene::activity::ActivityTraits;
+
+use crate::activity::{BROWSER_ACTIVITY, CAPTURE_ACTIVITY, MEDIA_ACTIVITY, SLIDESHOW_ACTIVITY};
+use crate::schema::TypeSchema;
+use crate::types::{self, SourceClass, keys};
+
+/// Which adapter port a type's targets and OS permission come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SourcePort {
+    /// The capture port, for this target kind.
+    Capture(TargetKind),
+    /// The audio input port, for this endpoint kind.
+    Audio(EndpointKind),
+    /// Lists its targets through a helper and needs the Local Network permission on macOS
+    /// (ADR-0229 decision 4).
+    Network,
+    /// No adapter port: the type needs no OS permission and lists no targets.
+    None,
+}
+
+/// The feeds of one source that a separate recording can write (ADR-0086, ADR-0117).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Tracks {
+    /// Its picture.
+    pub picture: bool,
+    /// Its sound.
+    pub sound: bool,
+}
+
+impl Tracks {
+    /// A picture and no sound.
+    pub const PICTURE: Tracks = Tracks {
+        picture: true,
+        sound: false,
+    };
+    /// Sound and no picture.
+    pub const SOUND: Tracks = Tracks {
+        picture: false,
+        sound: true,
+    };
+    /// Both.
+    pub const BOTH: Tracks = Tracks {
+        picture: true,
+        sound: true,
+    };
+}
+
+/// Whether a type's picture changes only when its settings change (ADR-0129
+/// decision 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Stillness {
+    /// Always still (a picture, a colour).
+    Always,
+    /// Never still (a capture, a film, a page).
+    Never,
+    /// Its settings decide (a text: still only as plain text).
+    BySettings,
+}
+
+/// The settings keys a running source takes in place (ADR-0108 decision 12).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveKeys {
+    /// Compiled-in keys.
+    Static(&'static [&'static str]),
+    /// Keys read at run time.
+    Owned(Vec<String>),
+}
+
+impl LiveKeys {
+    /// No keys.
+    pub const NONE: LiveKeys = LiveKeys::Static(&[]);
+
+    /// Whether `key` is one of them.
+    pub fn contains(&self, key: &str) -> bool {
+        match self {
+            LiveKeys::Static(k) => k.contains(&key),
+            LiveKeys::Owned(k) => k.iter().any(|k| k == key),
+        }
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        match self {
+            LiveKeys::Static(k) => k.is_empty(),
+            LiveKeys::Owned(k) => k.is_empty(),
+        }
+    }
+}
+
+/// A source type: its id and what it declares.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct SourceType {
+    /// The type id, stored in scene files.
+    pub id: NodeTypeId,
+    /// Its English name, as `source.types` and the add-source list show it.
+    pub name: Cow<'static, str>,
+    /// Its settings description (ADR-0213).
+    pub schema: &'static TypeSchema,
+    /// Its Sources list filter category (ADR-0195); `other` when none fits.
+    pub category: Cow<'static, str>,
+    /// The adapter port its targets and permission come from.
+    pub port: SourcePort,
+    /// The feeds a separate recording can write.
+    pub tracks: Tracks,
+    /// Whether its picture is still.
+    pub still: Stillness,
+    /// Whether it takes every settings change in place (ADR-0129 decision 5).
+    pub live_settings: bool,
+    /// The keys it takes in place when only they change.
+    pub live_keys: LiveKeys,
+    /// When it runs and what it does when it comes back (ADR-0152).
+    pub activity: ActivityTraits,
+    /// Its picture and sound are another RBS's program over a pairing (a guest,
+    /// `guest-source.md`): a guest share is refused while the program draws one
+    /// (ADR-0139 decision 13), read from this flag, not the type id.
+    pub carries_peer_program: bool,
+    /// The built-in code that runs it.
+    pub(crate) family: SourceClass,
+}
+
+impl SourceType {
+    fn builtin(
+        id: &'static str,
+        name: &'static str,
+        category: &'static str,
+        family: SourceClass,
+    ) -> Self {
+        let port = match family {
+            SourceClass::Capture(k) => SourcePort::Capture(k),
+            SourceClass::Audio(k) => SourcePort::Audio(k),
+            _ => SourcePort::None,
+        };
+        let tracks = match family {
+            SourceClass::Audio(_) => Tracks::SOUND,
+            SourceClass::Media | SourceClass::Guest => Tracks::BOTH,
+            _ => Tracks::PICTURE,
+        };
+        let still = match family {
+            SourceClass::Still => Stillness::Always,
+            SourceClass::Text => Stillness::BySettings,
+            _ => Stillness::Never,
+        };
+        let live_keys = match family {
+            SourceClass::Media => LiveKeys::Static(&MEDIA_LIVE_KEYS),
+            // CSS, zoom, the script and the timers reach the running page over IPC
+            // (ADR-0132 decision 4, ADR-0149 decision 1).
+            SourceClass::Browser => LiveKeys::Static(&crate::browser::BROWSER_LIVE_KEYS),
+            // Every schema key but `transition` (ADR-0171 decision 4).
+            SourceClass::Slideshow => LiveKeys::Static(crate::slideshow::LIVE_KEYS),
+            _ => LiveKeys::NONE,
+        };
+        let activity = match family {
+            SourceClass::Media => MEDIA_ACTIVITY,
+            SourceClass::Browser => BROWSER_ACTIVITY,
+            SourceClass::Capture(_) | SourceClass::Guest => CAPTURE_ACTIVITY,
+            SourceClass::Slideshow => SLIDESHOW_ACTIVITY,
+            _ => ActivityTraits::PLACED,
+        };
+        Self {
+            id: NodeTypeId::new_static(id),
+            name: Cow::Borrowed(name),
+            schema: crate::schema::builtin_schema(id, family),
+            category: Cow::Borrowed(category),
+            port,
+            tracks,
+            still,
+            // Text sources take every settings change in place (ADR-0129 decision 5).
+            live_settings: family == SourceClass::Text,
+            live_keys,
+            activity,
+            carries_peer_program: family == SourceClass::Guest,
+            family,
+        }
+    }
+}
+
+/// A media file takes `loop`, `restart_when_shown` and its play range in place
+/// (ADR-0108 decision 12); `restart_when_shown` is now the deprecated spelling of the
+/// activity policy (ADR-0152 decision 10).
+static MEDIA_LIVE_KEYS: [&str; 4] = [
+    keys::LOOP,
+    keys::RESTART_WHEN_SHOWN,
+    keys::START_MS,
+    keys::END_MS,
+];
+
+/// Source types by id, in the order the host lists them (Add source's order).
+#[derive(Clone, Default)]
+pub struct SourceTypeRegistry {
+    types: Vec<SourceType>,
+}
+
+impl fmt::Debug for SourceTypeRegistry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list()
+            .entries(self.types.iter().map(|t| t.id.as_str()))
+            .finish()
+    }
+}
+
+impl SourceTypeRegistry {
+    /// The built-in types, in [`types::ALL`] order.
+    pub fn with_builtins() -> Self {
+        use SourceClass as C;
+        let t = SourceType::builtin;
+        Self {
+            types: vec![
+                t(
+                    types::DISPLAY_SOURCE,
+                    "Screen capture",
+                    "screen",
+                    C::Capture(TargetKind::Display),
+                ),
+                t(
+                    types::WINDOW_SOURCE,
+                    "Window capture",
+                    "window",
+                    C::Capture(TargetKind::Window),
+                ),
+                // Owner D6 (ADR-0212): an application is filtered with windows.
+                t(
+                    types::APPLICATION_SOURCE,
+                    "Application capture",
+                    "window",
+                    C::Capture(TargetKind::Application),
+                ),
+                t(
+                    types::CAMERA_SOURCE,
+                    "Camera",
+                    "camera",
+                    C::Capture(TargetKind::Camera),
+                ),
+                t(
+                    types::AUDIO_INPUT_SOURCE,
+                    "Audio input",
+                    "audio",
+                    C::Audio(EndpointKind::Input),
+                ),
+                t(
+                    types::AUDIO_OUTPUT_SOURCE,
+                    "System audio",
+                    "audio",
+                    C::Audio(EndpointKind::OutputLoopback),
+                ),
+                t(
+                    types::APPLICATION_AUDIO_SOURCE,
+                    "Application audio",
+                    "audio",
+                    C::Audio(EndpointKind::Application),
+                ),
+                t(types::IMAGE_SOURCE, "Image", "picture", C::Still),
+                t(
+                    types::SLIDESHOW_SOURCE,
+                    "Slide show",
+                    "slideshow",
+                    C::Slideshow,
+                ),
+                t(types::COLOR_SOURCE, "Colour", "picture", C::Still),
+                t(types::MEDIA_SOURCE, "Media file", "media", C::Media),
+                t(types::BROWSER_SOURCE, "Browser", "browser", C::Browser),
+                t(types::TEXT_SOURCE, "Text", "text", C::Text),
+                t(types::GUEST_SOURCE, "Guest", "other", C::Guest),
+                {
+                    let mut ndi = t(types::NDI_SOURCE, "NDI", "other", C::Ndi);
+                    ndi.port = SourcePort::Network;
+                    ndi.tracks = Tracks::BOTH;
+                    ndi.still = Stillness::Never;
+                    ndi.live_keys = LiveKeys::Static(&crate::ndi::NDI_LIVE_KEYS);
+                    ndi.activity = CAPTURE_ACTIVITY;
+                    ndi
+                },
+            ],
+        }
+    }
+
+    /// The type with this id.
+    pub fn find(&self, type_id: &str) -> Option<&SourceType> {
+        self.types.iter().find(|t| t.id.as_str() == type_id)
+    }
+
+    /// Every type, in registry order.
+    pub fn types(&self) -> impl Iterator<Item = &SourceType> + '_ {
+        self.types.iter()
+    }
+
+    /// The number of types.
+    pub fn len(&self) -> usize {
+        self.types.len()
+    }
+
+    /// Whether it holds no type.
+    pub fn is_empty(&self) -> bool {
+        self.types.is_empty()
+    }
+}
+
+static SESSION: OnceLock<SourceTypeRegistry> = OnceLock::new();
+
+/// Makes `registry` the session's registry. Call once at start-up from the composition
+/// root, before anything reads [`registry`]; when it is too late or already done, the
+/// registry is handed back and nothing changes.
+pub fn install(registry: SourceTypeRegistry) -> Result<(), SourceTypeRegistry> {
+    let mut slot = Some(registry);
+    let _ = SESSION.get_or_init(|| {
+        slot.take()
+            .unwrap_or_else(SourceTypeRegistry::with_builtins)
+    });
+    match slot {
+        None => Ok(()),
+        Some(refused) => Err(refused),
+    }
+}
+
+/// The session's registry: the one [`install`] set, or the built-in types when nothing
+/// was installed before the first read.
+pub fn registry() -> &'static SourceTypeRegistry {
+    SESSION.get_or_init(SourceTypeRegistry::with_builtins)
+}
+
+/// The session's record of `type_id`, or `None` for a type nobody registered.
+pub fn source_type(type_id: &NodeTypeId) -> Option<&'static SourceType> {
+    registry().find(type_id.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_guest_type_carries_a_peers_program() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let carrying: Vec<_> = reg
+            .types()
+            .filter(|t| t.carries_peer_program)
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(carrying, [crate::types::GUEST_SOURCE]);
+    }
+
+    #[test]
+    fn builtins_follow_the_id_list_once_each() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let ids: Vec<_> = reg.types().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, types::ALL);
+        for t in reg.types() {
+            assert!(types::SOURCE_CATEGORIES.contains(&t.category.as_ref()));
+        }
+    }
+
+    #[test]
+    fn declarations_answer_what_the_classes_did() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let get = |id| reg.find(id).cloned().unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(get(types::AUDIO_INPUT_SOURCE).tracks, Tracks::SOUND);
+        assert_eq!(get(types::MEDIA_SOURCE).tracks, Tracks::BOTH);
+        assert_eq!(get(types::BROWSER_SOURCE).tracks, Tracks::PICTURE);
+        assert_eq!(get(types::TEXT_SOURCE).still, Stillness::BySettings);
+        assert!(get(types::TEXT_SOURCE).live_settings);
+        assert!(get(types::MEDIA_SOURCE).live_keys.contains(keys::END_MS));
+        assert!(!get(types::MEDIA_SOURCE).live_keys.contains(keys::PATH));
+        assert_eq!(
+            get(types::CAMERA_SOURCE).port,
+            SourcePort::Capture(TargetKind::Camera)
+        );
+        assert_eq!(get(types::COLOR_SOURCE).port, SourcePort::None);
+        assert!(reg.find("com.example.plugin.source").is_none());
+    }
+}

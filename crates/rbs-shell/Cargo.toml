@@ -1,0 +1,17 @@
+[package]
+name = "rbs-shell"
+description = "The platform shell port: what RBS asks of the OS around its windows (Dock, tray, title bar, capture exclusion, second launch), with NullShell (ADR-0222)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Layer class ShellPort (xtask check-layers, ADR-0222 decision 1): rbs-core and
+# raw-window-handle only. Only rbs-app and the shell adapters may depend on it.
+[dependencies]
+raw-window-handle = "0.6"
+
+[lints]
+workspace = true

@@ -1,0 +1,2580 @@
+// The Settings pages of the studio (ADR-0138: kept apart from the panels in
+// `studio.slint`, so a change to a page rebuilds only `rbs-app-ui-settings`).
+import { Theme, Tokens } from "tokens.slint";
+import { DialogActions, Button, Checkbox, IconButton, NumberField, Select, SegmentedControl, SizeNest, TextField, Toggle, InfoHint, SettingRow, SettingValue } from "components.slint";
+import { SettingsCard, SettingBlock, SettingsStatus, SettingsNotice, SettingsCallout, RevealOnShow, Shown } from "settings.slint";
+import { ReplaySettings } from "replay.slint";
+import { DestinationRow, EncoderData, Studio, Experience, IconName, Overlays } from "base/types.slint";
+import { Sources } from "base/sources.slint";
+import { Outputs } from "base/outputs.slint";
+
+// The encoder fields of one output, shared by the Recording and Stream sections, as
+// rows of a settings card: the video encoder, its bitrate or quality level, the audio
+// bitrate and, behind "Advanced settings" (U2), every other setting that changes the
+// output's quality. `set(field, value)` reports a pick; field codes (rbs-app
+// `studio_ui::enc_field`): 0 encoder, 1 video bitrate, 2 audio bitrate, 3 rate
+// control, 4 maximum bitrate, 5 quality level, 6 padding (value 0 or 1), 7 keyframe
+// interval, 8 preset, 9 profile, 10 B-frames, 11 video codec, 12 colour,
+// 13 open shadows.
+component EncoderFields inherits VerticalLayout {
+    in property <EncoderData> data;
+    // Not while the output runs.
+    in property <bool> idle;
+    // A stream: the hints speak of the stream instead of files.
+    in property <bool> stream;
+    callback set(int /* field */, int /* value */);
+    // Section levels (ADR-0113): advanced rows are drawn while `Experience.advanced`,
+    // expert rows while `Experience.expert`, and both once the user answered the
+    // card's "More options are hidden" line (`show-all`, the card's own property). The
+    // card sets `more-hidden: !Experience.expert`.
+    in property <bool> show-all;
+    property <bool> advanced: Experience.advanced || root.show-all;
+    property <bool> expert: Experience.expert || root.show-all;
+    if root.advanced: SettingRow {
+        find: "encoding.video-codec";
+        changed: root.idle && root.data.defaults[11] >= 0 && root.data.codec != root.data.defaults[11];
+        default-text: root.data.codecs[root.data.defaults[11]];
+        reset => { root.set(11, root.data.defaults[11]); }
+        label: @tr("Video codec");
+        help: root.stream
+            ? @tr("A stream uses H.264. RTMP does not carry HEVC yet.")
+            : @tr("H.264 plays everywhere. HEVC makes a smaller file and needs a newer player.");
+        enabled: root.idle && root.data.codecs.length > 1;
+        codec := Select {
+            label: @tr("Video codec");
+            options: root.data.codecs;
+            index: root.data.codec;
+            enabled: root.idle && root.data.codecs.length > 1;
+            selected(i) => { root.set(11, i); }
+        }
+    }
+    if root.advanced: SettingRow {
+        find: "encoding.colour";
+        changed: root.idle && root.data.defaults[12] >= 0 && root.data.delivery != root.data.defaults[12];
+        default-text: [@tr("Video"), @tr("Screen")][root.data.defaults[12]];
+        reset => { root.set(12, root.data.defaults[12]); }
+        label: @tr("Colour");
+        help: root.data.delivery == 0
+            ? @tr("Rec. 709 limited range, for YouTube, TV and streams.")
+            : @tr("sRGB full range, the same colours as Video. A poor choice for YouTube.");
+        enabled: root.idle;
+        colour := Select {
+            label: @tr("Colour");
+            options: [@tr("Video"), @tr("Screen")];
+            index: root.data.delivery;
+            enabled: root.idle;
+            selected(i) => { root.set(12, i); }
+        }
+    }
+    if root.expert: Shown {
+        shown: root.data.delivery == 0;
+        gap: 0;
+        SettingRow {
+            find: "encoding.open-shadows";
+            // Hidden with its Shown: search shows the card instead.
+            findable: root.data.delivery == 0;
+            label: @tr("Open shadows");
+            help: root.stream
+                ? @tr("Lifts only the darkest tones so they stay visible on YouTube and TV. The stream stays Rec. 709. Off by default.")
+                : @tr("Lifts only the darkest tones so they stay visible on YouTube and TV. The file stays Rec. 709. Off by default.");
+            enabled: root.idle;
+            fill: false;
+            Toggle {
+                label: @tr("Open shadows");
+                checked: root.data.open-shadows;
+                enabled: root.idle && root.data.delivery == 0;
+                toggled(on) => { root.set(13, on ? 1 : 0); }
+            }
+        }
+    }
+    SettingRow {
+        find: "encoding.video-encoder";
+        changed: root.idle && root.data.defaults[0] >= 0 && root.data.encoder != root.data.defaults[0];
+        default-text: root.data.encoders[root.data.defaults[0]];
+        reset => { root.set(0, root.data.defaults[0]); }
+        label: @tr("Video encoder");
+        summary: @tr("Automatic picks this computer's best");
+        hint: @tr("Automatic picks the best one this computer has.");
+        enabled: root.idle;
+        encoder := Select {
+            label: @tr("Video encoder");
+            options: root.data.encoders;
+            index: root.data.encoder;
+            enabled: root.idle;
+            selected(i) => { root.set(0, i); }
+        }
+    }
+    // The bitrate (CBR, VBR) or the quality level (constant quality): one slot.
+    Shown {
+        shown: root.data.rate-kind != 2;
+        gap: 0;
+        SettingRow {
+            find: "encoding.video-bitrate";
+            // Hidden with its Shown: search shows the card instead.
+            findable: root.data.rate-kind != 2;
+            changed: root.idle && root.data.defaults[1] >= 0 && root.data.video-rate != root.data.defaults[1];
+            default-text: root.data.video-rates[root.data.defaults[1]];
+            reset => { root.set(1, root.data.defaults[1]); }
+            label: root.data.bitrate-label;
+            help: root.data.recommended-kbps > 0
+                ? @tr("{} kbit/s is below the {} kbit/s recommended for this output size ({} x {} at {} fps).", root.data.video-kbps, root.data.recommended-kbps, root.data.out-width, root.data.out-height, root.data.out-fps)
+                : root.stream ? @tr("Most of the picture's quality. Use what your streaming service recommends.")
+                : @tr("Most of the picture's quality; larger values make larger files.");
+            help-is-warning: root.data.recommended-kbps > 0;
+            enabled: root.idle;
+            video := Select {
+                label: root.data.recommended-kbps > 0
+                    ? @tr("{}, warning: {} kbit/s is below the {} kbit/s recommended for this output size ({} x {} at {} fps).", root.data.bitrate-label, root.data.video-kbps, root.data.recommended-kbps, root.data.out-width, root.data.out-height, root.data.out-fps)
+                    : root.data.bitrate-label;
+                options: root.data.video-rates;
+                index: root.data.video-rate;
+                enabled: root.idle && root.data.rate-kind != 2;
+                selected(i) => { root.set(1, i); }
+            }
+        }
+    }
+    Shown {
+        shown: root.data.rate-kind == 2;
+        gap: 0;
+        SettingRow {
+            find: "encoding.quality-level";
+            // Hidden with its Shown: search shows the card instead.
+            findable: root.data.rate-kind == 2;
+            changed: root.idle && root.data.defaults[5] >= 0 && root.data.quality != root.data.defaults[5];
+            default-text: root.data.qualities[root.data.defaults[5]];
+            reset => { root.set(5, root.data.defaults[5]); }
+            label: @tr("Quality level");
+            summary: @tr("Lower is better quality, larger files");
+            enabled: root.idle;
+            quality := Select {
+                label: @tr("Quality level");
+                options: root.data.qualities;
+                index: root.data.quality;
+                enabled: root.idle && root.data.rate-kind == 2;
+                selected(i) => { root.set(5, i); }
+            }
+        }
+    }
+    SettingRow {
+        find: "encoding.audio-bitrate";
+        changed: root.idle && root.data.defaults[2] >= 0 && root.data.audio-rate != root.data.defaults[2];
+        default-text: root.data.audio-rates[root.data.defaults[2]];
+        reset => { root.set(2, root.data.defaults[2]); }
+        label: @tr("Audio bitrate");
+        summary: @tr("160 kbit/s suits most voices and music");
+        hint: @tr("AAC. 160 kbit/s suits most voices and music.");
+        enabled: root.idle;
+        audio := Select {
+            label: @tr("Audio bitrate");
+            options: root.data.audio-rates;
+            index: root.data.audio-rate;
+            enabled: root.idle;
+            selected(i) => { root.set(2, i); }
+        }
+    }
+    // Advanced and expert: every other setting that changes the output's quality.
+    if root.advanced: VerticalLayout {
+        SettingRow {
+            find: "encoding.rate-control";
+            changed: root.idle && root.data.defaults[3] >= 0 && root.data.rate-mode != root.data.defaults[3];
+            default-text: root.data.rate-modes[root.data.defaults[3]];
+            reset => { root.set(3, root.data.defaults[3]); }
+            label: @tr("Rate control");
+            help: root.data.rate-kind == 0 ? @tr("CBR: the same bitrate all the time. Best for streams.")
+                : root.data.rate-kind == 1 ? @tr("VBR: the bitrate follows the picture, up to the maximum.")
+                : @tr("Constant quality: the same quality all the time; file size varies. Best for files.");
+            enabled: root.idle;
+            mode := Select {
+                label: @tr("Rate control");
+                options: root.data.rate-modes;
+                index: root.data.rate-mode;
+                enabled: root.idle;
+                selected(i) => { root.set(3, i); }
+            }
+        }
+        Shown {
+            shown: root.data.rate-kind == 1;
+            gap: 0;
+            SettingRow {
+                find: "encoding.max-bitrate";
+                // Hidden with its Shown: search shows the card instead.
+                findable: root.data.rate-kind == 1;
+                changed: root.idle && root.data.defaults[4] >= 0 && root.data.peak != root.data.defaults[4];
+                default-text: root.data.peaks[root.data.defaults[4]];
+                reset => { root.set(4, root.data.defaults[4]); }
+                label: @tr("Maximum bitrate");
+                summary: @tr("Short peaks above the target");
+                hint: @tr("The most VBR may use for a moment. Automatic is 1.5 x the target bitrate.");
+                enabled: root.idle;
+                peak := Select {
+                    label: @tr("Maximum bitrate");
+                    options: root.data.peaks;
+                    index: root.data.peak;
+                    enabled: root.idle && root.data.rate-kind == 1;
+                    selected(i) => { root.set(4, i); }
+                }
+            }
+        }
+        if root.expert: Shown {
+            shown: root.data.rate-kind == 0;
+            gap: 0;
+            SettingRow {
+                find: "encoding.pad-bitrate";
+                // Hidden with its Shown: search shows the card instead.
+                findable: root.data.rate-kind == 0;
+                label: @tr("Pad to the full bitrate");
+                help: root.data.padding-available
+                    ? @tr("Adds filler data so a still picture still uses the whole bitrate. Off by default.")
+                    : @tr("This encoder cannot pad the bitrate.");
+                enabled: root.idle && root.data.padding-available;
+                fill: false;
+                Toggle {
+                    label: @tr("Pad to the full bitrate");
+                    checked: root.data.padding;
+                    enabled: root.idle && root.data.rate-kind == 0 && root.data.padding-available;
+                    toggled(on) => { root.set(6, on ? 1 : 0); }
+                }
+            }
+        }
+        SettingRow {
+            find: "encoding.keyframe-interval";
+            changed: root.idle && root.data.defaults[7] >= 0 && root.data.keyframe != root.data.defaults[7];
+            default-text: root.data.keyframes[root.data.defaults[7]];
+            reset => { root.set(7, root.data.defaults[7]); }
+            label: @tr("Keyframe interval");
+            help: root.stream
+                ? @tr("How often a full picture is sent. Most streaming services require 2 s, the default.")
+                : @tr("How often a full picture is stored. Shorter makes seeking faster and files larger.");
+            enabled: root.idle;
+            keyframe := Select {
+                label: @tr("Keyframe interval");
+                options: root.data.keyframes;
+                index: root.data.keyframe;
+                enabled: root.idle;
+                selected(i) => { root.set(7, i); }
+            }
+        }
+        SettingRow {
+            find: "encoding.encoder-preset";
+            changed: root.idle && root.data.defaults[8] >= 0 && root.data.preset != root.data.defaults[8];
+            default-text: root.data.presets[root.data.defaults[8]];
+            reset => { root.set(8, root.data.defaults[8]); }
+            label: @tr("Encoder preset");
+            summary: @tr("Quality or speed");
+            hint: @tr("Quality uses more of the GPU's encoder; Speed uses less. Balanced is the default.");
+            enabled: root.idle;
+            fill: false;
+            SegmentedControl {
+                label: @tr("Encoder preset");
+                options: root.data.presets;
+                index: root.data.preset;
+                enabled: root.idle;
+                selected(i) => { root.set(8, i); }
+            }
+        }
+        if root.expert: SettingRow {
+            find: "encoding.profile";
+            changed: root.idle && root.data.defaults[9] >= 0 && root.data.profile != root.data.defaults[9];
+            default-text: root.data.profiles[root.data.defaults[9]];
+            reset => { root.set(9, root.data.defaults[9]); }
+            label: @tr("Profile");
+            summary: @tr("Which devices can play it");
+            hint: @tr("Automatic lets the encoder pick, the default. Baseline plays on the oldest devices.");
+            enabled: root.idle;
+            profile := Select {
+                label: @tr("Profile");
+                options: root.data.profiles;
+                index: root.data.profile;
+                enabled: root.idle;
+                selected(i) => { root.set(9, i); }
+            }
+        }
+        if root.expert: SettingRow {
+            find: "encoding.b-frames";
+            changed: root.idle && root.data.defaults[10] >= 0 && root.data.b-frame != root.data.defaults[10];
+            default-text: root.data.b-frames[root.data.defaults[10]];
+            reset => { root.set(10, root.data.defaults[10]); }
+            label: @tr("B-frames");
+            help: root.data.b-frames-note != "" ? root.data.b-frames-note
+                : @tr("More B-frames save bits and add a little delay. 0 is the default.");
+            enabled: root.idle && root.data.b-frames-note == "";
+            bframes := Select {
+                label: @tr("B-frames");
+                options: root.data.b-frames;
+                index: root.data.b-frame;
+                enabled: root.idle && root.data.b-frames-note == "";
+                selected(i) => { root.set(10, i); }
+            }
+        }
+    }
+}
+
+// Which canvas's settings the Recording and Stream sections show, while the studio has
+// a vertical canvas (ADR-0093 decision 6): one row at the top of each section.
+component SettingsCanvasPicker inherits HorizontalLayout {
+    spacing: Tokens.space-2;
+    alignment: start;
+    Text {
+        text: @tr("Settings for");
+        color: Theme.text-primary;
+        font-size: Tokens.type-label-size;
+        font-weight: Tokens.type-label-weight;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    Select {
+        width: Tokens.size-menu-sm;
+        label: @tr("Settings for");
+        options: Outputs.settings-canvases;
+        index: Outputs.settings-canvas;
+        selected(i) => { Outputs.set-settings-canvas(i); }
+    }
+    VerticalLayout {
+        alignment: center;
+        InfoHint {
+            label: @tr("Settings for");
+            text: @tr("Each canvas records and streams with its own settings: its own folder, encoder, server and stream key.");
+        }
+    }
+}
+
+// The recording's settings (glossary: output profile): the Recording section of the
+// Settings window (U17). They apply to the next recording and are saved at once.
+export component RecordingSettings inherits Rectangle {
+    property <bool> idle: Outputs.rec-form-idle;
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        if Outputs.settings-canvases.length > 1: SettingsCanvasPicker { }
+        if Outputs.out-uses-main: SettingsNotice { text: @tr("Uses the main recording settings until changed."); }
+        if !idle: SettingsNotice { text: @tr("Changes apply to the next recording."); }
+        if Outputs.out-note != "": SettingsNotice { text: Outputs.out-note; problem: true; }
+        SettingsCard {
+            title: @tr("Files");
+            id: "settings.recording.files";
+            SettingRow {
+                find: "recording.folder";
+                divider: false;
+                label: @tr("Folder");
+                summary: @tr("Where recordings are saved");
+                hint: @tr("Each recording gets a new file named by its date and time; a file is never replaced.");
+                enabled: idle;
+                control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+                folder := TextField {
+                    label: @tr("Folder");
+                    text: Outputs.out-folder;
+                    enabled: idle;
+                    accepted(t) => { Outputs.set-folder(t); }
+                }
+            }
+            SettingRow {
+                find: "recording.format";
+                label: @tr("Format");
+                summary: @tr("Video, or only the sound");
+                hint: @tr("Video carries the picture. Audio is the mix, with no picture. MOV opens in QuickTime and Final Cut. WAV is uncompressed. FLAC is lossless and smaller.");
+                enabled: idle;
+                fill: false;
+                control-width: Tokens.size-menu-md + Tokens.size-menu-sm;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: center;
+                    SegmentedControl {
+                        label: @tr("Format");
+                        options: [@tr("Video"), @tr("Audio")];
+                        index: Outputs.out-media;
+                        enabled: idle;
+                        selected(i) => { Outputs.set-media(i); }
+                    }
+                    Select {
+                        label: @tr("Container");
+                        preferred-width: Tokens.size-menu-sm;
+                        options: Outputs.out-containers;
+                        index: Outputs.out-container;
+                        enabled: idle;
+                        selected(i) => { Outputs.set-container(i); }
+                    }
+                }
+            }
+            // Audio tracks (ADR-0170 decision 11): the mixes the file carries, while the
+            // main canvas has tracks.
+            if Experience.advanced: VerticalLayout {
+                if Outputs.out-tracks.length > 0: SettingBlock {
+                    find: "recording.audio-tracks";
+                    label: @tr("Audio tracks");
+                    help: Outputs.out-one-track ? @tr("This format writes one track.") : @tr("Each checked mix is its own audio track in the file, in this order.");
+                    VerticalLayout {
+                        for t[i] in Outputs.out-tracks: Checkbox {
+                            text: t;
+                            checked: Outputs.out-tracks-on[i];
+                            enabled: idle;
+                            toggled(on) => { Outputs.set-audio-track(i, on); }
+                        }
+                    }
+                }
+            }
+        }
+        // Separate files (ADR-0086 decision 4, step 3.5): the profile's switch, then
+        // what the marked sources write. Marks are set on each source in Properties.
+        SettingsCard {
+            title: @tr("Separate files");
+            id: "settings.recording.separate";
+            description: @tr("Sources marked Record separately also write their own files, in a folder with the recording.");
+            SettingRow {
+                find: "recording.separate";
+                label: @tr("Record separate files");
+                help: @tr("Off: Record writes one file even when sources are marked.");
+                Toggle {
+                    label: @tr("Record separate files");
+                    checked: Outputs.rec-separate-on;
+                    enabled: idle;
+                    toggled(on) => { Outputs.set-separate-files(on); }
+                }
+            }
+            SettingRow {
+                find: "recording.separate-sources";
+                label: @tr("Sources");
+                help: Outputs.rec-separate-names == "" ? @tr("None yet. Turn on Record separately in a source's Properties.") : Outputs.rec-separate-names;
+                hint: @tr("Only the main canvas's recording writes them.");
+                SettingValue {
+                    text: Outputs.rec-separate-counts == "" ? @tr("None") : Outputs.rec-separate-counts;
+                    muted: Outputs.rec-separate-counts == "";
+                }
+            }
+            SettingRow {
+                find: "recording.separate-video";
+                label: @tr("Video files");
+                help: @tr("Other encoders for these files come in a later version.");
+                SettingValue {
+                    text: @tr("Same encoder as the recording");
+                    muted: true;
+                }
+            }
+            SettingRow {
+                find: "recording.separate-sound";
+                label: @tr("Sound files");
+                SettingValue {
+                    text: @tr("WAV, 24-bit");
+                    muted: true;
+                }
+            }
+            SettingRow {
+                find: "recording.separate-limit";
+                divider: false;
+                label: @tr("Limit");
+                help-is-warning: Outputs.rec-separate-videos > Outputs.rec-separate-limit;
+                help: Outputs.rec-separate-videos > Outputs.rec-separate-limit
+                    ? @tr("{} video sources are marked. The rest are skipped, in source order.", Outputs.rec-separate-videos)
+                    : @tr("More video files make the recording drop frames. Images and sound do not count.");
+                SettingValue {
+                    text: @tr("Up to {} video files", Outputs.rec-separate-limit);
+                    muted: true;
+                }
+            }
+        }
+        // Markers and project (ADR-0089 decisions 3, 4 and 10): the editor project
+        // first; the marker rows only while one is chosen. A sound-only recording has
+        // no editor project.
+        if !Outputs.out-audio-only: SettingsCard {
+            title: @tr("Markers and project");
+            id: "settings.recording.markers";
+            SettingRow {
+                find: "recording.editor-project";
+                divider: Outputs.rec-project != 0;
+                label: @tr("Editor project");
+                summary: @tr("Written when the recording stops");
+                hint: @tr("Opens the recording in your editor with its markers on the timeline. DaVinci Resolve reads the XML project.");
+                enabled: idle;
+                changed: idle && Outputs.rec-project != 0;
+                default-text: @tr("Off");
+                reset => { Outputs.set-editor-project(0); }
+                Select {
+                    label: @tr("Editor project");
+                    options: [@tr("Off"), @tr("DaVinci Resolve, Premiere (XML)"), @tr("Final Cut Pro (FCPXML)")];
+                    index: Outputs.rec-project;
+                    enabled: idle;
+                    selected(i) => { Outputs.set-editor-project(i); }
+                }
+            }
+            if Outputs.rec-project != 0: SettingRow {
+                find: "recording.marker-lead";
+                label: @tr("Marker lead");
+                summary: @tr("Moves your markers earlier");
+                hint: @tr("You press the key a moment after it happens. Your markers move this many seconds earlier, up to 30.");
+                enabled: idle;
+                changed: idle && Outputs.rec-marker-lead != 0;
+                default-text: @tr("0 s");
+                reset => { Outputs.set-marker-lead(0); }
+                fill: false;
+                NumberField {
+                    live: false;
+                    label: @tr("Marker lead");
+                    unit: @tr("s");
+                    value: Outputs.rec-marker-lead;
+                    minimum: Sources.limit-min("settings.marker_lead_s");
+                    maximum: Sources.limit-max("settings.marker_lead_s");
+                    enabled: idle;
+                    edited(v) => { Outputs.set-marker-lead(v); }
+                }
+            }
+            if Outputs.rec-project != 0: SettingRow {
+                find: "recording.marker-scenes";
+                label: @tr("Mark scene changes");
+                help: @tr("A marker named after the scene each time the program scene changes.");
+                Toggle {
+                    label: @tr("Mark scene changes");
+                    checked: Outputs.rec-marker-scenes;
+                    enabled: idle;
+                    toggled(on) => { Outputs.set-marker-option(0, on); }
+                }
+            }
+            if Outputs.rec-project != 0 && Outputs.st-streaming: SettingRow {
+                find: "recording.marker-stream";
+                label: @tr("Mark stream start and end");
+                help: @tr("A marker when a stream starts or ends during the recording.");
+                Toggle {
+                    label: @tr("Mark stream start and end");
+                    checked: Outputs.rec-marker-stream;
+                    enabled: idle;
+                    toggled(on) => { Outputs.set-marker-option(1, on); }
+                }
+            }
+            if Outputs.rec-project != 0: SettingRow {
+                find: "recording.marker-pauses";
+                divider: false;
+                label: @tr("Mark pauses");
+                help: @tr("Pauses become markers in the editor project.");
+                Toggle {
+                    label: @tr("Mark pauses");
+                    checked: Outputs.rec-marker-pauses;
+                    enabled: idle;
+                    toggled(on) => { Outputs.set-marker-option(2, on); }
+                }
+            }
+        }
+        rec-card := SettingsCard {
+            title: @tr("Encoding");
+            id: "settings.recording.encoding";
+            more-hidden: !Outputs.out-audio-only && !Experience.expert;
+            if Outputs.out-audio-only && !Outputs.out-flac: SettingRow {
+                find: "recording.pcm";
+                divider: false;
+                label: @tr("PCM");
+                summary: @tr("16-bit is the usual choice");
+                hint: @tr("16-bit is the usual choice. 24-bit keeps more of a quiet recording. 32-bit float does not clip.");
+                enabled: idle;
+                changed: idle && Outputs.out-bit-depth != Outputs.out-bit-depth-default;
+                default-text: Outputs.out-pcm-widths[Outputs.out-bit-depth-default];
+                reset => { Outputs.set-bit-depth(Outputs.out-bit-depth-default); }
+                fill: false;
+                SegmentedControl {
+                    label: @tr("PCM");
+                    options: Outputs.out-pcm-widths;
+                    index: Outputs.out-bit-depth;
+                    enabled: idle;
+                    selected(i) => { Outputs.set-bit-depth(i); }
+                }
+            }
+            if Outputs.out-flac: SettingRow {
+                find: "recording.flac-width";
+                divider: false;
+                label: @tr("Width");
+                summary: @tr("16-bit is the usual choice");
+                hint: @tr("16-bit is the usual choice. 24-bit keeps more of a quiet recording.");
+                enabled: idle;
+                changed: idle && Outputs.out-bit-depth != Outputs.out-bit-depth-default;
+                default-text: Outputs.out-pcm-widths[Outputs.out-bit-depth-default];
+                reset => { Outputs.set-bit-depth(Outputs.out-bit-depth-default); }
+                fill: false;
+                SegmentedControl {
+                    label: @tr("Width");
+                    options: Outputs.out-pcm-widths;
+                    index: Outputs.out-bit-depth;
+                    enabled: idle;
+                    selected(i) => { Outputs.set-bit-depth(i); }
+                }
+            }
+            if !Outputs.out-audio-only: SettingBlock {
+                find: "encoding.output-size";
+                divider: false;
+                label: @tr("Output size");
+                help: @tr("Same as canvas keeps this canvas's size. Turn it off to pick another, or type a long side. It applies to the next recording.");
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-3;
+                    Toggle {
+                        label: @tr("Same as canvas");
+                        text: @tr("Same as canvas");
+                        checked: Outputs.out-same;
+                        enabled: idle;
+                        toggled(on) => { Outputs.set-output-same(0, on); }
+                    }
+                    if Outputs.out-same: Text {
+                        text: Outputs.out-value;
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-caption-size;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+                if !Outputs.out-same: SizeNest {
+                    label: @tr("Output size");
+                    bands: Outputs.out-bands;
+                    extras: Outputs.out-extras;
+                    index: Outputs.out-choice;
+                    portrait: Outputs.out-portrait;
+                    value: Outputs.out-value;
+                    enabled: idle;
+                    selected(i, w, h) => { Outputs.set-output-size(0, i); }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-2;
+                        Text {
+                            text: @tr("Long side");
+                            color: idle ? Theme.text-secondary : Theme.text-disabled;
+                            font-size: Tokens.type-caption-size;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                        NumberField {
+                            live: false;
+                            label: @tr("Long side");
+                            preferred-width: Tokens.size-field-compact;
+                            value: Outputs.out-long;
+                            step: 2;
+                            enabled: idle;
+                            edited(v) => { Outputs.set-output-long-side(0, v); }
+                        }
+                    }
+                }
+            }
+            if !Outputs.out-audio-only: fields := EncoderFields {
+                data: Outputs.out-enc;
+                idle: idle;
+                show-all: rec-card.show-all;
+                set(field, value) => { Outputs.set-encoding(0, field, value); }
+            }
+        }
+        // The replay buffer belongs to the main canvas (ADR-0093 decision 6).
+        if Outputs.settings-canvas == 0: ReplaySettings { }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+    // The field shows what Rust set last; typing in it is never overwritten by a sync.
+    property <int> folder-serial: Outputs.out-folder-serial;
+    changed folder-serial => { folder.text = Outputs.out-folder; }
+}
+
+// One destination in the Destinations card: its place in the list, its name and what
+// it is (service, protocol, key, encoding), its edit button, for every destination but
+// the first its remove button, and at the end Use on Go live (ADR-0127 decisions 1
+// and 17). Every destination that is on streams at once; the number is the list's
+// order.
+component DestinationItem inherits Rectangle {
+    in property <DestinationRow> dest;
+    in property <int> number;
+    in property <bool> divider: true;
+    in property <bool> editable: true;
+    callback remove-asked();
+    // Turning off the last destination that is on asks first (ADR-0148 decision 7).
+    callback off-asked();
+    in property <bool> last-on;
+    min-height: Tokens.size-control-lg + Tokens.space-3;
+    Rectangle { visible: root.divider; y: 0; height: Tokens.size-border; background: Theme.border-subtle; }
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        // One em wide, so every row's name starts at the same place.
+        Text {
+            width: Tokens.type-caption-size;
+            horizontal-alignment: center;
+            text: root.number;
+            color: root.dest.on ? Theme.text-secondary : Theme.text-disabled;
+            font-size: Tokens.type-caption-size;
+            font-weight: Tokens.type-label-weight;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.dest.name;
+                color: root.dest.on ? Theme.text-primary : Theme.text-secondary;
+                font-size: Tokens.type-body-size;
+                font-weight: Tokens.type-label-weight;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Text {
+                text: root.dest.on ? root.dest.note : @tr("Skipped on Go live · {}", root.dest.note);
+                color: root.dest.warn && root.dest.on ? Theme.state-warning : Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: IconName.pencil;
+                name: @tr("Edit {}", root.dest.name);
+                enabled: root.editable;
+                clicked => { Outputs.dest-edit(root.dest.id); }
+            }
+        }
+        // Every destination has Remove (ADR-0148 decision 3); a row without one keeps
+        // its place so the buttons line up.
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                visible: root.dest.removable;
+                icon: IconName.trash;
+                name: @tr("Remove {}", root.dest.name);
+                enabled: root.editable && root.dest.removable;
+                clicked => { root.remove-asked(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Toggle {
+                label: @tr("Use {} on Go live", root.dest.name);
+                checked: root.dest.on;
+                enabled: root.editable;
+                horizontal-stretch: 0;
+                toggled(on) => {
+                    if !on && root.last-on { root.off-asked(); } else { Outputs.dest-set-enabled(root.dest.id, on); }
+                }
+            }
+        }
+    }
+}
+
+// The inline editor of one destination: a copy, written on Save (ADR-0127 decision
+// 17). The first destination's server and key are the stream settings'; its reconnect
+// is in the Connection card.
+component DestinationEditor inherits Rectangle {
+    border-width: Tokens.size-border;
+    border-color: Theme.border-subtle;
+    border-radius: Tokens.radius-md;
+    background: Theme.surface-sunken;
+    accessible-role: groupbox;
+    accessible-label: Outputs.st-ed-title;
+    VerticalLayout {
+        padding: Tokens.space-3;
+        spacing: 0;
+        Text {
+            text: Outputs.st-ed-title;
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            font-weight: Tokens.type-label-weight;
+            accessible-role: none;
+        }
+        SettingRow {
+            // find: none (inside the destination editor, open only after Edit).
+            divider: false;
+            label: @tr("Service");
+            summary: @tr("Fills the server; it stays editable");
+            Select {
+                label: @tr("Service");
+                options: Outputs.st-ed-services;
+                index: Outputs.st-ed-service;
+                selected(i) => { Outputs.dest-set-service(i); }
+            }
+        }
+        SettingRow {
+            // find: none (inside the destination editor, open only after Edit).
+            label: @tr("Name");
+            name := TextField {
+                label: @tr("Name");
+                accepted(t) => { Outputs.dest-set-name(t); }
+                edited(t) => { Outputs.dest-set-name(t); }
+            }
+        }
+        SettingRow {
+            // find: none (inside the destination editor, open only after Edit).
+            label: @tr("Server");
+            summary: Outputs.st-ed-server-help == "" ? @tr("From your streaming service") : "";
+            help: Outputs.st-ed-server-help;
+            hint: @tr("The address your streaming service gives you, starting with rtmp://, rtmps:// or srt://.");
+            control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+            server := TextField {
+                label: @tr("Server");
+                accepted(t) => { Outputs.dest-set-server(t); }
+                edited(t) => { Outputs.dest-set-server(t); }
+            }
+        }
+        SettingRow {
+            // find: none (inside the destination editor, open only after Edit).
+            label: @tr("Stream key");
+            help: Outputs.st-ed-key-saved ? @tr("A stream key is saved.") : Outputs.st-ed-key-help;
+            control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+            key := TextField {
+                label: @tr("Stream key");
+                password: true;
+                accepted(t) => { Outputs.dest-save-key(t); }
+            }
+            Button {
+                lead: IconName.save;
+                horizontal-stretch: 0;
+                text: @tr("Save key");
+                kind: "secondary";
+                enabled: key.text != "";
+                clicked => { Outputs.dest-save-key(key.text); }
+            }
+        }
+        // The saved key's own row, as the Stream key row above: the field takes the width.
+        if Outputs.st-ed-key-saved: SettingRow {
+            // find: none (inside the destination editor, open only after Edit).
+            divider: false;
+            fill: false;
+            label: "";
+            help: "";
+            control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+            Button {
+                lead: IconName.trash;
+                horizontal-stretch: 0;
+                text: @tr("Remove key");
+                kind: "ghost";
+                dense: true;
+                clicked => { Outputs.dest-remove-key(); }
+            }
+        }
+        SettingRow {
+            // find: none (inside the destination editor, open only after Edit).
+            label: @tr("Encoding");
+            help: Outputs.st-ed-own ? @tr("Own settings encode the picture a second time: more CPU or GPU, and more upload.") : "";
+            help-is-warning: Outputs.st-ed-own;
+            SegmentedControl {
+                label: @tr("Encoding");
+                options: [@tr("Same as the stream"), @tr("Own settings")];
+                index: Outputs.st-ed-own ? 1 : 0;
+                selected(i) => { Outputs.dest-set-own(i == 1); }
+            }
+        }
+        if Outputs.st-ed-own: EncoderFields {
+            data: Outputs.st-ed-enc;
+            idle: true;
+            stream: true;
+            set(field, value) => { Outputs.set-encoding(2, field, value); }
+        }
+        if !Outputs.st-ed-first: SettingRow {
+            // find: none (inside the destination editor, open only after Edit).
+            label: @tr("Reconnect when the connection drops");
+            summary: @tr("Up to 10 tries");
+            fill: false;
+            Toggle {
+                label: @tr("Reconnect when the connection drops");
+                checked: Outputs.st-ed-reconnect;
+                toggled(on) => { Outputs.dest-set-reconnect(on); }
+            }
+        }
+        if Outputs.st-ed-problem != "": SettingsNotice { text: Outputs.st-ed-problem; problem: true; }
+        Rectangle { height: Tokens.space-3; }
+        DialogActions {
+            confirm-text: Outputs.st-ed-new ? @tr("Add") : @tr("Save");
+            extra-text: Outputs.st-ed-new ? "" : @tr("Remove destination");
+            cancelled => { Outputs.dest-cancel(); }
+            confirmed => { Outputs.dest-set-name(name.text); Outputs.dest-set-server(server.text); Outputs.dest-save(); }
+            extra-clicked => { Outputs.dest-remove(); }
+        }
+    }
+    init => { name.text = Outputs.st-ed-name; server.text = Outputs.st-ed-server; }
+    property <int> serial: Outputs.st-ed-serial;
+    changed serial => { name.text = Outputs.st-ed-name; server.text = Outputs.st-ed-server; }
+    // A key was saved or removed: the field is emptied (the key is never shown).
+    property <int> key-serial: Outputs.st-key-serial;
+    changed key-serial => { key.text = ""; }
+}
+
+// Settings, Stream: where Go live sends the program (ADR-0127 decision 17). The
+// picked canvas's destinations, its first one from the stream settings; one editor at
+// a time, inline under the list.
+component DestinationsCard inherits SettingsCard {
+    in property <bool> idle;
+    // A row's Remove, or turning off the last destination that is on, asks first.
+    // -1 while none does; `confirm-off`: the question is about turning it off.
+    property <int> confirm-id: -1;
+    property <bool> confirm-off;
+    property <bool> noted: Outputs.st-dest-upload != "" || Outputs.st-dest-warnings != ""
+        || (Outputs.st-dests.length > 0 && Outputs.st-dest-on-count == 0);
+    title: @tr("Destinations");
+    id: "settings.stream.destinations";
+    // No destination: streaming is off (ADR-0148 decisions 1 and 8).
+    if Outputs.st-dests.length == 0 && !Outputs.st-ed-open: SettingRow {
+        // find: none (an empty state).
+        divider: false;
+        label: @tr("Streaming is off");
+        help: @tr("Add a destination and Go live shows in the main window.");
+    }
+    if Outputs.st-dest-together != "": Text {
+        text: Outputs.st-dest-together;
+        color: Theme.text-secondary;
+        font-size: Tokens.type-caption-size;
+        wrap: word-wrap;
+    }
+    for row[i] in Outputs.st-dests: VerticalLayout {
+        DestinationItem {
+            dest: row;
+            number: i + 1;
+            divider: i > 0;
+            editable: Outputs.st-dest-editable && !Outputs.st-ed-open && root.confirm-id == -1;
+            last-on: row.on && Outputs.st-dest-on-count == 1;
+            remove-asked => { root.confirm-off = false; root.confirm-id = row.id; }
+            off-asked => { root.confirm-off = true; root.confirm-id = row.id; }
+        }
+        if root.confirm-id == row.id: SettingsCallout {
+            property <bool> last: row.on && Outputs.st-dest-on-count == 1;
+            label: root.confirm-off ? @tr("Turn off {}?", row.name) : @tr("Remove {}?", row.name);
+            Text {
+                text: root.confirm-off
+                    ? @tr("{} is the last destination that is on. Streaming turns off and Go live leaves the main window. You can turn a destination on again at any time.", row.name)
+                    : last
+                    ? @tr("Remove {}? It is the last destination that is on, so streaming turns off and Go live leaves the main window. Its saved stream key is deleted too.", row.name)
+                    : @tr("Remove {}? Its saved stream key is deleted too.", row.name);
+                color: Theme.text-primary;
+                font-size: Tokens.type-body-size;
+                wrap: word-wrap;
+            }
+            DialogActions {
+                dense: true;
+                confirm-text: root.confirm-off ? @tr("Turn off") : @tr("Remove");
+                // Turning off can be undone with the switch; removing cannot.
+                confirm-kind: root.confirm-off ? "primary" : "danger";
+                cancelled => { root.confirm-id = -1; }
+                confirmed => {
+                    root.confirm-id = -1;
+                    if root.confirm-off { Outputs.dest-set-enabled(row.id, false); } else { Outputs.dest-remove-id(row.id); }
+                }
+            }
+        }
+    }
+    if Outputs.st-ed-open: DestinationEditor { }
+    // The count, then Add destination at the row's end.
+    if !Outputs.st-ed-open: HorizontalLayout {
+        padding-top: Tokens.space-2;
+        // Room between the button and the notes under it.
+        padding-bottom: root.noted ? Tokens.space-3 : 0;
+        spacing: Tokens.space-3;
+        if Outputs.st-dests.length > 0: Text {
+            text: Outputs.st-dest-count;
+            color: Theme.text-secondary;
+            font-size: Tokens.type-caption-size;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            lead: IconName.plus;
+            text: @tr("Add destination");
+            kind: "secondary";
+            horizontal-stretch: 0;
+            enabled: Outputs.st-dest-can-add;
+            clicked => { Outputs.dest-add(); }
+        }
+    }
+    if Outputs.st-dests.length > 0 && Outputs.st-dest-on-count == 0: SettingsNotice {
+        text: @tr("Every destination is off, so Go live is hidden.");
+    }
+    if Outputs.st-dest-upload != "": SettingsNotice { text: Outputs.st-dest-upload; }
+    if Outputs.st-dest-warnings != "": SettingsNotice { text: Outputs.st-dest-warnings; problem: true; }
+}
+
+// Where Go live sends the program and how it is encoded: the Stream section of the
+// Settings window (U17). Changes apply to the next stream and are saved at once. The
+// stream key is never shown: it goes to the system's credential store.
+export component StreamSettings inherits Rectangle {
+    property <bool> idle: Outputs.st-form-idle;
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        if Outputs.settings-canvases.length > 1: SettingsCanvasPicker { }
+        if !idle: SettingsNotice { text: @tr("Changes apply to the next stream."); }
+        if Outputs.st-note != "": SettingsNotice { text: Outputs.st-note; problem: true; }
+        DestinationsCard { idle: idle; }
+        // The stream's own cards, while the picked canvas can stream or its stream runs
+        // (ADR-0148 decision 8).
+        if Outputs.st-available: VerticalLayout {
+            spacing: Tokens.space-4;
+            conn-card := SettingsCard {
+                title: @tr("Connection");
+                id: "settings.stream.connection";
+                more-hidden: Outputs.st-srt && !Experience.advanced;
+                SettingRow {
+                    find: "stream.reconnect";
+                    divider: false;
+                    label: @tr("Reconnect when the connection drops");
+                    summary: @tr("Up to 10 tries");
+                    hint: @tr("Tries up to 10 times, waiting longer each time. On by default.");
+                    enabled: idle;
+                    fill: false;
+                    Toggle {
+                        label: @tr("Reconnect when the connection drops");
+                        checked: Outputs.st-reconnect;
+                        enabled: idle;
+                        toggled(on) => { Outputs.set-reconnect(on); }
+                    }
+                }
+                if Experience.advanced || conn-card.show-all: Shown {
+                    shown: Outputs.st-srt;
+                    gap: 0;
+                    SettingRow {
+                        find: "stream.srt-latency";
+                        // Hidden with its Shown: search shows the card instead.
+                        findable: Outputs.st-srt;
+                        label: @tr("SRT latency");
+                        summary: @tr("More survives a worse network");
+                        hint: @tr("More latency survives a worse network; viewers see the picture a little later.");
+                        enabled: idle;
+                        // The first choice is the protocol's own default.
+                        changed: idle && Outputs.st-srt && Outputs.st-latency != 0;
+                        default-text: Outputs.st-latencies[0];
+                        reset => { Outputs.set-latency(0); }
+                        latency := Select {
+                            label: @tr("SRT latency");
+                            options: Outputs.st-latencies;
+                            index: Outputs.st-latency;
+                            enabled: idle && Outputs.st-srt;
+                            selected(i) => { Outputs.set-latency(i); }
+                        }
+                    }
+                }
+            }
+            SettingsCard {
+                title: @tr("While live");
+                id: "settings.stream.while-live";
+                SettingRow {
+                    find: "stream.record-on-start";
+                    divider: false;
+                    label: @tr("Record when the stream starts");
+                    summary: @tr("Uses the Recording settings");
+                    hint: @tr("Uses the Recording settings. Ending the stream stops this recording. Off by default.");
+                    enabled: idle;
+                    fill: false;
+                    Toggle {
+                        label: @tr("Record when the stream starts");
+                        checked: Outputs.st-auto-record;
+                        enabled: idle;
+                        toggled(on) => { Outputs.set-auto-record(on); }
+                    }
+                }
+                if Outputs.st-auto-record: SettingsNotice { text: Outputs.st-auto-record-note; }
+                SettingRow {
+                    find: "stream.hold-picture";
+                    label: @tr("While on hold");
+                    summary: @tr("What viewers see");
+                    hint: @tr("What viewers see while the stream is on hold. Last frame and Black go out with silence. It applies to the next hold.");
+                    changed: Outputs.st-hold-picture != 0;
+                    default-text: @tr("Last frame");
+                    reset => { Outputs.set-hold-picture(0); }
+                    Select {
+                        label: @tr("While on hold");
+                        options: [@tr("Last frame"), @tr("Black"), @tr("A scene")];
+                        index: Outputs.st-hold-picture;
+                        selected(i) => { Outputs.set-hold-picture(i); }
+                    }
+                }
+                if Outputs.st-hold-picture == 2: SettingRow {
+                    find: "stream.hold-scene";
+                    label: @tr("Hold scene");
+                    summary: @tr("Opens only while on hold");
+                    hint: @tr("The scene viewers see while the stream is on hold. Its sources open only then. If it cannot open, the last frame is shown.");
+                    Select {
+                        label: @tr("Hold scene");
+                        options: Outputs.st-hold-scenes;
+                        index: Outputs.st-hold-scene;
+                        placeholder: @tr("Choose a scene");
+                        selected(i) => { Outputs.set-hold-scene(i); }
+                    }
+                }
+                if Outputs.st-hold-picture == 2: SettingRow {
+                    find: "stream.hold-sound";
+                    label: @tr("Sound while on hold");
+                    summary: @tr("Silence or the scene's sound");
+                    hint: @tr("The scene's sound mixes its own sources at their levels.");
+                    changed: Outputs.st-hold-sound-scene;
+                    default-text: @tr("Silence");
+                    reset => { Outputs.set-hold-sound(0); }
+                    Select {
+                        label: @tr("Sound while on hold");
+                        options: [@tr("Silence"), @tr("The scene's sound")];
+                        index: Outputs.st-hold-sound-scene ? 1 : 0;
+                        selected(i) => { Outputs.set-hold-sound(i); }
+                    }
+                }
+            }
+            enc-card := SettingsCard {
+                title: @tr("Encoding");
+                id: "settings.stream.encoding";
+                more-hidden: !Experience.expert;
+                SettingBlock {
+                    find: "encoding.output-size";
+                    divider: false;
+                    label: @tr("Output size");
+                    help: @tr("Same as canvas keeps this canvas's size. Turn it off to pick another, or type a long side. It applies to the next stream.");
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-3;
+                        Toggle {
+                            label: @tr("Same as canvas");
+                            text: @tr("Same as canvas");
+                            checked: Outputs.st-same;
+                            enabled: idle;
+                            toggled(on) => { Outputs.set-output-same(1, on); }
+                        }
+                        if Outputs.st-same: Text {
+                            text: Outputs.st-value;
+                            color: Theme.text-primary;
+                            font-size: Tokens.type-caption-size;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                    if !Outputs.st-same: SizeNest {
+                        label: @tr("Output size");
+                        bands: Outputs.st-bands;
+                        extras: Outputs.st-extras;
+                        index: Outputs.st-choice;
+                        portrait: Outputs.out-portrait;
+                        value: Outputs.st-value;
+                        enabled: idle;
+                        selected(i, w, h) => { Outputs.set-output-size(1, i); }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: Tokens.space-2;
+                            Text {
+                                text: @tr("Long side");
+                                color: idle ? Theme.text-secondary : Theme.text-disabled;
+                                font-size: Tokens.type-caption-size;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            NumberField {
+                                live: false;
+                                label: @tr("Long side");
+                                preferred-width: Tokens.size-field-compact;
+                                value: Outputs.st-long;
+                                step: 2;
+                                enabled: idle;
+                                edited(v) => { Outputs.set-output-long-side(1, v); }
+                            }
+                        }
+                    }
+                }
+                // The mix the stream sends (ADR-0170 decision 3), while the main canvas
+                // has tracks.
+                if Experience.advanced: VerticalLayout {
+                    if Outputs.st-audio-buses.length > 0: SettingRow {
+                        find: "stream.audio-bus";
+                        label: @tr("Audio");
+                        summary: @tr("The mix viewers hear");
+                        hint: @tr("Master, or a track from the Mixer. Every destination gets it. It applies to the next stream.");
+                        enabled: idle;
+                        changed: idle && Outputs.st-audio-bus != 0;
+                        default-text: @tr("Master");
+                        reset => { Outputs.set-stream-audio(0); }
+                        Select {
+                            label: @tr("Audio");
+                            options: Outputs.st-audio-buses;
+                            index: Outputs.st-audio-bus;
+                            enabled: idle;
+                            selected(i) => { Outputs.set-stream-audio(i); }
+                        }
+                    }
+                }
+                fields := EncoderFields {
+                    data: Outputs.st-enc;
+                    idle: idle;
+                    stream: true;
+                    show-all: enc-card.show-all;
+                    set(field, value) => { Outputs.set-encoding(1, field, value); }
+                }
+            }
+        }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+    // The fields show what Rust set last; typing is never overwritten by a sync.
+}
+
+// The canvas's size and frame rate: the Video section of the Settings window (U17).
+// A change restarts the studio with the new canvas; not while recording.
+export component VideoSettings inherits Rectangle {
+    property <bool> can-change: Studio.state == 1 && Outputs.rec-state == 0 && Outputs.st-state == 0 && !Outputs.canvas-restarting;
+    // A size outside the frames ("This display") asked about before it is used (owner,
+    // 2026-11-16): its sides and words; `ask-w` is 0 while nothing is asked.
+    property <int> ask-w: 0;
+    property <int> ask-h: 0;
+    property <string> ask-title;
+    property <string> ask-detail;
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsNotice {
+            text: Outputs.rec-state != 0
+                ? @tr("Stop the recording to change the canvas.")
+                : Outputs.st-state != 0
+                ? @tr("End the stream to change the canvas.")
+                : Outputs.canvas-restarting
+                ? @tr("The studio is restarting with the new canvas.")
+                : @tr("A change restarts the studio: the picture stops for a moment.");
+        }
+        if Outputs.canvas-note != "": SettingsNotice { text: Outputs.canvas-note; problem: true; }
+        SettingsCard {
+            title: @tr("Canvas");
+            id: "settings.video.canvas";
+            SettingBlock {
+                find: "video.canvas-size";
+                divider: false;
+                label: @tr("Canvas size");
+                help: @tr("720p, 1080p, 1440p and 4K share one corner. Or type a size. Portrait swaps the sides.");
+                SizeNest {
+                    label: @tr("Canvas size");
+                    bands: Outputs.canvas-bands;
+                    extras: Outputs.canvas-extras;
+                    index: Outputs.canvas-choice;
+                    portrait: Outputs.canvas-portrait;
+                    value: Outputs.canvas-value;
+                    enabled: can-change;
+                    ask-extras: true;
+                    selected(i, w, h) => { root.ask-w = 0; Outputs.set-canvas-sides(w, h); }
+                    extra-asked(i, w, h, title, detail) => {
+                        root.ask-w = w;
+                        root.ask-h = h;
+                        root.ask-title = title;
+                        root.ask-detail = detail;
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        NumberField {
+                            live: false;
+                            label: @tr("Canvas width");
+                            prefix: "W";
+                            preferred-width: Tokens.size-field-compact;
+                            value: Outputs.canvas-width;
+                            step: 2;
+                            enabled: can-change;
+                            edited(v) => { Outputs.set-canvas-sides(v, Outputs.canvas-height); }
+                        }
+                        NumberField {
+                            live: false;
+                            label: @tr("Canvas height");
+                            prefix: "H";
+                            preferred-width: Tokens.size-field-compact;
+                            value: Outputs.canvas-height;
+                            step: 2;
+                            enabled: can-change;
+                            edited(v) => { Outputs.set-canvas-sides(Outputs.canvas-width, v); }
+                        }
+                    }
+                    Toggle {
+                        label: @tr("Portrait canvas");
+                        text: @tr("Portrait");
+                        checked: Outputs.canvas-portrait;
+                        enabled: can-change;
+                        toggled(on) => { Outputs.set-canvas-portrait(on); }
+                    }
+                }
+                if root.ask-w > 0: SettingsCallout {
+                    label: @tr("Set the canvas to {}?", root.ask-title);
+                    Text {
+                        text: @tr("Set the canvas to {} ({})? The studio restarts with the new canvas: the picture stops for a moment.", root.ask-title, root.ask-detail);
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    DialogActions {
+                        dense: true;
+                        confirm-text: @tr("Set canvas size");
+                        cancelled => { root.ask-w = 0; }
+                        confirmed => {
+                            let w = root.ask-w;
+                            let h = root.ask-h;
+                            root.ask-w = 0;
+                            Outputs.set-canvas-sides(w, h);
+                        }
+                    }
+                }
+            }
+            SettingRow {
+                find: "video.frame-rate";
+                label: @tr("Frame rate");
+                summary: @tr("Frames per second");
+                enabled: can-change;
+                changed: can-change && Outputs.canvas-rate != Outputs.canvas-rate-default;
+                default-text: @tr("{} fps", Outputs.canvas-rates[Outputs.canvas-rate-default]);
+                reset => { Outputs.set-canvas-rate(Outputs.canvas-rate-default); }
+                fill: false;
+                SegmentedControl {
+                    label: @tr("Frame rate");
+                    options: Outputs.canvas-rates;
+                    index: Outputs.canvas-rate;
+                    enabled: can-change;
+                    selected(i) => { Outputs.set-canvas-rate(i); }
+                }
+            }
+        }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+}
+
+// Settings, General (ADR-0056, ADR-0098, ADR-0100): what closing the main window does,
+// screen capture, studio mode swap, and collection glide (also outside studio mode).
+export component GeneralSettings inherits Rectangle {
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            title: @tr("Closing the main window");
+            id: "settings.general.closing";
+            SettingRow {
+                find: "general.close-window";
+                divider: false;
+                label: @tr("When I close the main window");
+                help: Studio.platform == 2 ? @tr("Not available on Linux yet. Closing the main window quits RBS.")
+                    : !Studio.way-back ? @tr("Keeping RBS running is not available on this computer yet, so closing the main window quits RBS.")
+                    : Studio.platform == 0 ? @tr("Keep RBS running: recording, streaming and remote control go on, and RBS stays in the Dock. Click its Dock icon to get the window back; quit with Cmd+Q. Default on Mac: Keep RBS running.")
+                    : @tr("Keep RBS running: recording, streaming and remote control go on, and RBS stays in the notification area. Click its icon there to get the window back, or quit from its menu. Default on Windows: Quit RBS.");
+                enabled: Studio.platform != 2;
+                fill: false;
+                SegmentedControl {
+                    label: @tr("When I close the main window");
+                    options: [@tr("Quit RBS"), @tr("Keep RBS running")];
+                    index: Studio.platform == 2 ? 0 : Studio.on-close;
+                    enabled: Studio.platform != 2;
+                    selected(i) => { Studio.set-on-close(i); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Screen capture");
+            id: "settings.general.capture";
+            SettingRow {
+                find: "general.hide-from-capture";
+                divider: false;
+                label: @tr("Leave RBS out of screen recordings");
+                help: Studio.platform == 2 ? @tr("Not available on this system yet. A screen recording can include the RBS windows.")
+                    : Studio.platform == 0 ? @tr("The RBS windows can be recorded, shared and captured. Turn this on to keep them out of screen recordings and screen sharing.")
+                    : @tr("The RBS windows can be captured with a screen or a window. Turn this on to keep them out, including from a recording RBS makes of the display.");
+                enabled: Studio.platform != 2;
+                fill: false;
+                Toggle {
+                    label: @tr("Leave RBS out of screen recordings");
+                    checked: Studio.platform != 2 && Studio.exclude-own-window;
+                    enabled: Studio.platform != 2;
+                    toggled(on) => { Studio.set-exclude-own-window(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Studio mode");
+            id: "settings.general.studio";
+            SettingRow {
+                find: "general.swap-scenes";
+                label: @tr("Swap scenes after a transition");
+                summary: @tr("Preview shows what was on air");
+                hint: @tr("After Transition, Preview shows the scene that was on air. Off: Preview keeps the scene that went on air.");
+                fill: false;
+                Toggle {
+                    label: @tr("Swap scenes after a transition");
+                    checked: Studio.swap-after-transition;
+                    toggled(on) => { Studio.set-swap-after-transition(on); }
+                }
+            }
+            SettingRow {
+                find: "general.show-tbar";
+                divider: false;
+                label: @tr("Show the T-bar");
+                summary: @tr("Run a transition by hand");
+                hint: @tr("The transition rail shows a T-bar for running a transition by hand. Off by default.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show the T-bar");
+                    checked: Studio.show-tbar;
+                    toggled(on) => { Studio.set-show-tbar(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Problems");
+            id: "settings.general.problems";
+            description: @tr("What RBS shows when a recording or stream runs into trouble.");
+            SettingRow {
+                find: "general.show-problems";
+                divider: false;
+                label: @tr("Show problems on the Program panel");
+                summary: @tr("While recording or streaming");
+                hint: @tr("A strip over the picture names the cause and opens the setting that helps.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show problems on the Program panel");
+                    checked: Studio.show-problems;
+                    toggled(on) => { Studio.set-show-problems(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Scene changes");
+            id: "settings.general.glide";
+            description: @tr("How shared sources move when the program scene changes, including outside studio mode.");
+            SettingRow {
+                find: "general.glide";
+                label: @tr("Glide");
+                summary: @tr("Shared sources slide between scenes");
+                hint: @tr("Shared sources slide to their new place; new sources fade in. Off: every scene change is instant.");
+                fill: false;
+                Toggle {
+                    label: @tr("Glide");
+                    checked: Studio.glide-duration > 0;
+                    toggled(on) => {
+                        Studio.set-glide(on ? (Studio.glide-duration > 0 ? Studio.glide-duration : 400) : 0, Studio.glide-easing);
+                    }
+                }
+            }
+            SettingRow {
+                find: "general.glide-duration";
+                label: @tr("Duration");
+                summary: @tr("0 turns Glide off");
+                enabled: Studio.glide-duration > 0;
+                changed: Studio.glide-duration > 0 && Studio.glide-duration != Studio.glide-default-duration;
+                default-text: @tr("{} ms", Studio.glide-default-duration);
+                reset => { Studio.set-glide(Studio.glide-default-duration, Studio.glide-easing); }
+                NumberField {
+                    minimum: Sources.limit-min("duration-ms");
+                    maximum: Sources.limit-max("duration-ms");
+                    live: false;
+                    label: @tr("Glide duration in milliseconds");
+                    unit: @tr("ms");
+                    value: Studio.glide-duration;
+                    enabled: Studio.glide-duration > 0;
+                    edited(v) => {
+                        Studio.set-glide(round(v), Studio.glide-easing);
+                    }
+                }
+            }
+            SettingRow {
+                find: "general.glide-easing";
+                divider: false;
+                label: @tr("Easing");
+                summary: @tr("How a slide starts and stops");
+                hint: @tr("How a slide eases. Fade-ins stay linear.");
+                enabled: Studio.glide-duration > 0;
+                changed: Studio.glide-duration > 0 && Studio.glide-easing != Studio.glide-default-easing;
+                default-text: Studio.glide-default-easing == 0 ? @tr("Linear") : @tr("Ease in-out");
+                reset => { Studio.set-glide(Studio.glide-duration, Studio.glide-default-easing); }
+                fill: false;
+                SegmentedControl {
+                    label: @tr("Glide easing");
+                    options: Studio.easing-options;
+                    index: Studio.glide-easing;
+                    enabled: Studio.glide-duration > 0;
+                    selected(i) => { Studio.set-glide(Studio.glide-duration, i); }
+                }
+            }
+        }
+        // ADR-0113 decision 2: which section levels the app draws.
+        // Just above "Bring from another app" (owner 2026-11-18).
+        SettingsCard {
+            title: @tr("Experience");
+            id: "settings.general.experience";
+            SettingRow {
+                find: "general.settings-shown";
+                divider: false;
+                label: @tr("Settings shown");
+                summary: @tr("How many options the app shows");
+                hint: @tr("Simple shows the settings most people need. Standard adds advanced ones, Pro shows every setting. A place that leaves options out says so and can show them. Nothing hidden stops applying.");
+                fill: false;
+                SegmentedControl {
+                    label: @tr("Settings shown");
+                    options: [@tr("Simple"), @tr("Standard"), @tr("Pro")];
+                    index: Studio.experience;
+                    selected(i) => { Studio.set-experience(i); }
+                }
+            }
+        }
+        // ADR-0131 (owner direction): the OBS import wizard. Last on the page: it is
+        // rarely used.
+        SettingsCard {
+            title: @tr("Bring from another app");
+            id: "settings.general.import";
+            SettingRow {
+                find: "general.import-obs";
+                divider: false;
+                label: @tr("OBS Studio");
+                summary: @tr("Scenes and settings, as a new collection and output profile");
+                hint: @tr("Scenes, sources, filters, output settings and hotkeys come across as a new scene collection and output profile. Nothing you have now changes, and you see what did not come across before anything is written.");
+                fill: false;
+                Button {
+                    text: @tr("Import from OBS…");
+                    clicked => { Studio.open-obs-import(); }
+                }
+            }
+        }
+    }
+    height: form.preferred-height;
+}
+
+// Remote control (glossary): the Remote control section of the Settings window (U17).
+// Apps on this computer, such as Stream Deck or the user's scripts, control RBS through
+// the control API with an access token each. Changes apply at once.
+// Settings, Global sources (ADR-0065): sources shown and heard in every scene of the
+// canvas. The list, then Add a global source: a kind, then one of its devices or a
+// source the scenes already have. Every change is one undo step of the main window.
+export component GlobalSourcesSettings inherits Rectangle {
+    property <bool> running: Studio.state == 1;
+    property <bool> existing-picked: Sources.global-option >= Sources.global-devices;
+    // Remove asks first. -1 while it does not.
+    property <int> confirm-id: -1;
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        if Outputs.on-air: SettingsNotice {
+            text: @tr("On air: changes here show in the program at once.");
+        }
+        SettingsCard {
+            title: @tr("Global sources");
+            id: "settings.sources.global-sources";
+            description: @tr("Heard and shown in every scene, above the scene's own sources.");
+            if !running: SettingRow {
+                // find: none (a status line).
+                divider: false;
+                label: @tr("The studio is not running");
+                help: @tr("Global sources can be changed once it runs.");
+            }
+            if running && Sources.global-count == 0: SettingRow {
+                // find: none (an empty state).
+                divider: false;
+                label: @tr("No global sources yet");
+                help: @tr("A global source is heard and shown in every scene.");
+            }
+            for s[i] in Sources.sources: VerticalLayout {
+                if s.global: SettingRow {
+                    divider: i > 0;
+                    label: s.name;
+                    help: s.kind;
+                    fill: false;
+                    Button {
+                        lead: IconName.trash;
+                        text: @tr("Remove");
+                        accessible-name: @tr("Remove {} from global sources", s.name);
+                        dense: true;
+                        clicked => { root.confirm-id = s.id; }
+                    }
+                }
+                if s.global && root.confirm-id == s.id: SettingsCallout {
+                    label: @tr("Remove {} from global sources?", s.name);
+                    Text {
+                        text: s.places <= 1
+                            ? @tr("Remove {} from global sources? No scene has it, so it is deleted.", s.name)
+                            : @tr("Remove {} from global sources? It stays in the scenes that have it.", s.name);
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    DialogActions {
+                        dense: true;
+                        confirm-text: @tr("Remove");
+                        confirm-kind: "danger";
+                        cancelled => { root.confirm-id = -1; }
+                        confirmed => { root.confirm-id = -1; Sources.remove-global(s.id); }
+                    }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Add a global source");
+            id: "settings.sources.add-global";
+            SettingRow {
+                // find: none (part of the Add form; the card is indexed).
+                divider: false;
+                label: @tr("Kind");
+                summary: @tr("What kind of source to add");
+                enabled: running;
+                Select {
+                    label: @tr("Kind");
+                    options: Sources.global-kind-names;
+                    index: Sources.global-kind;
+                    placeholder: @tr("Choose a kind");
+                    enabled: running && Sources.global-kind-names.length > 0;
+                    selected(i) => { Sources.pick-global-kind(i); }
+                }
+            }
+            SettingRow {
+                // find: none (part of the Add form; the card is indexed).
+                label: @tr("Source");
+                help: Sources.global-kind < 0 ? @tr("Pick a kind first.")
+                    : Sources.global-options.length == 0 ? @tr("Nothing of this kind is available.")
+                    : existing-picked ? @tr("A source marked (in scenes) leaves the scenes that have it, since it is then in every scene.")
+                    : @tr("A device of this kind, or a source the scenes already have.");
+                enabled: running && Sources.global-options.length > 0;
+                Select {
+                    label: @tr("Source");
+                    options: Sources.global-options;
+                    index: Sources.global-option;
+                    placeholder: Sources.global-kind < 0 ? "" : @tr("Choose a source");
+                    enabled: running && Sources.global-options.length > 0;
+                    selected(i) => { Sources.global-option = i; }
+                }
+            }
+            SettingRow {
+                label: "";
+                fill: false;
+                Button {
+                    lead: IconName.plus;
+                    text: @tr("Add");
+                    accessible-name: @tr("Add as a global source");
+                    kind: "primary";
+                    enabled: running && Sources.global-option >= 0 && Sources.global-option < Sources.global-options.length;
+                    clicked => { Sources.add-global(Sources.global-option); }
+                }
+            }
+        }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+}
+
+// AI tools (glossary): the AI tools section of the Settings window (ADR-0134). AI tools
+// on this computer, such as Claude or Cursor, start `rbs-mcp`, which controls RBS through
+// local IPC with the AI tools token. Changes apply at once.
+export component AiToolsSettings inherits Rectangle {
+    // Turning the permission on, and New token, ask first.
+    property <bool> confirm-allow;
+    property <bool> confirm-token;
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            title: @tr("AI tools");
+            id: "settings.ai-tools.status";
+            description: @tr("Let AI tools such as Claude or Cursor use RBS on this computer.");
+            SettingRow {
+                find: "ai-tools.start";
+                divider: false;
+                label: Studio.ai-state == 1 ? @tr("Started") : @tr("Stopped");
+                help: Studio.ai-status;
+                help-is-problem: Studio.ai-state == 2;
+                fill: false;
+                Button {
+                    lead: Studio.ai-state == 1 ? IconName.stop : IconName.play;
+                    text: Studio.ai-state == 1 ? @tr("Stop") : @tr("Start");
+                    accessible-name: Studio.ai-state == 1 ? @tr("Stop AI tools") : @tr("Start AI tools");
+                    kind: Studio.ai-state == 1 ? "secondary" : "primary";
+                    clicked => {
+                        if Studio.ai-state == 1 { Studio.ai-stop(); } else { Studio.ai-start(); }
+                    }
+                }
+            }
+            for name[i] in Studio.ai-clients: SettingRow {
+                // find: none (a connected AI tool).
+                divider: false;
+                label: @tr("Connected");
+                help: @tr("Reported as “{}”", name);
+                fill: false;
+            }
+            SettingRow {
+                find: "ai-tools.autostart";
+                label: @tr("Start when RBS opens");
+                hint: @tr("Starts AI tools each time RBS opens. They stop when RBS closes.");
+                fill: false;
+                Toggle {
+                    label: @tr("Start when RBS opens");
+                    checked: Studio.ai-autostart;
+                    toggled(on) => { Studio.set-ai-autostart(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("What AI tools may do");
+            id: "settings.ai-tools.access";
+            SettingRow {
+                find: "ai-tools.access";
+                divider: false;
+                label: @tr("Access");
+                hint: @tr("View only: read the studio. Control: scenes, sources and sound. Full control: also settings and outputs.");
+                Select {
+                    label: @tr("Access");
+                    options: [@tr("View only"), @tr("Control"), @tr("Full control")];
+                    index: Studio.ai-access;
+                    selected(i) => { Studio.set-ai-access(i); }
+                }
+            }
+            SettingRow {
+                find: "ai-tools.irreversible";
+                label: @tr("Allow actions that cannot be undone");
+                summary: @tr("Record, stream, delete, reach other computers");
+                hint: @tr("Off: AI tools cannot record, stream, delete, change what is on air or reach another computer. They are told why.");
+                fill: false;
+                Toggle {
+                    label: @tr("Allow actions that cannot be undone");
+                    checked: Studio.ai-irreversible;
+                    toggled(on) => {
+                        if on { root.confirm-allow = true; } else { Studio.set-ai-irreversible(false); }
+                    }
+                }
+            }
+            if root.confirm-allow: SettingsCallout {
+                label: @tr("Allow actions that cannot be undone?");
+                Text {
+                    text: @tr("AI tools could start or stop recording and streaming, change what is on air, and delete things undo cannot bring back.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                DialogActions {
+                    dense: true;
+                    confirm-text: @tr("Allow");
+                    confirm-kind: "danger";
+                    cancelled => { root.confirm-allow = false; }
+                    confirmed => { root.confirm-allow = false; Studio.set-ai-irreversible(true); }
+                }
+            }
+            SettingRow {
+                find: "ai-tools.new-token";
+                label: @tr("Token");
+                hint: @tr("Makes a new token. Connected AI tools reconnect by themselves.");
+                fill: false;
+                Button {
+                    lead: IconName.refresh;
+                    text: @tr("New token");
+                    accessible-name: @tr("Make a new AI tools token");
+                    clicked => { root.confirm-token = true; }
+                }
+            }
+            if root.confirm-token: SettingsCallout {
+                label: @tr("Make a new token?");
+                Text {
+                    text: @tr("The old token stops working. Connected AI tools reconnect with the new one.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                DialogActions {
+                    dense: true;
+                    confirm-text: @tr("New token");
+                    cancelled => { root.confirm-token = false; }
+                    confirmed => { root.confirm-token = false; Studio.ai-new-token(); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Connect an AI tool");
+            id: "settings.ai-tools.connect";
+            SettingRow {
+                find: "ai-tools.tool";
+                divider: false;
+                label: @tr("AI tool");
+                Select {
+                    label: @tr("AI tool");
+                    options: Studio.ai-tool-names;
+                    index: Studio.ai-tool;
+                    selected(i) => { Studio.pick-ai-tool(i); }
+                }
+            }
+            if Studio.ai-line == "": SettingsNotice {
+                problem: true;
+                text: Studio.ai-line-note;
+            }
+            if Studio.ai-line != "": SettingBlock {
+                find: "ai-tools.line";
+                label: Studio.ai-where;
+                help: Studio.ai-line-help;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: Theme.surface-sunken;
+                        border-radius: Tokens.radius-sm;
+                        border-width: Tokens.size-border;
+                        border-color: Theme.border-subtle;
+                        min-height: line-text.preferred-height + Tokens.space-2 * 2;
+                        line-text := Text {
+                            x: Tokens.space-2;
+                            width: parent.width - Tokens.space-2 * 2;
+                            text: Studio.ai-line;
+                            color: Theme.text-primary;
+                            font-size: Tokens.type-body-size;
+                            wrap: char-wrap;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.text;
+                            accessible-label: @tr("Connection line: {}", Studio.ai-line);
+                        }
+                    }
+                    line := TextField {
+                        visible: false;
+                        width: 0px;
+                        label: @tr("Connection line");
+                        text: Studio.ai-line;
+                        read-only: true;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Button {
+                            lead: IconName.copy;
+                            text: @tr("Copy");
+                            accessible-name: @tr("Copy the connection line");
+                            clicked => { line.copy-all(); }
+                        }
+                    }
+                }
+            }
+            if Studio.ai-config-name != "": SettingRow {
+                find: "ai-tools.config-file";
+                label: Studio.ai-config-name;
+                summary: Studio.ai-config-folder;
+                help: Studio.ai-config-exists || Studio.ai-line == "" ? "" : @tr("It does not exist yet. Make it in this folder and paste the text above.");
+                fill: false;
+                Button {
+                    lead: IconName.folder;
+                    text: Studio.ai-config-exists ? @tr("Show in folder") : @tr("Open folder");
+                    accessible-name: Studio.ai-config-exists ? @tr("Show {} in folder", Studio.ai-config-name) : @tr("Open the folder of {}", Studio.ai-config-name);
+                    clicked => { Studio.ai-show-config(); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Recent actions");
+            id: "settings.ai-tools.actions";
+            description: @tr("Actions that cannot be undone, and refusals. Kept until Settings closes.");
+            if Studio.ai-actions.length == 0: SettingRow {
+                // find: none (an empty state).
+                divider: false;
+                label: @tr("No actions yet");
+            }
+            for a[i] in Studio.ai-actions: SettingRow {
+                // find: none (a recent action).
+                divider: i > 0;
+                label: a.method;
+                summary: a.time;
+                help: a.allowed ? "" : a.why;
+                help-is-warning: !a.allowed;
+                SettingValue {
+                    text: a.allowed ? @tr("Allowed") : @tr("Refused");
+                    muted: a.allowed;
+                }
+            }
+        }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+}
+
+export component RemoteControlSettings inherits Rectangle {
+    // The access picked for the next token: 1 Control, the default.
+    property <int> access: 1;
+    // Network access certificate: 0 the one RBS made, 1 the user's own (picked, maybe
+    // not yet in use).
+    property <bool> own-in-use: Studio.rc-own;
+    // "Your own" picked, its files not yet in use.
+    property <bool> picking-own;
+    property <int> cert-source: (own-in-use || picking-own) ? 1 : 0;
+    changed own-in-use => { picking-own = false; }
+    // "New key" asks first: every client must pin the new key.
+    property <bool> confirming;
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            title: @tr("This computer");
+            id: "settings.remote.this-computer";
+            SettingRow {
+                find: "remote.allow";
+                divider: false;
+                label: @tr("Allow remote control");
+                summary: @tr("Stream Deck, panels and scripts");
+                hint: @tr("Lets apps on this computer, such as Stream Deck or your own scripts, control RBS. Off by default.");
+                fill: false;
+                Toggle {
+                    label: @tr("Allow remote control");
+                    checked: Studio.rc-enabled;
+                    toggled(on) => { Studio.set-rc-enabled(on); }
+                }
+            }
+            if Studio.rc-status != "": SettingsStatus {
+                text: Studio.rc-status;
+                tone: Studio.rc-status-bad ? 2 : Studio.rc-enabled ? 1 : 0;
+            }
+            SettingRow {
+                find: "remote.port";
+                label: @tr("Port");
+                summary: @tr("{} is the default", Studio.rc-default-port);
+                changed: Studio.rc-default-port != "" && Studio.rc-port != Studio.rc-default-port;
+                default-text: Studio.rc-default-port;
+                reset => { Studio.set-rc-port(Studio.rc-default-port); }
+                hint: @tr("The port apps connect to. Changing it disconnects connected apps. 4456 is the default.");
+                control-width: Tokens.size-menu-sm / 2;
+                port := TextField {
+                    label: @tr("Port");
+                    text: Studio.rc-port;
+                    accepted(t) => { Studio.set-rc-port(t); }
+                }
+            }
+        }
+        // Network access (ADR-0046): apps on other computers connect over TLS and
+        // check the key pin before they send a token.
+        SettingsCard {
+            title: @tr("Other computers");
+            id: "settings.remote.other-computers";
+            SettingRow {
+                find: "remote.allow-network";
+                divider: false;
+                label: @tr("Allow access from other computers");
+                help: @tr("Lets apps on other computers on your network connect over an encrypted connection. Turn it on only on networks you trust. Changing it disconnects connected apps. Windows and macOS ask to allow RBS through the firewall the first time; if that is refused, other computers cannot connect and RBS is not told.");
+                enabled: Studio.rc-enabled;
+                fill: false;
+                Toggle {
+                    label: @tr("Allow access from other computers");
+                    checked: Studio.rc-network;
+                    enabled: Studio.rc-enabled;
+                    toggled(on) => { Studio.set-rc-network(on); }
+                }
+            }
+            if Studio.rc-network-status != "": SettingsStatus {
+                text: Studio.rc-network-status;
+                tone: Studio.rc-network-status-bad ? 2 : Studio.rc-network ? 1 : 0;
+            }
+            if Studio.rc-network && Studio.rc-key-pin != "": SettingBlock {
+                find: "remote.key-pin";
+                label: @tr("Key pin");
+                help: @tr("Apps on other computers must check this before they send a token. It stays the same when the certificate is renewed.");
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: Theme.surface-sunken;
+                        border-radius: Tokens.radius-sm;
+                        border-width: Tokens.size-border;
+                        border-color: Theme.border-subtle;
+                        min-height: pin-text.preferred-height + Tokens.space-2 * 2;
+                        pin-text := Text {
+                            x: Tokens.space-2;
+                            width: parent.width - Tokens.space-2 * 2;
+                            text: Studio.rc-key-pin;
+                            color: Theme.text-primary;
+                            font-size: Tokens.type-body-size;
+                            wrap: char-wrap;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.text;
+                            accessible-label: @tr("Key pin: {}", Studio.rc-key-pin);
+                        }
+                    }
+                    pin := TextField {
+                        // Holds the value for Copy only; the text beside it shows it whole.
+                        visible: false;
+                        width: 0px;
+                        label: @tr("Key pin");
+                        text: Studio.rc-key-pin;
+                        read-only: true;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Button {
+                            lead: IconName.copy;
+                            text: @tr("Copy");
+                            accessible-name: @tr("Copy key pin");
+                            icon: IconName.copy;
+                            clicked => { pin.copy-all(); }
+                        }
+                    }
+                }
+            }
+            if Studio.rc-network && Studio.rc-fingerprint != "": SettingBlock {
+                find: "remote.fingerprint";
+                label: @tr("Certificate fingerprint (SHA-256)");
+                help: Studio.rc-cert-note;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: Theme.surface-sunken;
+                        border-radius: Tokens.radius-sm;
+                        border-width: Tokens.size-border;
+                        border-color: Theme.border-subtle;
+                        min-height: print-text.preferred-height + Tokens.space-2 * 2;
+                        print-text := Text {
+                            x: Tokens.space-2;
+                            width: parent.width - Tokens.space-2 * 2;
+                            text: Studio.rc-fingerprint;
+                            color: Theme.text-primary;
+                            font-size: Tokens.type-body-size;
+                            wrap: char-wrap;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.text;
+                            accessible-label: @tr("Certificate fingerprint: {}", Studio.rc-fingerprint);
+                        }
+                    }
+                    print := TextField {
+                        visible: false;
+                        width: 0px;
+                        label: @tr("Certificate fingerprint (SHA-256)");
+                        text: Studio.rc-fingerprint;
+                        read-only: true;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Button {
+                            lead: IconName.copy;
+                            text: @tr("Copy");
+                            accessible-name: @tr("Copy certificate fingerprint");
+                            icon: IconName.copy;
+                            clicked => { print.copy-all(); }
+                        }
+                    }
+                }
+            }
+            if Studio.rc-network: SettingRow {
+                find: "remote.allow-admin";
+                label: @tr("Allow remote admin");
+                summary: @tr("Full control from other computers");
+                hint: @tr("Lets Full control tokens change settings from other computers too. Off by default. Changing it disconnects connected apps.");
+                fill: false;
+                Toggle {
+                    label: @tr("Allow remote admin");
+                    checked: Studio.rc-remote-admin;
+                    toggled(on) => { Studio.set-rc-remote-admin(on); }
+                }
+            }
+            if Studio.rc-network: SettingRow {
+                find: "remote.certificate";
+                label: @tr("Certificate");
+                help: root.cert-source == 0
+                    ? @tr("RBS made a key and a certificate for this computer. Browser panels on other devices cannot check a key pin: they need your own certificate, one those devices already trust.")
+                    : @tr("A certificate chain and its key, as PEM files, for example from your own certificate authority. RBS reads them each time it starts and never copies them. Using other files disconnects connected apps.");
+                fill: false;
+                SegmentedControl {
+                    label: @tr("Certificate");
+                    options: [@tr("Made by RBS"), @tr("Your own")];
+                    index: root.cert-source;
+                    selected(i) => {
+                        root.picking-own = i == 1;
+                        if i == 0 { Studio.rc-use-generated(); }
+                    }
+                }
+            }
+            if Studio.rc-network && root.cert-source == 1: VerticalLayout {
+                SettingRow {
+                    find: "remote.certificate-file";
+                    label: @tr("Certificate file");
+                    summary: @tr("A full path");
+                    control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+                    own-cert := TextField {
+                        label: @tr("Certificate file");
+                        text: Studio.rc-own-cert;
+                    }
+                }
+                SettingRow {
+                    find: "remote.key-file";
+                    label: @tr("Key file");
+                    summary: @tr("A full path");
+                    hint: @tr("A full path. On macOS and Linux the key file must be readable by you only.");
+                    control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+                    own-key := TextField {
+                        label: @tr("Key file");
+                        text: Studio.rc-own-key;
+                    }
+                }
+                SettingRow {
+                    divider: false;
+                    fill: false;
+                    Button {
+                        lead: IconName.check;
+                        text: @tr("Use these files");
+                        kind: "primary";
+                        clicked => { Studio.rc-use-own(own-cert.text, own-key.text); }
+                    }
+                }
+            }
+            if Studio.rc-network && Studio.rc-network-note != "": SettingsStatus {
+                text: Studio.rc-network-note;
+                tone: 2;
+            }
+            if Studio.rc-network && root.cert-source == 0 && !root.confirming: SettingRow {
+                find: "remote.new-key";
+                label: @tr("New key");
+                summary: @tr("If the key may have been copied");
+                hint: @tr("Makes a new key, for example if the key may have been copied. Every app on another computer must then check the new key pin.");
+                fill: false;
+                Button {
+                    lead: IconName.key;
+                    text: @tr("New key…");
+                    clicked => { root.confirming = true; }
+                }
+            }
+            if Studio.rc-network && root.cert-source == 0 && root.confirming: SettingBlock {
+                RevealOnShow { }
+                SettingsCallout {
+                    label: @tr("Make a new key");
+                    Text {
+                        text: @tr("Make a new key? Apps on other computers are disconnected and connect again only after they check the new key pin. This cannot be undone.");
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    DialogActions {
+                        confirm-text: @tr("Make new key");
+                        cancelled => { root.confirming = false; }
+                        confirmed => { root.confirming = false; Studio.rc-new-key(); }
+                    }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Access tokens");
+            id: "settings.remote.access-tokens";
+            description: @tr("Each app needs an access token. Make one per app, so you can revoke it alone. A row with a copy button can be copied again; any other token is shown only once.");
+            if Studio.rc-new-token != "": SettingBlock {
+                divider: false;
+                SettingsCallout {
+                    label: @tr("New access token for {}", Studio.rc-new-token-name);
+                    Text {
+                        text: @tr("Access token for {}. Copy it into the app now: it is not shown again.", Studio.rc-new-token-name);
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    secret := TextField {
+                        label: @tr("Access token for {}", Studio.rc-new-token-name);
+                        text: Studio.rc-new-token;
+                        read-only: true;
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+                        Button {
+                            lead: IconName.copy;
+                            text: @tr("Copy");
+                            kind: "primary";
+                            icon: IconName.copy;
+                            clicked => { secret.copy-all(); }
+                        }
+                        Button {
+                            text: @tr("Done");
+                            clicked => { Studio.dismiss-new-token(); }
+                        }
+                    }
+                }
+            }
+            SettingRow {
+                // find: none (part of the Create form; the card is indexed).
+                label: @tr("Name");
+                summary: @tr("The app it is for, such as Stream Deck");
+                name := TextField {
+                    label: @tr("Name");
+                }
+            }
+            SettingRow {
+                // find: none (part of the Create form; the card is indexed).
+                label: @tr("Access");
+                help: Studio.rc-access-hints[root.access];
+                fill: false;
+                SegmentedControl {
+                    label: @tr("Access");
+                    options: Studio.rc-accesses;
+                    index: root.access;
+                    selected(i) => { root.access = i; }
+                }
+            }
+            SettingRow {
+                divider: false;
+                fill: false;
+                Button {
+                    lead: IconName.key;
+                    text: @tr("Create access token");
+                    kind: "primary";
+                    icon: IconName.plus;
+                    clicked => { Studio.create-token(name.text, root.access); }
+                }
+            }
+            if Studio.rc-note != "": SettingsStatus { text: Studio.rc-note; tone: 2; }
+            if Studio.rc-revoked != "": SettingBlock {
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Text {
+                        text: @tr("{} was revoked: apps using it were disconnected.", Studio.rc-revoked);
+                        color: Theme.text-secondary;
+                        font-size: Tokens.type-body-size;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        lead: IconName.undo;
+                        horizontal-stretch: 0;
+                        text: @tr("Undo");
+                        accessible-name: @tr("Undo revoking {}", Studio.rc-revoked);
+                        clicked => { Studio.undo-revoke(); }
+                    }
+                }
+            }
+            SettingBlock {
+                // find: none (the token list; the card is indexed).
+                label: @tr("Tokens");
+                VerticalLayout {
+                    spacing: Tokens.space-1;
+                    accessible-role: list;
+                    accessible-label: @tr("Access tokens");
+                    if Studio.rc-tokens.length == 0: Text {
+                        text: @tr("No access tokens yet.");
+                        color: Theme.text-secondary;
+                        font-size: Tokens.type-body-size;
+                    }
+                    for t[i] in Studio.rc-tokens: Rectangle {
+                        background: Theme.surface-sunken;
+                        border-radius: Tokens.radius-md;
+                        accessible-role: list-item;
+                        accessible-label: @tr("{}, {}", t.name, t.access);
+                        HorizontalLayout {
+                            padding: Tokens.space-2;
+                            padding-left: Tokens.space-3;
+                            spacing: Tokens.space-2;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: t.name;
+                                    color: Theme.text-primary;
+                                    font-size: Tokens.type-label-size;
+                                    font-weight: Tokens.type-label-weight;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: t.access;
+                                    color: Theme.text-secondary;
+                                    font-size: Tokens.type-caption-size;
+                                }
+                            }
+                            if t.copy: VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    icon: IconName.copy;
+                                    name: @tr("Copy the access token of {}", t.name);
+                                    clicked => { Studio.copy-token(i); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    lead: IconName.ban;
+                                    text: @tr("Revoke");
+                                    accessible-name: @tr("Revoke {}", t.name);
+                                    kind: "ghost";
+                                    clicked => { Studio.revoke-token(i); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+    // The field shows what Rust set last; typing in it is never overwritten by a sync.
+    property <int> port-serial: Studio.rc-port-serial;
+    changed port-serial => { port.text = Studio.rc-port; }
+    // Holds the token for the clipboard only; never shown or focused (ADR-0235).
+    clip := TextInput {
+        text: Studio.rc-copy-text;
+        read-only: true;
+        visible: false;
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        accessible-role: none;
+    }
+    property <int> copy-serial: Studio.rc-copy-serial;
+    changed copy-serial => {
+        clip.select-all();
+        clip.copy();
+        clip.clear-selection();
+        Studio.copy-done();
+    }
+    // A token was made: the name field is ready for the next one.
+    property <string> made: Studio.rc-new-token;
+    changed made => { if made != "" { name.text = ""; } }
+}
+
+// Settings › Add-ons (ADR-0145 decision 9): what RBS can download when it is needed,
+// one command per row. Statuses come from the studio when the page shows and as
+// they change; nothing polls.
+export component AddOnsSettings inherits Rectangle {
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            id: "settings.add-ons.list";
+            title: @tr("Available add-ons");
+            for r in Studio.add-on-rows: SettingRow {
+                // find: none (a download, not a setting).
+                label: r.label;
+                help: r.help;
+                help-is-problem: r.problem;
+                fill: false;
+                if r.value != "": SettingValue { text: r.value; }
+                if r.action != 0: Button {
+                    text: r.action-text;
+                    lead: r.action == 1 || r.action == 4 || r.action == 5 ? IconName.import : IconName.none;
+                    accessible-name: @tr("{} {}", r.action-text, r.label);
+                    kind: r.action == 1 || r.action == 4 || r.action == 5 ? "primary" : "ghost";
+                    clicked => { Studio.add-on-action(r.id, r.action); }
+                }
+            }
+        }
+    }
+}
+
+// Settings › Advanced (ADR-0158 decision 8, spec diagnostics-log.md): how much the
+// diagnostics log holds, and the logs a bug report needs. A level applies at once.
+export component AdvancedSettings inherits Rectangle {
+    private property <bool> confirm-second-copy: false;
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        log-card := SettingsCard {
+            title: @tr("Logging");
+            id: "settings.advanced.logging";
+            more-hidden: !Experience.expert;
+            SettingRow {
+                find: "advanced.log-detail";
+                divider: false;
+                label: @tr("Log detail");
+                summary: @tr("How much the log file holds");
+                hint: @tr("Normal is right for everyday use. Detailed and Everything help find a bug: switch one on, do what went wrong again, then save the logs below.");
+                help: Studio.log-env != "" ? @tr("The RBS_LOG environment variable sets the levels now ({}), so this setting waits.", Studio.log-env) : "";
+                help-is-warning: Studio.log-env != "";
+                enabled: Studio.log-env == "";
+                fill: false;
+                changed: Studio.log-env == "" && Studio.log-detail != 2;
+                default-text: @tr("Normal");
+                reset => { Studio.set-log-detail(2); }
+                SegmentedControl {
+                    label: @tr("Log detail");
+                    options: Studio.log-detail-options;
+                    index: Studio.log-detail;
+                    enabled: Studio.log-env == "";
+                    selected(i) => { Studio.set-log-detail(i); }
+                }
+            }
+            SettingRow {
+                find: "advanced.log-reset";
+                label: @tr("Back to Normal at next start");
+                summary: @tr("A detailed log lasts one run");
+                hint: @tr("A detailed log grows fast. With this on, RBS goes back to Normal, for every area, when it starts again.");
+                enabled: Studio.log-env == "";
+                Toggle {
+                    label: @tr("Back to Normal at next start");
+                    checked: Studio.log-back-to-normal;
+                    enabled: Studio.log-env == "";
+                    toggled(on) => { Studio.set-log-back-to-normal(on); }
+                }
+            }
+            if Studio.log-env == "" && Studio.log-detailed: SettingsNotice {
+                text: Studio.log-back-to-normal
+                    ? @tr("A detailed level is on until RBS starts again. Do what went wrong again now, then save the logs.")
+                    : @tr("A detailed level is on and stays on. The log file grows fast; set Normal when you are done.");
+            }
+            if Experience.expert || log-card.show-all: SettingRow {
+                find: "advanced.log-areas";
+                label: @tr("Detail per area");
+                summary: @tr("Overrides Log detail for one part of RBS");
+                hint: @tr("Each area can log more or less than Log detail says. Libraries are the parts RBS is built from; they stay at Warnings unless you raise them here.");
+                enabled: Studio.log-env == "";
+                fill: false;
+                Button {
+                    text: @tr("Reset all");
+                    accessible-name: @tr("Reset every area to Log detail");
+                    enabled: Studio.log-env == "" && Studio.log-areas-changed;
+                    clicked => { Studio.reset-log-areas(); }
+                }
+            }
+            if Experience.expert || log-card.show-all: VerticalLayout {
+                for r in Studio.log-areas: SettingRow {
+                    // find: none (one row per area; the row above is found).
+                    label: r.label;
+                    enabled: Studio.log-env == "";
+                    changed: Studio.log-env == "" && r.level >= 0;
+                    default-text: @tr("Same as Log detail");
+                    reset => { Studio.set-log-area(r.name, -1); }
+                    Select {
+                        label: r.label;
+                        options: Studio.log-area-options;
+                        index: r.level + 1;
+                        enabled: Studio.log-env == "";
+                        selected(i) => { Studio.set-log-area(r.name, i - 1); }
+                    }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Bug report");
+            id: "settings.advanced.report";
+            SettingRow {
+                find: "advanced.save-logs";
+                divider: false;
+                label: @tr("Save logs");
+                summary: @tr("One zip to attach to a bug report");
+                hint: @tr("The last three runs, crash reports, and a summary of this computer and of the app settings. Stream keys, passwords and your home folder are left out. Look the files over before you send them.");
+                fill: false;
+                Button {
+                    text: @tr("Save logs…");
+                    kind: "primary";
+                    enabled: Studio.can-save-logs;
+                    clicked => { Studio.save-logs(); }
+                }
+            }
+            SettingRow {
+                find: "advanced.logs-folder";
+                label: @tr("Logs folder");
+                summary: @tr("Where RBS writes its log files");
+                fill: false;
+                Button {
+                    text: @tr("Open the logs folder");
+                    enabled: Studio.can-save-logs;
+                    clicked => { Studio.open-logs-folder(); }
+                }
+            }
+            SettingRow {
+                find: "advanced.report-problem";
+                label: @tr("Report a problem");
+                summary: @tr("A new issue on GitHub, with the version filled in");
+                hint: @tr("Opens a new issue on the RBS GitHub page with the RBS version and system filled in. Attach the saved zip there.");
+                fill: false;
+                Button {
+                    text: @tr("Report on GitHub…");
+                    clicked => { Studio.report-problem(); }
+                }
+            }
+            if Studio.log-save-status != "": SettingsStatus {
+                text: Studio.log-save-status;
+                tone: Studio.log-save-tone;
+            }
+        }
+        if !Studio.second-copy: SettingsCard {
+            title: @tr("Second copy");
+            id: "settings.advanced.second-copy";
+            SettingRow {
+                find: "advanced.second-copy";
+                divider: false;
+                label: @tr("Second copy");
+                summary: @tr("Open another RBS with its own settings folder");
+                hint: @tr("Useful for recording or demonstrating RBS. Uses a separate persistent folder so your main scenes, profiles and stream keys stay untouched.");
+                fill: false;
+                Button {
+                    text: @tr("Open a second copy…");
+                    clicked => { root.confirm-second-copy = true; }
+                }
+            }
+            if root.confirm-second-copy: SettingsCallout {
+                label: @tr("Open a second copy of RBS?");
+                Text {
+                    text: @tr("The second copy uses its own separate settings folder, so changes made there do not affect your main scenes, profiles or stream keys. Resources only one app can hold at a time — some cameras, the virtual camera, global shortcuts, remote control port and AI tools — work in whichever copy starts them first. Adding, removing or changing the virtual camera affects the system's one RBS virtual camera.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                DialogActions {
+                    dense: true;
+                    confirm-text: @tr("Open second copy");
+                    cancelled => { root.confirm-second-copy = false; }
+                    confirmed => {
+                        root.confirm-second-copy = false;
+                        Studio.open-second-copy();
+                    }
+                }
+            }
+        }
+        // ADR-0229 decision 3 & 13: NDI Runtime is installed by the user; trademark
+        // notice and ndi.video link.
+        SettingsCard {
+            title: @tr("NDI Runtime");
+            id: "settings.advanced.ndi";
+            description: Studio.ndi-runtime-installed
+                ? @tr("NDI Runtime is installed on this computer. Add NDI sources from Add source.")
+                : @tr("RBS cannot bundle or download NDI Runtime due to licensing. Install it yourself from ndi.video, then restart RBS to add NDI sources.");
+            SettingRow {
+                find: "advanced.ndi-runtime";
+                label: @tr("Status");
+                fill: false;
+                SettingValue {
+                    text: Studio.ndi-runtime-installed ? @tr("Installed") : @tr("Not installed");
+                }
+            }
+            SettingRow {
+                // find: none (trademark notice and website link for the card above).
+                divider: false;
+                label: @tr("NDI");
+                summary: @tr("NDI® is a registered trademark of Vizrt NDI AB");
+                hint: @tr("NDI sources use the NDI Runtime you install on this computer. Once installed, NDI appears in Add source automatically.");
+                fill: false;
+                Button {
+                    text: Studio.ndi-runtime-installed ? @tr("Visit ndi.video…") : @tr("Get NDI at ndi.video…");
+                    clicked => { Studio.open-ndi-site(); }
+                }
+            }
+        }
+    }
+    height: form.preferred-height;
+}
+
+// Settings › Permissions (ADR-0141): what the computer lets RBS use, one action per
+// row, and which app the system gives the permissions to. Statuses are read when the
+// page shows, when its window becomes active again and on Check again; nothing polls.
+export component PermissionsSettings inherits Rectangle {
+    property <bool> active: Overlays.window-active;
+    changed active => {
+        if self.active { Studio.permission-check(); }
+    }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            id: "settings.permissions.devices";
+            title: @tr("Devices and screen");
+            for r in Studio.permission-rows: SettingRow {
+                // find: none (a status the system reports, not a setting).
+                label: r.label;
+                help: r.status;
+                help-is-warning: r.tone == 1;
+                help-is-problem: r.tone == 2;
+                fill: false;
+                if r.action == 0: SettingValue { text: r.value; }
+                if r.action != 0: Button {
+                    text: r.action-text;
+                    accessible-name: @tr("{} for {}", r.action-text, r.label);
+                    kind: r.action == 1 ? "primary" : "secondary";
+                    clicked => { Studio.permission-action(r.kind, r.action); }
+                }
+            }
+        }
+        SettingsCard {
+            id: "settings.permissions.holder";
+            title: @tr("Who gets these permissions");
+            SettingRow {
+                // find: none (a fact about this copy of RBS).
+                label: @tr("This copy of RBS");
+                help: Studio.permission-holder-path;
+                fill: false;
+                SettingValue { text: Studio.permission-holder; }
+            }
+            SettingRow {
+                // find: none (a note and the Check again button).
+                divider: false;
+                label: "";
+                help: Studio.permission-holder-note;
+                help-is-warning: Studio.permission-holder-warn;
+                fill: false;
+                Button {
+                    text: @tr("Check again");
+                    lead: IconName.refresh;
+                    kind: "ghost";
+                    dense: true;
+                    clicked => { Studio.permission-check(); }
+                }
+            }
+        }
+    }
+}

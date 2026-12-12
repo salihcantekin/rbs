@@ -1,0 +1,9 @@
+# Ceilings of `cargo xtask check-code` (xtask/src/check_code.rs). Each count may only
+# fall. Never edit by hand: `cargo xtask check-code --lower` writes a fallen count down.
+
+[counts]
+app-os-cfgs = 262
+hot-path-locks = 39
+source-class-arms = 54
+source-kind-arms = 117
+transition-kind-arms = 45

@@ -1,0 +1,19 @@
+[package]
+name = "rbs-aec"
+description = "Echo canceller port for RBS: the contract a microphone echo canceller adapter fulfils (ADR-0207)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[features]
+# The adapter conformance suite (`rbs_aec::conformance`); adapter crates enable it in
+# their dev-dependencies.
+conformance = []
+
+[lints]
+workspace = true

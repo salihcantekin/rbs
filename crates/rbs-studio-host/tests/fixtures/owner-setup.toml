@@ -1,0 +1,282 @@
+format = 30
+kind = "scene-collection"
+name = "Owner setup"
+
+[[canvases]]
+frame_rate = [30, 1]
+globals = 0
+height = 1080
+id = 0
+name = "Main"
+program = 1
+width = 1920
+
+[next]
+canvas = 1
+filter = 3
+group = 1
+item = 20
+scene = 8
+source = 12
+
+[[scenes]]
+canvas = 0
+id = 0
+name = "Global"
+
+[[scenes.items]]
+id = 0
+source = 0
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1.0, 1.0]
+
+[[scenes]]
+id = 1
+name = "Camera"
+
+[[scenes.items]]
+id = 1
+source = 1
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes]]
+id = 2
+name = "Screen"
+
+[[scenes.items]]
+id = 2
+source = 2
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes]]
+id = 3
+name = "Screen and camera"
+
+[[scenes.items]]
+id = 3
+source = 2
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 4
+source = 1
+
+[scenes.items.layout]
+crop = [420, 0, 420, 0]
+position = [1560.0, 720.0]
+size = [320.0, 320.0]
+
+[scenes.items.layout.style]
+shape = "circle"
+
+[[scenes]]
+id = 4
+name = "Starting soon"
+
+[[scenes.items]]
+id = 5
+source = 3
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 6
+source = 4
+
+[scenes.items.layout]
+position = [160.0, 420.0]
+size = [1600.0, 240.0]
+
+[[scenes.items]]
+id = 7
+source = 5
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1.0, 1.0]
+
+[[scenes]]
+id = 5
+name = "Window and overlay"
+
+[[scenes.items]]
+id = 8
+source = 6
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 9
+source = 7
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 10
+source = 8
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1.0, 1.0]
+
+[[scenes]]
+id = 6
+name = "Talk"
+
+[[scenes.groups]]
+id = 0
+name = "Host"
+
+[[scenes.items]]
+id = 11
+source = 9
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+group = 0
+id = 12
+source = 1
+
+[scenes.items.layout]
+position = [80.0, 140.0]
+size = [1120.0, 800.0]
+
+[scenes.items.layout.style]
+radius = 24.0
+
+[[scenes.items]]
+group = 0
+id = 13
+source = 10
+
+[scenes.items.layout]
+position = [80.0, 900.0]
+size = [1120.0, 120.0]
+
+[[scenes]]
+id = 7
+name = "Media"
+
+[[scenes.items]]
+id = 14
+source = 11
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[sources]]
+id = 0
+name = "Microphone"
+type = "org.rbs.source.audio-input"
+
+[[sources.filters]]
+id = 0
+type = "org.rbs.audio-filter.noise-suppression"
+
+[[sources.filters]]
+id = 1
+type = "org.rbs.audio-filter.compressor"
+
+[[sources.filters]]
+id = 2
+type = "org.rbs.audio-filter.limiter"
+
+[[sources]]
+id = 1
+name = "Camera"
+type = "org.rbs.source.camera"
+
+[[sources]]
+id = 2
+name = "Display"
+type = "org.rbs.source.display"
+
+[sources.settings]
+cursor = true
+
+[[sources]]
+id = 3
+name = "Backdrop"
+type = "org.rbs.source.image"
+
+[sources.settings]
+sample = "slate"
+
+[[sources]]
+id = 4
+name = "Title"
+type = "org.rbs.source.text"
+
+[sources.settings]
+color = "#ffffff"
+height = 240
+kind = "text"
+size = 120
+text = "Starting soon"
+width = 1600
+
+[[sources]]
+id = 5
+name = "Music"
+type = "org.rbs.source.application-audio"
+
+[[sources]]
+id = 6
+name = "Editor window"
+type = "org.rbs.source.window"
+
+[[sources]]
+id = 7
+name = "Overlay page"
+type = "org.rbs.source.browser"
+
+[sources.settings]
+url = "about:blank"
+
+[[sources]]
+id = 8
+name = "Desktop sound"
+type = "org.rbs.source.audio-output"
+
+[[sources]]
+id = 9
+name = "Background"
+type = "org.rbs.source.color"
+
+[[sources]]
+id = 10
+name = "Lower third"
+type = "org.rbs.source.image"
+
+[sources.settings]
+sample = "lower-third"
+
+[[sources]]
+id = 11
+name = "Clip"
+type = "org.rbs.source.media"
+
+[sources.settings]
+loop = true
+path = "clip.mp4"

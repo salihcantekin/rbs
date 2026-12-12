@@ -1,0 +1,12 @@
+[package]
+name = "rbs-ndi-ipc"
+description = "Versioned binary control messages between RBS studio and the NDI helper process (ADR-0229). Pure Rust, no OS code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

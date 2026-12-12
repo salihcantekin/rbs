@@ -1,0 +1,33 @@
+format = 1
+kind = "scene-collection"
+name = "Main show"
+
+[next]
+canvas = 1
+source = 1
+scene = 1
+item = 1
+filter = 0
+
+[[canvases]]
+id = 0
+name = "Main"
+width = 1920
+height = 1080
+frame_rate = [30, 1]
+program = 0
+
+[[sources]]
+id = 0
+name = "Display"
+type = "org.rbs.source.display"
+settings = { cursor = true }
+
+[[scenes]]
+id = 0
+name = "Scene"
+
+[[scenes.items]]
+id = 0
+source = 0
+layout = { position = [0.0, 0.0], size = [1920.0, 1080.0] }

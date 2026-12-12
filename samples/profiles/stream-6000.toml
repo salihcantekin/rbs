@@ -1,0 +1,20 @@
+format = 1
+kind = "output-profile"
+name = "Streaming - 6 Mbps"
+
+[stream]
+auto_record = false
+format_version = 1
+key_saved = false
+reconnect = true
+server = ""
+
+[stream.encoding]
+audio_kbps = 160
+b_frames = 0
+cbr_padding = false
+keyframe_seconds = 2
+preset = "balanced"
+quality = 23
+rate_control = "cbr"
+video_kbps = 6000

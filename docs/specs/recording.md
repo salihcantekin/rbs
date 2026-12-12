@@ -1,0 +1,353 @@
+# Spec: Recording a canvas
+
+- Status: Draft
+- Owner crate(s): `rbs-record`, `rbs-cli`
+- Related ADRs: [0004](../adr/0004-single-master-clock.md), [0013](../adr/0013-zero-cost-when-unused.md), [0026](../adr/0026-partitions-and-queues.md), [0027](../adr/0027-engine-loop.md), [0037](../adr/0037-audio-graph.md), [0038](../adr/0038-io-graph-nodes.md), [0039](../adr/0039-scene-source-types.md), [0040](../adr/0040-recording-composition.md), [0041](../adr/0041-studio-recording-on-a-running-engine.md), [0047](../adr/0047-several-outputs-per-canvas.md), [0102](../adr/0102-output-size-distinct-from-canvas.md)
+- Builds on: [scene sources](scene-sources.md), [scene model](scene-model.md) (binder), [I/O nodes](io-nodes.md), [audio graph](audio-graph.md), [engine](engine.md), [output ports](output-ports.md)
+
+## Purpose
+
+Records the program scene of one canvas of a scene collection to a file, or streams it live: the sources the scene shows and plays, composited, encoded (video and audio) and muxed (or handed as packets to a transport that frames them, such as RTMP), with every stream on the master clock. `rbs-record` assembles and runs it on the engine; `rbs-cli record` and `rbs-cli stream` are the headless commands that register the platform's adapters and build a fixed scene. A `Studio` keeps the canvas running for a UI (preview, meters, scene edits) and starts and stops outputs (recordings and live streams, up to two at once, ADR-0047) on the running engine (ADR-0041); `Recording` is a studio without a preview plus one recording.
+
+## Scope
+
+In scope: what `Recording::start` builds and how it chooses adapters, the partitions, stream order and timestamps, start and run-time failures, progress counters, the `rbs-cli` commands; the `Studio`: preview, meters, scene edits and outputs started and stopped on a running engine, several at once (recording and streaming), with encoders shared when their settings match.
+
+A live stream is the same graph with a network transport: the output's URL, transport input, secret and reconnect policy differ, nothing else.
+
+Out of scope: more than `MAX_OUTPUTS` outputs, recording and streaming at once from `rbs-cli`, scene documents on disk, the control API, end-of-stream flushing of encoders (engine spec, open question).
+
+## Contract
+
+```rust
+// rbs_record
+pub const RENDER: PartitionId = PartitionId::RENDER; // capture, compositor, video export
+pub const AUDIO: PartitionId;          // 1: audio inputs, mixer (default)
+pub const VIDEO_ENCODER: PartitionId;  // 2 (default)
+pub const AUDIO_ENCODER: PartitionId;  // 3 (default)
+pub const OUTPUT: PartitionId;         // 4: muxer + transport (default)
+pub const VIDEO_ENCODER_2: PartitionId; // 5: the second output slot's (ADR-0047)
+pub const AUDIO_ENCODER_2: PartitionId; // 6
+pub const OUTPUT_2: PartitionId;        // 7
+
+#[non_exhaustive] pub enum Port { VideoEncoder, AudioEncoder, Muxer, Transport } // Display
+
+pub struct RecordAdapters {            // registries filled by the composition root; `probe` probes all,
+                                           // `probe_io` leaves video and audio encoders for later
+    pub sources: SourceTypes,
+    pub video_encoders: Registry<dyn VideoEncoderFactory>,
+    pub audio_encoders: Registry<dyn AudioEncoderFactory>,
+    pub muxers: Registry<dyn MuxerFactory>,
+    pub transports: Registry<dyn TransportFactory>,
+}
+impl RecordAdapters { pub fn new() -> Self; pub fn probe(&mut self); pub fn probe_io(&mut self); pub fn probe_encoders(&mut self); }
+// The desktop studio calls `probe_io` at start. It calls `probe_encoders` once, when output
+// settings are about to be shown or a recording or stream is about to start, and keeps the
+// result. Until that call it does not report that the computer has no video encoder.
+
+#[non_exhaustive] pub struct Partitions { // the non-render partition ids; defaults are the constants above
+    pub audio: PartitionId, pub video_encoder: PartitionId,
+    pub audio_encoder: PartitionId, pub output: PartitionId, // the first output slot
+    pub second: OutputPartitions,        // the second slot: VIDEO_ENCODER_2, AUDIO_ENCODER_2, OUTPUT_2
+    pub more: [OutputPartitions; 2],     // the third and fourth slots: ids 11 to 16
+}
+#[non_exhaustive] pub struct OutputPartitions {
+    pub video_encoder: PartitionId, pub audio_encoder: PartitionId, pub output: PartitionId,
+}
+
+#[non_exhaustive] pub struct RecordSettings {
+    pub canvas: CanvasId, pub url: String,    // never holds the secret
+    pub input: TransportInput,           // Container(c): a muxer's chunks; Packets: no muxer (RTMP)
+    pub secret: Option<Secret>,          // stream key or stream id, to the transport only; None
+    pub reconnect: ReconnectPolicy,      // Off
+    pub transport_options: Vec<(String, String)>, // opaque, passed through (SRT latency_ms); empty
+    pub video: Option<VideoSettings>,    // H.264, CBR 12 Mbit/s, keyframe every 2 s, NV12; None: audio only
+    pub audio: Option<AudioSettings>,    // AAC 160 kbit/s; None: video only
+    pub audio_graph: AudioGraphConfig,   // default: 48 kHz stereo, 10 ms blocks, 50 ms latency
+    pub partitions: Partitions,
+    pub audio_offsets: BTreeMap<SourceId, i64>, // sync offset ns per audio source; empty
+}
+impl RecordSettings {
+    pub fn new(canvas: CanvasId, url: impl Into<String>, container: ContainerId) -> Self;
+    pub fn packets(canvas: CanvasId, url: impl Into<String>) -> Self;  // input Packets
+    pub fn from_output(canvas: CanvasId, out: OutputSettings) -> Self;
+}
+
+#[non_exhaustive] pub struct VideoSettings { // every encoder setting that changes quality
+    pub codec: CodecId,                  // H.264
+    pub rate_control: RateControl,       // CBR 12 Mbit/s; or CBR padded with filler data, VBR target + peak, constant quality 0..=51
+    pub keyframe_interval: KeyframeInterval, // 2 s
+    pub max_b_frames: u32,               // 0; an encoder with a lower codec.video.b_frames.max uses fewer (a new studio recording profile asks for 3, ADR-0211)
+    pub profile: Option<String>,         // None: the encoder's default (H.264 High)
+    pub preset: EncoderPreset,           // Balanced
+    pub format: YuvFormat,               // NV12 (P010 for 10-bit)
+    pub color: ColorSpace,              // BT709_LIMITED; or SRGB_VIDEO for a screen match
+    pub open_shadows: bool,             // false; a Rec. 709 grade that lifts only the darkest tones. Same curve at 8-bit and 10-bit. Ignored unless color is BT709_LIMITED
+}
+#[non_exhaustive] pub struct AudioSettings {
+    pub codec: CodecId,             // Aac
+    pub bitrate_bps: u64,           // 160_000; PCM ignores it
+    pub bit_depth: Option<u16>,     // PCM: 16, 24 or 32 (float). FLAC: 16 or 24 (integer). None is 16. Not sent for other codecs
+}
+
+impl Recording {
+    pub fn start(engine: Engine, gpu: Arc<GpuContext>, collection: &SceneCollection,
+        adapters: &RecordAdapters, settings: &RecordSettings) -> Result<Recording, RecordError>;
+    pub fn started(&self) -> &StartReport;  // chosen adapters, sources (node, adapter, target, failed), problems
+    pub fn engine(&self) -> &Engine;
+    pub fn node_name(&self, node: NodeId) -> Option<&str>;
+    pub fn service(&mut self) -> Serviced;  // the engine's control loop, plus failure tracking
+    pub fn failure(&self) -> Option<String>;
+    pub fn progress(&self) -> Progress;     // plain counters; peaks since the previous call; packets_muxed()
+    pub fn mixer_anomalies(&self) -> u64;
+    pub fn end(&mut self);                  // end the video now; keep servicing until tail_done (ADR-0045)
+    pub fn tail_done(&self) -> bool;
+    pub fn finish(self) -> FinishReport;    // shutdown in pipeline order
+}
+pub fn scheme_of(url: &str) -> Option<&str>;
+
+// The studio (ADR-0041, ADR-0047)
+pub const MAX_LAYERS: usize = 64;      // layers and strips held without allocating
+pub const END_TAIL_LIMIT: Duration;    // 500 ms on the master clock (ADR-0045)
+pub const MAX_OUTPUTS: usize = 14;     // outputs running at once (ADR-0093 decision 6, ADR-0127 decision 2)
+pub const MAX_OUTPUTS_PER_CANVAS: usize = 7; // outputs one canvas feeds at once (ADR-0127 decision 2)
+pub const MAX_CHAINS_PER_CANVAS: usize = 4;  // video encoder chains one canvas runs (ADR-0127 decision 2)
+pub const MAX_CHAINS: usize = 8;       // encoder chains of each kind a studio runs
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)] pub struct OutputId(/* private */);
+#[non_exhaustive] pub struct StudioSettings {
+    pub canvas: CanvasId, pub audio: bool, pub audio_graph: AudioGraphConfig,
+    pub partitions: Partitions, pub preview: Option<PreviewDesc>,
+    pub audio_offsets: BTreeMap<SourceId, i64>, // sync offset ns per audio source; empty
+    pub scene_preview: bool, // ADR-0061: in studio mode, the preview scene's own picture; off
+    pub extra_canvases: Vec<ExtraCanvas>, // ADR-0093: further canvases beside `canvas`; empty
+    pub held_cues: Option<HeldShowCues>, // restart handover on the new engine's clock; default None
+}
+pub const MAX_CANVASES: usize = 2;         // the main canvas included
+#[non_exhaustive] pub struct ExtraCanvas { pub canvas: CanvasId, pub preview: Option<PreviewDesc> } // new(canvas).with_preview(desc)
+impl StudioSettings { pub fn new(canvas: CanvasId) -> Self; } // audio on, no preview
+#[non_exhaustive] pub struct OutputSettings { // a recording or a live stream
+    pub url: String, pub input: TransportInput,
+    pub secret: Option<Secret>, pub reconnect: ReconnectPolicy,
+    pub transport_options: Vec<(String, String)>,
+    pub video: Option<VideoSettings>, pub audio: Option<AudioSettings>, // either may be None; both None is EmptyOutput
+    pub size: Option<(u32, u32)>, // ADR-0102. None: this output's canvas. Not a VideoSettings field
+}
+impl OutputSettings {
+    pub fn new(url: impl Into<String>, container: ContainerId) -> Self; // container input
+    pub fn packets(url: impl Into<String>) -> Self;                    // packet input
+    pub fn container(&self) -> Option<ContainerId>;                   // None for packets
+}
+impl RecordSettings { pub fn studio(&self) -> StudioSettings; pub fn output(&self) -> OutputSettings; }
+#[non_exhaustive] pub struct Updated { pub problems: Vec<BindProblem>, pub failed: Vec<StartFailure> }
+#[non_exhaustive] #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Link { pub connected: bool, pub connects: u64, pub reconnect_attempts: u64, pub transport_drops: u64 }
+
+impl Studio {
+    pub fn start(engine: Engine, gpu: Arc<GpuContext>, collection: &SceneCollection,
+        sources: &SourceTypes, settings: &StudioSettings) -> Result<Studio, RecordError>;
+    pub fn update(&mut self, collection: &SceneCollection, sources: &SourceTypes)
+        -> Result<Updated, RecordError>;
+    pub fn set_mix(&mut self, collection: &SceneCollection) -> bool; // ADR-0059: strips' volume and mute only, no bind; false: no mixer
+    pub fn start_output(&mut self, adapters: &RecordAdapters, out: &OutputSettings)
+        -> Result<OutputId, RecordError>;
+    pub fn end_output(&mut self, id: OutputId) -> bool;  // ADR-0045; false when id does not run
+    pub fn output_tail_done(&self, id: OutputId) -> bool; // true when id does not run
+    pub fn stop_output(&mut self, id: OutputId) -> Option<FinishReport>;
+    pub fn start_outputs(&mut self, adapters: &RecordAdapters, outs: &[OutputSettings])
+        -> Vec<Result<OutputId, RecordError>>;        // ADR-0127: one apply, one result per entry
+    pub fn stop_outputs(&mut self, ids: &[OutputId]) -> Vec<(OutputId, FinishReport)>; // one draining apply
+    pub fn abort_output(&mut self, id: OutputId) -> Option<FinishReport>; // ADR-0127 decision 5: no drain
+    pub fn outputs(&self) -> Vec<OutputId>;           // running, in start order
+    pub fn output(&self, id: OutputId) -> Option<&StartReport>;
+    pub fn output_failure(&self, id: OutputId) -> Option<String>;
+    pub fn output_progress(&self, id: OutputId) -> Option<Progress>; // progress() plus its counters
+    pub fn output_counters(&self, id: OutputId) -> Option<Progress>; // its counters and late ticks only: no sources, takes no meter peak
+    pub fn service(&mut self) -> Serviced;
+    pub fn failure(&self) -> Option<String>;          // a studio node failed for good
+    pub fn sources(&self) -> Vec<SourceState>;        // scheduled sources, binder order
+    pub fn source_health(&self) -> impl Iterator<Item = SourceHealth<'_>>; // why each is not running, borrowed: no allocation (F-10)
+    pub fn problems(&self) -> &[BindProblem];
+    pub fn waiting(&self) -> bool;                  // a replacement waits for its predecessor to close
+    pub fn progress(&self) -> Progress;               // sources and workers only
+    pub fn link(&self, id: OutputId) -> Option<Link>; // an output's connection; reads no meter
+    pub fn preview(&self) -> Option<PreviewEndpoint>; // once the preview node is prepared
+    pub fn preview_stats(&self) -> Option<&Arc<PreviewNodeStats>>;
+    pub fn scene_preview(&self) -> Option<PreviewEndpoint>; // ADR-0061: the preview scene's picture
+    pub fn studio_mode(&self) -> bool; // the canvas has a preview scene
+    pub fn activate_canvas(&mut self, c: &SceneCollection, s: &SourceTypes, extra: ExtraCanvas) -> Result<Updated, RecordError>; // ADR-0093: Standby to Active, live
+    pub fn deactivate_canvas(&mut self, c: &SceneCollection, s: &SourceTypes, canvas: CanvasId) -> Result<Updated, RecordError>; // CanvasBusy while an output takes it
+    pub fn set_canvas_picture(&mut self, c: &SceneCollection, s: &SourceTypes, canvas: CanvasId, desc: Option<PreviewDesc>) -> Result<Updated, RecordError>; // ADR-0093 decision 7: the panel opens or closes, live
+    pub fn canvas_preview(&self, canvas: CanvasId) -> Option<PreviewEndpoint>; // ADR-0093: a further canvas's picture
+    pub fn canvas_preview_stats(&self, canvas: CanvasId) -> Option<&Arc<PreviewNodeStats>>;
+    pub fn meter(&self, source: SourceId) -> Option<&Arc<LevelMeter>>;
+    pub fn set_audio_offset(&mut self, source: SourceId, offset_ns: i64) -> bool; // true: a running input got it
+    pub fn master_meter(&self) -> Option<&Arc<LevelMeter>>;
+    pub fn mixer_anomalies(&self) -> u64;
+    pub fn node_name(&self, node: NodeId) -> Option<&str>;
+    pub fn settings(&self) -> &StudioSettings;
+    pub fn engine(&self) -> &Engine;
+    pub fn start_virtual_camera(&mut self, factory: &dyn VirtualCameraFactory,
+        settings: VirtualCameraSettings) -> Result<(), VcamError>; // ADR-0066
+    pub fn stop_virtual_camera(&mut self) -> bool;    // false when not sending
+    pub fn virtual_camera(&self) -> Option<VirtualCameraState>; // while sending
+    pub fn monitor_wanted(&self) -> bool;              // ADR-0097: a strip is monitored or soloed
+    pub fn start_monitor(&mut self, output: Box<dyn AudioOutput>, volume: f32)
+        -> Result<(), RecordError>;                     // MonitorPlaying, NotBound("mixer")
+    pub fn stop_monitor(&mut self) -> bool;             // false when no monitor plays
+    pub fn set_monitor_volume(&mut self, volume: f32) -> bool;
+    pub fn monitor(&self) -> Option<MonitorState>;      // while it plays
+    pub fn set_solo(&mut self, solo: BTreeSet<SourceId>) -> bool; // session state; false: no mixer
+    pub fn solo(&self) -> &BTreeSet<SourceId>;
+    pub fn shutdown(&mut self) -> (Vec<(OutputId, FinishReport)>, Vec<String>);
+}
+pub struct VirtualCameraSettings { pub width: u32, pub height: u32, pub rate: FrameRate } // ::new(w, h, rate)
+pub struct VirtualCameraState { pub config: VirtualCameraConfig,
+    pub stats: Arc<VirtualCameraNodeStats>, pub failure: Option<String> }
+pub struct MonitorState { pub latency: Duration, pub stats: Arc<rbs_audio::OutputNodeStats>,
+    pub failure: Option<String> }
+impl Recording { pub fn studio(&self) -> &Studio; }
+// RecordError gains MonitorPlaying (ADR-0097).
+// RecordError gains OutputSize { width, height } (ADR-0102): an explicit size that is odd or outside 2..=7680. Nothing starts.
+// RecordError gains TooManyOutputs and OutputFinishing (ADR-0047; they replace ADR-0041's AlreadyRecording).
+// RecordError gains NoEncoderSlot (ADR-0127 decision 2): a new encoder chain past MAX_CHAINS_PER_CANVAS or MAX_CHAINS.
+// Partitions gains pool: PartitionPool { outputs, video_encoders, audio_encoders } (OUTPUT_POOL 35-44,
+// VIDEO_ENCODER_POOL 45-48, AUDIO_ENCODER_POOL 49-52), for output slots and encoder chains 4 and up.
+// StartReport gains video_shared and audio_shared: the encoder ran already for another output.
+```
+
+Settings and report types are `#[non_exhaustive]` (ADR-0040 decision 7): callers start from `new`/`default` and set fields.
+
+### The graph
+
+```
+sources --video--> compositor --canvas--> video export ==video==> video encoder ==packets==> output s0
+ (render)           (render)              (render)                (video encoder)            (output)
+audio inputs --audio--> mixer ==audio==> audio encoder ==packets==> output s1
+ (audio)                (audio)          (audio encoder)
+```
+
+| Partition | Runtime | Pacing |
+| --- | --- | --- |
+| `RENDER` | `GpuRuntime` on the given device | the canvas frame rate from time 0 |
+| `partitions.audio` | `()` | `Pacing::stream(audio_graph.cadence(now), 4)` |
+| `partitions.video_encoder` | `()` | the canvas frame rate, a quarter frame after render |
+| `partitions.audio_encoder` | `()` | doorbell (one tick per queued block), 100 ms heartbeat |
+| `partitions.output` | `()` | `Pacing::output()` |
+
+Without audio (`audio: None`) the two audio partitions are not added: three worker threads. Without video (`video: None`) no export and no video encoder are added, so that partition's worker does not start. Both `None` is `EmptyOutput` before anything is chosen.
+
+### `Recording::start`
+
+1. The canvas must exist (`UnknownCanvas`) and have a program scene (`NoProgram`). When `video` is set, the export is NV12 (or `video.format`) at the output size: `OutputSettings::size`, or the canvas size when `size` is `None` (ADR-0102). An explicit size that is odd or outside 2..=7680 fails with `RecordError::OutputSize { width, height }` before any adapter is chosen. Absent size skips that check, so a canvas side above 7680 (a vertical canvas up to 8192) still encodes. The start does not re-fit the aspect: ADR-0102 decision 4 is the size a later settings UI stores. A size whose aspect differs from the canvas is letterboxed by the scaled download (`fit_rect`: aspect kept, centred, black outside). Equal to the canvas uses the 1:1 download (`YuvDownload::with_tone`); a different size scales once from that canvas (`scaled_tone`).
+2. Adapters are chosen before anything opens, each from its registry's `select`, best first (user choice, preference order, hardware first, registration order):
+   - video encoder (when `video` is set): `codec.video.encode` includes the codec, `input.memory` includes `system`, `input.pixel_format` includes the export format; the first candidate whose `VideoEncoderNode::open` succeeds with every `VideoSettings` field in its `VideoEncoderConfig` (rate control, keyframe interval, B-frames, profile, `tuning.preset`), so a candidate that refuses a setting (a profile it lacks, `cbr_padded` or constant quality on an encoder without it) is skipped with its reason in `tried`;
+   - audio encoder (when `audio` is set): `codec.audio.encode` includes the codec; the first whose session is created for `audio_graph.format` and the bitrate. When the codec is PCM or FLAC and `bit_depth` is set, that width is the `bit_depth` adapter option (`"16"`, `"24"` or, for PCM only, `"32"`). Absent is 16-bit. Other codecs are not given the option;
+   - muxer (container input only; none for packet input, `StartReport::muxer` is `None`): `mux.container` includes the container; the best;
+   - transport: `transport.schemes` includes the URL's scheme (lower case) and `transport.input` includes the input's capability value (`packets`, or `container.transport_input()`); the best. It is created with the URL, input, secret, reconnect policy and options of the settings and the default queue limits (output ports spec).
+   No candidate: `NoAdapter { port, tried }`, with each rejected or failed adapter and why. A URL without a scheme is `InvalidUrl`.
+3. The collection is bound with `SceneBinder::new(sources.node_types())`, `.with_audio(partitions.audio)` only when audio is recorded. A `BindProblem` fails the start (`Problems`) only when it leaves out a source the program scene shows or, with audio, plays: an unknown source type, or a source with no video output when video is what it contributes (an audio-only source without audio is simply not recorded). Problems anywhere else in the collection go to `StartReport::problems` and the recording goes on.
+4. Only the sources the output's plan schedules are instantiated (`SourceTypes::instantiate` with the engine's clock and `audio_graph`), in plan order: sources of other scenes or canvases, and audio sources when audio is off, are never opened. An instantiation error fails the start (`Source`). Video sources go to `RENDER`, audio-only sources to `partitions.audio` (the binder chose).
+5. When `video` is set, the export and the video encoder are added Active and linked to the program compositor of the canvas, and the output's first stream is video. The audio encoder, when `audio` is set, links to the canvas's mixer and to the output's next stream (`s0` when there is no video, `s1` when there is). The compositor's layers come from `node_layers` over the final plan; mixer strips from `report.mixers[canvas].inputs`, each with its source's volume and mute, with a level meter, and a master meter. With no video the compositor has no sink, so picture sources stay closed (P13).
+6. The partitions are added and every instance adopted, then the graph is applied once. If the compositor, mixer, export, an encoder or the output did not join, or the engine reported errors or links that could not cross partitions, the engine is shut down and the start fails with `Start(Vec<StartFailure { node, reason }>)`, which also lists the shutdown's errors (node `"shutdown"`). The output may have opened the destination by then; removing a file it created is the composition root's job. A source that did not join (a camera another program holds) is recorded in `StartReport::sources[i].failed` and the recording goes on without it.
+
+### Running and stopping
+
+- `service` runs `Engine::service` and reads its events, matched to sources by `SourceState::node`: a `Failed` event of a source sets that source's `failed`, `Restarted` or `Recovered` clears it; a permanent failure (`retry_at: None`) of an essential node sets `failure`. `failure()` also returns the output's first permanent failure cause (`OutputNodeStats::failure`). The composition root stops when `failure()` is set.
+- `progress` has the output's connection state: `connects` (times the transport reached its destination, reconnections included; 0: nothing was ever delivered), `reconnect_attempts`, `connected` (now) and `transport_drops` (items a network transport dropped by its drop policy), from `OutputNodeStats`.
+- `progress` counts video frames along the chain: `frames_exported` (canvas frames the export read back), `export_drops` (dropped at the export), `encoder_skipped` (exported frames a newer frame replaced in the one-frame queue into the video encoder's partition before the encoder took them, or that were still queued at stop: `QueueStats::video_drops`), `frames_encoded` and `encoder_drops` (busy, refused or lost in the carry-over). The queues into the encoders' partitions are found after the apply that schedules them and kept with the recording, so the final `Progress` still has their counters after the draining apply removed them (`encoder_skipped`, `audio_queue_drops`).
+- `finish` shuts the engine down (sources first, the output last, which writes the container's trailer and finishes the transport) and returns the final `Progress`, `failure`, shutdown errors, `flush_lost` (packets the video encoder still held after its final-tick flush, ADR-0043; normally 0) and `finish_lost` (output items not delivered). Call `end` first and service until `tail_done` to keep the frames still read back (ADR-0045). `Progress::start_drops` counts audio packets dropped by the output's aligned start.
+
+[Studio, canvases and transitions](recording/studio.md) describes the studio (ADR-0041), further canvases, transitions and pictures.
+
+[Outputs](recording/outputs.md) describes several outputs, outputs that own their chain, the replay buffer, pause and hold, outputs on a bus, the virtual camera, the monitor output, the loudness meter and sync offset measurement.
+
+### Invariants
+
+1. Engine code names no adapter: `rbs-record` depends on ports, node crates, the scene and the engine only (P1), and selects by capability (P3).
+2. Nothing opens before `start` has chosen every adapter: a missing encoder, muxer or transport fails before any device or file is touched.
+3. Video packet `pts` is the canvas tick time that produced the frame (on the canvas cadence from time 0); audio packet `pts` starts at the first mixed block's time (tick time minus the graph latency, the time of its first sample) and advances by exactly one codec frame. Both are master-clock time, so streams are in sync by timestamp; the muxer maps them to one origin.
+4. When video is set, output stream 0 is video and stream 1 is audio, in the order the output declares them to the muxer. With no video, stream 0 is audio.
+5. A recording that is not started holds no thread, device or file; after `finish` every worker has stopped and the transport is finished (P13). After `stop_output` the partitions only that output used have no worker and its transport is finished; video sources are closed unless a preview shows them.
+6. `start` and `finish` run on the control thread. Nothing in `rbs-record` runs per frame or per block; the per-frame work is in the nodes ([I/O nodes](io-nodes.md), [audio graph](audio-graph.md)).
+
+### `rbs-cli`
+
+- `rbs-cli record <file.mkv|file.mp4|file.mov> [options]`: `.mkv` is Matroska, `.mp4` fragmented MP4, `.mov` QuickTime written fragmented (ADR-0085; H.264 or HEVC and AAC, as the other two). Options: `--seconds N` (else until Enter; required when stdin is not a terminal, so a script cannot record forever), `--overwrite` (replace an existing file; without it an existing file is refused), `--size WxH` (even, default 1920x1080), `--fps N` (default 60), `--rate-control cbr|vbr|cq` (default cbr), `--bitrate KBPS` (the CBR rate or VBR target, default 12000; refused with cq), `--max-bitrate KBPS` (VBR peak, at least the target, default 1.5 x the target; vbr only), `--quality N` (cq level 0 best to 51, default 23; cq only), `--keyframe-interval S` (whole seconds, default 2), `--b-frames N` (at most, 0 to 4, default 0), `--profile NAME` (codec profile, default the encoder's choice), `--preset quality|balanced|speed` (default balanced), `--cbr-padding` (with cbr: the `cbr_padded` mode, filler data to the full bitrate), `--audio-bitrate KBPS` (default 160), `--encoder ID` (a video encoder adapter id or its last dotted part: only that encoder is used, no fallback; an unknown id is an error), `--display N`, `--camera N` (indices from `devices`), `--no-camera` (the default recording includes the first camera; this flag leaves it out), `--no-mic`, `--no-system-audio`, `--no-audio`, `--mic-offset MS` and `--system-audio-offset MS` (sync offsets in whole ms, within ±200: positive delays that source, negative plays it earlier; the input clamps an advance to the audio graph's latency minus a period minus 5 ms, 35 ms by default). Bad arguments exit with code 2 and the usage text. The video settings are printed in one line before the start. While recording, one line per second shows frames exported and encoded, drops and skips, each source and the packets muxed; the summary at the end splits video frames into exported, encoded, dropped at export, skipped before the encoder and dropped at the encoder.
+- The scene: one canvas of the given size and rate, one scene on air with the chosen display filling the canvas (cursor on, at the canvas rate), the camera at 1280x720 30 fps in a 16:9 rectangle 4/15 of the canvas wide, a margin of 1/40 of the width from the bottom-right corner, the default microphone and the default system audio. A type with no target is left out and said so; no display is an error. Before the scene is built the camera's and microphone's adapters are asked for capture permission (`request_permission`, which may show the OS prompt and waits for the answer); a refused or unanswered one is left out and said so, like an absent one, so a missing permission never fails the start (an audio source opens at instantiation, which is strict) and never adds a source that cannot run.
+- Adapters: Matroska and fragmented MP4 take H.264, length-prefixed HEVC (an hvcC record) and AV1 (OBU samples, an av1C record; `V_AV1` in Matroska, an `av01` sample entry in fragmented MP4) plus AAC; the file transport is on every platform. The desktop recording asks for H.264 unless its profile says HEVC or AV1, and only when an encoder lists that codec. A profile whose format is WAV asks for PCM and no video encoder, so a computer with no video encoder can still record that one file of the mix. The PCM width is 16, 24 or 32 (float), passed as the `bit_depth` adapter option; absent is 16. Settings Format is Video or Audio, then the container: Video is MKV, MP4 or MOV (fragmented QuickTime, with the same video codecs and AAC), Audio is WAV or FLAC. FLAC is 16-bit or 24-bit integer. It asks for the FLAC encoder and no video encoder. `bit_depth` is 16 or 24; 32 is refused, and choosing FLAC while 32-bit float is stored saves 16. Video settings stay saved for the next MKV or MP4 recording. A stream stays H.264: RTMP does not carry HEVC or AV1, and MPEG-TS (SRT) does not carry them yet. Windows adds WGC and Media Foundation capture, WASAPI, NVENC and AMF (in that order), Media Foundation AAC; NVENC offers AV1 Main when the GPU's probe lists it (an RTX 40-series board does). macOS adds ScreenCaptureKit and AVFoundation capture, Core Audio, VideoToolbox (hardware, then Apple's software encoders; H.264 and HEVC) and AudioToolbox AAC; Linux adds PipeWire capture (cameras, and displays and windows through the screen-cast portal's picker: `record` shows the portal dialog when no display is listed), PipeWire audio, NVENC, AMF, QSV and VA-API (in that order) and FFmpeg's AAC encoder (`rbs-codec-ffmpeg`, the system's libavcodec loaded at run time). A platform without video or audio encoders says recording is not available there yet.
+- The engine gets `OsThreadPolicy` (ADR-0030). The device is `GpuRequest::default()` (high performance, no software adapter). The file path is made absolute and turned into a `file://` URL from its components: a drive path is `file:///C:/...`, a UNC path `file://server/share/...` (verbatim `\\?\` prefixes included), and `%`, space, `#`, `?` and a `\` inside a name are escaped. When the start fails after the file was created, `rbs-cli` removes it.
+- Exit code 0 when the recording ran and stopped cleanly with packets muxed (`Progress::packets_muxed`); 1 when start failed, the recording failed while running, the engine did not stop cleanly, or no packet was muxed. Ctrl+C (and, on Windows, Ctrl+Break or closing the console) sets the same stop as Enter: the loop calls `end` and `finish`, so the trailer is written. The handler only stores a flag, noticed on the next service step (at most 50 ms). A second Ctrl+C while that stop is already asked lets the process end. When the handler cannot be installed, Enter still stops.
+- `rbs-cli stream <rtmp[s]://host[:port]/app | srt://host:port> [options]`: the same scene and options as `record` except `--overwrite`, with `--bitrate` defaulting to 6000 kbit/s. `rtmp://` and `rtmps://` send H.264 and AAC packets to the RTMP transport (no muxer; `rtmps` over TLS, ADR-0127); `srt://` muxes MPEG-TS for the SRT transport; any other scheme is refused when the arguments are parsed. The stream key (RTMP, required) or stream id (SRT, optional) is read from the environment variable `RBS_STREAM_KEY`, or the one `--key-env NAME` names, never from the command line, and is trimmed; a missing RTMP key fails before any device is opened or permission asked; it goes into `RecordSettings::secret` only, so it is in no URL, log line or report. `--srt-latency MS` (0 to 65535, SRT only) becomes the `latency_ms` transport option. Reconnect is on by default (`Backoff`, 1 s doubling to 30 s, 10 attempts; with the transports' rule that attempts restart after a connection that reached publish), `--no-reconnect` turns it off; a server that rejects the key is not retried and stops the stream with the error. Lines and summary as for `record`, with the URL instead of the file; each connection change is printed once when it happens (`connected to <url>`, `connected to <url> again (n times)`, `not connected, trying again (attempt n)`), the per-second line ends with `live` or `not connected`, and the summary adds connections, reconnect attempts and transport drops. Exit code 1 also when no packet reached the stream, or when the stream never connected (`never connected to <url>`, followed by the cause when the output failed, such as the connection error with `--no-reconnect`).
+- Stream adapters on every platform: the MPEG-TS muxer, the RTMP and SRT transports (pure Rust, no FFmpeg).
+- `rbs-cli vcam status|add|format|remove` (ADR-0066, ADR-0070; Windows 11, elsewhere it exits with code 1 and "not available on this platform"): `status` prints the camera's state in words (`added`, `not added`, `update needed: <reason>`, `not available on this computer: <reason>`); `add [--size WxH] [--fps N]` adds the camera (`install`: one administrator prompt when the source class is not registered yet) and then sets its format; `format [--size WxH] [--fps N]` changes the format (`set_format`) and says when it applies only once no app uses the camera; `remove` removes the camera (`uninstall`; the class registration stays). Sizes are 1920x1080, 1280x720 (default) or 640x360, rates 15, 24, 30 (default) or 60 (ADR-0066 decision 11); anything else exits with code 2. The adapter keeps the camera's symbolic link in `vcam-link.txt` in the RBS settings folder (the `LinkStore`). `rbs-vcam-setup.exe` and `rbs_vcam_mf_source.dll` must be next to `rbs-cli.exe` (build `-p rbs-cli -p rbs-vcam-mf -p rbs-vcam-mf-source`); outside Program Files, `add` needs a development build with `--features rbs-vcam-mf/dev-any-location`.
+- `record` and `stream` take `--vcam` (with `--vcam-size WxH` and `--vcam-fps N`, same values and defaults as `vcam format`): after the start, the camera's format is set and `Recording::start_virtual_camera` sends the program to the camera for the whole run; a camera that is not added fails the command before it records (`--vcam: not installed`). The per-second line adds `camera <n> delivered, <n> with no app reading, <n> waiting for a format change; <n> handed over, <n> skipped (app behind), <n> skipped (readback busy), <n> lost, <n> refused, <n> failed` (the first part is the session's counters, `VirtualCameraState::session`, when the adapter shares them; the rest is the node's), and the summary repeats it with the node's failure, if any. This is how the P15 measurements (camera off and on next to a recording) and the hardware test run without the desktop app.
+- `rbs-cli devices` lists installed source types with numbered targets, and every registered adapter as available or unavailable.
+
+[Separate files, manifest and editor project](recording/files.md) describes separate files (ADR-0086), the recording manifest and the editor project (ADR-0089).
+
+## Errors and failure behaviour
+
+`RecordError` (non-exhaustive): `UnknownCanvas`, `NoProgram`, `InvalidUrl`, `Bind`, `Problems`, `NotBound`, `Source { name, error }`, `UnsupportedSource`, `NoAdapter { port, tried }`, `Graph`, `Engine` (for example a partition id already in use), `Start(Vec<StartFailure>)`, `IsoRunning`, `Iso`. Run-time failures do not panic or end the process: they are `failure()` and `StartReport::sources[i].failed`; the nodes' own restart rules apply (a source with a recoverable error restarts with back-off, ADR-0024; an output that wrote media never restarts, ADR-0038).
+
+## Performance requirements
+
+Control-thread only; the graph's hot paths are the nodes' and keep their budgets. Five worker threads while recording (render, audio, two encoders, the output), three without audio. A second output adds one (its output) when it shares both encoders, up to three when it has its own. Separate audio files add two doorbell workers (their encoder and their output) and use none of those output slots; with no separate audio file open, those partitions have no worker. Separate video files add up to two cadence workers (their encoders) and share the output worker; image tracks add no worker beyond the output worker (they share it) and, per tick of an unchanged picture, one compare on the render thread; their exports and normalisation passes add GPU work to the render tick, which the `iso_cost` example measures. Every cadence partition gets the `Periodic` thread class from the engine's policy; the doorbell partitions get `Responsive`.
+
+## Conformance tests
+
+- `crates/rbs-record/tests/all/vcam.rs` (one test, with `rbs-vcam-test`): a camera that is not installed fails the start and leaves nothing; while not sending, no node, render worker or camera thread; a second start fails; the camera is not an output and schedules the program on its own; a recording starts and stops while it sends and it keeps sending, frames in order; after stop no render worker and no camera thread (Linux lists threads by name).
+- `crates/rbs-record/tests/all/monitor.rs` (same rig and clock driver, the reference audio backend's output): nothing monitored, nothing wanted and no monitor; an `Only` source asks for it; the monitor starts, a second start is `MonitorPlaying`, latency above the graph latency, the device gets the monitor pin's frames, one more active stream; stopped, the device stream is gone; solo alone asks for it and is not saved. A device removed before the start: the monitor reports a failure and the studio and its sources run on. Without audio, `NotBound("mixer")`.
+- `crates/rbs-record/tests/all/iso_audio.rs` (same rig and clock driver): no audio flag adds no node and no ISO worker; a muted microphone marked for audio records AAC from its own pin while a video flag opens no video encoder; the files are not an output slot, so a normal output starts while they are open; a second start is `IsoRunning`; after stop the ISO workers are gone. A destination that cannot open fails with `Start` and the next start works. `iso_pcm_bit_depth_reaches_the_audio_encoder` and `iso_flac_bit_depth_reaches_the_audio_encoder`: the session is created with adapter option `bit_depth` = `24`.
+- `crates/rbs-studio-host/tests/studio/record.rs` (the host with reference sources, the PCM encoder and the WAV muxer): `a_marked_microphone_records_its_own_file_next_to_the_master`: an unmarked collection and `iso: false` record one file; a marked microphone gives `<name>/master.mkv`, one WAV with sound in its `data` chunk and a manifest with no directory in it; the tracks stop with the master; the same name again is refused; the mark is one undo step. `separate_files_clean_up_after_a_refused_or_panicked_start`: a picture source cannot be marked; a start that panics after the master started leaves no track running, so the next take with tracks starts; a master whose encoder cannot open leaves no folder; deleting the marked microphone during the take keeps both files valid.
+- `crates/rbs-record/tests/all/iso_audio.rs` `a_marked_source_the_mix_does_not_hear_fails_or_is_left_out`: `NotHeard` without `skip_unheard`; with it, the heard source records and the other is in `not_heard` and not in the manifest. `iso::tests::track_names_never_take_the_master_name_or_differ_only_by_case`.
+- `crates/rbs-record/tests/all/studio.rs` (same rig and clock driver as `record.rs`, shared in `tests/support`):
+  - `recordings_start_and_stop_while_the_studio_keeps_running`: without a preview no render worker and no capture open while the meters run; two recordings in a row on one engine, each with its trailer and finished transport, the recording partitions stopped and video sources closed afterwards.
+  - `a_recording_that_cannot_start_leaves_the_studio_running`: `NoAdapter` for a container without a muxer; an output that cannot open its destination fails with `Start` naming the output, nothing records, the studio runs, the next recording works.
+  - `scene_edits_open_and_close_sources_while_it_runs`: a microphone and a camera added while recording are opened, metered and delivered; removed again, they are closed and the recording goes on.
+  - `audio_sync_offsets_apply_from_the_start_and_while_it_runs`: a microphone offset in the settings is in force from its first block (sending the same value again does not resync it); a 10 ms change of the system audio while running resyncs that input exactly once and not the microphone; 0 removes a setting; a source without an audio input only keeps the setting.
+  - `a_preview_where_the_platform_has_none_fails_the_start` (Linux): the preview node's permanent `prepare` failure fails `Studio::start` with nothing left open.
+- `crates/rbs-record/tests/all/outputs.rs` (same rig; recordings go to the logging muxer, streams to the packet transport's own log):
+  - `a_recording_and_a_stream_with_different_settings_run_on_their_own_encoders`: two video sessions, the AAC encoder shared; workers of both slots; the recording stops with its trailer while the stream keeps delivering with no drops; then the stream stops and no encoder or output worker is left.
+  - `each_canvas_runs_seven_outputs_on_four_encodings_and_fourteen_run_in_all` (ADR-0127 decision 2): on a main and a vertical canvas, four own encodings each, a fifth refused with `NoEncoderSlot` before a session opens, outputs sharing an encoder up to seven per canvas, an eighth `TooManyOutputs`; the pool partitions have workers only while used (all ten output and four video encoder pool partitions with fourteen outputs, none after stop); an ended output still counts.
+  - `outputs_with_the_same_settings_share_the_encoders`: a recording joining a running stream with the same settings opens no session (`video_shared`, `audio_shared`), its first video packet is a keyframe no older than the join less 100 ms, it counts fewer frames than the stream; the stream stops first (no flush, `flush_lost` 0) and the recording goes on; a new stream takes the free output partition and shares the recording's chain; shutdown stops both.
+  - `an_output_that_cannot_start_leaves_the_running_one_alone`: a recording that would share the stream's encoders but cannot open its file fails with `Start` naming the output; the stream's partitions and delivery are unchanged.
+  - `an_unset_output_size_is_the_canvas_and_the_same_size_shares`: `size: None` opens the encoder at the canvas size; an odd or out-of-range explicit size is `OutputSize` and opens nothing; an explicit size equal to the canvas shares that encoder.
+  - `a_different_output_size_uses_its_own_encoder`: a different even size opens a second export and encoder (the first stays at the canvas); stopping the canvas-sized output leaves the scaled one delivering.
+- `crates/rbs-record/tests/all/destinations.rs` (ADR-0127; the packet transport logs by URL, `stream://fail/...` is refused at create and `stream://stall/...` takes nothing): destinations started together with `start_outputs` share one chain, start on the same keyframe and get the same packets while a refused one fails alone with `Start` naming the output; every entry refused leaves no output, chain or worker; a destination started later joins at a keyframe and then gets what the first gets; a stalled destination is aborted with no `finish` and no flush while the others deliver, then `stop_outputs` finishes the rest in one apply; a destination started during a hold joins held and is released with the stream.
+- `crates/rbs-graph/tests/partition.rs` `a_consumer_added_to_a_running_producer_starts_at_a_keyframe`: a second consumer link added mid-GOP to a running packet producer gets its own queue, starts at the next keyframe, the first consumer sees no gap, and the ticks after the swap allocate nothing.
+
+- `crates/rbs-record/tests/all/record.rs` (any GPU adapter, lavapipe on CI): a scene with the synthetic display, camera, microphone and loopback records through a fake H.264 encoder (after a candidate that fails to open), the Media Foundation AAC session over its fake engine and a logging muxer and transport, on a `TestClock` started off the frame grid (3.217 s) and moved in 5 ms steps, every cadence worker waited for by tick count and the GPU waited idle after each step, so readbacks complete before the next render tick on software adapters too (hang guard 20 s). Tests:
+  - `a_scene_records_video_and_audio_in_sync_on_the_master_clock`: chosen adapters; every source delivers; streams are H.264 then AAC; header, trailer and transport finish once; video `pts` exactly on the canvas cadence, the first within four frames of the first tick; the first audio `pts` plus the graph latency exactly on the audio cadence at the start (index 0 or 1), every step one AAC frame (±1 µs); no muxer, queue or encoder drops; no late ticks.
+  - `without_audio_only_video_is_recorded_and_audio_sources_stay_closed`: one stream, no audio stream opened, no audio worker.
+  - `without_video_only_audio_is_recorded_and_no_picture_source_opens`: one AAC stream on `s0`, no video encoder session, no video-encoder worker, picture sources stay closed. `an_output_with_neither_picture_nor_sound_does_not_start` is `EmptyOutput` and opens nothing. `pcm_bit_depth_reaches_the_audio_encoder`: PCM with `bit_depth` 24 opens no video encoder and the session is created with adapter option `bit_depth` = `24`. `flac_bit_depth_reaches_the_audio_encoder` is the same for FLAC.
+  - `problems_outside_the_recorded_scene_do_not_stop_it`: an unknown source type in another scene is a reported problem; put on air, it fails the start with `Problems` before anything opens.
+  - `a_stream_sends_packets_without_a_muxer_with_its_secret_and_reconnect_policy`: packet input chooses no muxer and the packet transport; the transport is created with the URL, `Packets`, the secret, the reconnect policy and the options; it gets the H.264 and AAC streams and packets, no chunk, and is finished once; the secret is in no `Debug` output of the settings or the report.
+  - `a_transport_that_does_not_take_the_input_is_not_chosen`: packets to a transport that takes only Matroska chunks, and Matroska to one that takes only packets, fail with `NoAdapter { port: Transport }` before anything opens.
+  - `an_unknown_canvas_or_a_missing_encoder_fails_before_anything_runs`: `NoAdapter` for the video encoder and the muxer, `UnknownCanvas`; no capture buffer or audio stream was opened.
+- `crates/rbs-cli` unit tests: argument parsing and refusals (`record` and `stream`: URL schemes, stream-only options, the stream bitrate default), file URLs (drive, UNC, verbatim on Windows; a write through the file transport to the URL's path), the scene (sources present, left out on request, bad indices refused, camera rectangle, sync offsets per audio source in ns, none for a source left out; offsets beyond ±200 ms refused). `the_first_interrupt_asks_to_stop_and_the_second_does_not`: the first request asks the loop to stop, and the next one does not.
+- `crates/rbs-cli` unit tests for `vcam` and `--vcam`: parsing and refusals (sizes and rates outside ADR-0066 decision 11, `--vcam-size` without `--vcam`), and `vcam` against the test adapter (`rbs-vcam-test`): add, format pending while an app reads, remove.
+- Hardware (manual, Windows 11): `rbs-cli vcam add` (one administrator prompt), the Windows Camera app and a meeting app list "RBS Virtual Camera" and show the still picture; `rbs-cli record <file> --seconds 60 --vcam` shows the program in those apps, then `vcam format --size 1920x1080` while an app reads says it applies later, and the app keeps the camera after it reopens it (same symbolic link); `vcam remove` takes it out of the apps' lists; `vcam add` again asks for no approval.
+- Hardware (manual, Windows and macOS): `rbs-cli stream rtmp://127.0.0.1/live --seconds 30` with `RBS_STREAM_KEY` set, to `ffmpeg -listen 1 -i rtmp://127.0.0.1/live/<key> -c copy out.flv` (FLV with H.264 and AAC, a decode pass, video and audio durations within a frame of the run); the same with `srt://127.0.0.1:<port>` to `ffmpeg -i "srt://:<port>?mode=listener" -c copy out.ts`; a listener started after the stream (reconnect) and a wrong key (the stream stops with the server's error).
+- Hardware (manual, Windows): `rbs-cli record <file> --seconds 20` to `.mkv` and `.mp4`, with NVENC and with `--encoder amf`; `ffprobe` streams, packet steps and a decode pass; an A/V sync measurement with a clip that flashes the screen white and beeps at the same time every second, played full screen while recording display and system audio.
+
+Windows result (SC-PC, RTX 4090 + AMD iGPU, 2026-11-03), PASS: `rbs-cli record` with WGC display, Media Foundation camera (Cam Link 4K), WASAPI microphone (Shure MV7+) and loopback, NVENC (default) and AMF (`--encoder amf`), Media Foundation AAC. 20 s MKV: 1210 frames exported, 1202 encoded, 0 dropped, 0 resyncs, 0 late render or audio ticks, 0 queue or muxer drops; `ffprobe`: H.264 High 1920x1080 60/1 and AAC LC 48 kHz stereo, video steps 16.667 ms and audio steps 21.333 ms throughout, a full decode without errors. MP4 and AMF runs the same. The first packets: audio at 1.000 s, video 83 to 138 ms later (the first canvas frame waits for the display's first capture). The last 1 to 8 frames the encoder still held at shutdown are lost (open question below). Sync, measured end to end with a clip that flashes white and beeps every second played full screen by `ffplay` on the recorded display: audio leads the picture by 44 ms on average (29 to 63 ms over 28 flashes, after subtracting the analysis filter's delay measured on the clip itself); this includes `ffplay`'s output, DWM presentation and WGC capture latency on the video side. FFmpeg drops the first second of audio of the fragmented MP4 file: it reads the audio track's edit list (media time = the muxer's 1 s lead) as encoder priming (`rbs-mux-fmp4`). Fixed: media time now starts at the file's earliest sample and the muxer writes no edit list, so FFmpeg presents every audio sample from 0 (`ffmpeg_interop` test).
+
+- `crates/rbs-nodes/tests/aligned_start.rs`: the span starts at the earliest delivered packet and ends at the latest end (an audio frame past the last video frame); a video packet without a duration counts one frame; B-frame order; packets dropped at the aligned start are not in it; the default output keeps none. `MediaSpan` unit test in `rbs-record`.
+- `crates/rbs-studio-host/tests/studio/record.rs` `markers_go_into_the_manifest_when_the_recording_stops` also covers the stop rewrite: a plain take with markers and no setting stays incomplete and `project.export` refuses it (`failed`), a bad name is `invalid_params`, a take without a manifest is `not_found`; the recording folder's manifest is complete with the master's and the microphone's timing and formats; `project.export` writes `take.fcpxml` and then `take 2.fcpxml`; a plain take with the setting writes a complete `<stem>.rbs.toml` and `<stem>.fcpxml` at stop.
+- `crates/rbs-manifest` unit tests: a complete manifest reads back equal; moving the origin earlier shifts every time from `t0`; completing takes the latest end and the master's picture; a start manifest has no stop fields and reads back incomplete; plain-recording names; the atomic write leaves no temporary and no directory in the text; other kinds, higher formats and bad fields are refused, unknown keys ignored; the marker log's numbering, lead, clamp, label checks, the 10 000 cap and the flush flag.
+- `crates/rbs-project/tests/fcpxml.rs`: golden files `interview-5994.fcpxml` (59.94 fps, 48 kHz separate sound at sub-frame offsets, a separate screen at another size, every marker kind and one past the end, XML and URL escaping, a Windows folder) and `late-master-30.fcpxml` (a master 100 ms late, a gap carrying an earlier microphone and marker, a macOS folder with non-ASCII names); the same two as `interview-5994.xml` and `late-master-30.xml`; an xmeml refusal of a 100/3 rate; refusals; `export` with a missing master, a missing track (left out, or `MissingFile` with `strict`), a fresh second name, a plain recording's manifest and an incomplete manifest. Regenerate the golden files with `RBS_BLESS=1 cargo test -p rbs-project` and review the diff.
+
+## Implementation status
+
+What is built, as the status page summarised it on 2026-12-04.
+
+- **Default video encode** (2026-12-04): on macOS, VideoToolbox takes the compositor's IOSurface as native input (ADR-0147, PR #545), with readback as the fallback when the native path is not available. Encoders without native input (and every encoder on other platforms until their exporter is wired) use `YuvDownload` in `rbs-nodes` export, ADR-0038. The Windows D3D12 hardware check is SC-PC: Windows 11, RTX 4090 and the AMD iGPU in that machine (recording spec, 2026-11-03).
+- **Audio-only recording** (from the status page, 2026-12-04): The main recording can omit video. Settings Format is Video or Audio, then the container. Audio is WAV or FLAC (protocol 1.45): WAV is PCM, 16-bit by default, 24-bit and 32-bit float; FLAC is 16-bit or 24-bit integer, with no picture and no size patch. Salih approved the WAV control on 2026-11-13. A computer with no video encoder can still record WAV or FLAC. The new Format card is not built. WAV write and PCM submit are signed off the same day (about 2.4 µs per 10 ms stereo block, 12 ns per WAV packet; see hot paths). Record, the status and the program picture say so. One 4096-sample stereo frame measured 118 µs; that sign-off is still open
+
+## Open questions
+
+- After `end_output`, audio keeps flowing until the drain, so the file's audio may end a few frames (at most `END_TAIL_LIMIT` plus the caller's loop latency) after its last picture; trimming audio at the end time is not done (ADR-0045).
+- A/V sync, measured on SC-PC 2026-11-03 (ADR-0042, Rejected): with Windows Media Player the system audio leads the picture by 26 to 30 ms (`ffplay` 34 ms; the 44 ms above included `ffplay`'s frame drops). Both capture timestamps are honest: a click test showed WASAPI loopback timestamps equal the device's play time (`IAudioClock`) within 0.2 ms, and the display's frame age at render ticks is 0.5 to 4 ms. About 8 ms is the 60 fps sampling; the rest is likely the player's own uncompensated present latency (not measured). Per-source manual sync offsets are available for device latencies that software cannot see (see "Sync offsets").
+- Starting and stopping a recording while the engine keeps running (preview in the desktop app): the `attach`/`detach` entry point of ADR-0040 decision 6.
+- Several outputs per canvas: an early keyframe when an output joins a shared encoder, and `rbs-cli` record and stream at once are follow-ups (ADR-0047).
+- Enhanced RTMP (HEVC, AV1) waits for the RTMP transport. `rtmps` is in (ADR-0127 decision 10).

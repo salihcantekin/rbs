@@ -1,0 +1,285 @@
+// The Rule window (ADR-0200 phase 2, proposal approved 2026-12-03): one automation
+// rule written as three cards that read as a sentence: Trigger ("When this happens"),
+// Conditions ("Only if all of these are true") and Actions ("Then do these, in
+// order"), then Advanced (cooldown, Not while live, priority, the wait before each
+// action, Any command). Settings of triggers, conditions and actions are drawn from
+// their schemas by the shared `SettingFieldView`. Save sends the rule with
+// `automation.set`; nothing runs from this window (a rule runs from the panel once
+// saved).
+import { Theme, Tokens } from "tokens.slint";
+import { Button, DialogActions, IconButton, NumberField, OverlayHost, ScrollArea, SectionHeader, Select, SettingRow, StatusLine, TextField, Toggle } from "components.slint";
+import { SettingsCard } from "settings.slint";
+import { SettingFieldView } from "setting_fields.slint";
+import { IconName, Rule } from "base/types.slint";
+
+export component RuleWindow inherits Window {
+    default-font-family: Theme.font-family;
+    default-font-size: Tokens.type-body-size;
+    title: Rule.title;
+    icon: @image-url("../assets/brand/icon-win-256.png");
+    preferred-width: Tokens.size-rule-w;
+    min-width: Tokens.size-rule-min-w;
+    // The body scrolls: without a height of its own the window would open at its
+    // buttons' height.
+    preferred-height: Tokens.size-floating-max-h;
+    min-height: Tokens.size-floating-min-h;
+    background: Theme.surface-base;
+    forward-focus: keys;
+    property <int> name-serial: Rule.name-serial;
+    changed name-serial => { name.text = Rule.name; }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                Rule.cancel();
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            area := ScrollArea {
+                vertical-stretch: 1;
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    padding: Tokens.space-4;
+                    padding-right: max(0px, Tokens.space-4 - area.bar-room);
+                    spacing: Tokens.space-3;
+                    alignment: start;
+                    SettingsCard {
+                        SettingRow {
+                            label: @tr("Name");
+                            divider: false;
+                            name := TextField {
+                                label: @tr("Name of the rule");
+                                text: Rule.name;
+                                placeholder: @tr("Switch to Meeting");
+                                edited(t) => { Rule.set-name(t); }
+                            }
+                        }
+                    }
+                    SettingsCard {
+                        title: @tr("Trigger");
+                        description: @tr("When this happens");
+                        SettingRow {
+                            label: @tr("Type");
+                            divider: false;
+                            Select {
+                                label: @tr("Trigger type");
+                                options: Rule.trigger-types;
+                                index: Rule.trigger.type-index;
+                                selected(i) => { Rule.set-trigger-type(i); }
+                            }
+                        }
+                        for f in Rule.trigger.fields: SettingFieldView {
+                            data: f;
+                            owner: @tr("the trigger");
+                            number(v) => { Rule.field-number(0, 0, f.key, v); }
+                            toggled(on) => { Rule.field-toggle(0, 0, f.key, on); }
+                            chose(i) => { Rule.field-choose(0, 0, f.key, i); }
+                            text(t) => { Rule.field-text(0, 0, f.key, t); }
+                            picked(i, on) => { Rule.field-pick(0, 0, f.key, i, on); }
+                            suggested(i) => { Rule.field-suggest(0, 0, f.key, i); }
+                        }
+                    }
+                    SettingsCard {
+                        title: @tr("Conditions");
+                        description: @tr("Only if all of these are true");
+                        for c[ci] in Rule.conditions: VerticalLayout {
+                            SettingRow {
+                                label: @tr("Condition {}", ci + 1);
+                                divider: ci > 0;
+                                HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    Select {
+                                        horizontal-stretch: 1;
+                                        label: @tr("Type of condition {}", ci + 1);
+                                        options: Rule.condition-types;
+                                        index: c.type-index;
+                                        selected(i) => { Rule.set-condition-type(ci, i); }
+                                    }
+                                    IconButton {
+                                        icon: IconName.trash;
+                                        name: @tr("Remove condition {}", ci + 1);
+                                        clicked => { Rule.remove-condition(ci); }
+                                    }
+                                }
+                            }
+                            for f in c.fields: SettingFieldView {
+                                data: f;
+                                owner: @tr("condition {}", ci + 1);
+                                number(v) => { Rule.field-number(1, ci, f.key, v); }
+                                toggled(on) => { Rule.field-toggle(1, ci, f.key, on); }
+                                chose(i) => { Rule.field-choose(1, ci, f.key, i); }
+                                text(t) => { Rule.field-text(1, ci, f.key, t); }
+                                picked(i, on) => { Rule.field-pick(1, ci, f.key, i, on); }
+                                suggested(i) => { Rule.field-suggest(1, ci, f.key, i); }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            padding-bottom: Tokens.space-2;
+                            Button {
+                                text: @tr("Add condition");
+                                lead: IconName.plus;
+                                clicked => { Rule.add-condition(); }
+                            }
+                        }
+                    }
+                    SettingsCard {
+                        title: @tr("Actions");
+                        description: @tr("Then do these, in order");
+                        for a[ai] in Rule.actions: VerticalLayout {
+                            SettingRow {
+                                label: @tr("Action {}", ai + 1);
+                                divider: ai > 0;
+                                HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    Select {
+                                        horizontal-stretch: 1;
+                                        label: @tr("Action {}", ai + 1);
+                                        options: Rule.action-kinds;
+                                        index: a.kind;
+                                        selected(i) => { Rule.set-action-kind(ai, i); }
+                                    }
+                                    IconButton {
+                                        icon: IconName.chevron-up;
+                                        name: @tr("Move action {} up", ai + 1);
+                                        enabled: ai > 0;
+                                        clicked => { Rule.move-action(ai, true); }
+                                    }
+                                    IconButton {
+                                        icon: IconName.chevron-down;
+                                        name: @tr("Move action {} down", ai + 1);
+                                        enabled: ai < Rule.actions.length - 1;
+                                        clicked => { Rule.move-action(ai, false); }
+                                    }
+                                    IconButton {
+                                        icon: IconName.trash;
+                                        name: @tr("Remove action {}", ai + 1);
+                                        enabled: Rule.actions.length > 1;
+                                        clicked => { Rule.remove-action(ai); }
+                                    }
+                                }
+                            }
+                            for f in a.fields: SettingFieldView {
+                                data: f;
+                                owner: @tr("action {}", ai + 1);
+                                number(v) => { Rule.field-number(2, ai, f.key, v); }
+                                toggled(on) => { Rule.field-toggle(2, ai, f.key, on); }
+                                chose(i) => { Rule.field-choose(2, ai, f.key, i); }
+                                text(t) => { Rule.field-text(2, ai, f.key, t); }
+                                picked(i, on) => { Rule.field-pick(2, ai, f.key, i, on); }
+                                suggested(i) => { Rule.field-suggest(2, ai, f.key, i); }
+                            }
+                            // Any command (Advanced): the method and its parameters.
+                            if a.kind == Rule.any-kind: SettingRow {
+                                label: @tr("Command");
+                                hint: @tr("A control API method, such as scene.switch.");
+                                TextField {
+                                    label: @tr("Command of action {}", ai + 1);
+                                    text: a.method;
+                                    placeholder: "scene.switch";
+                                    edited(t) => { Rule.set-action-method(ai, t); }
+                                }
+                            }
+                            if a.kind == Rule.any-kind: SettingRow {
+                                label: @tr("Parameters");
+                                hint: @tr("Its parameters as a JSON object.");
+                                TextField {
+                                    label: @tr("Parameters of action {}", ai + 1);
+                                    text: a.params;
+                                    placeholder: "{\"scene\": 1}";
+                                    edited(t) => { Rule.set-action-params(ai, t); }
+                                }
+                            }
+                            if Rule.advanced: SettingRow {
+                                label: @tr("Wait before it");
+                                hint: @tr("After the previous action's answer, or after the trigger for the first.");
+                                NumberField {
+                                    label: @tr("Wait before action {}", ai + 1);
+                                    minimum: Rule.limit-min("rule.delay_s");
+                                    maximum: Rule.limit-max("rule.delay_s");
+                                    value: a.delay;
+                                    unit: "s";
+                                    step: 1;
+                                    edited(v) => { Rule.set-action-delay(ai, v); }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            padding-bottom: Tokens.space-2;
+                            Button {
+                                text: @tr("Add action");
+                                lead: IconName.plus;
+                                clicked => { Rule.add-action(); }
+                            }
+                        }
+                    }
+                    SectionHeader {
+                        title: @tr("Advanced");
+                        collapsible: true;
+                        open: Rule.advanced;
+                        toggled(o) => { Rule.set-advanced(o); }
+                    }
+                    if Rule.advanced: SettingsCard {
+                        SettingRow {
+                            label: @tr("Cooldown");
+                            hint: @tr("After a run starts, the rule does not run again for this long.");
+                            divider: false;
+                            NumberField {
+                                label: @tr("Cooldown");
+                                minimum: Rule.limit-min("rule.cooldown_s");
+                                maximum: Rule.limit-max("rule.cooldown_s");
+                                value: Rule.cooldown;
+                                unit: "s";
+                                step: 1;
+                                edited(v) => { Rule.set-cooldown(v); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Not while live");
+                            hint: @tr("Skip while a stream or recording runs.");
+                            Toggle {
+                                label: @tr("Not while live");
+                                checked: Rule.not-while-live;
+                                toggled(on) => { Rule.set-not-while-live(on); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Priority");
+                            hint: @tr("When several rules fire at once, the highest runs and the others are skipped.");
+                            NumberField {
+                                label: @tr("Priority");
+                                minimum: Rule.limit-min("rule.priority");
+                                maximum: Rule.limit-max("rule.priority");
+                                value: Rule.priority;
+                                step: 1;
+                                edited(v) => { Rule.set-priority(v); }
+                            }
+                        }
+                    }
+                }
+            }
+            // One line: the problem to fix at the left, the buttons at the right.
+            HorizontalLayout {
+                padding: Tokens.space-4;
+                padding-top: Tokens.space-2;
+                spacing: Tokens.space-3;
+                if Rule.error != "": StatusLine {
+                    horizontal-stretch: 1;
+                    tone: 2;
+                    text: Rule.error;
+                }
+                if Rule.error == "": Rectangle { horizontal-stretch: 1; }
+                DialogActions {
+                    horizontal-stretch: 0;
+                    confirm-text: @tr("Save");
+                    cancelled => { Rule.cancel(); }
+                    confirmed => { Rule.save(); }
+                }
+            }
+        }
+    }
+    OverlayHost { width: parent.width; height: parent.height; }
+}

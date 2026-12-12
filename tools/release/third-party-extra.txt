@@ -1,0 +1,31 @@
+
+
+==============================================================================
+Components that are not compiled into RBS
+==============================================================================
+
+Chromium Embedded Framework (CEF) - browser source
+  Not in the download. Settings > Add-ons downloads the CEF runtime from the CEF
+  project's builds when the user asks for it (ADR-0145). CEF is under a BSD-3-Clause
+  licence; Chromium and its parts carry their own licences, listed in the
+  LICENSES.chromium.html file that comes with the downloaded runtime.
+  https://bitbucket.org/chromiumembedded/cef
+
+NDI Runtime - NDI source
+  Not in the download. The NDI source uses an NDI Runtime the user installs from
+  https://ndi.video. NDI(R) is a registered trademark of Vizrt NDI AB. The NDI SDK
+  header definitions RBS declares are used under the MIT licence (see NOTICE).
+
+FFmpeg (Linux builds only)
+  Not in Windows or macOS downloads. On Linux, RBS opens the system's libavcodec at
+  run time for AAC audio if it is installed (ADR-0007). FFmpeg is under the LGPL or
+  GPL depending on how it was built. https://ffmpeg.org
+
+ONNX Runtime - background removal on Windows
+  Not in the download. RBS loads onnxruntime at run time when the user has placed it
+  with a person-mask model (ADR-0179). ONNX Runtime is under the MIT licence.
+  https://onnxruntime.ai
+
+Hardware and system encoders (NVIDIA NVENC, AMD AMF, Intel QSV, Apple VideoToolbox,
+Microsoft Media Foundation) are reached through the drivers and system libraries
+already on the computer; none of their code ships with RBS.

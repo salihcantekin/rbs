@@ -1,0 +1,304 @@
+//! One source for the option lists the window shows (ADR-0213 decision 7).
+//!
+//! A list here stands for a scene-model enum. Its order is the order the window shows,
+//! so the index a control reports and the value it stands for come from the same
+//! table: the window gets its labels from [`OptionList::labels`], and the host turns an
+//! index back into a value with [`OptionList::at`]. Labels are English text; a later
+//! translation catalogue keys on them (decision 9, [`all_labels`]).
+
+use crate::diag_log::LogDetail;
+use rbs_scene::activity::{OnReturn, Run};
+use rbs_scene::{
+    GlideEasing, ScrollDirection, ScrollRepeat, ScrollStart, SwipeDirection, TransitionKind,
+};
+
+/// Values of one kind with their labels, in display order.
+#[derive(Debug, Clone, Copy)]
+pub struct OptionList<T: 'static> {
+    items: &'static [(T, &'static str)],
+}
+
+impl<T: Copy + PartialEq> OptionList<T> {
+    /// The list `items`, in display order. Must not be empty.
+    pub const fn new(items: &'static [(T, &'static str)]) -> Self {
+        Self { items }
+    }
+
+    /// The index of `value`; 0 (the first) for a value the list does not hold.
+    pub fn index(&self, value: T) -> i32 {
+        self.items
+            .iter()
+            .position(|(v, _)| *v == value)
+            .and_then(|i| i32::try_from(i).ok())
+            .unwrap_or(0)
+    }
+
+    /// The value at `index`, or `None` outside the list.
+    pub fn at(&self, index: i32) -> Option<T> {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| self.items.get(i))
+            .map(|(v, _)| *v)
+    }
+
+    /// The value at `index`, or `fallback` outside the list.
+    pub fn at_or(&self, index: i32, fallback: T) -> T {
+        self.at(index).unwrap_or(fallback)
+    }
+
+    /// The labels, in display order.
+    pub fn labels(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.items.iter().map(|(_, l)| *l)
+    }
+
+    /// The values with their labels, in display order.
+    pub fn items(&self) -> &'static [(T, &'static str)] {
+        self.items
+    }
+}
+
+/// The vertical canvas sizes offered by name (ADR-0093), tallest first; the window
+/// adds [`CUSTOM_SIZE`] after them for a size typed in.
+pub const VERTICAL_SIZES: OptionList<(u32, u32)> =
+    OptionList::new(&[((1080, 1920), "1080x1920"), ((720, 1280), "720x1280")]);
+
+/// The last entry of the vertical size list: a size typed in.
+pub const CUSTOM_SIZE: &str = "Custom";
+
+/// How a glide or a transition moves (ADR-0100, ADR-0128).
+pub const EASING: OptionList<GlideEasing> = OptionList::new(&[
+    (GlideEasing::Linear, "Linear"),
+    (GlideEasing::EaseInOut, "Ease in-out"),
+]);
+
+/// The transition kinds, in the rail's order (ADR-0128, ADR-0140, ADR-0153).
+pub const TRANSITION_KINDS: OptionList<TransitionKind> = OptionList::new(&[
+    (TransitionKind::Cut, "Cut"),
+    (TransitionKind::Fade, "Fade"),
+    (TransitionKind::Move, "Move"),
+    (TransitionKind::Swipe, "Swipe"),
+    (TransitionKind::Slide, "Slide"),
+    (TransitionKind::Stinger, "Stinger"),
+]);
+
+/// The edge a Swipe or Slide moves towards (ADR-0128).
+pub const SWIPE_DIRECTIONS: OptionList<SwipeDirection> = OptionList::new(&[
+    (SwipeDirection::Left, "Left"),
+    (SwipeDirection::Right, "Right"),
+    (SwipeDirection::Up, "Up"),
+    (SwipeDirection::Down, "Down"),
+]);
+
+/// The way a scrolling source moves (ADR-0150).
+pub const SCROLL_DIRECTIONS: OptionList<ScrollDirection> = OptionList::new(&[
+    (ScrollDirection::Left, "Left"),
+    (ScrollDirection::Right, "Right"),
+    (ScrollDirection::Up, "Up"),
+    (ScrollDirection::Down, "Down"),
+]);
+
+/// Whether a scroll repeats (ADR-0150).
+pub const SCROLL_REPEATS: OptionList<ScrollRepeat> =
+    OptionList::new(&[(ScrollRepeat::Loop, "Loop"), (ScrollRepeat::Once, "Once")]);
+
+/// Where a scroll starts (ADR-0150).
+pub const SCROLL_STARTS: OptionList<ScrollStart> = OptionList::new(&[
+    (ScrollStart::Inside, "Inside"),
+    (ScrollStart::Outside, "Outside"),
+]);
+
+/// What a scroll does when its source comes back (ADR-0152 phase 5).
+pub const SCROLL_RETURNS: OptionList<OnReturn> = OptionList::new(&[
+    (OnReturn::Restart, "Start over"),
+    (OnReturn::Continue, "Continue"),
+]);
+
+/// "Runs" of a web page, a display, window, application or camera (ADR-0152).
+pub const PLACED_RUNS: OptionList<Run> = OptionList::new(&[
+    (Run::Placed, "While in a scene"),
+    (Run::Shown, "While shown"),
+    (Run::OnAir, "Only on air"),
+]);
+
+/// "Runs" of a media file (ADR-0152). `placed` is left out until a film that no shown
+/// scene draws is really kept open (the engine prepares only scheduled nodes); a film
+/// saved with it shows no choice.
+pub const MEDIA_RUNS: OptionList<Run> =
+    OptionList::new(&[(Run::Shown, "While shown"), (Run::OnAir, "Only on air")]);
+
+/// "When it comes back" of a media file (ADR-0152).
+pub const MEDIA_RETURNS: OptionList<OnReturn> = OptionList::new(&[
+    (OnReturn::Restart, "Start over"),
+    (OnReturn::Resume, "Resume where it stopped"),
+    (OnReturn::Continue, "Continue as if it kept playing"),
+]);
+
+/// "When it comes back" of a web page (ADR-0152).
+pub const BROWSER_RETURNS: OptionList<OnReturn> = OptionList::new(&[
+    (OnReturn::Continue, "Continue"),
+    (OnReturn::Restart, "Reload"),
+]);
+
+/// "Keep running for", in seconds (ADR-0152 decision 3).
+pub const LINGERS: OptionList<u16> = OptionList::new(&[
+    (0, "Off"),
+    (5, "5 s"),
+    (10, "10 s"),
+    (30, "30 s"),
+    (60, "1 min"),
+    (300, "5 min"),
+]);
+
+/// Settings › Advanced › Log detail (ADR-0158 decision 7), in [`LogDetail::ALL`] order.
+pub const LOG_DETAILS: OptionList<LogDetail> = OptionList::new(&[
+    (LogDetail::Errors, "Errors only"),
+    (LogDetail::Warnings, "Warnings"),
+    (LogDetail::Normal, "Normal"),
+    (LogDetail::Detailed, "Detailed"),
+    (LogDetail::Everything, "Everything"),
+]);
+
+/// The first entry of an area's own log detail list: no level of its own.
+pub const LOG_AREA_SAME: &str = "Same as Log detail";
+
+/// Every label of every list here, for a translation catalogue (ADR-0213 decision 9).
+pub fn all_labels() -> Vec<&'static str> {
+    let mut all: Vec<&'static str> = EASING
+        .labels()
+        .chain(TRANSITION_KINDS.labels())
+        .chain(SWIPE_DIRECTIONS.labels())
+        .chain(SCROLL_DIRECTIONS.labels())
+        .chain(SCROLL_REPEATS.labels())
+        .chain(SCROLL_STARTS.labels())
+        .chain(SCROLL_RETURNS.labels())
+        .chain(PLACED_RUNS.labels())
+        .chain(MEDIA_RUNS.labels())
+        .chain(MEDIA_RETURNS.labels())
+        .chain(BROWSER_RETURNS.labels())
+        .chain(LINGERS.labels())
+        .chain(LOG_DETAILS.labels())
+        .chain([LOG_AREA_SAME, CUSTOM_SIZE])
+        .collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn distinct<T: Copy + PartialEq + std::fmt::Debug>(list: OptionList<T>) {
+        for (i, (v, label)) in list.items().iter().enumerate() {
+            assert!(!label.is_empty());
+            assert_eq!(list.index(*v), i as i32, "{v:?}");
+            assert_eq!(list.at(i as i32), Some(*v));
+        }
+        assert_eq!(list.at(-1), None);
+        assert_eq!(list.at(list.items().len() as i32), None);
+    }
+
+    #[test]
+    fn every_list_maps_indexes_both_ways() {
+        distinct(EASING);
+        distinct(TRANSITION_KINDS);
+        distinct(SWIPE_DIRECTIONS);
+        distinct(SCROLL_DIRECTIONS);
+        distinct(SCROLL_REPEATS);
+        distinct(SCROLL_STARTS);
+        distinct(SCROLL_RETURNS);
+        distinct(PLACED_RUNS);
+        distinct(MEDIA_RUNS);
+        distinct(MEDIA_RETURNS);
+        distinct(BROWSER_RETURNS);
+        distinct(LINGERS);
+        distinct(LOG_DETAILS);
+    }
+
+    #[test]
+    fn log_details_follow_the_settings_order() {
+        for (i, d) in LogDetail::ALL.iter().enumerate() {
+            assert_eq!(LOG_DETAILS.index(*d), d.index());
+            assert_eq!(LOG_DETAILS.at(i as i32), Some(*d));
+        }
+    }
+
+    #[test]
+    fn transition_kinds_follow_the_scene_model_order() {
+        let kinds: Vec<_> = TRANSITION_KINDS.items().iter().map(|(k, _)| *k).collect();
+        assert_eq!(kinds, TransitionKind::ALL);
+    }
+
+    #[test]
+    fn lists_hold_every_stored_name() {
+        // A value the document format knows but a list leaves out could not be shown.
+        for name in ["linear", "ease-in-out"] {
+            let e = GlideEasing::parse(name).expect(name);
+            assert!(EASING.items().iter().any(|(v, _)| *v == e), "{name}");
+        }
+        for name in ["left", "right", "up", "down"] {
+            let d = SwipeDirection::parse(name).expect(name);
+            assert!(
+                SWIPE_DIRECTIONS.items().iter().any(|(v, _)| *v == d),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn indexes_the_window_used_before_stay() {
+        // Saved UI state and the .slint index checks (`transition-kind == 2` is Move)
+        // rely on these positions.
+        assert_eq!(TRANSITION_KINDS.index(TransitionKind::Move), 2);
+        assert_eq!(TRANSITION_KINDS.index(TransitionKind::Stinger), 5);
+        assert_eq!(EASING.index(GlideEasing::EaseInOut), 1);
+        assert_eq!(SCROLL_RETURNS.index(OnReturn::Continue), 1);
+        assert_eq!(SCROLL_DIRECTIONS.index(ScrollDirection::Down), 3);
+    }
+
+    #[test]
+    fn all_labels_are_collected() {
+        let all = all_labels();
+        assert!(all.contains(&"Ease in-out"));
+        assert!(all.contains(&"Stinger"));
+        assert!(all.contains(&"Start over"));
+    }
+
+    #[test]
+    fn window_files_take_the_lists_from_here() {
+        // ADR-0213 decision 6: a list the window shows is not written in `.slint` again.
+        let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let written = [
+            r#"[@tr("Linear"), @tr("Ease in-out")]"#,
+            r#"@tr("Cut"), @tr("Fade"), @tr("Move")"#,
+            r#"[@tr("Left"), @tr("Right"), @tr("Up"), @tr("Down")]"#,
+            r#"[@tr("Loop"), @tr("Once")]"#,
+            r#"[@tr("Inside"), @tr("Outside")]"#,
+            r#"[@tr("Start over"), @tr("Continue")]"#,
+            r#"@tr("While shown"), @tr("Only on air")"#,
+            r#"[@tr("Continue"), @tr("Reload")]"#,
+            r#"@tr("Resume where it stopped")"#,
+            r#"[@tr("Off"), @tr("5 s")"#,
+            r#"@tr("Errors only"), @tr("Warnings")"#,
+            r#"@tr("Rec. 709"), @tr("Rec. 601")"#,
+            r#"[@tr("Automatic"), @tr("Limited"), @tr("Full")]"#,
+            r#"@tr("Countdown"), @tr("Stopwatch")"#,
+            r#"[@tr("Left"), @tr("Centre"), @tr("Right")]"#,
+            r#"["1080x1920", "720x1280""#,
+        ];
+        let mut dirs = vec![ui];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).expect("ui folder").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path.extension().is_some_and(|e| e == "slint") {
+                    let text = std::fs::read_to_string(&path).expect("slint file");
+                    for list in written {
+                        assert!(!text.contains(list), "{} writes {list}", path.display());
+                    }
+                }
+            }
+        }
+    }
+}

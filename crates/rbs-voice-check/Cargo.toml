@@ -1,0 +1,21 @@
+[package]
+name = "rbs-voice-check"
+description = "Voice check for RBS: measures a recorded microphone and suggests its voice filters, proved by running them over the recording (ADR-0236)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Engine crates only: no adapter, no scene model, no host (ADR-0236 decision 5).
+rbs-core = { path = "../rbs-core" }
+# The BS.1770 meter (ADR-0092).
+rbs-audio = { path = "../rbs-audio" }
+# The voice filters' schemas and DSP, run offline over the recording (ADR-0130).
+rbs-audio-filters = { path = "../rbs-audio-filters" }
+rbs-params = { path = "../rbs-params" }
+
+[lints]
+workspace = true

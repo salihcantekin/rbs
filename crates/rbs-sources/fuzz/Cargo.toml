@@ -1,0 +1,39 @@
+# Fuzz targets for the guest source's untrusted input (spec `guest-source.md`, Tests;
+# ADR-0139 decision 16). Not a workspace member: `cargo fuzz` needs a nightly
+# toolchain. Run from this folder:
+#   cargo +nightly fuzz run param_sets -- -max_total_time=300
+#   cargo +nightly fuzz run worker_turn -- -max_total_time=300
+[package]
+name = "rbs-sources-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rbs-codec = { path = "../../rbs-codec" }
+rbs-core = { path = "../../rbs-core" }
+rbs-peer = { path = "../../rbs-peer" }
+rbs-sources = { path = ".." }
+
+[[bin]]
+name = "param_sets"
+path = "fuzz_targets/param_sets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "worker_turn"
+path = "fuzz_targets/worker_turn.rs"
+test = false
+doc = false
+bench = false
+
+# Kept out of the main workspace.
+[workspace]
+members = ["."]

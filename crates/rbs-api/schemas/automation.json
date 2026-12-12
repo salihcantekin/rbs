@@ -1,0 +1,549 @@
+{
+  "automation.field_options": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`automation.field_options` (protocol 1.132): the values this server offers now for\na trigger or condition setting whose field has `suggest`.",
+      "properties": {
+        "key": {
+          "description": "The setting key; its field has `suggest`.",
+          "type": "string"
+        },
+        "type": {
+          "description": "The trigger or condition type id, as `automation.types` lists it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "key"
+      ],
+      "title": "AutomationFieldOptions",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "SettingOption": {
+          "description": "An option of a choice.",
+          "properties": {
+            "key": {
+              "description": "What is stored.",
+              "type": "string"
+            },
+            "label": {
+              "description": "English label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "label"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`source.field_options`: the values this server offers now.",
+      "properties": {
+        "options": {
+          "description": "Each a stored value and its English label.",
+          "items": {
+            "$ref": "#/$defs/SettingOption"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "options"
+      ],
+      "title": "FieldOptionList",
+      "type": "object"
+    }
+  },
+  "automation.list": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "AutomationState": {
+          "description": "`automation.list` and `automation.changed`: the rules of the collection in use.",
+          "properties": {
+            "manual_hold_ms": {
+              "description": "After a scene change by hand, scene-switching rules wait this long.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "paused": {
+              "description": "Automation is paused: by `automation.pause`, or by the action limit.",
+              "type": "boolean"
+            },
+            "paused_by_limit": {
+              "description": "The action limit paused it (more than 20 actions in 10 s).",
+              "type": "boolean"
+            },
+            "rules": {
+              "description": "The rules, in list order.",
+              "items": {
+                "$ref": "#/$defs/RuleState"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "paused",
+            "manual_hold_ms",
+            "rules"
+          ],
+          "type": "object"
+        },
+        "RuleState": {
+          "description": "One rule and what happened to it.",
+          "properties": {
+            "last_error": {
+              "description": "Why its last run failed, if it did.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "last_run_ms": {
+              "description": "When its last run started, in milliseconds since the Unix epoch.",
+              "format": "uint64",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "last_skip": {
+              "description": "Why it last fired without running: `cooldown`, `running`, `live`,\n`manual_hold`, `conditions`, `priority`, `chain`, `paused` or `not_runnable`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "not_runnable": {
+              "description": "Why not, in one sentence.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rule": {
+              "additionalProperties": true,
+              "description": "The rule as stored, with its `id` and `author`.",
+              "type": "object"
+            },
+            "runnable": {
+              "description": "Whether it can run now.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rule",
+            "runnable"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A state query's answer: the data and the `seq` of each state key it includes, so a\nclient ignores events with an equal or lower `seq`.",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/AutomationState",
+          "description": "The state."
+        },
+        "seq": {
+          "additionalProperties": {
+            "format": "uint64",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "`seq` per state key included in `data`.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "seq",
+        "data"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    }
+  },
+  "automation.pause": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "automation.remove": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "A rule by id.",
+      "properties": {
+        "id": {
+          "description": "The rule's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "RuleRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "automation.resume": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "automation.run": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "A rule by id.",
+      "properties": {
+        "id": {
+          "description": "The rule's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "RuleRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "automation.set": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`automation.set`: adds a rule (no `id`, or `id` 0) or replaces the rule with its\n`id`. The author is the caller: a token's name, or this computer.",
+      "properties": {
+        "rule": {
+          "additionalProperties": true,
+          "description": "The rule: `name`, `enabled`, `trigger`, `conditions`, `actions`, `cooldown_ms`,\n`priority`, `not_while_live`. An `author` given here is ignored.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "rule"
+      ],
+      "title": "SetRule",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`automation.set`'s answer.",
+      "properties": {
+        "id": {
+          "description": "The rule's id (new for an added rule).",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "RuleSaved",
+      "type": "object"
+    }
+  },
+  "automation.set_enabled": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`automation.set_enabled`.",
+      "properties": {
+        "enabled": {
+          "description": "On or off.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The rule's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "enabled"
+      ],
+      "title": "SetRuleEnabled",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "automation.types": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "AutomationType": {
+          "description": "One type and its settings.",
+          "properties": {
+            "fields": {
+              "description": "Its settings.",
+              "items": {
+                "$ref": "#/$defs/SettingField"
+              },
+              "type": "array"
+            },
+            "id": {
+              "description": "Its id (`org.rbs.trigger.state`).",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its English name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "fields"
+          ],
+          "type": "object"
+        },
+        "SettingField": {
+          "description": "One setting of a document schema (`rbs-params` document fields).",
+          "properties": {
+            "default": {
+              "description": "The value when left out, as stored."
+            },
+            "help": {
+              "description": "One sentence shown with the control.",
+              "type": "string"
+            },
+            "hint": {
+              "description": "A text's form: `single_line`, `multi_line`, `path` or `url`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "key": {
+              "description": "Its key in `params`.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "`number`, `int`, `toggle`, `color`, `choice`, `host_choice`, `text`, `source`,\n`scene`, `scenes`, `sources`, `time_of_day` or `weekdays`.",
+              "type": "string"
+            },
+            "label": {
+              "description": "English label.",
+              "type": "string"
+            },
+            "list": {
+              "description": "A host choice's list id.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "max": {
+              "description": "Largest number.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max_len": {
+              "description": "Most characters of a text, or entries of a list.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "min": {
+              "description": "Smallest number.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "option": {
+              "description": "A source setting Reset source and Paste attributes change (protocol 1.130,\nADR-0133); absent (false) elsewhere.",
+              "type": "boolean"
+            },
+            "optional": {
+              "description": "May be left out (Automatic).",
+              "type": "boolean"
+            },
+            "options": {
+              "description": "A choice's options.",
+              "items": {
+                "$ref": "#/$defs/SettingOption"
+              },
+              "type": "array"
+            },
+            "pair": {
+              "description": "The source setting set or removed together with this one (protocol 1.130).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "Must be given.",
+              "type": "boolean"
+            },
+            "shown_when": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ShownWhen"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Shown only while the choice `key` holds the option `option`."
+            },
+            "suggest": {
+              "description": "The list a server offers for this setting: `source.field_options` for a source\nsetting (protocol 1.130), `automation.field_options` for a trigger or condition\nsetting (protocol 1.132).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unit": {
+              "description": "Shown after a number.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "label",
+            "kind"
+          ],
+          "type": "object"
+        },
+        "SettingOption": {
+          "description": "An option of a choice.",
+          "properties": {
+            "key": {
+              "description": "What is stored.",
+              "type": "string"
+            },
+            "label": {
+              "description": "English label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "label"
+          ],
+          "type": "object"
+        },
+        "ShownWhen": {
+          "description": "When a field is shown.",
+          "properties": {
+            "key": {
+              "description": "The choice field's key.",
+              "type": "string"
+            },
+            "option": {
+              "description": "The option's key.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "option"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`automation.types`: the registered trigger and condition types.",
+      "properties": {
+        "conditions": {
+          "description": "Condition types.",
+          "items": {
+            "$ref": "#/$defs/AutomationType"
+          },
+          "type": "array"
+        },
+        "triggers": {
+          "description": "Trigger types.",
+          "items": {
+            "$ref": "#/$defs/AutomationType"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "triggers",
+        "conditions"
+      ],
+      "title": "AutomationTypes",
+      "type": "object"
+    }
+  }
+}

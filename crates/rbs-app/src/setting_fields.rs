@@ -1,0 +1,475 @@
+//! The shared settings-field renderer's model (ADR-0213, ADR-0200 phase 2): turns a
+//! document schema as the control API describes it (`SettingField`, which
+//! `rbs_automation::describe::setting_field` makes from an `rbs-params` `DocField`)
+//! and the stored values (a JSON map, as a rule's `params` or a source's settings) into
+//! rows the `SettingFieldView` component draws, and applies the user's edits back to
+//! the map. Pure: the window supplies the scene, source and host lists.
+//!
+//! A type registered later (a plugin's trigger) needs no change here: every kind the
+//! schema has is drawn the same way.
+
+use rbs_api::request::SettingField;
+use serde_json::{Map, Value, json};
+
+/// The control a field gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    /// A number with its unit (`number`, `int`).
+    Number,
+    /// An on/off switch.
+    Toggle,
+    /// One of a list: a fixed choice, a scene, a source or a host list.
+    Choice,
+    /// A line of text (also a time of day and a colour, checked when saved).
+    Text,
+    /// Several of a list: scenes, sources or weekdays.
+    Picks,
+    /// A kind this build does not know: shown, not editable.
+    Unknown,
+}
+
+impl Control {
+    /// Its number in `SettingFieldData.control`.
+    pub fn code(self) -> i32 {
+        match self {
+            Control::Number => 0,
+            Control::Toggle => 1,
+            Control::Choice => 2,
+            Control::Text => 3,
+            Control::Picks => 4,
+            Control::Unknown => 5,
+        }
+    }
+}
+
+/// The lists a field may choose from.
+pub trait Lists {
+    /// `(id, name)` of each scene, in panel order.
+    fn scenes(&self) -> Vec<(u64, String)>;
+    /// `(id, name)` of each source.
+    fn sources(&self) -> Vec<(u64, String)>;
+    /// `(key, label)` of each option of the host's list `list`; empty while unknown.
+    fn host(&self, list: &str) -> Vec<(String, String)>;
+    /// `(value, label)` the server offers now for a field whose `suggest` is `list`
+    /// (`automation.field_options`, `source.field_options`); empty while unknown.
+    fn suggested(&self, list: &str) -> Vec<(String, String)> {
+        let _ = list;
+        Vec::new()
+    }
+}
+
+/// One field as drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    /// Its key.
+    pub key: String,
+    /// Its label.
+    pub label: String,
+    /// Its sentence of help; may be empty.
+    pub help: String,
+    /// The control.
+    pub control: Control,
+    /// A number's value, smallest and largest, and whether it is whole.
+    pub number: f64,
+    /// Smallest number.
+    pub min: f64,
+    /// Largest number.
+    pub max: f64,
+    /// Whole numbers only.
+    pub whole: bool,
+    /// Shown after a number.
+    pub unit: String,
+    /// A switch's state.
+    pub on: bool,
+    /// A choice's or a pick list's option labels.
+    pub options: Vec<String>,
+    /// The chosen option, -1 for none.
+    pub index: i32,
+    /// For a pick list: whether each option is picked.
+    pub picked: Vec<bool>,
+    /// A short pick list drawn side by side (weekdays).
+    pub across: bool,
+    /// A choice from a list that changes (scenes, sources, a host list): always a
+    /// dropdown, never side-by-side buttons.
+    pub dropdown: bool,
+    /// A text's value.
+    pub text: String,
+    /// What a choice shows while nothing is chosen ("Choose a scene").
+    pub placeholder: String,
+    /// A text's suggested values, as labels; picking one writes its value.
+    pub suggestions: Vec<String>,
+    /// The suggestion the text holds, -1 for none.
+    pub suggest_index: i32,
+    /// The suggestions' label ("Running apps") and what they show unpicked.
+    pub suggest_label: String,
+    /// What the suggestions show while none is picked ("Choose a running app").
+    pub suggest_placeholder: String,
+}
+
+/// An edit of one field.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    /// A number typed or stepped.
+    Number(f64),
+    /// A switch flipped.
+    Toggle(bool),
+    /// An option chosen by index; -1 clears an optional field.
+    Choose(i32),
+    /// Text accepted.
+    Text(String),
+    /// An option of a pick list turned on or off.
+    Pick(i32, bool),
+    /// A text's suggested value picked by index: the text becomes that value.
+    Suggest(i32),
+}
+
+/// The day keys of a weekdays field and their labels.
+const DAYS: [(&str, &str); 7] = [
+    ("mon", "Mon"),
+    ("tue", "Tue"),
+    ("wed", "Wed"),
+    ("thu", "Thu"),
+    ("fri", "Fri"),
+    ("sat", "Sat"),
+    ("sun", "Sun"),
+];
+
+/// The value a field has: the stored one, else its default.
+fn value<'a>(f: &'a SettingField, values: &'a Map<String, Value>) -> Option<&'a Value> {
+    values.get(&f.key).or(f.default.as_ref())
+}
+
+/// Whether a field is shown with these values (`shown_when`).
+pub fn shown(f: &SettingField, fields: &[SettingField], values: &Map<String, Value>) -> bool {
+    let Some(when) = &f.shown_when else {
+        return true;
+    };
+    let current = fields
+        .iter()
+        .find(|o| o.key == when.key)
+        .and_then(|o| value(o, values))
+        .and_then(Value::as_str);
+    current == Some(when.option.as_str())
+}
+
+/// `(key, label)` options of a choosing field, as stored keys.
+fn options(f: &SettingField, lists: &dyn Lists) -> Vec<(Value, String)> {
+    let ids = |l: Vec<(u64, String)>| l.into_iter().map(|(id, n)| (json!(id), n)).collect();
+    match f.kind.as_str() {
+        "choice" => f
+            .options
+            .iter()
+            .map(|o| (json!(o.key), o.label.clone()))
+            .collect(),
+        "scene" | "scenes" => ids(lists.scenes()),
+        "source" | "sources" => ids(lists.sources()),
+        "host_choice" => lists
+            .host(f.list.as_deref().unwrap_or_default())
+            .into_iter()
+            .map(|(k, l)| (json!(k), l))
+            .collect(),
+        "weekdays" => DAYS
+            .iter()
+            .map(|(k, l)| (json!(k), (*l).to_owned()))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn control(kind: &str) -> Control {
+    match kind {
+        "number" | "int" => Control::Number,
+        "toggle" => Control::Toggle,
+        "choice" | "scene" | "source" | "host_choice" => Control::Choice,
+        "text" | "time_of_day" | "color" => Control::Text,
+        "scenes" | "sources" | "weekdays" => Control::Picks,
+        _ => Control::Unknown,
+    }
+}
+
+/// The label and the unpicked text of a suggestion list.
+fn suggest_names(list: &str) -> (&'static str, &'static str) {
+    match list {
+        "running_apps" => ("Running apps", "Choose a running app"),
+        _ => ("Suggestions", "Choose"),
+    }
+}
+
+/// `(value, "Label (value)")` suggestions of a text field.
+fn suggestions(f: &SettingField, lists: &dyn Lists) -> Vec<(String, String)> {
+    match (control(&f.kind), f.suggest.as_deref()) {
+        (Control::Text, Some(list)) => lists
+            .suggested(list)
+            .into_iter()
+            .map(|(v, l)| {
+                let label = if l == v { l } else { format!("{l} ({v})") };
+                (v, label)
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn placeholder(kind: &str) -> &'static str {
+    match kind {
+        "scene" => "Choose a scene",
+        "source" => "Choose a source",
+        _ => "Choose",
+    }
+}
+
+/// The shown fields as rows, in schema order.
+pub fn rows(fields: &[SettingField], values: &Map<String, Value>, lists: &dyn Lists) -> Vec<Row> {
+    fields
+        .iter()
+        .filter(|f| shown(f, fields, values))
+        .map(|f| row(f, values, lists))
+        .collect()
+}
+
+fn row(f: &SettingField, values: &Map<String, Value>, lists: &dyn Lists) -> Row {
+    let v = value(f, values);
+    let opts = options(f, lists);
+    let control = control(&f.kind);
+    let (suggest_label, suggest_placeholder) =
+        suggest_names(f.suggest.as_deref().unwrap_or_default());
+    let suggested = suggestions(f, lists);
+    let index = match (control, v) {
+        (Control::Choice, Some(v)) => opts
+            .iter()
+            .position(|(k, _)| same(k, v))
+            .map_or(-1, |i| i32::try_from(i).unwrap_or(-1)),
+        _ => -1,
+    };
+    let picked = match (control, v.and_then(Value::as_array)) {
+        (Control::Picks, Some(list)) => opts
+            .iter()
+            .map(|(k, _)| list.iter().any(|x| same(k, x)))
+            .collect(),
+        (Control::Picks, None) => vec![false; opts.len()],
+        _ => Vec::new(),
+    };
+    Row {
+        key: f.key.clone(),
+        label: f.label.clone(),
+        help: f.help.clone(),
+        control,
+        number: v.and_then(Value::as_f64).unwrap_or(f.min.unwrap_or(0.0)),
+        min: f.min.unwrap_or(f64::MIN),
+        max: f.max.unwrap_or(f64::MAX),
+        whole: f.kind == "int",
+        unit: f.unit.clone(),
+        on: v.and_then(Value::as_bool).unwrap_or(false),
+        options: opts.into_iter().map(|(_, l)| l).collect(),
+        index,
+        picked,
+        across: f.kind == "weekdays",
+        dropdown: matches!(f.kind.as_str(), "scene" | "source" | "host_choice"),
+        text: v.and_then(Value::as_str).unwrap_or_default().to_owned(),
+        placeholder: placeholder(&f.kind).to_owned(),
+        suggest_index: suggested
+            .iter()
+            .position(|(s, _)| v.and_then(Value::as_str) == Some(s.as_str()))
+            .map_or(-1, |i| i32::try_from(i).unwrap_or(-1)),
+        suggestions: suggested.into_iter().map(|(_, l)| l).collect(),
+        suggest_label: suggest_label.to_owned(),
+        suggest_placeholder: suggest_placeholder.to_owned(),
+    }
+}
+
+/// Two stored values name the same option: ids compare as numbers.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a.as_u64(), b.as_u64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Applies `edit` to the field `key`. Returns false when the field or the option is
+/// not there (nothing changes).
+pub fn apply(
+    fields: &[SettingField],
+    values: &mut Map<String, Value>,
+    key: &str,
+    edit: Edit,
+    lists: &dyn Lists,
+) -> bool {
+    let Some(f) = fields.iter().find(|f| f.key == key) else {
+        return false;
+    };
+    let new = match edit {
+        Edit::Number(n) => {
+            let n = n.clamp(f.min.unwrap_or(f64::MIN), f.max.unwrap_or(f64::MAX));
+            if f.kind == "int" {
+                json!(n.round() as i64)
+            } else {
+                json!(n)
+            }
+        }
+        Edit::Toggle(on) => json!(on),
+        Edit::Text(t) => json!(t),
+        Edit::Suggest(i) => {
+            let list = suggestions(f, lists);
+            match usize::try_from(i)
+                .ok()
+                .and_then(|i| list.into_iter().nth(i))
+            {
+                Some((v, _)) => json!(v),
+                None => return false,
+            }
+        }
+        Edit::Choose(i) => {
+            let Ok(i) = usize::try_from(i) else {
+                values.remove(key);
+                return true;
+            };
+            match options(f, lists).into_iter().nth(i) {
+                Some((k, _)) => k,
+                None => return false,
+            }
+        }
+        Edit::Pick(i, on) => {
+            let opts = options(f, lists);
+            let Some((k, _)) = usize::try_from(i).ok().and_then(|i| opts.get(i)) else {
+                return false;
+            };
+            let mut list: Vec<Value> = value(f, values)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            list.retain(|x| !same(x, k));
+            if on {
+                list.push(k.clone());
+            }
+            // Keep the list order (weekdays Monday first).
+            list.sort_by_key(|x| opts.iter().position(|(o, _)| same(o, x)));
+            Value::Array(list)
+        }
+    };
+    values.insert(key.to_owned(), new);
+    true
+}
+
+/// The values a new part of this schema starts with: each default that has one.
+pub fn defaults(fields: &[SettingField]) -> Map<String, Value> {
+    fields
+        .iter()
+        .filter_map(|f| f.default.clone().map(|d| (f.key.clone(), d)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rbs_api::request::{SettingOption, ShownWhen};
+
+    struct L;
+
+    impl Lists for L {
+        fn scenes(&self) -> Vec<(u64, String)> {
+            vec![(3, "Game".into()), (7, "BRB".into())]
+        }
+        fn sources(&self) -> Vec<(u64, String)> {
+            vec![(1, "Mic".into())]
+        }
+        fn host(&self, _: &str) -> Vec<(String, String)> {
+            Vec::new()
+        }
+        fn suggested(&self, list: &str) -> Vec<(String, String)> {
+            match list {
+                "running_apps" => vec![("game.exe".into(), "Game".into())],
+                _ => Vec::new(),
+            }
+        }
+    }
+
+    fn field(key: &str, kind: &str) -> SettingField {
+        serde_json::from_value(json!({"key": key, "label": key, "kind": kind})).unwrap()
+    }
+
+    fn mode() -> SettingField {
+        let mut f = field("mode", "choice");
+        f.options = vec![
+            SettingOption {
+                key: "a".into(),
+                label: "A".into(),
+            },
+            SettingOption {
+                key: "b".into(),
+                label: "B".into(),
+            },
+        ];
+        f.default = Some(json!("a"));
+        f
+    }
+
+    #[test]
+    fn a_choice_shows_its_default_and_hides_fields_of_other_options() {
+        let mut only_b = field("at", "time_of_day");
+        only_b.shown_when = Some(ShownWhen {
+            key: "mode".into(),
+            option: "b".into(),
+        });
+        let fields = vec![mode(), only_b];
+        let mut values = Map::new();
+        let r = rows(&fields, &values, &L);
+        assert_eq!(r.len(), 1);
+        assert_eq!((r[0].control, r[0].index), (Control::Choice, 0));
+        assert!(apply(&fields, &mut values, "mode", Edit::Choose(1), &L));
+        assert_eq!(values["mode"], json!("b"));
+        assert_eq!(rows(&fields, &values, &L).len(), 2);
+    }
+
+    #[test]
+    fn a_scene_is_stored_by_id_and_cleared_by_minus_one() {
+        let fields = vec![field("scene", "scene")];
+        let mut values = Map::new();
+        assert_eq!(rows(&fields, &values, &L)[0].index, -1);
+        apply(&fields, &mut values, "scene", Edit::Choose(1), &L);
+        assert_eq!(values["scene"], json!(7));
+        assert_eq!(rows(&fields, &values, &L)[0].index, 1);
+        apply(&fields, &mut values, "scene", Edit::Choose(-1), &L);
+        assert!(values.is_empty());
+    }
+
+    #[test]
+    fn picks_keep_list_order_and_ints_are_whole_and_in_range() {
+        let mut n = field("hold", "int");
+        n.min = Some(0.0);
+        n.max = Some(10.0);
+        let fields = vec![field("days", "weekdays"), n];
+        let mut values = Map::new();
+        apply(&fields, &mut values, "days", Edit::Pick(4, true), &L);
+        apply(&fields, &mut values, "days", Edit::Pick(0, true), &L);
+        assert_eq!(values["days"], json!(["mon", "fri"]));
+        apply(&fields, &mut values, "days", Edit::Pick(4, false), &L);
+        assert_eq!(values["days"], json!(["mon"]));
+        apply(&fields, &mut values, "hold", Edit::Number(12.6), &L);
+        assert_eq!(values["hold"], json!(10));
+        let r = rows(&fields, &values, &L);
+        assert_eq!(
+            r[0].picked,
+            vec![true, false, false, false, false, false, false]
+        );
+    }
+
+    #[test]
+    fn a_suggestion_writes_its_value_into_the_text() {
+        let mut app = field("app", "text");
+        app.suggest = Some("running_apps".into());
+        let fields = vec![app, field("title", "text")];
+        let mut values = Map::new();
+        let r = rows(&fields, &values, &L);
+        assert_eq!(r[0].suggestions, vec!["Game (game.exe)".to_owned()]);
+        assert_eq!(
+            (r[0].suggest_label.as_str(), r[0].suggest_index),
+            ("Running apps", -1)
+        );
+        assert!(r[1].suggestions.is_empty());
+        assert!(apply(&fields, &mut values, "app", Edit::Suggest(0), &L));
+        assert_eq!(values["app"], json!("game.exe"));
+        assert!(!apply(&fields, &mut values, "app", Edit::Suggest(3), &L));
+        let r = rows(&fields, &values, &L);
+        assert_eq!((r[0].text.as_str(), r[0].suggest_index), ("game.exe", 0));
+    }
+}

@@ -1,0 +1,68 @@
+//! The option lists the window shows, set once on the `Studio` global from
+//! `rbs_app::option_lists` and the source settings schemas (ADR-0213 decisions 6
+//! and 7).
+
+use rbs_app::option_lists::{
+    self, EASING, SCROLL_DIRECTIONS, SCROLL_REPEATS, SCROLL_RETURNS, SCROLL_STARTS,
+    SWIPE_DIRECTIONS, TRANSITION_KINDS,
+};
+use slint::{ModelRc, SharedString};
+
+use super::strings;
+use crate::ui::Globals;
+
+/// The option lists from `rbs_app::option_lists` (ADR-0213 decision 7), once per window.
+pub(super) fn attach_option_lists(g: &Globals<'_>) {
+    let labels = |l: &mut dyn Iterator<Item = &'static str>| strings(l.map(str::to_owned));
+    g.set_easing_options(labels(&mut EASING.labels()));
+    g.set_transition_kind_options(labels(&mut TRANSITION_KINDS.labels()));
+    g.set_swipe_direction_options(labels(&mut SWIPE_DIRECTIONS.labels()));
+    g.set_scroll_direction_options(labels(&mut SCROLL_DIRECTIONS.labels()));
+    g.set_scroll_repeat_options(labels(&mut SCROLL_REPEATS.labels()));
+    g.set_scroll_start_options(labels(&mut SCROLL_STARTS.labels()));
+    g.set_scroll_return_options(labels(&mut SCROLL_RETURNS.labels()));
+    g.set_placed_run_options(labels(&mut option_lists::PLACED_RUNS.labels()));
+    g.set_media_run_options(labels(&mut option_lists::MEDIA_RUNS.labels()));
+    g.set_media_return_options(labels(&mut option_lists::MEDIA_RETURNS.labels()));
+    g.set_browser_return_options(labels(&mut option_lists::BROWSER_RETURNS.labels()));
+    g.set_linger_options(labels(&mut option_lists::LINGERS.labels()));
+    g.set_vertical_size_options(labels(
+        &mut option_lists::VERTICAL_SIZES
+            .labels()
+            .chain([option_lists::CUSTOM_SIZE]),
+    ));
+    g.set_log_detail_options(labels(&mut option_lists::LOG_DETAILS.labels()));
+    g.set_log_area_options(labels(
+        &mut std::iter::once(option_lists::LOG_AREA_SAME).chain(option_lists::LOG_DETAILS.labels()),
+    ));
+    // A camera's colour choices come from its settings schema (ADR-0213).
+    let choice = |c| labels(&mut rbs_sources::schema::choice_labels(c).into_iter());
+    g.set_color_matrix_options(choice(rbs_sources::schema::COLOR_MATRICES));
+    g.set_color_range_options(choice(rbs_sources::schema::COLOR_RANGES));
+    // A text's kinds and alignments, labels and stored names (ADR-0213 step d).
+    let names = |l: &'static [(&'static str, &'static str)]| {
+        (
+            labels(&mut l.iter().map(|(_, label)| *label)),
+            labels(&mut l.iter().map(|(name, _)| *name)),
+        )
+    };
+    g.set_text_kind_options(names(rbs_sources::text::KINDS).0);
+    let (align_labels, align_values) = names(rbs_sources::text::ALIGNS);
+    g.set_text_align_options(align_labels);
+    g.set_text_align_values(align_values);
+}
+
+/// A scene's own transition choices: "Default (<the collection's kind>)", then the kinds.
+pub(super) fn scene_transition_options(
+    collection: rbs_scene::TransitionKind,
+) -> ModelRc<SharedString> {
+    let default = TRANSITION_KINDS
+        .items()
+        .iter()
+        .find(|(k, _)| *k == collection)
+        .map_or("Move", |(_, l)| *l);
+    strings(
+        std::iter::once(format!("Default ({default})"))
+            .chain(TRANSITION_KINDS.labels().map(str::to_owned)),
+    )
+}

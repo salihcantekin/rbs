@@ -1,0 +1,26 @@
+{
+  "screenshot.take": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The answer of `screenshot.take` (protocol 1.120): where the picture will be.\n\nThe answer comes once the capture is requested; the file is written a moment\nlater on a worker, so a client that needs the file waits for it to appear. A\ncapture that fails afterwards is shown in the app and logged, and leaves no file.",
+      "properties": {
+        "path": {
+          "description": "The absolute path of the PNG file, in the recording folder.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "ScreenshotTaken",
+      "type": "object"
+    }
+  }
+}

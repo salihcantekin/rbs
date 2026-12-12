@@ -1,0 +1,195 @@
+// The replay buffer (ADR-0088): Settings › Recording › Replay buffer, and the Live
+// controls' two buttons. Rust (`replay_page`) pushes state into the `ReplayBuffer`
+// global and handles its callbacks; every text it pushes comes from
+// `rbs_app::replay_settings` and the host's state.
+import { Theme, Tokens } from "tokens.slint";
+import { StatusLine, Button, Select, Slider, TextField, Toggle, ValueReadout, SettingRow } from "components.slint";
+import { SettingsCard, SettingsStatus } from "settings.slint";
+import { ReplayBuffer, IconName } from "base/types.slint";
+export { ReplayBuffer }
+
+export component ReplaySettings inherits Rectangle {
+    // The pointer's position while a drag runs. The knob follows it; the stored
+    // length is the stepped value, applied when the pointer is released.
+    property <float> drag: -1;
+    form := VerticalLayout {
+        alignment: start;
+        SettingsCard {
+            title: @tr("Replay buffer");
+            id: "settings.recording.replay";
+            description: @tr("Keeps the last minutes of the program in memory. Nothing is written to disk until you press Save replay clip, here, in Live controls or in the Output menu. Off until you arm it.");
+            SettingRow {
+                find: "replay.arm";
+                divider: false;
+                label: @tr("Keep the past");
+                summary: @tr("Keeps the last minutes ready to save");
+                hint: @tr("Armed, the buffer encodes the program like your recordings and keeps only the newest part. It uses memory and a second encode while it runs.");
+                enabled: ReplayBuffer.can-arm;
+                fill: false;
+                Toggle {
+                    label: @tr("Keep the past");
+                    checked: ReplayBuffer.armed;
+                    enabled: ReplayBuffer.can-arm;
+                    toggled(on) => { ReplayBuffer.toggle(on); }
+                }
+            }
+            SettingsStatus {
+                text: ReplayBuffer.status;
+                tone: ReplayBuffer.tone;
+            }
+            if ReplayBuffer.armed: SettingRow {
+                find: "replay.save";
+                label: @tr("Save replay clip");
+                summary: @tr("Writes the kept past to a file in the folder below");
+                fill: false;
+                Button {
+                    lead: IconName.export;
+                    text: @tr("Save replay clip");
+                    enabled: ReplayBuffer.can-save;
+                    clicked => { ReplayBuffer.save(); }
+                }
+            }
+            if ReplayBuffer.saved-name != "": SettingsStatus {
+                text: @tr("Clip saved: {}", ReplayBuffer.saved-name);
+                tone: 1;
+            }
+            if ReplayBuffer.saved-error != "": SettingsStatus {
+                text: ReplayBuffer.saved-error;
+                tone: 2;
+            }
+            SettingRow {
+                find: "replay.length";
+                label: @tr("Length");
+                summary: @tr("How much past to keep");
+                hint: @tr("How much past to keep, 10 seconds to 30 minutes. Changes apply the next time the buffer is armed.");
+                changed: ReplayBuffer.length-changed;
+                default-text: ReplayBuffer.length-default-text;
+                reset => { root.drag = -1; ReplayBuffer.reset-length(); }
+                Slider {
+                    horizontal-stretch: 1;
+                    label: @tr("Length");
+                    value: root.drag >= 0 ? root.drag : ReplayBuffer.length;
+                    value-text: ReplayBuffer.length-text;
+                    moved(v) => { root.drag = v; ReplayBuffer.length-moved(v); }
+                    released => { ReplayBuffer.length-released(); root.drag = -1; }
+                    cancelled => { root.drag = -1; }
+                    reset => { root.drag = -1; ReplayBuffer.reset-length(); }
+                }
+                ValueReadout { text: ReplayBuffer.length-text; }
+            }
+            SettingRow {
+                find: "replay.memory-limit";
+                label: @tr("Memory limit");
+                help: ReplayBuffer.estimate;
+                changed: ReplayBuffer.memory-default >= 0 && ReplayBuffer.memory != ReplayBuffer.memory-default;
+                default-text: ReplayBuffer.memory-default >= 0 ? ReplayBuffer.memories[ReplayBuffer.memory-default] : "";
+                reset => { ReplayBuffer.set-memory(ReplayBuffer.memory-default); }
+                fill: false;
+                Select {
+                    label: @tr("Memory limit");
+                    options: ReplayBuffer.memories;
+                    index: ReplayBuffer.memory;
+                    selected(i) => { ReplayBuffer.set-memory(i); }
+                }
+            }
+            SettingRow {
+                find: "replay.sound";
+                label: @tr("Include sound");
+                summary: @tr("Keeps the program's audio with the picture");
+                fill: false;
+                Toggle {
+                    label: @tr("Include sound");
+                    checked: ReplayBuffer.audio;
+                    toggled(on) => { ReplayBuffer.set-audio(on); }
+                }
+            }
+            SettingRow {
+                find: "replay.arm-at-start";
+                label: @tr("Arm when RBS starts");
+                summary: @tr("Starts as soon as the studio is ready");
+                fill: false;
+                Toggle {
+                    label: @tr("Arm when RBS starts");
+                    checked: ReplayBuffer.arm-on-start;
+                    toggled(on) => { ReplayBuffer.set-arm-on-start(on); }
+                }
+            }
+            SettingRow {
+                find: "replay.folder";
+                label: @tr("Folder");
+                summary: @tr("Where Save replay clip writes its files");
+                hint: @tr("Clips are named by date and time; a file is never replaced. Empty uses the recording folder.");
+                control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+                folder := TextField {
+                    label: @tr("Folder");
+                    text: ReplayBuffer.folder;
+                    accepted(t) => { ReplayBuffer.set-folder(t); }
+                }
+            }
+            if ReplayBuffer.problem != "": SettingsStatus {
+                text: ReplayBuffer.problem;
+                tone: 2;
+            }
+        }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+    property <int> folder-serial: ReplayBuffer.folder-serial;
+    changed folder-serial => { folder.text = ReplayBuffer.folder; }
+}
+
+// Live controls: arm or disarm the buffer, and save a clip. Two icon buttons, then the
+// state in words and the last clip (U4: state in words).
+export component ReplayControls inherits VerticalLayout {
+    spacing: Tokens.space-1;
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+        Button {
+            lead: IconName.refresh;
+            text: ReplayBuffer.armed ? @tr("Disarm replay buffer") : @tr("Arm replay buffer");
+            kind: ReplayBuffer.armed ? "secondary" : "ghost";
+            enabled: ReplayBuffer.can-arm;
+            clicked => { ReplayBuffer.toggle(!ReplayBuffer.armed); }
+        }
+        if ReplayBuffer.armed: Button {
+            lead: IconName.export;
+            text: @tr("Save replay clip");
+            enabled: ReplayBuffer.can-save;
+            clicked => { ReplayBuffer.save(); }
+        }
+    }
+    if ReplayBuffer.armed: Text {
+        text: ReplayBuffer.status;
+        color: Theme.text-secondary;
+        font-size: Tokens.type-body-size;
+        wrap: word-wrap;
+    }
+    // Arming writes nothing: say what makes a file (U4).
+    if ReplayBuffer.armed && ReplayBuffer.saved-name == "": Text {
+        text: @tr("Nothing is written until you save a clip.");
+        color: Theme.text-secondary;
+        font-size: Tokens.type-body-size;
+        wrap: word-wrap;
+    }
+    if ReplayBuffer.saved-error != "": StatusLine { tone: 3; text: ReplayBuffer.saved-error; }
+    if ReplayBuffer.saved-name != "": HorizontalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Clip saved: {}", ReplayBuffer.saved-name);
+            color: Theme.text-secondary;
+            font-size: Tokens.type-body-size;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+        Button {
+            lead: IconName.folder;
+            horizontal-stretch: 0;
+            text: @tr("Show in folder");
+            kind: "ghost";
+            dense: true;
+            clicked => { ReplayBuffer.show-saved(); }
+        }
+    }
+}

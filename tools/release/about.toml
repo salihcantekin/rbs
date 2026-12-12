@@ -1,0 +1,36 @@
+# cargo-about configuration for THIRD_PARTY_LICENSES.txt (release workflow).
+# Run: cargo about generate --workspace -c tools/release/about.toml tools/release/third-party-licenses.hbs
+# The accepted list mirrors the [licenses] allow list in deny.toml; keep them in step.
+accepted = [
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "GPL-2.0-or-later",
+    "LGPL-2.1-only",
+    "LGPL-3.0-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-or-later",
+    "MPL-2.0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "bzip2-1.0.6",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "BSL-1.0",
+    "0BSD",
+    "CDLA-Permissive-2.0",
+    "CC0-1.0",
+]
+
+# Only what ships in the download: no dev-dependencies or build tools.
+ignore-dev-dependencies = true
+ignore-build-dependencies = true
+# Workspace crates are RBS itself (publish = false); they are under LICENSE.
+private = { ignore = true }
+# Crates of every download platform, not only the machine that runs this.
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"]

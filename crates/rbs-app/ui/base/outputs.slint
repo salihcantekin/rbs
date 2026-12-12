@@ -1,0 +1,308 @@
+// Recording, streaming and the other outputs: their state, the toolbar and
+// Outputs controls, markers, the Output settings pages, stream destinations and the
+// virtual camera button.
+// Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
+import { DestinationRow, EncoderData, SizeBand } from "types.slint";
+
+export global Outputs {
+    // Something goes out (a recording or a stream): edits to what is on air show at once.
+    out property <bool> on-air: self.rec-state != 0 || self.st-state != 0;
+    // The marked sources by name, for Settings › Recording; empty when none.
+    in property <string> rec-separate-names;
+    // What they write ("1 video · 1 image · 1 sound"), how many video files that is,
+    // and how many a take writes (ADR-0087 interim limit).
+    in property <string> rec-separate-counts;
+    in property <int> rec-separate-videos;
+    in property <int> rec-separate-limit;
+    // The output profile's Separate files switch (ADR-0086 decision 4).
+    in property <bool> rec-separate-on;
+    callback set-separate-files(bool);
+    // The running recording's separate files in words, for the Outputs card; empty
+    // when it writes one file.
+    in property <string> out-separate;
+    // Markers (ADR-0089 decision 10): the running recording's manual markers, whether
+    // its marker controls show (it writes an editor project), and the notice of the
+    // marker just added ("Marker 3 at 0:12:31"; empty: none).
+    in property <int> rec-markers;
+    in property <bool> rec-markers-shown;
+    in property <string> marker-note;
+    in property <int> marker-generation;
+    callback add-marker();
+    callback undo-marker();
+    callback dismiss-marker();
+    // Pause (ADR-0124): a recording runs that Pause applies to, and every running
+    // recording is paused (Pause reads Resume).
+    in property <bool> rec-pausable;
+    in property <bool> rec-paused;
+    callback pause-recording();
+    // Hold (ADR-0124): a stream is live that Hold applies to, and every live stream
+    // is on hold (Hold reads Resume stream).
+    in property <bool> st-holdable;
+    in property <bool> st-held;
+    callback hold-stream();
+
+    // Recording: 0 off, 1 starting, 2 recording, 3 stopping.
+    in property <int> rec-state;
+    // The file being recorded (name only).
+    in property <string> rec-file;
+    // The last recording's outcome or why one did not start; `rec-note-bad` marks a problem.
+    // Minutes of disk left for the running recordings; -1 when not known (ADR-0226).
+    in property <int> disk-left-min: -1;
+    in property <string> rec-note;
+    in property <bool> rec-note-bad;
+    // Why this system cannot record; empty when it can.
+    in property <string> rec-unavailable;
+    callback record();
+    callback stop-recording();
+
+    // The canvas whose settings the Recording and Stream sections show (ADR-0093
+    // decision 6): 0 main, 1 vertical. The selector is shown only while the vertical
+    // canvas exists (`settings-canvases` has two entries).
+    in property <[string]> settings-canvases;
+    in property <int> settings-canvas;
+    callback set-settings-canvas(int);
+    // The picked canvas's recording, and its stream, do not run: its settings can change.
+    in property <bool> rec-form-idle: true;
+    in property <bool> st-form-idle: true;
+    // The vertical canvas has no recording settings of its own yet: it uses the main ones.
+    in property <bool> out-uses-main;
+
+    // Output settings of the next recording.
+    in-out property <string> out-folder;
+    // Bumped by Rust when `out-folder` is set from outside the field.
+    in-out property <int> out-folder-serial;
+    // 0 video, 1 audio. The container menu lists that category.
+    in property <int> out-media;
+    in property <[string]> out-containers;
+    in property <int> out-container;
+    // WAV or FLAC: the Encoding card shows the sample width and hides the picture settings.
+    in property <bool> out-audio-only;
+    // FLAC: the width row is 16-bit and 24-bit. WAV keeps 32-bit float.
+    in property <bool> out-flac;
+    in property <[string]> out-pcm-widths;
+    in property <int> out-bit-depth;
+    // The default sample width as an index into out-pcm-widths.
+    in property <int> out-bit-depth-default;
+    // Audio tracks (ADR-0170 decision 11): Master and each track of the main canvas,
+    // and whether the recording writes each; empty while the canvas has no track or
+    // the Settings show the vertical canvas. `out-one-track`: the format (WAV, FLAC)
+    // writes one track, so choosing one replaces the other.
+    in property <[string]> out-tracks;
+    in property <[bool]> out-tracks-on;
+    in property <bool> out-one-track;
+    callback set-audio-track(int, bool);
+    // The stream's audio (ADR-0170 decision 3): the same list, and the one it sends.
+    in property <[string]> st-audio-buses;
+    in property <int> st-audio-bus;
+    callback set-stream-audio(int);
+    // The main recording is audio only, so Record works with no video encoder.
+    in property <bool> rec-audio-only;
+    // The vertical canvas's next recording is audio only.
+    in property <bool> vertical-audio-only;
+    // The Record button names audio: idle follows the profile, a running file follows
+    // the file that started.
+    in property <bool> rec-button-audio;
+    // Output size of the next recording (ADR-0102): a switch, then nested frames.
+    in property <bool> out-same;
+    in property <bool> out-portrait;
+    in property <[SizeBand]> out-bands;
+    in property <[SizeBand]> out-extras;
+    in property <int> out-choice;
+    in property <string> out-value;
+    // The long side the field shows: the stored size, or the canvas when it is the same.
+    in property <int> out-long;
+    // The recording's encoder fields.
+    in property <EncoderData> out-enc;
+    // A problem with the settings or their file; empty when none.
+    in property <string> out-note;
+    callback set-folder(string);
+    callback set-media(int);
+    callback set-container(int);
+    callback set-bit-depth(int);
+    // Markers and project (ADR-0089 decisions 3, 4 and 10; ADR-0124 decision 10):
+    // the editor project (0 off, 1 FCP7 XML, 2 FCPXML), the marker lead in seconds
+    // and the automatic marker switches (0 scenes, 1 stream, 2 pauses).
+    in property <int> rec-project;
+    in property <float> rec-marker-lead;
+    in property <bool> rec-marker-scenes;
+    in property <bool> rec-marker-stream;
+    in property <bool> rec-marker-pauses;
+    callback set-editor-project(int);
+    callback set-marker-lead(float);
+    callback set-marker-option(int /* which */, bool);
+    // An Output size chip of an output (0 recording, 1 stream) was picked.
+    callback set-output-size(int /* output */, int /* index */);
+    // A long side was typed for that output. The short side follows the canvas.
+    callback set-output-long-side(int /* output */, float);
+    // Same as canvas was turned on or off for that output.
+    callback set-output-same(int /* output */, bool);
+    // An encoder field of an output (0 recording, 1 stream) was picked: `field` is an
+    // `EncoderFields` code, `value` the picked index (padding: 0 off, 1 on).
+    callback set-encoding(int /* output */, int /* field */, int /* value */);
+    // One line: format, encoder, bitrates and folder of the next recording.
+    in property <string> out-summary;
+
+    // Streaming (Live controls, Settings > Stream): 0 off, 1 starting, 2 live, 3 ending.
+    in property <int> st-state;
+    // Live and connected: the program reaches the server.
+    in property <bool> st-connected;
+    // The stream's state or last outcome in words, for Live controls; `st-bad` marks a
+    // problem.
+    in property <string> st-text;
+    in property <bool> st-bad;
+    // No server or stream key yet: Live controls offer "Stream settings".
+    in property <bool> st-needs-setup;
+    callback go-live();
+    callback end-stream();
+
+    // The virtual camera in Live controls (ADR-0066 decision 12): shown where this
+    // platform has one; `vcam-can` while it is added (or sends) and the studio runs.
+    // End stream ends the vertical stream too ("Main + vertical", ADR-0111): the
+    // question names both.
+    in property <bool> st-end-both;
+    in property <bool> vcam-shown;
+    in property <bool> vcam-can;
+    in property <bool> vcam-on;
+    // Its state in words under the button; empty when the button says enough.
+    in property <string> vcam-text;
+    // Start (true) or stop sending.
+    callback vcam-toggle(bool);
+    // Opens the Settings window at its Stream section.
+    callback open-stream-settings();
+    // Stream settings: the server URL field's text, bumped serial when Rust sets it.
+    in property <string> st-server;
+    in property <int> st-server-serial;
+    // Whether a key is saved, and where keys are kept (the hint).
+    in property <bool> st-key-saved;
+    in property <string> st-key-place;
+    // Bumped when a key was saved or removed: the key field is emptied.
+    in property <int> st-key-serial;
+    in property <bool> st-reconnect;
+    // "Record when the stream starts", and what it costs (shown while it is on).
+    in property <bool> st-auto-record;
+    in property <string> st-auto-record-note;
+    // "While on hold": 0 Last frame, 1 Black, 2 A scene (ADR-0124). With a scene, the
+    // canvas's scenes, the one chosen (-1: none yet) and whether its sound goes out.
+    in property <int> st-hold-picture;
+    in property <[string]> st-hold-scenes;
+    in property <int> st-hold-scene: -1;
+    in property <bool> st-hold-sound-scene;
+    // The Stream card's notice while a scene hold fell back ("" otherwise).
+    in property <string> st-hold-note;
+    // The server is srt://: the latency field shows.
+    in property <bool> st-srt;
+    in property <[string]> st-latencies;
+    in property <int> st-latency;
+    in property <EncoderData> st-enc;
+    // Output size of the next stream (ADR-0102): a switch, then nested frames.
+    in property <bool> st-same;
+    in property <[SizeBand]> st-bands;
+    in property <[SizeBand]> st-extras;
+    in property <int> st-choice;
+    in property <string> st-value;
+    in property <int> st-long;
+    // A problem with the stream settings, the key or their file; empty when none.
+    in property <string> st-note;
+    // One line: protocol, server, encoder and bitrates of the next stream.
+    in property <string> st-summary;
+    // The Outputs panel's labelled rows (recording, then stream).
+    in property <string> out-kind;
+    in property <string> out-encoder-name;
+    in property <string> out-video-line;
+    in property <string> out-audio-line;
+    in property <string> out-where;
+    in property <string> st-kind;
+    in property <string> st-where;
+    in property <string> st-encoder-name;
+    in property <string> st-video-line;
+    in property <string> st-audio-line;
+    callback set-server(string);
+    // The server field changed but is not confirmed yet: confirmed when Settings
+    // closes or Go live is pressed.
+    callback server-edited(string);
+    callback save-key(string);
+    callback remove-key();
+    callback set-reconnect(bool);
+    callback set-auto-record(bool);
+    callback set-hold-picture(int);
+    callback set-hold-scene(int);
+    callback set-hold-sound(int);
+    callback set-latency(int);
+    // The Destinations card (ADR-0127 decision 17): the picked canvas's destinations,
+    // the first one first; "3 of 6"; whether one can be added and the list changed
+    // (not while that canvas streams); the upload Go live needs and service limit
+    // warnings (one per line), "" when none.
+    in property <[DestinationRow]> st-dests;
+    in property <string> st-dest-count;
+    // "Go live sends to all 3 at the same time." while more than one is on; else "".
+    in property <string> st-dest-together;
+    // How many listed destinations are on, and whether streaming is available on the
+    // picked canvas (ADR-0148 decision 1) or its stream runs: the cards that belong to
+    // a stream show only then.
+    in property <int> st-dest-on-count;
+    in property <bool> st-available: true;
+    // Either canvas shows stream items (ADR-0148 decision 8): Recording's "Mark stream
+    // start and end" shows only then.
+    in property <bool> st-streaming: true;
+    // The main canvas shows stream items: Live controls' Go live shows only then.
+    in property <bool> st-main-shows: true;
+    in property <bool> st-dest-can-add;
+    in property <bool> st-dest-editable: true;
+    in property <string> st-dest-upload;
+    in property <string> st-dest-warnings;
+    // Its inline editor, while open: a copy written on Save. The text fields show what
+    // Rust set last, re-read when the serial changes.
+    in property <bool> st-ed-open;
+    in property <bool> st-ed-new;
+    // The first destination: its server and key are the stream settings'.
+    in property <bool> st-ed-first;
+    in property <string> st-ed-title;
+    in property <[string]> st-ed-services;
+    in property <int> st-ed-service;
+    in property <string> st-ed-name;
+    in property <string> st-ed-server;
+    in property <int> st-ed-serial;
+    in property <string> st-ed-server-help;
+    in property <string> st-ed-key-help;
+    in property <bool> st-ed-key-saved;
+    in property <bool> st-ed-own;
+    in property <bool> st-ed-reconnect;
+    in property <string> st-ed-problem;
+    in property <EncoderData> st-ed-enc;
+    callback dest-set-enabled(int /* id */, bool);
+    callback dest-edit(int /* id */);
+    callback dest-add();
+    callback dest-set-service(int);
+    callback dest-set-name(string);
+    callback dest-set-server(string);
+    callback dest-save-key(string);
+    callback dest-remove-key();
+    callback dest-set-own(bool);
+    callback dest-set-reconnect(bool);
+    callback dest-save();
+    callback dest-cancel();
+    callback dest-remove();
+    callback dest-remove-id(int /* id */);
+
+    // The canvas (Settings, Video): tiles for the current orientation, the one in
+    // use (-1 when the size matches none), the fields, and "W × H" for the status bar.
+    in property <[SizeBand]> canvas-bands;
+    in property <[SizeBand]> canvas-extras;
+    in property <int> canvas-choice;
+    in property <string> canvas-value;
+    in property <int> canvas-width;
+    in property <int> canvas-height;
+    in property <bool> canvas-portrait;
+    in property <string> canvas-label;
+    in property <[string]> canvas-rates;
+    in property <int> canvas-rate;
+    // The default frame rate as an index into canvas-rates.
+    in property <int> canvas-rate-default;
+    // The studio restarts with a new canvas; true until it runs again.
+    in property <bool> canvas-restarting;
+    // A problem with the canvas or its file; empty when none.
+    in property <string> canvas-note;
+    callback set-canvas-sides(float, float);
+    callback set-canvas-portrait(bool);
+    callback set-canvas-rate(int);
+}

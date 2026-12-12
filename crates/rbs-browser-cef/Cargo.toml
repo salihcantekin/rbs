@@ -1,0 +1,67 @@
+[package]
+name = "rbs-browser-cef"
+description = "CEF browser helper executable (ADR-0109, ADR-0132). Built outside the workspace so no workspace command downloads CEF."
+version = "0.1.0-beta.1"
+edition = "2024"
+rust-version = "1.87"
+repository = "https://github.com/salihcantekin/rbs"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Its own workspace and lock file (ADR-0132 decision 1). Build with
+# `cargo build --release --manifest-path crates/rbs-browser-cef/Cargo.toml`.
+[workspace]
+
+[[bin]]
+name = "rbs-browser-cef"
+path = "src/main.rs"
+
+# macOS runs the renderer, GPU and utility processes from helper apps inside the
+# bundle; Linux and Windows reuse the main executable.
+[[bin]]
+name = "rbs-browser-cef-helper"
+path = "src/bin/helper.rs"
+
+[package.metadata.cef.bundle]
+helper_name = "rbs-browser-cef-helper"
+
+[dependencies]
+# The pin is exact: the CEF version lives in the crate version (cef-pin.toml).
+cef = { version = "=156.6.0" }
+rbs-browser-ipc = { path = "../rbs-browser-ipc" }
+rbs-browser-shm = { path = "../rbs-browser-shm" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.3"
+objc2-foundation = { version = "0.3.2", features = ["NSArray"] }
+# The GPU page path (ADR-0167): the surface handover, IOSurfaces and the Metal copy.
+rbs-mach = { path = "../rbs-mach" }
+block2 = "0.6"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2-core-foundation"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "block2", "MTLAllocation", "MTLDevice", "MTLPixelFormat", "MTLResource", "MTLTexture", "MTLCommandQueue", "MTLCommandBuffer", "MTLCommandEncoder", "MTLBlitCommandEncoder", "MTLTypes", "objc2-io-surface"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSResponder", "NSEvent", "NSRunningApplication"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+undocumented_unsafe_blocks = "deny"
+
+[profile.release]
+strip = "debuginfo"
+
+# Same fast device-test profile as the main workspace (`tools/dev/build.sh --fast`).
+[profile.devrel]
+inherits = "release"

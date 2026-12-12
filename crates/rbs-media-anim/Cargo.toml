@@ -1,0 +1,29 @@
+[package]
+name = "rbs-media-anim"
+description = "Media-file decoder adapter for animated pictures: GIF, APNG and animated WebP in pure Rust (ADR-0108 decision 4)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-media-decode = { path = "../rbs-media-decode" }
+# The kept frames are shared `Bytes`, the payload type of `Picture::shared`.
+bytes = "1.9"
+# Pure-Rust decoders, already in the workspace lock through other crates.
+gif = "0.14"
+png = "0.18"
+image-webp = "0.2"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "loop_pass"
+harness = false

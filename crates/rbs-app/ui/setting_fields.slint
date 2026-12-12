@@ -1,0 +1,150 @@
+// The shared settings-field renderer (ADR-0213, ADR-0200 phase 2): one field of a
+// document schema (`SettingFieldData`, made by `rbs_app::setting_fields` from an
+// `rbs-params` schema as the control API describes it) drawn with library components
+// in the usual setting row. Any schema's fields are drawn the same way, so a type a
+// plugin registers later needs no new UI. The owner wires the edit callbacks.
+import { Theme, Tokens } from "tokens.slint";
+import { Checkbox, NumberField, Slider, ValueReadout, Select, SegmentedControl, SettingRow, TextField, Toggle, SettingValue } from "components.slint";
+import { SettingBlock } from "settings.slint";
+import { SettingFieldData } from "base/types.slint";
+
+export component SettingFieldView inherits VerticalLayout {
+    in property <SettingFieldData> data;
+    // What the field belongs to, for the controls' accessible names ("Scene of Switch
+    // scene").
+    in property <string> owner;
+    in property <bool> divider: true;
+    callback number(float);
+    callback toggled(bool);
+    callback chose(int);
+    // Text as typed (each edit), so Save takes it without Return.
+    callback text(string);
+    callback picked(int /* option */, bool);
+    // A text's suggestion picked (`data.suggestions`): its value replaces the text.
+    callback suggested(int);
+    property <string> name: root.owner == "" ? data.label : @tr("{} of {}", data.label, root.owner);
+    // A number with both ends known is a slider with its value beside it (a trackbar
+    // is steadier than a stepper for a level); an open-ended one is a number field.
+    property <bool> bounded: data.max > data.min && data.max - data.min < 100000;
+    property <float> span: max(1, data.max - data.min);
+    property <float> drag: -1;
+    function from-slider(v: float) -> float {
+        data.whole ? data.min + Math.round(v * root.span) : data.min + v * root.span
+    }
+    if data.control == 0 && !root.bounded: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        NumberField {
+            label: root.name;
+            value: data.number;
+            unit: data.unit;
+            step: 1;
+            edited(v) => { root.number(v); }
+        }
+    }
+    if data.control == 0 && root.bounded: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        Slider {
+            horizontal-stretch: 1;
+            label: root.name;
+            value: root.drag >= 0 ? root.drag : (data.number - data.min) / root.span;
+            value-text: data.unit == "" ? "\{Math.round(data.number)}" : "\{Math.round(data.number)} \{data.unit}";
+            step: data.whole ? 1 / root.span : 0.01;
+            moved(v) => { root.drag = v; root.number(root.from-slider(v)); }
+            released => { root.drag = -1; }
+            cancelled => { root.drag = -1; }
+        }
+        ValueReadout { text: data.unit == "" ? "\{Math.round(data.number)}" : "\{Math.round(data.number)} \{data.unit}"; }
+    }
+    if data.control == 1: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        Toggle {
+            label: root.name;
+            checked: data.on;
+            toggled(on) => { root.toggled(on); }
+        }
+    }
+    // One of a fixed list: side by side up to three options, else a dropdown.
+    if data.control == 2 && data.options.length <= 3 && data.index >= 0 && !data.dropdown: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        fill: false;
+        SegmentedControl {
+            label: root.name;
+            options: data.options;
+            index: data.index;
+            selected(i) => { if i != data.index { root.chose(i); } }
+        }
+    }
+    if data.control == 2 && (data.options.length > 3 || data.index < 0 || data.dropdown): SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        Select {
+            label: root.name;
+            options: data.options;
+            index: data.index;
+            placeholder: data.placeholder;
+            selected(i) => { if i != data.index { root.chose(i); } }
+        }
+    }
+    if data.control == 3: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider && data.suggestions.length == 0;
+        TextField {
+            label: root.name;
+            text: data.text;
+            edited(t) => { root.text(t); }
+        }
+    }
+    // What the server offers for the text (running apps): picking one fills it in;
+    // typing stays possible.
+    if data.control == 3 && data.suggestions.length > 0: SettingRow {
+        label: data.suggest-label;
+        divider: root.divider;
+        Select {
+            label: root.owner == "" ? data.suggest-label : @tr("{} of {}", data.suggest-label, root.owner);
+            options: data.suggestions;
+            index: data.suggest-index;
+            placeholder: data.suggest-placeholder;
+            selected(i) => { if i != data.suggest-index { root.suggested(i); } }
+        }
+    }
+    if data.control == 4 && data.across: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        fill: false;
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            for o[i] in data.options: Checkbox {
+                text: o;
+                checked: data.picked[i];
+                toggled(on) => { root.picked(i, on); }
+            }
+        }
+    }
+    if data.control == 4 && !data.across: SettingBlock {
+        label: data.label;
+        help: data.help;
+        divider: root.divider;
+        for o[i] in data.options: Checkbox {
+            text: o;
+            checked: data.picked[i];
+            toggled(on) => { root.picked(i, on); }
+        }
+    }
+    if data.control == 5: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        SettingValue { text: data.text; }
+    }
+}

@@ -1,0 +1,45 @@
+// Shared parts of the Properties panel, so the same kind of control looks and sits the
+// same everywhere in it (owner, 2026-11-27):
+// - a value (a drop-down, a number, a text, a slider, a choice) has its name above it
+//   (`CaptionField`), and fills the width;
+// - an on/off setting is a `ToggleRow`: its name at the left, the switch at the right edge;
+// - a command is an icon button when the icon says it (its name is the tooltip), else a
+//   dense text button.
+import { Theme, Tokens } from "tokens.slint";
+import { InfoHint, Toggle } from "components.slint";
+
+// An on/off setting: name (and an info hint) at the left, the switch at the right edge.
+export component ToggleRow inherits HorizontalLayout {
+    // Shown at the left.
+    in property <string> text;
+    // The accessible name, naming the source.
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: Tokens.space-1;
+    min-height: Tokens.size-control-md;
+    Text {
+        text: root.text;
+        color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+        font-size: Tokens.type-body-size;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    if root.hint != "": VerticalLayout {
+        alignment: center;
+        InfoHint { label: root.text; text: root.hint; }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    VerticalLayout {
+        alignment: center;
+        Toggle {
+            label: root.label != "" ? root.label : root.text;
+            checked: root.checked;
+            enabled: root.enabled;
+            toggled(on) => { root.toggled(on); }
+        }
+    }
+}

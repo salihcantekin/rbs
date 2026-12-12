@@ -1,0 +1,481 @@
+# Implementation state of every ADR (ADR-0144 Q8, quality plan WP-18).
+#
+# Values: "not started", "partial: <what is missing>", "done".
+# An ADR missing from this file counts as "not started". A Proposed ADR is always
+# "not started". Rejected, Closed and Superseded ADRs are not listed.
+# The change that builds (part of) an ADR updates its line. Accepted ADR files stay
+# unchanged (CLAUDE.md rule 9); the state lives here so headers never conflict.
+#
+# First filled 2026-12-04 (code-health package D4, main ccfa3d5) from docs/status.md,
+# the specs' implementation status sections, project notes and a search of the tree.
+# Rules, process and UI-rule ADRs are "done" when their rule is in force. A "done"
+# line was not re-tested feature by feature: whoever finds one wrong fixes it here.
+
+[adr]
+# Record architecture decisions
+"0001" = "done"
+# Headless engine built on a media graph
+"0002" = "done"
+# Every external technology behind a port with swappable adapters
+"0003" = "done"
+# Single master clock for all media
+"0004" = "done"
+# GPU compositing with wgpu and zero-copy frames
+"0005" = "partial: compositing on wgpu with GPU handles built; native encoder input built on macOS (VideoToolbox IOSurface, ADR-0147, PR #545); encoders without native input still read frames back to the CPU (ADR-0038)"
+# Three-tier plugin model
+"0006" = "partial: `rbs-plugin-sdk` parses manifests and `rbs-plugin-host` reads them; no native, WASM or process loader (order in ADR-0162)"
+# FFmpeg only as an optional codec adapter
+"0007" = "done"
+# User interfaces are clients of the control API
+"0008" = "partial: window commands go through `Command::Api` (ADR-0163); raw `ui.*` wire methods are not built"
+# Performance budgets enforced in CI
+"0009" = "partial: budgets are specified, but CI is off and runs no `cargo bench`; the idle-cost rows have no workflow"
+# Project license
+"0010" = "done"
+# English for all repository content
+"0011" = "done"
+# Spec-first, AI-assisted development workflow
+"0012" = "done"
+# Zero cost when unused
+"0013" = "done"
+# Independent review for architecture, extra review for hot paths
+"0014" = "done"
+# Binding UI design rules and a single design system
+"0015" = "done"
+# Native desktop UI, no web technology
+"0016" = "done"
+# Flexible panels and saved workspaces
+"0017" = "done"
+# Media frames as small values with leased memory
+"0018" = "done"
+# Separate encode, mux and transport ports for outputs
+"0019" = "done"
+# Node contract and lock-free schedule swap
+"0020" = "done"
+# Scene collection as a validated model with scoped scenes and inverse-edit undo
+"0021" = "done"
+# Slint as the desktop UI toolkit
+"0022" = "done"
+# Latest-value parameter channels for running nodes
+"0023" = "done"
+# Restart failed nodes with back-off, contained to the failed node
+"0024" = "done"
+# Hand encoders exported GPU surfaces as native frames
+"0025" = "done"
+# Partitions joined by queue endpoint nodes
+"0026" = "done"
+# Engine loop: a worker thread per partition in a headless rbs-engine crate
+"0027" = "done"
+# Share preview surfaces with the UI process as native handles
+"0028" = "done"
+# Final ticks on drain
+"0029" = "done"
+# Worker thread setup: a thread policy port and a runtime attach hook
+"0030" = "done"
+# Adapter support crates
+"0031" = "done"
+# Fast, deterministic tests: no flaky or hanging test, fake time, tiers and per-test timeouts
+"0032" = "done"
+# Audio input port: pull planar `f32` from a lock-free sample ring, no resampling in adapters
+"0033" = "done"
+# Show the engine preview as a native compositor layer, not through the toolkit's redraw
+"0034" = "done"
+# Draw the moving parts of audio meters as native compositor layers
+"0035" = "partial: Mixer bars and the loudness bar on macOS and Windows in the main window; the noise gate bar in Properties as a second bridge (K3, 2026-12-04); the floating Mixer, Linux and Remote Desktop draw meters in Slint"
+# Cross-process preview on Windows: shared D3D12 textures, a named pipe and a composition swapchain layer
+"0036" = "done"
+# Audio graph: block-cadence partitions on the shared executor, drift correction in input nodes, one graph format
+"0037" = "done"
+# Graph nodes for capture, encoding and outputs in an engine crate
+"0038" = "done"
+# Scene source types map to port nodes through a registry; the binder routes audio to a mixer per canvas
+"0039" = "done"
+# A recording of a canvas is assembled by an engine crate; `rbs-cli record` is the first composition root that runs it
+"0040" = "done"
+# A studio keeps a canvas running for preview and meters; recordings start and stop on the running engine
+"0041" = "done"
+# Final ticks are marked, and the video encoder flushes on them
+"0043" = "done"
+# Control API: one typed request layer, JSON-RPC over swappable transports, scoped token authentication
+"0044" = "partial: `stats`, raw `ui.*` routing and the library writer operations are follow-ups (control-api spec)"
+# A stopped recording keeps its tail: the export ends first, the audio encoder flushes when its input ends
+"0045" = "done"
+# Network access to the control API: TLS on the remote control port, a generated key the client pins
+"0046" = "done"
+# Several outputs per canvas: record and stream at once, encoders shared when their settings match
+"0047" = "done"
+# Draw the preview's selection outline and handles as native layers of the preview
+"0048" = "done"
+# Main window areas, panel states and sizes (workspace format 2)
+"0049" = "done"
+# One command registry for menus, context menus, the toolbar and the palette
+"0050" = "done"
+# User data as versioned documents; output profiles and scene collections as libraries of named files
+"0051" = "done"
+# AI agents control RBS through an MCP server that is a plain control API client
+"0052" = "partial: `scene_build`, MCP prompts and resources, `rbs-cli token create --agent` and packaging `rbs-mcp` beside `rbs` are not built"
+# Item shape, border and shadow drawn by the compositor; video filters as a per-source chain of GPU nodes
+"0053" = "done"
+# The preview picture never disappears behind popups
+"0054" = "done"
+# Crash resilience: a fault in the app must not end a recording or a stream
+"0055" = "partial: `catch_unwind` around `Node::process` and fault injection are built; a source fault is not yet one plain sentence on screen and on the API; a studio failure keeps the window and restarts in-process (ADR-0099)"
+# Keep running after the main window closes
+"0056" = "done"
+# User themes as checked token overrides in a theme library; Settings › Appearance picks and edits them
+"0057" = "done"
+# Crop editing of sources: keep the scale, read the picture size from the capture node
+"0058" = "done"
+# Scenes, item lock and source volume in the studio
+"0059" = "done"
+# Shortcuts bind registry commands to key chords, in the app or globally; Settings › Shortcuts edits them
+"0060" = "partial: app and global shortcuts built; global scene hotkeys not yet tested on a device"
+# Studio mode in the desktop app
+"0061" = "done"
+# Built-in video filters: one filter node behind a filter type trait, settings through parameter channels, and the Properties tabs
+"0062" = "done"
+# Hold the program while its scene is edited in preview
+"0063" = "done"
+# The Transition rail sits with the pictures
+"0064" = "done"
+# Global sources as a global scene per canvas, and safe source removal
+"0065" = "done"
+# Virtual camera on Windows: the program as a camera for meeting apps, off by default
+"0066" = "partial: Windows virtual camera built; other systems wait for an adapter"
+# The RBS menu: an app menu with command search, and the menu bar only on macOS
+"0069" = "done"
+# Virtual camera on Windows: a per-user source class instead of camera properties
+"0070" = "done"
+# The toolbar row is the title bar on Windows, and the row leaves no gaps
+"0071" = "done"
+# Theme colour rules warn instead of refusing; every editor change shows at once
+"0072" = "done"
+# The Pictures area, a resizable rail and Studio mode as one switch
+"0073" = "done"
+# Still sources: an image file and a solid colour or gradient, drawn once and costing nothing per frame
+"0074" = "done"
+# Looks and the Library panel: presets of style and filters, and generated sample pictures
+"0075" = "done"
+# Component standards, collapsible panel sections and a spacing floor
+"0076" = "done"
+# Source health, re-picking a source's target, and the Source settings window
+"0077" = "done"
+# Saved section state and shared section components in every panel
+"0078" = "done"
+# Hide sources in the Mixer
+"0080" = "done"
+# Master strip in the Mixer
+"0081" = "done"
+# Audio filter chains on sources
+"0082" = "done"
+# The Mixer orientation is chosen by the user, not only by the panel shape
+"0083" = "done"
+# Source transform commands (flip, rotate, fit, align) and a categorized source context menu
+"0084" = "done"
+# More containers and codecs, and advanced video and audio encoder settings
+"0085" = "partial: containers and codecs built; finalize-on-stop and the encoder option schema are later slices; chapters in MP4/MOV not built"
+# Record sources separately (ISO recording) next to the master recording
+"0086" = "partial: separate audio and video files and stills as PNG built; normalised sizes, Exclude filters, off-air sources, the `t0` keyframe protocol, the cost warning and parts of the UI open (status.md)"
+# Show the cost of outputs before they start, and the limits of this hardware
+"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the previous-tick time (E) and the UI are not built"
+# Replay buffer: keep the last minutes in memory, save a clip, or turn the buffer into a recording
+"0088" = "partial: host and control API built; decision 2 (shared encoders) built 2026-12-04 except with holdable streams; decision 5 not built; check the desktop UI against the replay spec"
+# Recording markers and an editor project (FCPXML) written from the recording manifest
+"0089" = "partial: markers, FCPXML and FCP7 export, automatic markers and Matroska chapters built; chapters in MP4/MOV are a later step"
+# Recording protection: early warnings for disk and encoder trouble, ordered load shedding, and adaptive bitrate
+"0090" = "partial: phase one (warnings, reserve stop, `protection.*`) built; the visible parts are ADR-0237 (decision 7 phase two replaced); settings and load shedding are later phases"
+# Per-scene audio levels: a scene can remember its own volumes and mutes
+"0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
+# Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
+"0092" = "partial: stage 1 metering and its UI built; per-recording measurement (stage 2) and the leveler (stage 3) not built"
+# A vertical (9:16) second canvas running at the same time as the main one
+"0093" = "partial: vertical canvas built; per-canvas visibility and order are not built (items and order are shared per scene)"
+# UI interaction patterns (info hints, feature sections, one menu system) and the Tabler icon set
+"0094" = "done"
+# Audio ducker and the pre-fader key tap
+"0095" = "done"
+# "Capture audio too" companions and the camera's own microphone
+"0096" = "done"
+# Audio monitoring and buses
+"0097" = "partial: monitoring built; per-output mixes beyond the bus choice are not built (see ADR-0170)"
+# Transition keeps the preview scene; swapping is a setting, off by default
+"0098" = "done"
+# Run the studio in its own process
+# Built: `Host::fail` on every failure path, bounded automatic restart in `rbs-app` `studio_start.rs`, `check-layers` panic check, fault-injection tests (2026-12-04)
+"0099" = "done"
+# Configurable glide duration and easing
+"0100" = "done"
+# Mixer columns use fixed strips, side-by-side clusters and horizontal scroll
+"0101" = "done"
+# Output size distinct from the canvas
+"0102" = "partial: macOS done; Windows built (native D3D12 export and readback scale, WGC framebuffer and DPI), device check open"
+# A source may store a capture region distinct from the item crop
+"0103" = "done"
+# Display chrome insets hide the taskbar or Dock via the source region
+"0104" = "done"
+# Timed show draws a hidden item for a deadline without undo
+"0105" = "done"
+# A source that has both picture and sound is a picture node and a sound node fed by one producer
+"0106" = "partial: built for media files and browser pages; the browser picture is not stamped for the ADR-0109 lip-sync check"
+# Temporal sources sleep unless a shown scene draws them
+"0107" = "partial: async image load and the `activity` state in `source.list` pending"
+# A local media-file source for video and animated pictures
+"0108" = "partial: async probe and open, the reaper, the range on the scrubber, typing a range time and system NV12/P010 upload not built; FFmpeg not linked"
+# A browser source is CEF in a helper process, one process per Active source
+"0109" = "partial: macOS and Windows real-engine checks and the sandbox open; `cargo deny` not run on the runner lock file; no status channel back, no JS binding"
+# Canvas layout space
+"0110" = "done"
+# Vertical outputs start and stop with the main ones, and each output shows its own state
+"0111" = "done"
+# The Calm look for the built-in themes and a roomy density
+"0112" = "done"
+# An experience level and the first-run choice
+"0113" = "done"
+# One screen grammar: row, list row, section marks, held edits, one home
+"0114" = "done"
+# A stop rule for UI changes by AI agents, with counted checks and an exceptions register
+"0115" = "done"
+# Record still sources separately as images, not video
+"0117" = "done"
+# Tint buttons
+"0118" = "done"
+# Where and how separate files are encoded (smart mode and rehearsal)
+"0119" = "done"
+# Theme effects: depth and effects chosen with the theme
+"0120" = "done"
+# Bold theme effects: Glow, Glass and a deeper Tactile
+"0122" = "done"
+# Remove the built-in high-contrast theme; Dark and Light are the built-in themes
+"0123" = "done"
+# Pause a recording, hold a stream
+"0124" = "done"
+# Projector windows
+"0125" = "partial: `ui.projector.*` routing, the render-tick measurement (P15) and scene and source projectors not built"
+# Measure a source's sync offset with a clap, and remember it with the device
+"0126" = "done"
+# Multistreaming: one stream to several destinations, one shared encoder, each destination isolated
+"0127" = "partial: transport, record, host and API steps built; check the UI step (e) against the multistreaming spec"
+# Scene transitions: Cut, Fade, Move, Swipe and Slide, and later Stinger
+"0128" = "done"
+# A text source drawn on the CPU once per change, through a text rendering port, updated in place
+"0129" = "done"
+# Voice filters: noise suppression, compressor, limiter and equaliser, with filter latency
+"0130" = "done"
+# Import OBS scene collections, profiles and settings
+"0131" = "done"
+# The browser source runs CEF fetched on first use, with custom CSS, reload, interaction and an opt-in sign-in
+"0132" = "partial: see ADR-0109; CEF sandbox and `cargo deny` on the runner lock file open"
+# Duplicate sources, reset them, and paste chosen attributes onto other sources
+"0133" = "done"
+# Start AI tools from Settings and hand the user a ready connection line
+"0134" = "done"
+# Transitions phase 3: T-bar, a transition into a scene, and Rehearse
+"0135" = "done"
+# No halo in the frame bar, so Glow keeps its height
+"0136" = "done"
+# Context menus and drop-down lists are drawn by RBS; the macOS menu bar stays native
+"0137" = "done"
+# Split the generated UI code into a base crate and one crate per window group
+"0138" = "done"
+# Remote guests: one RBS shares its program to another over peer-to-peer WebRTC, paired by two codes, with no server of ours
+"0139" = "partial: phase 1 built (pairing, share, guest source, return feed); guest feature is behind `RBS_GUESTS` (ADR-0209)"
+# Stinger transition: a media file played over the program change, cut point found from its alpha
+"0140" = "done"
+# OS permissions: ask when used, show them in Settings, explain a blocked source
+"0141" = "partial: control API methods (decision 13) not built"
+# A companion sound leaves a scene with its picture
+"0142" = "done"
+# Performance rules for every change
+"0143" = "done"
+# Code quality rules and how they are enforced
+"0144" = "partial: size ratchet, layers, UI checks, `check-docs`, `check-code` (forbid unsafe, ratchet counts) and `bump` (renumbering at merge) built; change fragments of Q9, `quality-report`, `#[expect]` with reasons, `require_env!` and the skip counter of the shared test support, and the screenshot tools as an xtask command are open; the shared test support crate `rbs-test-support` is built (Q5) (quality plan WP-05, WP-06, WP-07, WP-19, WP-24)"
+# Add-ons: one place to download, verify and install what RBS does not ship
+"0145" = "done"
+# Picture identity on video frames, so encoders reuse an unchanged input instead of copying it
+"0146" = "done"
+# Native encoder input chosen by capability (exit the ADR-0038 readback per encoder)
+"0147" = "partial: IOSurface and D3D12 exporters and the per-encoder capability built; readback (ADR-0038) stays the default where an encoder has no native input; check per encoder in gpu-compositor.md"
+# Streaming follows its destinations: every destination can be removed, and Go live shows only while one is on
+"0148" = "done"
+# Browser page automation, zoom, background pages and load-error retry
+"0149" = "done"
+# Scrolling is a layer motion evaluated by the compositor node, for every source
+"0150" = "done"
+# Leaving studio mode keeps the program as it was on air
+"0151" = "done"
+# Source activity: one rule for when a source runs and what it does when it returns
+"0152" = "done"
+# A transition of its own outside studio mode
+"0153" = "done"
+# Wake the control thread when a node is bypassed
+"0154" = "done"
+# One noise-suppression state until each channel is selected
+"0155" = "done"
+# Ask before quitting while recording, and stop the studio off the UI thread
+"0156" = "done"
+# Browser pages on the GPU sync on a shared fence; the helper never waits on the CPU
+"0157" = "done"
+# A diagnostics log with levels, written to a rotating file off the calling thread
+"0158" = "done"
+# The studio host in its own toolkit-free crate, then split by concern
+"0159" = "done"
+# One platform adapter list in `rbs-platform`, shared by the composition roots
+"0160" = "done"
+# The Windows preview layer keeps a frame whose present failed and presents it again
+"0161" = "done"
+# Extension-ready registries, and the order the plugin tiers arrive in
+"0162" = "partial: step 1 built (video and audio filter registries as one session registry each, installed once at start-up by the composition root, so a type added later needs a restart; schema text borrowed or owned; missing-type round-trip tests); registries exist for sources, nodes and automation triggers; step 2 built through ADR-0221 (source type registry, type ids in the control API, missing transition kinds kept); steps 3-5 (plugin-registered types, transition registry) open"
+# One command path for the window and the control API
+"0163" = "done"
+# One protocol minor for the window commands that are left
+"0164" = "done"
+# Show mouse and keyboard input on the picture
+"0165" = "partial: phase 1 (mouse) built on macOS and Windows; keys are a later phase"
+# `item.set_rotation`, a free angle for an item
+"0166" = "done"
+# Browser pages on macOS paint into studio-owned IOSurfaces
+"0167" = "done"
+# The last fifteen Pending window commands
+"0168" = "done"
+# The audio branch rests while nothing reads it
+"0169" = "done"
+# Multi-track recording and six buses
+"0170" = "partial: buses, sends and multi-track recording built; track filters, the send slider and OBS bus import open"
+# Image slide show source
+"0171" = "done"
+# The Panels menu toggles, and a closed panel reopens where it was
+"0172" = "done"
+# A companion sound is shown under its picture in the Sources list
+"0173" = "done"
+# SDR video is display-referred
+"0174" = "done"
+# A camera's colour space and range can be chosen
+"0175" = "done"
+# A camera's Region preview is one frame of the running source
+"0176" = "done"
+# A scrolling fill moves its whole shape
+"0177" = "done"
+# Applying a source region keeps the item in place
+"0178" = "done"
+# Camera background removal: key and reference-frame options first, a person-segmentation port later
+"0179" = "partial: built on macOS and Windows; Windows model files are placed by hand, no GPU matte, no stale or miss counters in the log"
+# The toolbar row is the title bar on macOS too, as on Windows
+"0180" = "done"
+# One RBS at a time, on every system
+"0181" = "done"
+# Sources can be grouped, and a group moves, resizes and hides as one
+"0182" = "done"
+# Background removal draws each picture with its own mask (Exact), the newest picture stays an option (Fast)
+"0183" = "done"
+# Group Properties target the group and batch to its members
+"0184" = "done"
+# Scroll a group as one picture
+"0185" = "done"
+# Do not regroup items already in a group
+"0186" = "done"
+# Version group Scroll settings for run identity
+"0187" = "done"
+# Scenes cannot contain scenes
+"0188" = "done"
+# Address source placements independently
+"0189" = "not started"
+# Simple group Show and group Scroll resources
+"0193" = "partial: built; the before/after measurements, hot-path review and human approval are still to do"
+# A member row in the Sources list selects that member
+"0194" = "done"
+# Inactive scenes and filters for the Scenes and Sources lists
+"0195" = "done"
+# Load control API schemas in parts
+"0196" = "done"
+# Panel drag feedback and full-height side areas
+"0197" = "done"
+# Stream Deck plugin as a Control API client in `integrations/stream-deck/`
+"0198" = "done"
+# Background removal keeps the camera until its first mask, then cross-fades
+"0199" = "done"
+# Automation rules and the automatic scene switcher
+"0200" = "partial: phases 1 and 2 built; media-ended and idle-input triggers, plugin types and rule export not built"
+# A guest share of several scenes
+"0201" = "partial: one picture (the program) only. Not built: several pictures, fixed-scene pictures, the per-share compositor role Role::Share(n) (decision 3), GuestShare.pictures (corrected 2026-12-09, ADR-0233 review)"
+# Pointer zoom, a filter that zooms in and follows the pointer
+"0202" = "done"
+# Short guest pairing codes
+"0203" = "done"
+# One visible area for the source region and the item crop
+"0204" = "partial: one geometry type, resolver and API built; decision 4 superseded in part by ADR-0242 (a Zoom row in Properties); the shared `AreaEditor` (step 3) is not built"
+# A guest share follows its canvas, up to 4K
+"0205" = "done"
+# A return feed to the guest: the host's sound without the guest's own, and optionally a picture
+"0206" = "done"
+# Echo cancellation on the guest's microphone
+"0207" = "partial: port, sonora adapter and filter built; `cargo deny check licenses bans` passes for sonora and str0m (2026-12-08); a Windows and Mac numbers table and a device test are open"
+# Fixed rules for guest sessions (who mixes, who sees what, who hears whom)
+"0208" = "done"
+# The guest feature is off unless it is turned on
+"0209" = "done"
+# Crop a display to the area of a window
+"0210" = "partial: capture side built; the `AreaEditor` draft it writes into (ADR-0204 step 3) is not built"
+# B-frames in hardware encoder sessions (NVENC first)
+"0211" = "partial: NVENC and AMF H.264 use B-frames; QSV and VideoToolbox still declare reorder depth 0 (VideoToolbox tried, no gain on Apple silicon, not used)"
+# An Application source on macOS, and windows on other Spaces in the window list
+"0212" = "partial: the picker's \"N windows\" detail and the Recent and Running applications bands not built; no Windows version by decision (owner, 2026-12-04: Window capture serves it)"
+# Source settings schemas, and one source for option lists
+"0213" = "done"
+# Gradient item border
+"0214" = "done"
+# Message ids for text from the host
+"0215" = "partial: steps a-f (catalogue; refusals, toasts, recording/stream/key updates and the OBS import report carry a Message; error.data.text 1.135; check-text at 0; legacy bridge removed). decision 3: host mapping functions in rbs-studio-host error_text (scene, source/media, param, record, ISO, sync, clip, project, protection, I/O, settings files, projector), each with a per-variant test; the API protection alert text and the window share them; .slint literals go through @tr or carry a `// tr: none (why)` marker, counted by check-ui `tr` at 0"
+# Preview frames retired on the frame thread's hop
+"0216" = "partial: built (rbs_app::retire_pace, preview.rs frame thread); device pass criteria not yet checked at the final device build"
+# B-frame capability per codec
+"0219" = "partial: per-codec keys, conformance checks, Settings choice by codec, protocol 1.136 and the AMF H.264 engine built (SC-PC checked 2026-12-04)"
+# Copy instead of resampling when an audio device runs at the graph rate
+"0220" = "partial: built and tested; the slew-edge test with full-band noise and the device listening check are open"
+# GPU memory sized from need, and a never-waiting lock on the shared readback
+"0217" = "done"
+# Media source: the probe's decoder kept for the first run, and kept animation frames
+"0218" = "done"
+# Platform shell adapters, so `rbs-app` has no unsafe code
+# Deviations: the macOS meter layer test stays in rbs-app (tests/all/meter_layer_macos.rs);
+# tests/all/main.rs and examples dock_spike, remote_preview deny (not forbid) unsafe code
+# because inline slint! carries allow(unsafe_code). Mac and SC-PC device-check lint owed.
+"0222" = "done"
+# The picture rests while no window shows it
+"0223" = "partial: P15 device numbers (measurement note) and a shown browser page's full-rate paint while resting (follow-up)"
+"0224" = "done"
+# The tinted default look
+"0225" = "partial: decision 10 performance gate (release, Mac + Windows) not measured yet"
+# Source type registry, type ids in the control API, and transitions that survive a missing plugin
+"0221" = "partial: the window does not yet show a missing source or transition, and its transition picker does not send kind_id (decision 12); kind_missing on transition.state left out (Review note). Built: source type registry, protocol 1.137 type ids and missing flags, missing transition kinds kept as Cut"
+# NDI source through a runtime-loaded helper process
+"0229" = "partial: receive built and checked by the owner with a real NDI Runtime (camera and NDI Studio senders, 2026-12); NDI output is a later ADR. Built: shared timeline module, rbs-ndi-ipc, rbs-ndi-shm, rbs-ndi-runner, NDI source type/worker/node, protocol 1.138, RunnerNdiTree supervisor, Settings > Advanced NDI Runtime card, Add NDI picker and macOS Info.plist"
+# A second copy of RBS with its own settings folder
+"0230" = "done"
+# Sound-level rules listen to sources that are off air
+"0231" = "partial: built LevelTapNode, binder listened input, studio taps, host listened set and levels feed. Open: P15 numbers for the tap node (Mac and Windows), a real device check of a window-audio rule firing from another scene, rule editor warning text for types that cannot be heard off air"
+# Guest call experience: a two-way call by default, a call window, a camera share without a scene
+"0233" = "partial: decision 1 (backstage guest, two-way default, Sending line with Stop), decision 2 (Host view title, strip with self-view and Leave, self-view tile; still the projector window code), decision 4 (Disconnect with Undo, guest.source.disconnect 1.140). Not built: decision 3 camera share (needs Role::Share), Recent guests list, latency probe, drop spike, mic/camera buttons"
+# Remembered guest pairings: reconnect without codes or a check
+"0234" = "not started"
+# Copy an access token again from the credential store
+"0235" = "partial: built the credential-store copy, copy button, revoke and Undo (tests on a memory store). Open: a real Keychain / Credential Manager check on Mac and Windows"
+# Voice check measures a microphone and suggests its filters
+"0236" = "partial: built rbs-voice-check (measure, suggest), VoiceCheckProbeNode, studio check, protocol 1.142 voice_check.*, host side, Settings > Audio Voice check card. Open: owner device test on Mac and Windows"
+# Problems while recording or streaming are named by cause and shown on the Program panel
+"0237" = "partial: built ProblemWatch (causes, connection, sources, take summary), the Program panel strip, the Settings switch and tests. Open: a device check on the Mac and SC-PC"
+# A generated Stinger animation in the samples
+"0238" = "partial: built (generator, APNG alpha, sample media copy, Starter show). Open: a device check on the Mac and SC-PC"
+# New windows and cards are checked by the owner after merge; changes to existing UI are still approved before
+"0239" = "done"
+# Build the main window crate after the settings crate on Linux
+"0240" = "done"
+# Keep inlined Slint components small instead of splitting window crates further
+"0241" = "done"
+# Zoom is a control of the Visible area
+"0242" = "partial: pure zoom functions, area.set zoom and area.get source_zoom/scene_zoom (protocol 1.145) and the Properties > Crop Zoom row are built; the Zoom slider in the Source settings Region editor is not built"
+# Guest connection robustness: optional relay, Responsive guest threads, automatic jitter target, faster clock jump
+"0243" = "partial: built decisions 1 (TURN relay client, code version 3, guest.status 1.146; the Settings > Guests > Relay server card is built but hidden by the owner on 2026-12-12, so no relay is used), 2, 3 and 4. Not built: the Automatic/Fixed jitter row on the guest source card; decision 5 is a later ADR. Open: device checks with a real TURN server"
+# The host sets a guest's picture limit, the guest says what it sends, and both sides show a connection line
+"0244" = "partial: device check owed (docs/ui/owner-checks.md); built 2026-12-12 d1-d10, protocol 1.147"
+# Download builds compile the guest feature off
+"0245" = "done"

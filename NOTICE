@@ -1,0 +1,15 @@
+Third-Party Notices for RBS
+===========================
+
+NDI® SDK C Headers (MIT License)
+--------------------------------
+The hand-declared NDI C ABI subset in `crates/rbs-ndi-runner/src/ffi.rs` is derived
+from the NDI SDK C headers, which Vizrt NDI AB permits to be distributed with
+open-source projects under the MIT license for dynamic loading of the user-installed
+NDI runtime (ADR-0229 decision 1).
+
+NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the
+NDI SDK header definitions to deal in them under the terms of the MIT License.
+RBS does not distribute, bundle, or download any proprietary NDI binaries or NDI Tools.

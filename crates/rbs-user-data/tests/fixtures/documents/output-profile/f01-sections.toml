@@ -1,0 +1,11 @@
+format = 1
+kind = "output-profile"
+name = "Streaming"
+
+[record]
+container = "matroska"
+format_version = 2
+quality = 23
+
+[stream]
+server = "rtmp://example.invalid/live"

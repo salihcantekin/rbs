@@ -1,0 +1,64 @@
+# Coverage-guided fuzz targets for the parsers RBS runs on input it did not write
+# (testing-strategy spec, "Fuzzing"; package C8 of the 2026-12-04 code-health plan).
+# Its own workspace and lock file, so no workspace command builds libFuzzer.
+#
+#   cargo +nightly fuzz run control_api_request -- -max_total_time=600
+#
+# The seeded fast and slow tests in each crate's `tests/fuzz_*.rs` and
+# `tests/durability_*.rs` check the same functions on every `cargo test`.
+
+[package]
+name = "rbs-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+rbs-api = { path = "../crates/rbs-api" }
+rbs-graph = { path = "../crates/rbs-graph" }
+rbs-import-obs = { path = "../crates/rbs-import-obs" }
+rbs-media-format = { path = "../crates/rbs-media-format" }
+rbs-params = { path = "../crates/rbs-params" }
+rbs-scene = { path = "../crates/rbs-scene" }
+rbs-ui = { path = "../crates/rbs-ui" }
+rbs-user-data = { path = "../crates/rbs-user-data" }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "control_api_request"
+path = "fuzz_targets/control_api_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "user_data_documents"
+path = "fuzz_targets/user_data_documents.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "obs_import"
+path = "fuzz_targets/obs_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bitstream_readers"
+path = "fuzz_targets/bitstream_readers.rs"
+test = false
+doc = false
+bench = false

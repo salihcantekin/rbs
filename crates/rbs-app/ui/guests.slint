@@ -1,0 +1,415 @@
+// Settings › Guests (ADR-0139 phase 1d): share the program with another RBS, how a
+// share is made, and adding a guest. Rust (`guest_page`) pushes the state into the
+// properties the Settings window passes in and handles its callbacks; the share's
+// own window (`guest.slint`) does the pairing.
+import { Theme, Tokens } from "tokens.slint";
+import { Button, IconButton, SegmentedControl, Select, Toggle, SettingRow, SettingValue, TextField } from "components.slint";
+import { SettingsCard, SettingsStatus } from "settings.slint";
+import { IconName, GuestRowData, Experience } from "base/types.slint";
+
+export component GuestsSettings inherits Rectangle {
+    // Share: a share runs (or is being made), its line and state.
+    in property <bool> sharing;
+    in property <string> share-text;
+    in property <string> share-state;
+    in property <int> share-tone;
+    // As a guest: the host records or streams, in words; empty when neither or unknown.
+    in property <string> host-air;
+    // As a guest: the host sends its program back (ADR-0206).
+    in property <bool> host-picture;
+    // Pairing: the saved settings.
+    in-out property <bool> check-phrase: true;
+    in-out property <int> lifetime: 2;
+    in property <[string]> lifetimes;
+    // Send at most (ADR-0244 decision 5): 0 the host's limit, then 1080p to 360p.
+    in-out property <int> send-at-most: 0;
+    in property <[string]> send-at-mosts;
+    // Share on: false the same network (a number), true the internet (codes).
+    in-out property <bool> internet;
+    // Add guest is not built until the guest source is (the host side of ADR-0139).
+    in property <[GuestRowData]> guests;
+    // The live guests, for Send my sound.
+    in property <[GuestRowData]> return-guests;
+    in property <bool> can-add;
+    in property <string> add-text;
+    // Host sound (this RBS as a guest, ADR-0206): -1 not chosen, 0 headphones, 1 speakers.
+    in-out property <int> headphones: -1;
+    // What the choice did, in words (echo cancellation added to how many microphones).
+    in property <string> feed-text;
+    in property <[string]> feed-devices;
+    in-out property <int> feed-device;
+    in property <[string]> feed-delays;
+    in-out property <int> feed-delay: 1;
+    // Relay server (ADR-0243 decision 1): the saved address and user name, whether a
+    // password is saved in the credential store, and the last save's result in words.
+    in-out property <string> relay-url;
+    in-out property <string> relay-user;
+    in property <bool> relay-saved;
+    in property <string> relay-text;
+
+    // The page was shown: Rust pushes the saved settings.
+    callback shown();
+    callback open-share();
+    callback open-add();
+    // Add a guest with nothing paired yet (protocol 1.123).
+    callback add-empty();
+    callback pair-again(int);
+    callback remove-guest(int);
+    callback stop-share();
+    // Opens the Host view window (the host's program).
+    callback open-host-view();
+    // A setting was changed; Rust saves the three values.
+    callback settings-changed();
+    // Asked every second while the page shows (the share's state is read then).
+    callback refresh();
+    // The Host sound choices changed; Rust sends `guest.host_feed.set`.
+    callback feed-changed();
+    // Send my sound: guest source, on, what (0 microphone, 1 chosen sources, 2 whole mix).
+    callback return-changed(int, bool, int);
+    // Chosen sources: guest source, the source to send, on.
+    callback return-source-changed(int, int, bool);
+    // Send my picture: guest source, on.
+    callback return-picture-changed(int, bool);
+    // Relay server: save the address, user name and password (empty: keep the saved
+    // one); remove all three.
+    callback relay-save(string, string, string);
+    callback relay-remove();
+
+    // Only while the page shows (P13): the section's own timer.
+    Timer {
+        interval: Tokens.delay-guest-refresh;
+        running: true;
+        triggered => { root.refresh(); }
+    }
+    init => {
+        root.shown();
+        root.refresh();
+    }
+
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            title: @tr("Share your program");
+            id: "settings.guests.share";
+            SettingRow {
+                find: "guests.share";
+                label: @tr("Share program");
+                summary: @tr("To another RBS over a direct connection");
+                hint: @tr("Sends the main canvas to another RBS. You send an invite code, get an answer code back and compare six words. Nothing goes through a server of ours.");
+                fill: false;
+                Button {
+                    lead: IconName.link;
+                    text: @tr("Share program...");
+                    kind: "primary";
+                    clicked => { root.open-share(); }
+                }
+            }
+            SettingRow {
+                find: "guests.send-at-most";
+                divider: root.sharing;
+                label: @tr("Send at most");
+                summary: @tr("The host's limit by default");
+                hint: @tr("Your picture never exceeds the host's canvas. Pick a smaller size for a slow upload; it applies to the next share.");
+                changed: root.send-at-most != 0;
+                default-text: root.send-at-mosts[0];
+                reset => {
+                    root.send-at-most = 0;
+                    root.settings-changed();
+                }
+                Select {
+                    label: @tr("Send at most");
+                    options: root.send-at-mosts;
+                    index: root.send-at-most;
+                    selected(i) => {
+                        root.send-at-most = i;
+                        root.settings-changed();
+                    }
+                }
+            }
+            if root.sharing: SettingRow {
+                // find: none (shown only while sharing; the Share program row is indexed).
+                divider: false;
+                findable: false;
+                label: @tr("Sharing now");
+                help: root.share-text;
+                fill: false;
+                Button {
+                    lead: IconName.stop;
+                    text: @tr("Stop sharing");
+                    clicked => { root.stop-share(); }
+                }
+            }
+            if root.sharing: SettingsStatus {
+                text: root.share-state;
+                tone: root.share-tone;
+            }
+            if root.sharing && root.host-air != "": SettingsStatus {
+                text: root.host-air;
+                tone: 3;
+            }
+            if root.sharing && root.host-picture: SettingRow {
+                // find: none (shown only while the host sends its picture).
+                findable: false;
+                divider: false;
+                label: @tr("Host view");
+                help: @tr("The host sends you their program.");
+                fill: false;
+                Button {
+                    lead: IconName.monitor;
+                    text: @tr("Show host view");
+                    clicked => { root.open-host-view(); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Pairing");
+            id: "settings.guests.pairing";
+            SettingRow {
+                find: "guests.check-phrase";
+                label: @tr("Compare the check phrase");
+                summary: @tr("On by default");
+                hint: @tr("Nothing is shared until both users agree on six words. Turning this off leaves the channel that carried the codes as the only protection.");
+                changed: !root.check-phrase;
+                default-text: @tr("On");
+                reset => {
+                    root.check-phrase = true;
+                    root.settings-changed();
+                }
+                fill: false;
+                Toggle {
+                    label: @tr("Compare the check phrase");
+                    checked <=> root.check-phrase;
+                    toggled(on) => {
+                        root.check-phrase = on;
+                        root.settings-changed();
+                    }
+                }
+            }
+            SettingRow {
+                find: "guests.invite-lasts";
+                label: @tr("Invite lasts");
+                summary: @tr("How long a code can be used");
+                hint: @tr("How long an invite or an answer code can be used before it runs out.");
+                changed: root.lifetime != 2;
+                default-text: root.lifetimes[2];
+                reset => {
+                    root.lifetime = 2;
+                    root.settings-changed();
+                }
+                Select {
+                    label: @tr("Invite lasts");
+                    options: root.lifetimes;
+                    index: root.lifetime;
+                    selected(i) => {
+                        root.lifetime = i;
+                        root.settings-changed();
+                    }
+                }
+            }
+            SettingRow {
+                find: "guests.share-on";
+                divider: false;
+                label: @tr("Share on");
+                summary: @tr("Same network by default");
+                hint: @tr("Same network: the guest types a six-digit number, and no public address is used. Over the internet: you send a code, and the guest sees your public address.");
+                changed: root.internet;
+                default-text: @tr("Same network");
+                reset => {
+                    root.internet = false;
+                    root.settings-changed();
+                }
+                SegmentedControl {
+                    label: @tr("Share on");
+                    options: [@tr("Same network"), @tr("Over the internet")];
+                    index: root.internet ? 1 : 0;
+                    selected(i) => {
+                        root.internet = i == 1;
+                        root.settings-changed();
+                    }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Host sound");
+            id: "settings.guests.host-sound";
+            SettingRow {
+                find: "guests.listening-with";
+                label: @tr("Listening with");
+                summary: @tr("So the host can send you its sound");
+                help: root.feed-text != "" ? root.feed-text : root.headphones < 0 ? @tr("Choose one so the host can send you its sound.") : "";
+                hint: @tr("With headphones the host's sound cannot come back through your microphone. With speakers, echo cancellation is added to your microphones.");
+                SegmentedControl {
+                    label: @tr("Listening with");
+                    options: [@tr("Headphones"), @tr("Speakers")];
+                    index: root.headphones;
+                    selected(i) => {
+                        root.headphones = i;
+                        root.feed-changed();
+                    }
+                }
+            }
+            SettingRow {
+                find: "guests.host-sound-device";
+                divider: Experience.expert;
+                label: @tr("Play host sound on");
+                summary: @tr("System default");
+                hint: @tr("The device that plays the sound the host sends you.");
+                changed: root.feed-device != 0;
+                default-text: @tr("System default");
+                reset => {
+                    root.feed-device = 0;
+                    root.feed-changed();
+                }
+                Select {
+                    label: @tr("Play host sound on");
+                    options: root.feed-devices;
+                    index: root.feed-device;
+                    selected(i) => {
+                        root.feed-device = i;
+                        root.feed-changed();
+                    }
+                }
+            }
+            if Experience.expert: SettingRow {
+                find: "guests.host-sound-delay";
+                divider: false;
+                label: @tr("Delay");
+                summary: @tr("60 ms by default");
+                hint: @tr("How much sound is kept before it plays. A larger delay avoids dropouts on a poor connection.");
+                changed: root.feed-delay != 1;
+                default-text: root.feed-delays[1];
+                reset => {
+                    root.feed-delay = 1;
+                    root.feed-changed();
+                }
+                Select {
+                    label: @tr("Delay");
+                    options: root.feed-delays;
+                    index: root.feed-delay;
+                    selected(i) => {
+                        root.feed-delay = i;
+                        root.feed-changed();
+                    }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Guests");
+            id: "settings.guests.add";
+            for g in root.guests: SettingRow {
+                // find: none (one row per guest source; the Guests card is indexed).
+                findable: false;
+                label: g.name;
+                help: g.detail;
+                fill: false;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: end;
+                    SettingValue {
+                        text: g.state;
+                        muted: g.tone != 1;
+                    }
+                    if g.can-pair: Button {
+                        lead: IconName.refresh;
+                        text: @tr("Connect");
+                        clicked => { root.pair-again(g.source); }
+                    }
+                    IconButton {
+                        name: @tr("Remove guest");
+                        lead: IconName.trash;
+                        clicked => { root.remove-guest(g.source); }
+                    }
+                }
+            }
+            for g in root.return-guests: VerticalLayout {
+                SettingRow {
+                    findable: false;
+                    label: @tr("Send my sound to {}", g.name);
+                    help: g.return-help;
+                    help-is-problem: g.return-help != "" && !g.return-on;
+                    divider: g.return-on;
+                    fill: false;
+                    Toggle {
+                        label: @tr("Send my sound to {}", g.name);
+                        checked: g.return-on;
+                        toggled(on) => { root.return-changed(g.source, on, g.return-what); }
+                    }
+                }
+                if g.return-on: SettingRow {
+                    // find: none (one row per guest; the Guests card is indexed).
+                    findable: false;
+                    divider: true;
+                    label: @tr("What to send");
+                    hint: @tr("My microphone sends only your microphones. Chosen sources sends the sources you turn on below. Whole mix sends everything you hear, other guests included, without this guest's own voice.");
+                    Select {
+                        label: @tr("What to send");
+                        options: [@tr("My microphone"), @tr("Chosen sources"), @tr("Whole mix")];
+                        index: g.return-what;
+                        selected(i) => { root.return-changed(g.source, true, i); }
+                    }
+                }
+                if g.return-on && g.return-what == 1: VerticalLayout {
+                    for s in g.return-sources: SettingRow {
+                        // find: none (one row per source and guest).
+                        findable: false;
+                        divider: true;
+                        label: s.name;
+                        fill: false;
+                        Toggle {
+                            label: s.name;
+                            checked: s.on;
+                            toggled(on) => { root.return-source-changed(g.source, s.source, on); }
+                        }
+                    }
+                }
+                if g.return-on: SettingRow {
+                    // find: none (one row per guest; the Guests card is indexed).
+                    findable: false;
+                    divider: true;
+                    label: @tr("Send my picture to {}", g.name);
+                    hint: @tr("Sends your program, up to 1280×720. If this guest is in the program, they see themselves a little late.");
+                    fill: false;
+                    Toggle {
+                        label: @tr("Send my picture to {}", g.name);
+                        checked: g.return-picture;
+                        toggled(on) => { root.return-picture-changed(g.source, on); }
+                    }
+                }
+            }
+            SettingRow {
+                find: "guests.add";
+                divider: root.add-text != "";
+                label: @tr("Add guest");
+                summary: @tr("Another RBS's program as a source");
+                hint: @tr("Receives another RBS's program as a source in this scene. Add an empty guest to set up scenes first, then Connect it when the guest is ready.");
+                enabled: root.can-add;
+                fill: false;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: end;
+                    Button {
+                        lead: IconName.plus;
+                        text: @tr("Add empty guest");
+                        enabled: root.can-add;
+                        clicked => { root.add-empty(); }
+                    }
+                    Button {
+                        lead: IconName.user;
+                        text: @tr("Add guest...");
+                        enabled: root.can-add;
+                        clicked => { root.open-add(); }
+                    }
+                }
+            }
+            if root.add-text != "": SettingsStatus {
+                text: root.add-text;
+                tone: 0;
+            }
+        }
+        // The Relay server card (ADR-0243 decision 1) is hidden for now (owner, 2026-12-12);
+        // its markup is in commit a789c0d1, `crates/rbs-app/ui/guests.slint`.
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+}

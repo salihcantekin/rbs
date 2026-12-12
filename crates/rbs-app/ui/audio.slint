@@ -1,0 +1,286 @@
+// Settings › Audio (ADR-0097 F1, docs/specs/ui-design-system.md): the Monitor card,
+// with the monitor's device, its volume and its state, the Loudness card (ADR-0092:
+// Show loudness, the target and the true-peak limit) and the Voice check card
+// (ADR-0236: record a microphone, see what it measured and the suggested filters, apply
+// them as one undo step). These settings belong to this computer (`monitor.toml`,
+// `loudness.toml`), not to the scene collection. Rust pushes the state into the `Studio`
+// and `Mixer` globals and lists the devices and microphones when the page is shown.
+import { Theme, Tokens } from "tokens.slint";
+import { Button, NumberField, SegmentedControl, Select, Slider, Toggle, ValueReadout, SettingValue, SettingRow } from "components.slint";
+import { SettingsCard, SettingsStatus } from "settings.slint";
+import { Studio, IconName } from "base/types.slint";
+import { Mixer } from "base/mixer.slint";
+import { Sources } from "base/sources.slint";
+
+
+export component AudioSettings inherits Rectangle {
+    // The fader position while a drag runs; -1 otherwise. Cleared once the host
+    // reports that position, so the knob does not jump back before the answer.
+    property <float> drag: -1;
+    property <float> shown-volume: Mixer.monitor-volume;
+    // A voice check records or is worked out: its choices of microphone wait.
+    property <bool> voice-busy: Mixer.voice.phase >= 1 && Mixer.voice.phase <= 3;
+    changed shown-volume => {
+        if root.drag >= 0 && Math.abs(root.shown-volume - root.drag) < 0.02 {
+            root.drag = -1;
+        }
+    }
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            title: @tr("Monitor");
+            id: "settings.audio.monitor";
+            description: @tr("Hear sources in headphones without sending them to the outputs. These settings belong to this computer.");
+            SettingRow {
+                find: "audio.monitor-device";
+                divider: false;
+                label: @tr("Device");
+                summary: @tr("Where you listen");
+                hint: @tr("System default follows the computer's default output. A chosen device stays chosen while it is unplugged.");
+                enabled: Mixer.monitor-available;
+                Select {
+                    label: @tr("Monitor device");
+                    options: Mixer.monitor-devices;
+                    index: Mixer.monitor-device;
+                    enabled: Mixer.monitor-available;
+                    selected(i) => { Mixer.set-monitor-device(i); }
+                }
+            }
+            SettingRow {
+                find: "audio.monitor-volume";
+                label: @tr("Volume");
+                summary: @tr("Only what you hear");
+                hint: @tr("The monitor's own level. It does not change the stream or the recording.");
+                enabled: Mixer.monitor-available;
+                // Position 1 is 0 dB, the top of the fader and the default.
+                changed: Mixer.monitor-available && Mixer.monitor-volume < 1;
+                default-text: @tr("0 dB");
+                reset => { root.drag = -1; Mixer.set-monitor-volume(1); }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Slider {
+                        horizontal-stretch: 1;
+                        label: @tr("Monitor volume");
+                        value: root.drag >= 0 ? root.drag : Mixer.monitor-volume;
+                        value-text: Mixer.monitor-volume-text;
+                        enabled: Mixer.monitor-available;
+                        moved(v) => { root.drag = v; Mixer.preview-monitor-volume(v); }
+                        released => { if root.drag >= 0 { Mixer.set-monitor-volume(root.drag); } }
+                        cancelled => { root.drag = -1; Mixer.preview-monitor-volume(-1); }
+                        reset => { root.drag = -1; Mixer.set-monitor-volume(1); }
+                    }
+                    ValueReadout { text: Mixer.monitor-volume-text; }
+                }
+            }
+            SettingsStatus {
+                text: Mixer.monitor-status;
+                tone: Mixer.monitor-tone;
+            }
+            SettingRow {
+                find: "audio.monitor-latency";
+                label: @tr("Latency");
+                summary: @tr("How late the monitor is");
+                hint: @tr("The monitor goes through the mix, so it lags the sound by this much. For playing live, use your audio interface's direct monitoring.");
+                SettingValue {
+                    text: Mixer.monitor-latency != "" ? Mixer.monitor-latency : @tr("Shown while the monitor plays");
+                    muted: Mixer.monitor-latency == "";
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Silence check");
+            id: "settings.audio.silence";
+            description: @tr("Catches a recording or stream that would carry no sound.");
+            SettingRow {
+                find: "audio.warn-silent";
+                divider: false;
+                label: @tr("Warn without sound");
+                summary: @tr("Before Record and Go live");
+                hint: @tr("Asks first when no sound source in the scene is heard: muted, hidden or missing.");
+                fill: false;
+                Toggle {
+                    label: @tr("Warn without sound");
+                    checked: Studio.warn-silent;
+                    toggled(on) => { Studio.set-warn-silent(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Loudness");
+            id: "settings.audio.loudness";
+            description: @tr("How loud the program sounds, the way streaming sites and broadcasters measure it (LUFS).");
+            SettingRow {
+                find: "audio.loudness-show";
+                divider: false;
+                label: @tr("Show loudness");
+                summary: @tr("On the Master strip");
+                hint: @tr("Measures the master mix while shown. It uses a little CPU and changes nothing you hear.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show loudness");
+                    checked: Mixer.loudness.on;
+                    toggled(on) => { Mixer.set-loudness-shown(on); }
+                }
+            }
+            SettingRow {
+                find: "audio.loudness-target";
+                label: @tr("Target");
+                summary: @tr("The mark on the loudness bar");
+                hint: @tr("YouTube and most streaming sites play at about −14 LUFS, podcasts at −16.");
+                changed: Mixer.loudness-target != 0;
+                default-text: @tr("Streaming");
+                reset => { Mixer.set-loudness-target(0); }
+                Select {
+                    label: @tr("Loudness target");
+                    options: Mixer.loudness-targets;
+                    index: Mixer.loudness-target;
+                    selected(i) => { Mixer.set-loudness-target(i); }
+                }
+            }
+            if Mixer.loudness-target == Mixer.loudness-targets.length - 1: SettingRow {
+                find: "audio.loudness-custom";
+                label: @tr("Custom target");
+                summary: @tr("In LUFS");
+                fill: false;
+                NumberField {
+                    live: false;
+                    label: @tr("Custom target");
+                    unit: "LUFS";
+                    value: Mixer.loudness-target-lufs;
+                    minimum: Sources.limit-min("settings.loudness_target");
+                    maximum: Sources.limit-max("settings.loudness_target");
+                    step: 0.5;
+                    edited(v) => { Mixer.set-loudness-target-lufs(v); }
+                }
+            }
+            SettingRow {
+                find: "audio.loudness-limit";
+                label: @tr("True-peak limit");
+                summary: @tr("Lights the dot when passed");
+                hint: @tr("Peaks above this may distort after encoding. −1 dBTP suits most sites.");
+                changed: Mixer.loudness-limit != -1;
+                default-text: @tr("−1 dBTP");
+                reset => { Mixer.set-loudness-limit(-1); }
+                fill: false;
+                NumberField {
+                    live: false;
+                    label: @tr("True-peak limit");
+                    unit: "dBTP";
+                    value: Mixer.loudness-limit;
+                    minimum: Sources.limit-min("settings.loudness_limit");
+                    maximum: Sources.limit-max("settings.loudness_limit");
+                    step: 0.1;
+                    edited(v) => { Mixer.set-loudness-limit(v); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Voice check");
+            id: "settings.audio.voice-check";
+            description: @tr("Records a few seconds of a microphone, measures it and suggests its filters. Nothing runs until you start.");
+            SettingRow {
+                find: "audio.voice-check-source";
+                divider: false;
+                label: @tr("Microphone");
+                summary: @tr("The source to check");
+                hint: @tr("Its own sound is measured, before its filters and fader.");
+                enabled: !root.voice-busy && Mixer.voice.sources.length > 0;
+                Select {
+                    label: @tr("Microphone to check");
+                    options: Mixer.voice.sources;
+                    index: Mixer.voice.source;
+                    enabled: !root.voice-busy && Mixer.voice.sources.length > 0;
+                    selected(i) => { Mixer.voice-source(i); }
+                }
+            }
+            SettingRow {
+                find: "audio.voice-check-target";
+                label: @tr("Loudness goal");
+                summary: @tr("How loud your voice should end up");
+                hint: @tr("Streaming sites play at about −14 LUFS, podcasts at −16, TV at −23.");
+                Select {
+                    label: @tr("Loudness goal");
+                    options: Mixer.voice.targets;
+                    index: Mixer.voice.target;
+                    selected(i) => { Mixer.voice-target(i); }
+                }
+            }
+            SettingRow {
+                find: "audio.voice-check-noise";
+                label: @tr("Background noise");
+                summary: @tr("How hard to remove it");
+                hint: @tr("Auto removes noise only when it can be heard. Strong also quiets the pauses.");
+                SegmentedControl {
+                    label: @tr("Background noise");
+                    options: [@tr("Auto"), @tr("Off"), @tr("Light"), @tr("Strong")];
+                    index: Mixer.voice.noise;
+                    selected(i) => { Mixer.voice-noise(i); }
+                }
+            }
+            SettingRow {
+                find: "audio.voice-check-speech";
+                label: @tr("Speech");
+                summary: @tr("How much the level may vary");
+                hint: @tr("Even compresses more, so quiet and loud words end up closer.");
+                SegmentedControl {
+                    label: @tr("Speech");
+                    options: [@tr("Natural"), @tr("Even")];
+                    index: Mixer.voice.speech;
+                    selected(i) => { Mixer.voice-speech(i); }
+                }
+            }
+            SettingRow {
+                find: "audio.voice-check-start";
+                label: root.voice-busy ? @tr("Checking") : @tr("Check");
+                help: Mixer.voice.live ? @tr("You are live: what you say now goes out.") : @tr("Opens a window that guides you through it.");
+                help-is-warning: Mixer.voice.live;
+                fill: false;
+                Button {
+                    lead: IconName.mic;
+                    text: root.voice-busy ? @tr("Show check") : @tr("Start check…");
+                    kind: "primary";
+                    enabled: root.voice-busy || Mixer.voice.can-start;
+                    clicked => { Mixer.voice-open(); }
+                }
+            }
+            if Mixer.voice.status != "": SettingsStatus {
+                text: Mixer.voice.status;
+                tone: Mixer.voice.tone;
+            }
+            for line in Mixer.voice.measured: SettingRow {
+                // find: none (shown only after a voice check; its card is indexed).
+                label: line.label;
+                help: line.detail;
+                fill: false;
+                SettingValue { text: line.value; }
+            }
+            for line in Mixer.voice.filters: SettingRow {
+                // find: none (shown only after a voice check; its card is indexed).
+                label: line.label;
+                help: line.detail;
+                fill: false;
+                SettingValue { text: line.value; }
+            }
+            for line in Mixer.voice.advice: SettingsStatus {
+                text: line;
+                tone: 0;
+            }
+            if Mixer.voice.phase == 4: SettingRow {
+                // find: none (shown only after a voice check; its card is indexed).
+                label: @tr("Apply the suggestion");
+                help: Mixer.voice.predicted;
+                fill: false;
+                Button {
+                    lead: IconName.check;
+                    text: @tr("Apply");
+                    kind: "primary";
+                    enabled: Mixer.voice.can-apply;
+                    clicked => { Mixer.voice-apply(); }
+                }
+            }
+        }
+    }
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+}

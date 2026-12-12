@@ -1,0 +1,125 @@
+//! The view entries of the Preview and projector menus (ADR-0125, ADR-0226): a
+//! projector's window size and the preview's view guides.
+
+use rbs_ui::command::CommandId;
+use rbs_ui::projector::ProjectorSize;
+
+use super::{Run, Shown};
+
+/// The `ui.projector.size` value that puts a projector full screen on a display; the
+/// display's name follows.
+const FULL_SCREEN_ON: &str = "display:";
+
+/// The commands this module answers for.
+pub(super) fn owns(base: &str) -> bool {
+    matches!(
+        base,
+        "ui.projector.size" | "ui.preview.guide" | "ui.preview.zoom"
+    )
+}
+
+/// The choices of `ui.projector.size` and `ui.preview.guide`: title, value, checked.
+pub(super) fn choices(state: &Shown<'_>, id: &CommandId) -> Vec<(String, String, bool)> {
+    if id.base() == "ui.preview.guide" {
+        let g = state.studio.guides();
+        return vec![
+            ("Safe areas".to_owned(), "safe".to_owned(), g.safe),
+            ("3 × 3 grid".to_owned(), "grid".to_owned(), g.grid),
+            ("Centre lines".to_owned(), "centre".to_owned(), g.centre),
+            (
+                "Align to other sources".to_owned(),
+                "align".to_owned(),
+                !g.align_off,
+            ),
+        ];
+    }
+    if id.base() == "ui.preview.zoom" {
+        let z = state.studio.zoom_choice();
+        return [
+            ("Fit", "fit"),
+            ("50 %", "50"),
+            ("100 %", "100"),
+            ("200 %", "200"),
+        ]
+        .into_iter()
+        .map(|(t, v)| (t.to_owned(), v.to_owned(), z == v))
+        .collect();
+    }
+    let Ok(p) = state.projector_window(id) else {
+        return Vec::new();
+    };
+    let window = p.fullscreen.is_none();
+    let mut out = vec![
+        (
+            "Window".to_owned(),
+            "window".to_owned(),
+            window && p.size == ProjectorSize::Window,
+        ),
+        (
+            "Exact pixels".to_owned(),
+            "exact".to_owned(),
+            window && p.size == ProjectorSize::Exact,
+        ),
+    ];
+    // Fixed window sizes (ADR-0226): the canvas's shape, cut down to the display.
+    for (title, long) in [("720p", 1280), ("1080p", 1920), ("4K", 3840)] {
+        out.push((
+            title.to_owned(),
+            format!("long:{long}"),
+            window && p.size == ProjectorSize::Long(long),
+        ));
+    }
+    out.push((
+        "Canvas size".to_owned(),
+        "canvas".to_owned(),
+        window && p.size == ProjectorSize::Canvas,
+    ));
+    out.push((
+        "Fill screen".to_owned(),
+        "fill".to_owned(),
+        window && p.size == ProjectorSize::Fill,
+    ));
+    out.extend(state.displays.iter().map(|d| {
+        (
+            format!("Full screen on {d}"),
+            format!("{FULL_SCREEN_ON}{d}"),
+            p.fullscreen.as_deref() == Some(d),
+        )
+    }));
+    out
+}
+
+/// What a choice of `ui.projector.size` or `ui.preview.guide` runs: a window size
+/// (`window`, `exact`, `canvas`, `fill`, `long:<side>`), full screen on a display, or
+/// one view guide (`safe`, `grid`, `centre`) or `align`.
+pub(super) fn picked(id: &CommandId, value: &str) -> Option<Run> {
+    if id.base() == "ui.preview.guide" {
+        return matches!(value, "safe" | "grid" | "centre" | "align")
+            .then(|| Run::PreviewView(value.to_owned()));
+    }
+    if id.base() == "ui.preview.zoom" {
+        return matches!(value, "fit" | "50" | "100" | "200")
+            .then(|| Run::PreviewView(value.to_owned()));
+    }
+    let canvas = Shown::projector_canvas(id)?;
+    let size = |s| Some(Run::ProjectorSize(canvas, s, None));
+    match value {
+        "window" => size(ProjectorSize::Window),
+        "exact" => size(ProjectorSize::Exact),
+        "canvas" => size(ProjectorSize::Canvas),
+        "fill" => size(ProjectorSize::Fill),
+        v if v.starts_with("long:") => {
+            let long = v.strip_prefix("long:")?.parse::<u32>().ok()?;
+            (2..=7680).contains(&long).then_some(Run::ProjectorSize(
+                canvas,
+                ProjectorSize::Long(long),
+                None,
+            ))
+        }
+        v => Some(Run::ProjectorSize(
+            canvas,
+            ProjectorSize::Window,
+            Some(v.strip_prefix(FULL_SCREEN_ON)?.to_owned()),
+        )),
+    }
+}

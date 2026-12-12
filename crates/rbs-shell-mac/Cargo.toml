@@ -1,0 +1,26 @@
+[package]
+name = "rbs-shell-mac"
+description = "The macOS platform shell adapter: Dock, title bar, quit and reopen routes, second launch and capture exclusion through AppKit (ADR-0222)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Layer class ShellAdapter (xtask check-layers, ADR-0222 decision 2): its port,
+# rbs-core, rbs-crash, raw-window-handle and OS bindings. Only rbs-app depends on it.
+[dependencies]
+rbs-shell = { path = "../rbs-shell" }
+raw-window-handle = "0.6"
+
+# AppKit and Foundation through objc2; the same versions as wgpu-hal and rbs-gpu, so
+# nothing new is built.
+[target.'cfg(target_os = "macos")'.dependencies]
+# Panics in OS callbacks stay inside (ADR-0055).
+rbs-crash = { path = "../rbs-crash" }
+objc2 = { workspace = true }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
+
+[lints]
+workspace = true

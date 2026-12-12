@@ -1,0 +1,4 @@
+format = 1
+kind = "view-state"
+show_hidden_sources = true
+show_inactive_scenes = true

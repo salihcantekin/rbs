@@ -1,0 +1,258 @@
+format = 15
+kind = "scene-collection"
+name = "Source tour"
+
+[[canvases]]
+frame_rate = [30, 1]
+height = 1080
+id = 0
+name = "Main"
+program = 0
+width = 1920
+
+[next]
+canvas = 1
+filter = 0
+item = 14
+scene = 6
+source = 13
+
+[[scenes]]
+id = 0
+name = "1 Pictures"
+
+[[scenes.items]]
+id = 0
+source = 0
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [960.0, 540.0]
+
+[[scenes.items]]
+id = 1
+source = 1
+
+[scenes.items.layout]
+position = [960.0, 0.0]
+size = [960.0, 540.0]
+
+[[scenes.items]]
+id = 2
+source = 2
+
+[scenes.items.layout]
+position = [0.0, 540.0]
+size = [960.0, 540.0]
+
+[[scenes.items]]
+id = 3
+source = 3
+
+[scenes.items.layout]
+position = [960.0, 540.0]
+size = [960.0, 540.0]
+
+[[scenes.items]]
+id = 4
+source = 4
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes]]
+id = 1
+name = "2 Colours"
+
+[[scenes.items]]
+id = 5
+source = 5
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 6
+source = 6
+
+[scenes.items.layout]
+position = [480.0, 270.0]
+size = [960.0, 540.0]
+
+[[scenes]]
+id = 2
+name = "3 Text"
+
+[[scenes.items]]
+id = 7
+source = 2
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 8
+source = 7
+
+[scenes.items.layout]
+position = [160.0, 440.0]
+size = [1600.0, 200.0]
+
+[[scenes]]
+id = 3
+name = "4 Screen"
+
+[[scenes.items]]
+id = 9
+source = 8
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 10
+source = 11
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1.0, 1.0]
+
+[[scenes]]
+id = 4
+name = "5 Camera and microphone"
+
+[[scenes.items]]
+id = 11
+source = 9
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 12
+source = 10
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1.0, 1.0]
+
+[[scenes]]
+id = 5
+name = "6 Web page"
+
+[[scenes.items]]
+id = 13
+source = 12
+
+[scenes.items.layout]
+position = [320.0, 180.0]
+size = [1280.0, 720.0]
+
+[[sources]]
+id = 0
+name = "Aurora"
+type = "org.rbs.source.image"
+
+[sources.settings]
+sample = "aurora"
+
+[[sources]]
+id = 1
+name = "Sunset"
+type = "org.rbs.source.image"
+
+[sources.settings]
+sample = "sunset"
+
+[[sources]]
+id = 2
+name = "Slate"
+type = "org.rbs.source.image"
+
+[sources.settings]
+sample = "slate"
+
+[[sources]]
+id = 3
+name = "Dots"
+type = "org.rbs.source.image"
+
+[sources.settings]
+sample = "dots"
+
+[[sources]]
+id = 4
+name = "Lower third"
+type = "org.rbs.source.image"
+
+[sources.settings]
+sample = "lower-third"
+
+[[sources]]
+id = 5
+name = "Colour"
+type = "org.rbs.source.color"
+
+[sources.settings]
+color = "#1e90ff"
+
+[[sources]]
+id = 6
+name = "Gradient"
+type = "org.rbs.source.color"
+
+[sources.settings]
+angle = 45
+color = "#ff0080"
+color2 = "#4020ff"
+
+[[sources]]
+id = 7
+name = "Title text"
+type = "org.rbs.source.text"
+
+[sources.settings]
+color = "#ffffff"
+height = 200
+kind = "text"
+size = 96
+text = "Hello from RBS"
+width = 1600
+
+[[sources]]
+id = 8
+name = "Display"
+type = "org.rbs.source.display"
+
+[sources.settings]
+cursor = true
+
+[[sources]]
+id = 9
+name = "Camera"
+type = "org.rbs.source.camera"
+
+[[sources]]
+id = 10
+name = "Microphone"
+type = "org.rbs.source.audio-input"
+
+[[sources]]
+id = 11
+name = "Desktop sound"
+type = "org.rbs.source.audio-output"
+
+[[sources]]
+id = 12
+name = "Web page"
+type = "org.rbs.source.browser"
+
+[sources.settings]
+height = 720
+url = "https://example.com"
+width = 1280

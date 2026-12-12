@@ -1,0 +1,122 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "xtask"]
+# rbs-browser-cef has its own lock file so no workspace command builds CEF
+# (ADR-0132 decision 1).
+exclude = ["prototypes", "crates/rbs-browser-cef"]
+
+[workspace.package]
+version = "0.1.0-beta.1"
+edition = "2024"
+rust-version = "1.87"
+repository = "https://github.com/salihcantekin/rbs"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+serde = "1"
+serde_json = "1"
+toml = "0.9"
+bytes = "1.9"
+rtrb = "0.4"
+libc = "0.2"
+objc2 = "0.6.3"
+rcgen = { version = "0.14.7", default-features = false }
+getrandom = "0.4"
+allocation-counter = "0.8"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+# `--cfg loom` runs the model-checked tests of lock-free protocols (rbs-browser-shm).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+undocumented_unsafe_blocks = "deny"
+
+# Smaller debug builds: line tables keep backtraces readable, and third-party
+# crates carry no debug info. A single target/ reached 55 GB with full DWARF
+# (Skia, Slint, wgpu), and each git worktree kept its own copy.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
+# Device test builds (Mac, SC-PC): `tools/dev/build.sh --fast` / `build.ps1 -Fast`.
+# Optimised like release (opt-level 3, same code on the hot paths inside a crate) but
+# built for turnaround: parallel code generation, no cross-crate LTO and incremental
+# compilation, so a small change rebuilds and relinks only the crates it touches. Never
+# ship it and never take hot-path measurements from it (CLAUDE.md rule 12): use release.
+[profile.devrel]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+debug = false
+
+# Slint generates about 62 MB of Rust for the window (ADR-0138); at opt-level 3 the UI
+# crates are the longest part of a device test build (about 7 minutes on SC-PC,
+# 2026-12-04). The generated code runs property bindings on the UI thread, never on a hot
+# path (docs/architecture/hot-paths.md), so opt-level 1 keeps it fast enough to try out.
+# `rbs-app-ui-probes` and `-single` are test and live-preview builds only and stay as they
+# are. Release builds keep opt-level 3 everywhere. Measure with `--timings` at the next
+# device build.
+[profile.devrel.package.rbs-app-ui]
+opt-level = 1
+[profile.devrel.package.rbs-app-ui-base]
+opt-level = 1
+[profile.devrel.package.rbs-app-ui-main]
+opt-level = 1
+[profile.devrel.package.rbs-app-ui-settings]
+opt-level = 1
+[profile.devrel.package.rbs-app-ui-dialogs]
+opt-level = 1
+
+# The audio graph's tests resample minutes of simulated audio; unoptimised they take
+# seconds (ADR-0032 wants milliseconds). Optimising this one crate in test builds keeps
+# them fast without changing any other crate's debug build.
+[profile.dev.package.rbs-audio]
+opt-level = 2
+
+# The voice check runs RNNoise and the voice filters over seconds of recorded sound in
+# its tests (ADR-0236); unoptimised that takes seconds instead of milliseconds.
+[profile.dev.package.rbs-voice-check]
+opt-level = 2
+[profile.dev.package.rbs-audio-filters]
+opt-level = 2
+[profile.dev.package.rbs-denoise]
+opt-level = 2
+
+# Slint generates about 62 MB of Rust for the app's UI (ADR-0138 splits it); nobody steps
+# through it. Without line tables it builds about 13 % faster and its libraries are about
+# 17 % smaller.
+[profile.dev.package.rbs-app-ui]
+debug = false
+[profile.dev.package.rbs-app-ui-base]
+debug = false
+[profile.dev.package.rbs-app-ui-main]
+debug = false
+[profile.dev.package.rbs-app-ui-settings]
+debug = false
+[profile.dev.package.rbs-app-ui-dialogs]
+debug = false
+[profile.dev.package.rbs-app-ui-probes]
+debug = false
+[profile.dev.package.rbs-app-ui-single]
+debug = false
+
+# The Slint compiler runs in rbs-app-ui's build script (code generation) and, with the
+# UI live preview, inside the app on every `.slint` save. Optimised, code generation
+# takes 11 s instead of 19 s and a live reload 1.5 s instead of about 20 s (4 cores).
+[profile.dev.package.i-slint-compiler]
+opt-level = 2

@@ -1,0 +1,216 @@
+[package]
+name = "rbs-app"
+description = "The RBS desktop app: a native Slint shell that renders the rbs-ui panel, layout and workspace model."
+version.workspace = true
+edition.workspace = true
+# Slint 1.18 needs Rust 1.92 (ADR-0022, decision 6). Engine and port crates keep the workspace minimum.
+rust-version = "1.92"
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "rbs"
+path = "src/main.rs"
+
+[features]
+default = ["guests"]
+# Guest sharing can be turned on at run time (ADR-0209). Download builds leave this
+# out (`tools/dev/build.* --no-guests`, which the package scripts always pass), so
+# the feature stays off whatever the variable or file says (ADR-0245).
+guests = []
+# Test-only panics at chosen steps of the studio host (ADR-0055 crash-resilience
+# tests). Never enabled in builds that ship. The host is rbs-studio-host (ADR-0159).
+fault-injection = ["rbs-studio-host/fault-injection"]
+# `RBS_DEMO_SOURCES=1` adds the deterministic reference adapters (synthetic displays,
+# cameras and audio), for screenshots and UI checks on machines without devices. Off
+# in normal builds. Media uses `rbs-media-decode-test` always until FFmpeg ships. The
+# adapter list is rbs-platform's (ADR-0160).
+demo-sources = ["rbs-platform/demo-sources"]
+# Development only: the UI reloads from `ui/` when a `.slint` file is saved
+# (`cargo xtask ui-dev`, testing strategy "UI live preview"). Never in builds that ship.
+ui-live-preview = ["rbs-app-ui/live-preview"]
+
+[dependencies]
+rbs-ui = { path = "../rbs-ui" }
+# The code Slint generates from ui/ and the token setters (its build.rs), compiled once
+# per build instead of once for the binary and again for its unit tests.
+rbs-app-ui = { path = "../rbs-app-ui" }
+# Exact pin (ADR-0022, decision 5). Skia renderer (decision 1). `unstable-wgpu-30`
+# lets the preview display engine surfaces imported on rbs-gpu's device (decision 2,
+# ADR-0028); it must track rbs-gpu's wgpu major. `unstable-winit-030` lets
+# src/window_events.rs see the pointer leave, press and scroll before Slint does, so
+# tooltips close when Slint would not tell their control (ADR-0094).
+slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-skia", "accessibility", "compat-1-2", "unstable-wgpu-30", "unstable-winit-030", "raw-window-handle-06"] }
+# Slint's own list of open in-window popups, so the preview layer hides only while one
+# overlaps the picture (src/popups.rs, ADR-0034 decision 4). Internal crate of Slint:
+# exactly the version `slint` is pinned to (already built through it);
+# tests/popup_covers.rs fails if an upgrade changes what it reads.
+i-slint-core = { version = "=1.18.1", default-features = false }
+# The Program panel attaches the preview layer to the window (ADR-0034, ADR-0036).
+raw-window-handle = "0.6"
+# The platform shell port: what the app asks of the OS around its windows (ADR-0222).
+rbs-shell = { path = "../rbs-shell" }
+# The recording settings file (src/record_profile.rs); the versions rbs-ui already uses.
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+# Filter settings on the control API (src/studio_host/filters.rs); rbs-api already uses it.
+serde_json = "1"
+# Local time for recording file names; already built by Slint with these features.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Application layer: a composition root (ADR-0041 decision 7). The studio runs in this
+# process on its own control thread. Its built-in adapters come from rbs-platform, the
+# list rbs-cli uses too (ADR-0160, P1, src/platform.rs); the adapters below are the
+# ones its other code names directly.
+rbs-core = { path = "../rbs-core" }
+# The studio's control thread (ADR-0159); its old module paths are re-exported in lib.rs.
+rbs-studio-host = { path = "../rbs-studio-host" }
+rbs-engine = { path = "../rbs-engine" }
+rbs-graph = { path = "../rbs-graph" }
+rbs-gpu = { path = "../rbs-gpu", features = ["preview-layer"] }
+rbs-audio = { path = "../rbs-audio" }
+rbs-scene = { path = "../rbs-scene" }
+rbs-sources = { path = "../rbs-sources" }
+rbs-text = { path = "../rbs-text" }
+rbs-filters = { path = "../rbs-filters" }
+# Background removal (ADR-0179): the filter and the person mask backends this build has.
+rbs-filters-segment = { path = "../rbs-filters-segment" }
+rbs-segment = { path = "../rbs-segment" }
+rbs-segment-vision = { path = "../rbs-segment-vision" }
+rbs-segment-ort = { path = "../rbs-segment-ort" }
+sha2 = "0.11"
+rbs-audio-filters = { path = "../rbs-audio-filters" }
+rbs-voice-check = { path = "../rbs-voice-check" }
+rbs-params = { path = "../rbs-params" }
+# The Rule window describes its action schemas as the control API does (ADR-0200).
+rbs-automation = { path = "../rbs-automation" }
+# CaptureError::Cancelled from OS pickers.
+rbs-capture = { path = "../rbs-capture" }
+rbs-record = { path = "../rbs-record" }
+rbs-platform = { path = "../rbs-platform" }
+# The recording manifest and its markers (ADR-0089).
+rbs-manifest = { path = "../rbs-manifest" }
+rbs-project = { path = "../rbs-project" }
+rbs-browser-runner = { path = "../rbs-browser-runner" }
+# Add-ons (ADR-0145): the rules, and the HTTPS, unpack and file system side.
+rbs-add-ons = { path = "../rbs-add-ons" }
+rbs-add-ons-sys = { path = "../rbs-add-ons-sys" }
+rbs-browser-ipc = { path = "../rbs-browser-ipc" }
+rbs-browser-shm = { path = "../rbs-browser-shm" }
+# NDI helper process IPC, shared memory rings and runner binary (ADR-0229).
+rbs-ndi-ipc = { path = "../rbs-ndi-ipc" }
+rbs-ndi-shm = { path = "../rbs-ndi-shm" }
+rbs-ndi-runner = { path = "../rbs-ndi-runner" }
+# A browser page's GPU frame slots (ADR-0222 decision 7).
+rbs-browser-frames = { path = "../rbs-browser-frames" }
+rbs-thread-os = { path = "../rbs-thread-os" }
+# Markers into a finished MKV: the studio host's ChapterWriter (src/chapters.rs), and
+# file URLs.
+rbs-mux-matroska = { path = "../rbs-mux-matroska" }
+rbs-transport-file = { path = "../rbs-transport-file" }
+# Go live (src/stream_profile.rs): the stream's URL, secret and reconnect policy.
+rbs-transport = { path = "../rbs-transport" }
+rbs-codec = { path = "../rbs-codec" }
+# The control API (ADR-0044): the control thread serves its requests.
+rbs-api = { path = "../rbs-api" }
+# Remote control: the control API over WebSocket on loopback (src/remote_control.rs).
+rbs-api-ws = { path = "../rbs-api-ws" }
+# Remote control for programs of the same user, such as `rbs-cli token`: local IPC.
+rbs-api-ipc = { path = "../rbs-api-ipc" }
+# Remote control settings and the config directory, shared with rbs-cli.
+rbs-remote-settings = { path = "../rbs-remote-settings" }
+# Output profiles and scene collections on disk (ADR-0051).
+rbs-user-data = { path = "../rbs-user-data" }
+rbs-import-obs = { path = "../rbs-import-obs" }
+# Font lookup for theme font families (ADR-0057); the same version Slint uses.
+fontique = "0.11.1"
+# Panic boundaries, crash reports and unclean-exit detection (ADR-0055).
+rbs-crash = { path = "../rbs-crash" }
+rbs-log = { path = "../rbs-log" }
+# Settings › Virtual camera and sending to it (ADR-0066 decisions 11 and 12).
+rbs-vcam = { path = "../rbs-vcam" }
+# Free disk space and memory for recording protection (ADR-0090 decision 11).
+rbs-system-probe = { path = "../rbs-system-probe" }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+# The system file dialog for importing and exporting output profiles and scene
+# collections (ADR-0051). Without default features it uses only AppKit and Win32, which
+# objc2 and windows-sys already bring; Linux has no dialog in RBS until a Linux machine
+# is available to test one (xdg portal).
+rfd = { version = "0.17.2", default-features = false }
+# Global shortcuts (src/hotkeys.rs, ADR-0060 decision 7): Carbon RegisterEventHotKey on
+# macOS, RegisterHotKey on Windows. From the project of muda and tray-icon.
+global-hotkey = "=0.9.0"
+
+[target.'cfg(windows)'.dependencies]
+# The Windows platform shell: tray icon, merged title bar, second launch, capture
+# exclusion and system reads (ADR-0222).
+rbs-shell-win = { path = "../rbs-shell-win" }
+# The stream key in the Windows Credential Manager (src/stream_key.rs).
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+
+# Same objc2 versions as wgpu-hal, raw-window-metal and rbs-gpu's preview layer, so
+# nothing new is built.
+[target.'cfg(target_os = "macos")'.dependencies]
+# The stream key in the macOS Keychain (src/stream_key.rs).
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+# The platform shell: Dock, title bar, quit and reopen routes, second launch and capture
+# exclusion (ADR-0222).
+rbs-shell-mac = { path = "../rbs-shell-mac" }
+# The meter bridge layer's types (src/meter_layer.rs); no `unsafe` here.
+objc2 = { workspace = true }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
+# The main display's size at start: the studio host's main display probe
+# (src/platform.rs, ADR-0159 decision 4).
+rbs-capture-sck = { path = "../rbs-capture-sck" }
+
+[target.'cfg(windows)'.build-dependencies]
+# Embeds assets/brand/rbs.ico as the executable's icon (build.rs).
+winresource = "0.1"
+
+[dev-dependencies]
+# The test-only probe windows (ADR-0138 decision 1).
+rbs-app-ui = { path = "../rbs-app-ui", features = ["probes"] }
+# Headless Slint windows for tests/all/popup_covers.rs; already in the lockfile through Slint.
+# `renderer-skia`: tests/all/effects_render.rs reads real Skia pixels (the mock renderer and
+# Slint's software renderer draw no shadows; ADR-0120 decision 11).
+i-slint-backend-testing = { version = "=1.18.1", default-features = false, features = ["renderer-skia"] }
+# The crash-resilience tests inject panics into the studio host (tests/studio_faults.rs).
+rbs-app = { path = ".", features = ["fault-injection"] }
+# The control API tests read JSON-RPC answers (tests/studio_api.rs, studio_stream.rs).
+serde_json = "1"
+# Reference adapters for the studio host tests (deterministic, no devices).
+rbs-capture-test = { path = "../rbs-capture-test" }
+rbs-audio-io-test = { path = "../rbs-audio-io-test" }
+rbs-vcam-test = { path = "../rbs-vcam-test" }
+rbs-text-test = { path = "../rbs-text-test" }
+# Recording and scene tests name these adapters directly.
+rbs-mux-wav = { path = "../rbs-mux-wav" }
+rbs-codec-pcm = { path = "../rbs-codec-pcm" }
+rbs-media-decode-test = { path = "../rbs-media-decode-test" }
+# The shipped Stinger sample's cut is found with the real APNG decoder (samples.rs, ADR-0238).
+rbs-media-anim = { path = "../rbs-media-anim" }
+# The audio graph check (examples/audio_graph.rs) is a composition root: it wires the
+# platform's audio and AAC adapters into the engine. Every one builds on every platform.
+rbs-audio-io = { path = "../rbs-audio-io" }
+rbs-audio-io-coreaudio = { path = "../rbs-audio-io-coreaudio" }
+rbs-audio-io-wasapi = { path = "../rbs-audio-io-wasapi" }
+rbs-codec = { path = "../rbs-codec" }
+rbs-mux = { path = "../rbs-mux" }
+rbs-codec-audiotoolbox = { path = "../rbs-codec-audiotoolbox" }
+rbs-codec-mf = { path = "../rbs-codec-mf", features = ["testing"] }
+# AI tools end to end: rbs-mcp's IPC session against the app's server (tests/all/ai_tools.rs).
+rbs-mcp = { path = "../rbs-mcp" }
+# Shared helpers: the `*_cost` examples' and the preview demo's process CPU time and peak
+# memory (rbs-test-support, feature `bench`).
+rbs-test-support = { path = "../rbs-test-support", features = ["bench"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+# The meter layer test reads the bridge's sublayers.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColor"] }
+
+[lints]
+workspace = true

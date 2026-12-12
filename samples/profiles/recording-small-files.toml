@@ -1,0 +1,23 @@
+format = 1
+kind = "output-profile"
+name = "Recording - small files"
+
+[recording]
+audio_format = "wav"
+audio_kbps = 128
+b_frames = 3
+cbr_padding = false
+format = "mkv"
+format_version = 1
+keyframe_seconds = 2
+preset = "balanced"
+quality = 28
+rate_control = "constant_quality"
+video_format = "mkv"
+video_kbps = 12000
+
+[recording.markers]
+lead_ms = 0
+pause_markers = true
+scene_changes = true
+stream_events = false

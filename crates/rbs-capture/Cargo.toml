@@ -1,0 +1,27 @@
+[package]
+name = "rbs-capture"
+description = "Video capture port for RBS: targets, sessions, capability keys and the conformance suite."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+
+[dev-dependencies]
+allocation-counter = "0.8"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "handoff"
+harness = false
+
+[[bench]]
+name = "mapping"
+harness = false
+
+[lints]
+workspace = true

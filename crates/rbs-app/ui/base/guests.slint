@@ -1,0 +1,47 @@
+// Remote guests (ADR-0201, ADR-0208): the Guests panel and the guest chip.
+// Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
+import { GuestPanelChoice, GuestPanelRow, Studio } from "types.slint";
+
+export global Guests {
+    // The status bar's guest chip (a share runs): its words, empty when none; a click
+    // opens Settings › Guests.
+    in property <string> guest-chip;
+    // The other guests that are connected, offered to an empty guest (Properties).
+    in property <[string]> guest-choices;
+    // Connect an empty guest: opens the pairing window for the source.
+    callback guest-connect(int /* source */);
+    // Replace an empty guest by the connected guest at `choice` in every scene.
+    callback guest-use(int /* source */, int /* choice */);
+    callback open-guest-settings();
+    // The Guests panel (ADR-0208 rule 3b). Rust fills the rows while the panel shows.
+    in property <[GuestPanelRow]> guests-rows;
+    in property <string> guests-count;
+    in property <bool> guests-can-add;
+    // The guests that get the host's program as their return picture (ADR-0233
+    // decision 1): the line's words, empty when none. Stop turns the picture off for
+    // all of them; the sound stays.
+    in property <string> guests-sending;
+    callback guests-stop-sending();
+    // Studio mode is off: the panel shows only a notice with a button.
+    in property <bool> guests-need-studio-mode;
+    // A row asked for a choice: 1 the slot to give a guest, 2 the scene for Preview.
+    in property <int> guests-choosing;
+    in property <int> guests-choosing-source;
+    in property <[GuestPanelChoice]> guests-choices;
+    // Assigning to a slot on air waits for a yes: the question, empty when none.
+    in property <string> guests-confirm;
+    callback guests-mute(int /* source */, bool /* muted */);
+    callback guests-preview(int /* source */);
+    callback guests-assign(int /* source */);
+    callback guests-choose(int /* choice id */);
+    callback guests-choice-cancel();
+    callback guests-confirmed(bool);
+    callback guests-pair(int /* source */);
+    callback guests-remove(int /* source */);
+    // Disconnect a live guest (ADR-0233 decision 4): the row waits for the undo
+    // notice's time with Undo, then the pairing ends and the source stays.
+    callback guests-disconnect(int /* source */);
+    callback guests-keep(int /* source */);
+    callback guests-add();
+    callback guests-turn-on-studio-mode();
+}

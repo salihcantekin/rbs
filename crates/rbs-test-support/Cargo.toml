@@ -1,0 +1,26 @@
+[package]
+name = "rbs-test-support"
+description = "Helpers shared by RBS tests, benches and cost examples: waiting on a condition with a hang guard, one shared GPU device per test process, and process CPU time and peak memory. Only ever a dev-dependency."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Test support (docs/architecture/overview.md#layers, `cargo xtask check-layers`): a
+# dev-dependency only, never a normal one. It sees rbs-core, the GPU crate (feature
+# `gpu`) and rbs-system-probe (feature `bench`), nothing else of RBS. Features keep a
+# crate that only waits on conditions from building wgpu.
+[features]
+# `gpu_or_skip`: one shared GPU context per test process.
+gpu = ["dep:rbs-gpu"]
+# `cpu_time` and `peak_rss_mib` for benches and the `*_cost` examples.
+bench = ["dep:rbs-system-probe"]
+
+[dependencies]
+rbs-gpu = { path = "../rbs-gpu", optional = true }
+rbs-system-probe = { path = "../rbs-system-probe", optional = true }
+
+[lints]
+workspace = true

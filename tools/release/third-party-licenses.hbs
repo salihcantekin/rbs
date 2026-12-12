@@ -1,0 +1,29 @@
+Third-party licences for RBS
+============================
+
+RBS is licensed under the GNU General Public License, version 3 or later (see LICENSE).
+Its user interface uses Slint under the GPL-3.0-only option, so a download build as a
+whole is distributed under GPL-3.0-only terms.
+
+This file lists the Rust crates compiled into RBS and their licences, followed by
+notices for components that are not compiled in.
+
+Overview
+--------
+{{#each overview}}
+{{{name}}} ({{count}} crate{{#if (gt count 1)}}s{{/if}})
+{{/each}}
+
+Licence texts
+-------------
+{{#each licenses}}
+
+==============================================================================
+{{{name}}}
+Used by:
+{{#each used_by}}
+  - {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+------------------------------------------------------------------------------
+{{{text}}}
+{{/each}}

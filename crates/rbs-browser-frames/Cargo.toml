@@ -1,0 +1,28 @@
+[package]
+name = "rbs-browser-frames"
+description = "A browser page's GPU frame slots on the studio side: shared textures (Windows) and surfaces (macOS) lent to the graph as frames (ADR-0222)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Layer class AppAdapter (xtask check-layers, ADR-0222 decision 7): rbs-core, rbs-gpu,
+# rbs-browser-shm, rbs-browser-ipc, rbs-browser-runner and rbs-mach. Only rbs-app
+# depends on it.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-gpu = { path = "../rbs-gpu" }
+rbs-browser-shm = { path = "../rbs-browser-shm" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rbs-browser-ipc = { path = "../rbs-browser-ipc" }
+rbs-browser-runner = { path = "../rbs-browser-runner" }
+rbs-mach = { path = "../rbs-mach" }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rbs-crash = { path = "../rbs-crash" }
+
+[lints]
+workspace = true

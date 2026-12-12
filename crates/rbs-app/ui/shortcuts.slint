@@ -1,0 +1,257 @@
+// Settings › Shortcuts (ADR-0060, docs/specs/shortcuts.md): every command with its
+// shortcuts, a recorder to add one, and the key press handler of the main and floating
+// windows. Rust (`shortcuts_page`) pushes state into the `Shortcuts` global and
+// handles its callbacks.
+import { Theme, Tokens } from "tokens.slint";
+import { Button, DialogActions, Checkbox, Icon, IconButton, KeyboardShortcutHint, ListRow, SegmentedControl, Select, TextField, HintText as Hint, ErrorText as Problem } from "components.slint";
+import { SettingsCard, SettingsCallout, SettingsNotice, RevealOnShow } from "settings.slint";
+import { ShortcutChip, ShortcutRow, Shortcuts, IconName } from "base/types.slint";
+export { ShortcutChip, ShortcutRow, Shortcuts }
+
+// Adds a shortcut to one row: press the keys, or pick them.
+component Recorder inherits Rectangle {
+    in property <string> title;
+    background: Theme.surface-overlay;
+    border-radius: Tokens.radius-sm;
+    border-width: Tokens.size-border;
+    border-color: keys.has-focus ? Theme.border-focus : Theme.border-subtle;
+    accessible-role: groupbox;
+    accessible-label: Shortcuts.rec-editing ? @tr("Edit shortcut for {}", title) : @tr("New shortcut for {}", title);
+    forward-focus: keys;
+    init => { keys.focus(); }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift && !e.modifiers.meta {
+                Shortcuts.rec-cancel();
+                return accept;
+            }
+            // Tab and Shift+Tab move focus to the pickers below.
+            if (e.text == Key.Tab || e.text == Key.Backtab) && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta { return reject; }
+            if Shortcuts.rec-press(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, e.modifiers.meta) { return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: Tokens.space-2;
+            spacing: Tokens.space-2;
+            RevealOnShow { }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                if Shortcuts.rec-label == "": Text {
+                    text: @tr("Press the keys. Escape cancels.");
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+                if Shortcuts.rec-label != "": KeyboardShortcutHint {
+                    keys: Shortcuts.rec-label;
+                    tag: Shortcuts.rec-global ? @tr("Global") : "";
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-3;
+                alignment: start;
+                for name[i] in Shortcuts.mod-names: Checkbox {
+                    text: name;
+                    checked: Shortcuts.rec-mods[i];
+                    toggled(on) => { Shortcuts.rec-set-mod(i, on); }
+                }
+                Select {
+                    width: Tokens.size-menu-sm / 2;
+                    label: @tr("Key");
+                    options: Shortcuts.key-names;
+                    index: Shortcuts.rec-key;
+                    selected(i) => { Shortcuts.rec-set-key(i); }
+                }
+            }
+            Checkbox {
+                text: @tr("Works when RBS is in the background (global)");
+                enabled: Shortcuts.rec-global-available;
+                checked: Shortcuts.rec-global;
+                toggled(on) => { Shortcuts.rec-set-global(on); }
+            }
+            // The result of the check, as a notice that stands out: an error notice when
+            // the chord cannot be used, an accent notice when it is taken or a warning.
+            if Shortcuts.rec-message != "": SettingsNotice {
+                text: Shortcuts.rec-message;
+                problem: Shortcuts.rec-state == 3;
+            }
+            DialogActions {
+                confirm-text: Shortcuts.rec-state == 2 ? @tr("Replace") : Shortcuts.rec-editing ? @tr("Save") : @tr("Add");
+                confirm-enabled: Shortcuts.rec-state == 1 || Shortcuts.rec-state == 2 || Shortcuts.rec-state == 4;
+                cancelled => { Shortcuts.rec-cancel(); }
+                confirmed => { Shortcuts.rec-confirm(); }
+            }
+        }
+    }
+}
+
+component CommandRow inherits VerticalLayout {
+    in property <ShortcutRow> item;
+    in property <int> index;
+    spacing: Tokens.space-1;
+    // A group starts with a divider (but the first) and its name, as a card title.
+    if item.group != "" && index > 0: Rectangle {
+        height: Tokens.space-2 + Tokens.size-border;
+        Rectangle { y: Tokens.space-2; height: Tokens.size-border; background: Theme.border-subtle; }
+    }
+    if item.group != "": Text {
+        text: item.group.to-uppercase();
+        color: Theme.text-secondary;
+        font-size: Tokens.type-caption-size;
+        font-weight: Tokens.type-title-weight;
+        letter-spacing: 0.06 * Tokens.type-caption-size;
+        accessible-role: none;
+    }
+    // The command is not chosen: the row only gives it the shared hover plate and
+    // name (ADR-0114 ListRow); its chips and buttons take the focus.
+    ListRow {
+        selectable: false;
+        dimmed: item.off;
+        name: item.title;
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: Tokens.space-1;
+            alignment: end;
+            for chip[ci] in item.chips: HorizontalLayout {
+                spacing: 0px;
+                VerticalLayout {
+                    alignment: center;
+                    KeyboardShortcutHint {
+                        keys: chip.label;
+                        tag: chip.global ? @tr("Global") : "";
+                        accessible-role: button;
+                        accessible-label: @tr("Edit {}", chip.label);
+                        accessible-action-default => { Shortcuts.edit(index, ci); }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            double-clicked => { Shortcuts.edit(index, ci); }
+                        }
+                    }
+                }
+                IconButton {
+                    name: @tr("Remove {}", chip.label);
+                    icon: IconName.close;
+                    clicked => { Shortcuts.remove(index, ci); }
+                }
+            }
+        }
+        // Reset and Add in a column of their own, so every row lines them up.
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            width: Tokens.size-menu-sm * 0.6;
+            spacing: Tokens.space-1;
+            alignment: end;
+            // The reset-to-default mark of every setting (ADR-0114 review, 2026-11-14).
+            // Centred, not stretched: a button in a layout fills the row's height, so its
+            // hover frame would touch the row's edges (as the chips are centred above).
+            if item.changed: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: IconName.reset;
+                    name: @tr("Reset {}", item.title);
+                    clicked => { Shortcuts.reset(index); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: @tr("Add");
+                    accessible-name: @tr("Add a shortcut for {}", item.title);
+                    kind: "ghost";
+                    dense: true;
+                    lead: IconName.plus;
+                    enabled: Shortcuts.recording != index && item.chips.length < 4;
+                    clicked => { Shortcuts.add(index); }
+                }
+            }
+        }
+    }
+    if item.problem != "": HorizontalLayout {
+        padding-left: Tokens.space-2;
+        Problem { text: item.problem; }
+    }
+    if item.note != "": HorizontalLayout {
+        padding-left: Tokens.space-2;
+        Hint { text: item.note; }
+    }
+    if Shortcuts.recording == index: Recorder { title: item.title; }
+}
+
+export component ShortcutsSettings inherits VerticalLayout {
+    spacing: Tokens.space-4;
+    alignment: start;
+    if Shortcuts.hint != "": SettingsNotice { text: Shortcuts.hint; }
+    if Shortcuts.note != "": SettingsNotice { text: Shortcuts.note; problem: true; }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        VerticalLayout {
+            alignment: center;
+            Icon { name: IconName.search; ink: Theme.text-secondary; }
+        }
+        TextField {
+            horizontal-stretch: 1;
+            label: @tr("Search commands or keys");
+            text <=> Shortcuts.search;
+            edited(t) => { Shortcuts.set-search(t); }
+        }
+        Button {
+            lead: IconName.reset;
+            text: @tr("Reset all");
+            clicked => { Shortcuts.ask-reset-all(); }
+        }
+    }
+    // The filter row: one category at a time, and only commands with a shortcut.
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        SegmentedControl {
+            label: @tr("Category");
+            options: Shortcuts.categories;
+            index: Shortcuts.category;
+            selected(i) => { Shortcuts.set-category(i); }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Checkbox {
+                text: @tr("With a shortcut");
+                checked: Shortcuts.assigned-only;
+                toggled(on) => { Shortcuts.set-assigned-only(on); }
+            }
+        }
+    }
+    if Shortcuts.confirm-reset-all: VerticalLayout {
+        RevealOnShow { }
+        SettingsCallout {
+        label: @tr("Reset every shortcut to its default?");
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Reset every shortcut to its default?");
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            DialogActions {
+                confirm-text: @tr("Reset all");
+                cancelled => { Shortcuts.answer-reset-all(false); }
+                confirmed => { Shortcuts.answer-reset-all(true); }
+            }
+        }
+        }
+    }
+    SettingsCard {
+        VerticalLayout {
+            spacing: Tokens.space-1;
+            padding-bottom: Tokens.space-2;
+            accessible-role: list;
+            accessible-label: @tr("Commands and their shortcuts");
+            for r[i] in Shortcuts.rows: CommandRow { item: r; index: i; }
+            if Shortcuts.rows.length == 0: Hint {
+                text: Shortcuts.search == "" ? @tr("No command matches the filter.")
+                    : Shortcuts.filtered ? @tr("No command or shortcut matches the search and filter.")
+                    : @tr("No command or shortcut matches the search.");
+            }
+        }
+    }
+}

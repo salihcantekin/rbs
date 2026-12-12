@@ -1,0 +1,188 @@
+<!doctype html>
+<html>
+<head lang="en">
+	<meta charset="utf-8" />
+	<title>RBS</title>
+	<script src="sdpi-components.js"></script>
+	<style>
+		body { font-family: Segoe UI, system-ui, sans-serif; font-size: 12px; color: #d8d9dc; }
+		[hidden] { display: none !important; }
+		.section { margin: 18px 0 4px; padding-top: 12px; border-top: 1px solid #ffffff1f; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9a9ea8; }
+		.status { display: flex; align-items: center; gap: 8px; margin: 10px 0 0 94px; line-height: 1.4; }
+		.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #7b808b; }
+		.dot.ok { background: #34c77b; }
+		.dot.warn { background: #f5b942; }
+		.dot.bad { background: #ff4d57; }
+		.error { margin: 6px 0 0 94px; padding: 6px 8px; border-radius: 4px; background: #f5b9421f; color: #f5b942; line-height: 1.4; }
+		.hint { margin: 6px 0 0 94px; color: #9a9ea8; line-height: 1.4; }
+		details.help { margin: 10px 0 0 94px; color: #9a9ea8; }
+		details.help summary { cursor: pointer; color: #b9bdc6; }
+		details.help ol { margin: 6px 0 0; padding-left: 18px; line-height: 1.55; }
+		details.help li b { color: #d8d9dc; font-weight: 600; }
+	</style>
+</head>
+<body>
+	<div data-action="scene" hidden>
+		<sdpi-item label="Scene">
+			<sdpi-select setting="scene" datasource="getScenes" loading="Loading scenes..." hot-reload placeholder="Choose a scene"></sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Color">
+			<sdpi-color setting="color" default="#4c9aff"></sdpi-color>
+		</sdpi-item>
+	</div>
+	<div data-action="scene-step" hidden>
+		<sdpi-item label="Direction">
+			<sdpi-select setting="direction" placeholder="Next">
+				<option value="next">Next scene</option>
+				<option value="previous">Previous scene</option>
+			</sdpi-select>
+		</sdpi-item>
+	</div>
+	<div data-action="volume" hidden>
+		<sdpi-item label="Source">
+			<sdpi-select setting="source" datasource="getMuteTargets" loading="Loading..." hot-reload placeholder="Choose a source or Master"></sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Step (%)">
+			<sdpi-range setting="step" min="1" max="25" default="5" showlabels></sdpi-range>
+		</sdpi-item>
+	</div>
+	<div data-action="source-visible" hidden>
+		<sdpi-item label="Source">
+			<sdpi-select setting="source" datasource="getSources" loading="Loading sources..." hot-reload placeholder="Choose a source"></sdpi-select>
+		</sdpi-item>
+	</div>
+	<div data-action="mute" hidden>
+		<sdpi-item label="Target">
+			<sdpi-select setting="source" datasource="getMuteTargets" loading="Loading..." hot-reload placeholder="Choose a source or Master"></sdpi-select>
+		</sdpi-item>
+	</div>
+
+	<div data-action="collection" hidden>
+		<sdpi-item label="Collection">
+			<sdpi-select setting="entry" datasource="getCollections" loading="Loading..." hot-reload placeholder="Choose a scene collection"></sdpi-select>
+		</sdpi-item>
+		<p class="hint">RBS refuses a switch while recording or streaming.</p>
+	</div>
+	<div data-action="profile" hidden>
+		<sdpi-item label="Profile">
+			<sdpi-select setting="entry" datasource="getProfiles" loading="Loading..." hot-reload placeholder="Choose an output profile"></sdpi-select>
+		</sdpi-item>
+		<p class="hint">RBS refuses a switch while recording or streaming.</p>
+	</div>
+	<div data-action="preview" hidden>
+		<sdpi-item label="Scene">
+			<sdpi-select setting="scene" datasource="getScenes" loading="Loading..." hot-reload placeholder="Choose a scene"></sdpi-select>
+		</sdpi-item>
+		<p class="hint">Works while studio mode is on.</p>
+	</div>
+	<div data-action="filter" hidden>
+		<sdpi-item label="Filter">
+			<sdpi-select setting="filter" datasource="getFilters" loading="Loading..." hot-reload placeholder="Choose a filter"></sdpi-select>
+		</sdpi-item>
+		<p class="hint">Lists the filters of the sources in the scene on air, such as background removal.</p>
+	</div>
+	<div data-action="bus-mute" hidden>
+		<sdpi-item label="Track">
+			<sdpi-select setting="bus" datasource="getBuses" loading="Loading..." hot-reload placeholder="Choose a track"></sdpi-select>
+		</sdpi-item>
+	</div>
+	<div data-action="bus-volume" hidden>
+		<sdpi-item label="Track">
+			<sdpi-select setting="bus" datasource="getBuses" loading="Loading..." hot-reload placeholder="Choose a track"></sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Step (%)">
+			<sdpi-range setting="step" min="1" max="25" default="5" showlabels></sdpi-range>
+		</sdpi-item>
+	</div>
+
+	<div id="mode" hidden>
+		<sdpi-item label="When pressed">
+			<sdpi-select setting="mode" id="mode-select" placeholder="Toggle"></sdpi-select>
+		</sdpi-item>
+		<p class="hint">Choose "only" to put the two jobs (start and stop, show and hide, mute and unmute, pause and resume) on separate keys.</p>
+	</div>
+
+	<div class="section">Key text</div>
+	<sdpi-item label="Text">
+		<sdpi-textfield setting="label0" placeholder="Default"></sdpi-textfield>
+	</sdpi-item>
+	<div id="label1" hidden>
+		<sdpi-item label="Text when on">
+			<sdpi-textfield setting="label1" placeholder="Default"></sdpi-textfield>
+		</sdpi-item>
+	</div>
+	<p class="hint">Leave the Stream Deck Title above empty: Stream Deck draws it in every state and a plugin cannot remove it. Write the key's text here instead. If you did type a Title, it is copied into "Text" for you; then clear the Title. "Text when on" is used only when the key does both jobs; a key set to "only" has one text and goes dim when its job is done.</p>
+
+	<div class="section">Look</div>
+	<sdpi-item label="Frame color">
+		<sdpi-color setting="frame" global default="#8a63ff"></sdpi-color>
+	</sdpi-item>
+	<sdpi-item label="No frame">
+		<sdpi-checkbox setting="noFrame" global></sdpi-checkbox>
+	</sdpi-item>
+	<p class="hint">The frame and the small RBS logo mark every RBS key, so they stand out on a deck that also has keys from other apps. The color applies to all RBS keys.</p>
+
+	<div class="section">RBS connection</div>
+	<sdpi-item label="Port">
+		<sdpi-textfield setting="port" global placeholder="4456" pattern="[0-9]*"></sdpi-textfield>
+	</sdpi-item>
+	<sdpi-item label="Token">
+		<sdpi-password setting="token" global placeholder="rbs1_..."></sdpi-password>
+	</sdpi-item>
+	<div class="status"><span class="dot" id="dot"></span><span id="status">Not connected.</span></div>
+	<div class="error" id="error" hidden></div>
+	<details class="help">
+		<summary>How do I get a token?</summary>
+		<ol>
+			<li>In RBS open <b>Settings</b>, then <b>Remote control</b>.</li>
+			<li>Turn on <b>Allow remote control</b>.</li>
+			<li>Make a token with the <b>Control</b> level and copy it.</li>
+			<li>Paste it above once. All RBS keys share it.</li>
+		</ol>
+		<p class="hint" style="margin-left:0">Use a token made only for Stream Deck, so you can revoke it on its own.</p>
+	</details>
+
+	<script>
+		const client = SDPIComponents.streamDeckClient;
+		(async () => {
+			const info = await client.getConnectionInfo();
+			const uuid = info.actionInfo.action;
+			const kind = uuid.slice(uuid.lastIndexOf(".") + 1);
+			document.querySelector(`[data-action="${kind}"]`)?.removeAttribute("hidden");
+			const modes = {
+				record: ["Start and stop", "Start only", "Stop only"],
+				stream: ["Start and stop", "Start only", "Stop only"],
+				vcam: ["Start and stop", "Start only", "Stop only"],
+				studio: ["Turn on and off", "Turn on only", "Turn off only"],
+				"record-pause": ["Pause and resume", "Pause only", "Resume only"],
+				"source-visible": ["Show and hide", "Show only", "Hide only"],
+				mute: ["Mute and unmute", "Mute only", "Unmute only"],
+				"replay-buffer": ["Turn on and off", "Turn on only", "Turn off only"],
+				"go-live": ["Start and stop", "Start only", "Stop only"],
+				filter: ["Turn on and off", "Turn on only", "Turn off only"],
+				"bus-mute": ["Mute and unmute", "Mute only", "Unmute only"],
+			}[kind];
+			if (["scene","record","record-pause","stream","source-visible","mute","vcam","studio","replay-buffer","collection","profile","go-live","filter","bus-mute"].includes(kind)) document.getElementById("label1").removeAttribute("hidden");
+			if (modes) {
+				const sel = document.getElementById("mode-select");
+				["toggle", "on", "off"].forEach((v, i) => {
+					const o = document.createElement("option");
+					o.value = v;
+					o.textContent = modes[i];
+					sel.appendChild(o);
+				});
+				document.getElementById("mode").removeAttribute("hidden");
+			}
+		})();
+		client.sendToPropertyInspector.subscribe((ev) => {
+			const p = ev.payload;
+			if (!p || p.event !== "status") return;
+			document.getElementById("status").textContent = p.status;
+			document.getElementById("dot").className = "dot " + (p.level || "");
+			const e = document.getElementById("error");
+			e.textContent = p.error || "";
+			e.hidden = !p.error;
+		});
+	</script>
+</body>
+</html>

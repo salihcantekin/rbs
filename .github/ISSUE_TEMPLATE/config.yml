@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help with setup
+    url: https://github.com/salihcantekin/rbs/discussions/categories/q-a
+    about: Ask in Discussions; answers there help the next person too.
+  - name: Report a security problem
+    url: https://github.com/salihcantekin/rbs/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.

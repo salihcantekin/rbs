@@ -1,0 +1,24 @@
+[package]
+name = "rbs-automation"
+description = "RBS automation rules: an event-driven engine that runs control API requests when a trigger fires, and the registry of trigger and condition types (ADR-0200)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Layer class Automation (ADR-0200 decision 12, `cargo xtask check-layers`): a pure
+# state machine beside the control API. No thread, I/O, adapter or toolkit; the
+# composition roots wire the thread, the request queue, levels and the foreground
+# watch.
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-params = { path = "../rbs-params" }
+rbs-api = { path = "../rbs-api" }
+# Rules are stored and sent as data (ADR-0200 decisions 10 and 11).
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

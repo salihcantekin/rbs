@@ -1,0 +1,16 @@
+author = "Salih"
+base = "dark"
+description = "Deep blue with a warm accent"
+format = 1
+kind = "theme"
+name = "Midnight"
+
+[colors]
+"color.accent" = "#ff9f43"
+"color.surface.base" = "#0b1020"
+
+[font]
+"font.family" = ["Inter", "Segoe UI"]
+
+[length]
+"radius.md" = 8

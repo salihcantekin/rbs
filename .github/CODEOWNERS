@@ -1,0 +1,62 @@
+# Reviews requested automatically. See docs/adr/0014-review-policy.md.
+# Architecture decisions and contracts
+/docs/adr/                  @salihcantekin
+/docs/specs/                @salihcantekin
+/docs/architecture/         @salihcantekin
+
+# Hot paths (keep in sync with docs/architecture/hot-paths.md)
+/crates/rbs-core/src/time.rs @salihcantekin
+/crates/rbs-core/src/timing.rs @salihcantekin
+/crates/rbs-core/src/media/ @salihcantekin
+/crates/rbs-core/src/timing/ @salihcantekin
+/crates/rbs-denoise/         @salihcantekin
+/crates/rbs-input/src/ring.rs @salihcantekin
+/crates/rbs-input/src/monitor.rs @salihcantekin
+/crates/rbs-input-*/         @salihcantekin
+/crates/rbs-vcam/src/handoff.rs @salihcantekin
+/crates/rbs-vcam/src/mailbox.rs @salihcantekin
+/crates/rbs-audio*/          @salihcantekin
+/crates/rbs-capture*/        @salihcantekin
+/crates/rbs-gpu/             @salihcantekin
+/crates/rbs-filters/         @salihcantekin
+/crates/rbs-filters-segment/ @salihcantekin
+/crates/rbs-params/          @salihcantekin
+/crates/rbs-graph/           @salihcantekin
+/crates/rbs-nodes/           @salihcantekin
+/crates/rbs-sources/src/browser.rs @salihcantekin
+/crates/rbs-sources/src/browser_sound.rs @salihcantekin
+/crates/rbs-sources/src/guest/handoff.rs @salihcantekin
+/crates/rbs-sources/src/guest/node.rs @salihcantekin
+/crates/rbs-sources/src/timeline/ @salihcantekin
+/crates/rbs-sources/src/ndi/node.rs @salihcantekin
+/crates/rbs-ndi-shm/src/ring.rs @salihcantekin
+/crates/rbs-ndi-runner/src/convert.rs @salihcantekin
+/crates/rbs-browser-shm/src/sound.rs @salihcantekin
+/crates/rbs-browser-shm/src/gpu_slots.rs @salihcantekin
+/crates/rbs-browser-shm/src/copy_queue.rs @salihcantekin
+/crates/rbs-browser-cef/src/gpu.rs @salihcantekin
+/crates/rbs-browser-cef/src/gpu_metal.rs @salihcantekin
+/crates/rbs-engine/src/worker.rs @salihcantekin
+/crates/rbs-codec*/          @salihcantekin
+/crates/rbs-mux*/            @salihcantekin
+/crates/rbs-media-format/   @salihcantekin
+/crates/rbs-transport*/      @salihcantekin
+/crates/rbs-peer-str0m/     @salihcantekin
+/crates/rbs-plugin-host/     @salihcantekin
+
+# UI rules and what enforces them (ADR-0115)
+/crates/rbs-app/ui/         @salihcantekin
+/crates/rbs-app-ui/         @salihcantekin
+/crates/rbs-app/src/look.rs @salihcantekin
+/crates/rbs-app/src/look/   @salihcantekin
+/crates/rbs-app/tests/ui_patterns.rs @salihcantekin
+/crates/rbs-ui/tokens.toml  @salihcantekin
+/crates/rbs-ui/src/tokens.rs @salihcantekin
+/crates/rbs-ui/src/tokens/  @salihcantekin
+/docs/ui/                   @salihcantekin
+/CLAUDE.md                  @salihcantekin
+/AGENTS.md                  @salihcantekin
+/.claude/                   @salihcantekin
+/.cursor/                   @salihcantekin
+/.github/                   @salihcantekin
+/xtask/                     @salihcantekin

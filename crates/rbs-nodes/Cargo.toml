@@ -1,0 +1,82 @@
+[package]
+name = "rbs-nodes"
+description = "Built-in RBS graph nodes that wrap the ports: capture sources, the encoder feed, encoders and outputs (ADR-0038)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Engine layer (docs/architecture/overview.md#layers): depends on the graph, the GPU
+# crate and the ports, never on an adapter. The composition root hands adapters in as
+# port factory trait objects.
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-graph = { path = "../rbs-graph" }
+rbs-gpu = { path = "../rbs-gpu" }
+rbs-capture = { path = "../rbs-capture" }
+rbs-codec = { path = "../rbs-codec" }
+rbs-mux = { path = "../rbs-mux" }
+rbs-transport = { path = "../rbs-transport" }
+rbs-vcam = { path = "../rbs-vcam" }
+rbs-media-decode = { path = "../rbs-media-decode" }
+# The audio graph configuration and resampling kernel for the media sound node
+# (ADR-0106, ADR-0108). Engine to engine; rbs-audio does not depend on this crate.
+rbs-audio = { path = "../rbs-audio" }
+rbs-text = { path = "../rbs-text" }
+# Lock-free lookahead queues (ADR-0108). The render thread only pops.
+rtrb = "0.4"
+# Pixel buffers of system-memory frames (same crate and version as rbs-core).
+bytes = "1.9"
+# Only to read the render device's graphics API (`wgpu::Backend`); same version and
+# features as rbs-gpu, so nothing new is built.
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "wgsl"] }
+
+[dev-dependencies]
+# Shared test helpers (rbs-test-support): the one GPU context of the test process, waits.
+rbs-test-support = { path = "../rbs-test-support", features = ["gpu"] }
+# Synthetic capture for the pipeline tests (deterministic, no threads).
+rbs-capture-test = { path = "../rbs-capture-test" }
+# Virtual camera adapter for tests (in process, records what it takes).
+rbs-vcam-test = { path = "../rbs-vcam-test" }
+# Allocation guard for the nodes' `process` (performance budgets: no allocation on hot paths).
+allocation-counter = "0.8"
+rbs-media-decode-test = { path = "../rbs-media-decode-test" }
+# The output node benchmark (benches/output.rs, P15 measurements).
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "output"
+harness = false
+
+[[bench]]
+name = "encoder"
+harness = false
+
+[[bench]]
+name = "export"
+harness = false
+
+[[bench]]
+name = "media"
+harness = false
+
+[[bench]]
+name = "text"
+harness = false
+
+[[bench]]
+name = "render_on_change"
+harness = false
+
+[[bench]]
+name = "capture"
+harness = false
+
+[lints]
+workspace = true
+
+# The hardware checks that wire real adapters (record, native_encode, share_stamps) live
+# in rbs-platform's examples: as dev-dependencies here they were built and linked into
+# every test of this crate on Windows and macOS, and an adapter change rebuilt them all.
