@@ -24,8 +24,9 @@ export component SettingFieldView inherits VerticalLayout {
     callback suggested(int);
     property <string> name: root.owner == "" ? data.label : @tr("{} of {}", data.label, root.owner);
     // A number with both ends known is a slider with its value beside it (a trackbar
-    // is steadier than a stepper for a level); an open-ended one is a number field.
-    property <bool> bounded: data.max > data.min && data.max - data.min < 100000;
+    // is steadier than a stepper for a level); an open-ended one, or a whole number
+    // with more than 1000 steps (a slider would jump by many), is a number field.
+    property <bool> bounded: data.max > data.min && data.max - data.min < 100000 && (!data.whole || data.max - data.min <= 1000);
     property <float> span: max(1, data.max - data.min);
     property <float> drag: -1;
     function from-slider(v: float) -> float {
