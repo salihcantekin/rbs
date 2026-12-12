@@ -25,6 +25,13 @@ pub(super) struct LookKey {
     canvas: (u32, u32),
 }
 
+/// A time in whole milliseconds, rounded to the nearest. Frame delays are stated in
+/// fractions (1/30 s), so their sum is a hair under the exact value: truncating showed
+/// a 1.1 s stinger as 1099 ms and its 0.4 s cut as 399 ms.
+pub(super) fn rounded_ms(d: Duration) -> u32 {
+    u32::try_from(d.as_nanos().saturating_add(500_000) / 1_000_000).unwrap_or(u32::MAX)
+}
+
 /// The host's stinger file state.
 #[derive(Default)]
 pub(super) struct StingerFile {
@@ -41,7 +48,7 @@ impl StingerFile {
     /// or when no picture covers the canvas.
     pub(super) fn cut_found_ms(&self) -> Option<u32> {
         let cut = self.found?.cut?;
-        Some(u32::try_from(cut.as_millis()).unwrap_or(u32::MAX))
+        Some(rounded_ms(cut))
     }
 
     /// The file's length as stated, once looked at.
@@ -206,5 +213,21 @@ impl Host {
             range,
             canvas: (size.width, size.height),
         })
+    }
+}
+
+#[cfg(test)]
+mod rounding_tests {
+    use super::*;
+
+    #[test]
+    fn frame_delay_sums_show_as_the_exact_milliseconds() {
+        // 33 frames of 1/30 s, each cut to whole nanoseconds, as the APNG reader sums them.
+        let sum = Duration::from_nanos(33_333_333 * 33);
+        assert_eq!(sum.as_millis(), 1099);
+        assert_eq!(rounded_ms(sum), 1100);
+        assert_eq!(rounded_ms(Duration::from_nanos(399_999_996)), 400);
+        assert_eq!(rounded_ms(Duration::from_micros(1_499)), 1);
+        assert_eq!(rounded_ms(Duration::MAX), u32::MAX);
     }
 }
