@@ -4,7 +4,7 @@
 // in the usual setting row. Any schema's fields are drawn the same way, so a type a
 // plugin registers later needs no new UI. The owner wires the edit callbacks.
 import { Theme, Tokens } from "tokens.slint";
-import { Checkbox, NumberField, Slider, ValueReadout, Select, SegmentedControl, SettingRow, TextField, Toggle, SettingValue } from "components.slint";
+import { TimeField, Checkbox, NumberField, Slider, ValueReadout, Select, SegmentedControl, SettingRow, TextField, Toggle, SettingValue } from "components.slint";
 import { SettingBlock } from "settings.slint";
 import { SettingFieldData } from "base/types.slint";
 
@@ -146,5 +146,16 @@ export component SettingFieldView inherits VerticalLayout {
         hint: data.help;
         divider: root.divider;
         SettingValue { text: data.text; }
+    }
+    // A time of day: hour and minute dropdowns (the number is seconds since midnight).
+    if data.control == 6: SettingRow {
+        label: data.label;
+        hint: data.help;
+        divider: root.divider;
+        TimeField {
+            label: root.name;
+            seconds: data.number;
+            edited(v) => { root.number(v); }
+        }
     }
 }

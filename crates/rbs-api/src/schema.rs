@@ -312,6 +312,10 @@ impl ObjectUnion for StreamStatusResult {}
 fn recent_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
     Ok(vec![
         (
+            "automation.set_manual_hold".into(),
+            pair::<SetManualHold, Empty>(WireRequest::AutomationSetManualHold)?,
+        ),
+        (
             "record.status".into(),
             object_union_pair::<OnCanvas, RecordStatusResult>(WireRequest::RecordStatus)?,
         ),

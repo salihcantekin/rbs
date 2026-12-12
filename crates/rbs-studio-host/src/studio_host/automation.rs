@@ -622,6 +622,20 @@ impl Host {
                 self.automation_commit(notify);
                 done
             }
+            AutomationCommand::SetManualHold(p) => {
+                if p.ms > rbs_user_data::automation::MAX_MANUAL_HOLD_MS {
+                    return Err(ApiError::new(
+                        ErrorKind::InvalidParams,
+                        format!(
+                            "ms must be at most {}",
+                            rbs_user_data::automation::MAX_MANUAL_HOLD_MS
+                        ),
+                    ));
+                }
+                self.automation.doc.manual_hold_ms = p.ms;
+                self.automation_commit(notify);
+                done
+            }
             AutomationCommand::Pause => {
                 self.automation.doc.paused = true;
                 self.automation_commit(notify);

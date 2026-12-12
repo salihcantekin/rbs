@@ -6562,3 +6562,42 @@ export component FeatureSection inherits VerticalLayout {
         }
     }
 }
+
+// A time of day as hour and minute (24-hour clock, "HH : MM"): two dropdowns side by
+// side, so the format is never guessed. `seconds` is the time as seconds since
+// midnight; `edited` gives the new one, keeping the seconds part.
+export component TimeField inherits Rectangle {
+    in property <string> label;
+    in property <float> seconds;
+    in property <bool> enabled: true;
+    callback edited(float);
+    property <int> hour: Math.min(23, Math.max(0, Math.floor(root.seconds / 3600)));
+    property <int> minute: Math.min(59, Math.max(0, Math.floor(Math.mod(root.seconds, 3600) / 60)));
+    property <float> rest: Math.mod(root.seconds, 60);
+    height: Tokens.size-control-md;
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        Select {
+            horizontal-stretch: 1;
+            label: @tr("{} hour", root.label);
+            enabled: root.enabled;
+            options: ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"];
+            index: root.hour;
+            selected(i) => { root.edited(i * 3600 + root.minute * 60 + root.rest); }
+        }
+        Text {
+            text: ":";
+            color: Theme.text-secondary;
+            font-size: Tokens.type-body-size;
+            vertical-alignment: center;
+        }
+        Select {
+            horizontal-stretch: 1;
+            label: @tr("{} minute", root.label);
+            enabled: root.enabled;
+            options: ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59"];
+            index: root.minute;
+            selected(i) => { root.edited(root.hour * 3600 + i * 60 + root.rest); }
+        }
+    }
+}
