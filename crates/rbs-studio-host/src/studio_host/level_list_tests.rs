@@ -65,34 +65,51 @@ fn a_tap_that_returns_after_the_scene_change_is_listed_for_automation() {
         return;
     };
     let quiet = |_: Update| {};
+    let live = host.scene;
+    let shelf_scene = host
+        .collection
+        .scenes()
+        .find(|s| s.name == "Shelf")
+        .map(|s| s.id)
+        .unwrap();
+    host.automation.listened = [shelf.get()].into();
+    host.apply(&quiet);
+    host.publish(&quiet);
+    assert!(listed(&host).contains(&shelf.get()), "measured by its tap");
+
+    // Its scene goes on air: the program mixer measures it.
+    assert!(host.switch_scene(shelf_scene).unwrap());
+    host.apply(&quiet);
+    host.publish(&quiet);
+    assert!(
+        host.studio.tapped_sources().next().is_none(),
+        "heard, no tap"
+    );
+    assert!(
+        listed(&host).contains(&shelf.get()),
+        "measured by its strip"
+    );
+
+    // Back by hand. The window learns of the switch while the transition still mixes
+    // the old scene, so the source has neither a strip row nor a tap yet.
+    assert!(host.switch_scene(live).unwrap());
     host.publish(&quiet);
     assert!(
         !listed(&host).contains(&shelf.get()),
-        "an off-air source nobody listens to is not listed"
+        "between strip and tap"
     );
 
-    // The tap comes in a round of its own, after the last publish, as it does when the
-    // transition away from the source's scene ends: nothing else changed.
-    host.studio.set_listened([shelf].into());
-    host.studio
-        .update(&host.collection, &host.adapters.sources)
-        .unwrap();
+    // The tap returns when the studio catches up; nothing else the window sees
+    // changes, and the source's meter is the same one.
+    host.apply(&quiet);
     assert_eq!(
         host.studio.tapped_sources().collect::<Vec<_>>(),
         vec![shelf],
-        "the studio tapped the listened source"
+        "tapped again off air"
     );
     host.publish(&quiet);
     assert!(
         listed(&host).contains(&shelf.get()),
         "the returned tap's meter reaches the Sound level rule"
     );
-
-    // And it leaves the list with its tap.
-    host.studio.set_listened(Default::default());
-    host.studio
-        .update(&host.collection, &host.adapters.sources)
-        .unwrap();
-    host.publish(&quiet);
-    assert!(!listed(&host).contains(&shelf.get()));
 }
