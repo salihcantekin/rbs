@@ -368,6 +368,8 @@ impl MediaPictureNode {
     /// prepared, the worker and the decoder. Keeps the cursor, `loop`, and
     /// `restart_when_shown`.
     pub fn standby(&mut self) {
+        // The next tick starts a new period: the time spent away is not one.
+        self.last_tick = None;
         // Pictures go back to the worker, which frees them on its own thread.
         if let Some(item) = self.current.take() {
             self.give_back(item);
@@ -671,16 +673,14 @@ impl Node<GpuRuntime> for MediaPictureNode {
 
     fn cool(&mut self, ctx: &mut WarmCtx<'_, GpuRuntime>) {
         self.shown_texture = None;
+        self.last_tick = None;
         self.upload.release(&mut ctx.local.pool);
     }
 
     fn process(&mut self, ctx: &mut ProcessCtx<'_, GpuRuntime>) -> Result<(), NodeError> {
         let now = ctx.tick().time;
         // The render period, for the instant of the next control command.
-        if let Some(previous) = self.last_tick.replace(now)
-            && now > previous
-        {
-            let period = now.as_nanos() - previous.as_nanos();
+        if let Some(period) = render_period(self.last_tick.replace(now), now) {
             self.shared
                 .controls
                 .render_period
@@ -697,6 +697,20 @@ impl Node<GpuRuntime> for MediaPictureNode {
         self.shown_texture = None;
         self.upload = SourceUpload::new();
     }
+}
+
+/// The longest gap between two ticks still taken for the render period. A node that
+/// was not scheduled for a while (a stinger between two changes) sees a first tick
+/// long after its last one; that gap is not a period, and used as one it put the next
+/// control command seconds ahead (the second Stinger change played 2 s late).
+const MAX_RENDER_PERIOD: Duration = Duration::from_millis(250);
+
+/// The render period `previous` and `now` give, in nanoseconds, or `None` when they
+/// are not two consecutive ticks.
+fn render_period(previous: Option<Timestamp>, now: Timestamp) -> Option<u64> {
+    let previous = previous.filter(|p| now > *p)?;
+    let period = now.as_nanos() - previous.as_nanos();
+    (period <= MAX_RENDER_PERIOD.as_nanos() as u64).then_some(period)
 }
 
 /// True for a native surface the importer still has to take.
@@ -837,5 +851,20 @@ mod share_tests {
         };
         assert_eq!(held.timestamp(), stamp);
         assert_eq!(held.sequence(), sequence);
+    }
+}
+
+#[cfg(test)]
+mod render_period_tests {
+    use super::*;
+
+    #[test]
+    fn a_gap_after_the_node_was_idle_is_not_a_render_period() {
+        let t = |ms: u64| Timestamp::from_nanos(ms * 1_000_000);
+        assert_eq!(render_period(None, t(100)), None);
+        assert_eq!(render_period(Some(t(100)), t(100)), None);
+        assert_eq!(render_period(Some(t(100)), t(116)), Some(16_000_000));
+        // A stinger's first tick of the second change, seconds after its last one.
+        assert_eq!(render_period(Some(t(1_000)), t(3_037)), None);
     }
 }
