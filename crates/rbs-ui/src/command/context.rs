@@ -296,7 +296,7 @@ pub const CONTEXT_LAYOUT: &[(Context, &[&str])] = &[
             "source.sends",
             "|",
             "source.rename",
-            "ui.panel.select?id=rbs.properties",
+            "ui.properties.show?tab=audio",
         ],
     ),
     (
