@@ -4,8 +4,10 @@ Controls RBS from an Elgato Stream Deck: switch scene, record, stream, show or h
 
 ## Install a built package
 
+Every [GitHub release](https://github.com/salihcantekin/rbs/releases) has `com.rbs.streamdeck-<version>.streamDeckPlugin` among its files. Until the plugin is listed on the Elgato Marketplace, install it by hand:
+
 1. In RBS: Settings, Remote control, turn on *Allow remote control*, make a token with the *Control* level (copy it; it is shown once).
-2. Double-click `com.rbs.streamdeck.streamDeckPlugin`. Stream Deck installs it (category *RBS*).
+2. Download the `.streamDeckPlugin` file and double-click it. Stream Deck installs it (category *RBS*).
 3. Drag an RBS action onto a key. In its settings enter the port (default 4456) and paste the token once; it is shared by all RBS keys.
 
 ## Develop
