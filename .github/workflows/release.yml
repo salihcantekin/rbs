@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       ref:
-        description: "Branch, tag or commit to build"
+        description: "Branch, tag or full 40-character commit to build (checkout cannot fetch a short hash)"
         required: true
         default: main
         type: string
