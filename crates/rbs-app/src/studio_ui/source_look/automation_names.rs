@@ -11,6 +11,9 @@ pub struct AutomationNames {
     pub scenes: Vec<(u32, String)>,
     /// `(id, name)` of each source of the collection.
     pub sources: Vec<(u32, String)>,
+    /// Ids of the sources that make sound (a sound-only type, or a type with both
+    /// tracks), for a rule that listens to a source's level.
+    pub with_sound: Vec<u32>,
 }
 
 impl Names for AutomationNames {
@@ -25,6 +28,17 @@ impl Names for AutomationNames {
     fn item(&self, _id: u64) -> Option<String> {
         // Scene items of every scene are not in the window; the summary says "a source".
         None
+    }
+}
+
+impl AutomationNames {
+    /// `(id, name)` of each source that makes sound.
+    pub fn sound_sources(&self) -> Vec<(u32, String)> {
+        self.sources
+            .iter()
+            .filter(|(id, _)| self.with_sound.contains(id))
+            .cloned()
+            .collect()
     }
 }
 
@@ -51,6 +65,17 @@ impl StudioUi {
                 .iter()
                 .map(|s| (s.id.get(), s.name.clone()))
                 .collect(),
+            with_sound: l
+                .sources
+                .iter()
+                .filter(|s| has_sound(&s.type_id))
+                .map(|s| s.id.get())
+                .collect(),
         }
     }
+}
+
+/// Whether the source type `type_id` has a sound track.
+fn has_sound(type_id: &rbs_graph::node::NodeTypeId) -> bool {
+    rbs_sources::source_type(type_id).is_some_and(|t| t.tracks.sound)
 }
