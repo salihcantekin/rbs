@@ -1077,9 +1077,7 @@ impl Host {
             transition: self.collection.transition(),
             missing_transitions: self.collection.missing_transitions().clone(),
             stinger_cut_found_ms: self.stinger.cut_found_ms(),
-            stinger_length_ms: self
-                .stinger_length()
-                .map(|l| u32::try_from(l.as_millis()).unwrap_or(u32::MAX)),
+            stinger_length_ms: self.stinger_length().map(super::stinger::rounded_ms),
             stinger_looking: self.stinger.looking(),
             stinger_alpha_unsupported: self.stinger.alpha_unsupported(),
             sources,

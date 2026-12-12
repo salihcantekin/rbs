@@ -20,8 +20,10 @@ pub enum Control {
     Toggle,
     /// One of a list: a fixed choice, a scene, a source or a host list.
     Choice,
-    /// A line of text (also a time of day and a colour, checked when saved).
+    /// A line of text (also a colour, checked when saved).
     Text,
+    /// A time of day: hour and minute dropdowns; `number` is seconds since midnight.
+    Time,
     /// Several of a list: scenes, sources or weekdays.
     Picks,
     /// A kind this build does not know: shown, not editable.
@@ -38,6 +40,7 @@ impl Control {
             Control::Text => 3,
             Control::Picks => 4,
             Control::Unknown => 5,
+            Control::Time => 6,
         }
     }
 }
@@ -181,7 +184,8 @@ fn control(kind: &str) -> Control {
         "number" | "int" => Control::Number,
         "toggle" => Control::Toggle,
         "choice" | "scene" | "source" | "host_choice" => Control::Choice,
-        "text" | "time_of_day" | "color" => Control::Text,
+        "text" | "color" => Control::Text,
+        "time_of_day" => Control::Time,
         "scenes" | "sources" | "weekdays" => Control::Picks,
         _ => Control::Unknown,
     }
@@ -254,7 +258,13 @@ fn row(f: &SettingField, values: &Map<String, Value>, lists: &dyn Lists) -> Row 
         label: f.label.clone(),
         help: f.help.clone(),
         control,
-        number: v.and_then(Value::as_f64).unwrap_or(f.min.unwrap_or(0.0)),
+        number: if control == Control::Time {
+            v.and_then(Value::as_str)
+                .and_then(rbs_params::doc::parse_time_of_day)
+                .map_or(0.0, f64::from)
+        } else {
+            v.and_then(Value::as_f64).unwrap_or(f.min.unwrap_or(0.0))
+        },
         min: f.min.unwrap_or(f64::MIN),
         max: f.max.unwrap_or(f64::MAX),
         whole: f.kind == "int",
@@ -298,6 +308,9 @@ pub fn apply(
         return false;
     };
     let new = match edit {
+        Edit::Number(n) if f.kind == "time_of_day" => {
+            json!(rbs_params::doc::time_text(n.clamp(0.0, 86_399.0) as u32))
+        }
         Edit::Number(n) => {
             let n = n.clamp(f.min.unwrap_or(f64::MIN), f.max.unwrap_or(f64::MAX));
             if f.kind == "int" {
@@ -418,6 +431,25 @@ mod tests {
         assert!(apply(&fields, &mut values, "mode", Edit::Choose(1), &L));
         assert_eq!(values["mode"], json!("b"));
         assert_eq!(rows(&fields, &values, &L).len(), 2);
+    }
+
+    #[test]
+    fn a_time_of_day_is_edited_as_seconds_and_stored_as_text() {
+        let mut f = field("at", "time_of_day");
+        f.default = Some(json!("07:30"));
+        let fields = vec![f];
+        let mut values = Map::new();
+        let r = rows(&fields, &values, &L);
+        assert_eq!((r[0].control, r[0].number), (Control::Time, 27_000.0));
+        assert!(apply(
+            &fields,
+            &mut values,
+            "at",
+            Edit::Number(72_060.0),
+            &L
+        ));
+        assert_eq!(values["at"], json!("20:01"));
+        assert_eq!(rows(&fields, &values, &L)[0].number, 72_060.0);
     }
 
     #[test]

@@ -198,9 +198,37 @@ jobs:
             dist/*.zip.sha256
           if-no-files-found: error
 
+  stream-deck:
+    name: Stream Deck plugin
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: build and pack
+        working-directory: integrations/stream-deck
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm run pack
+      - name: name the file after the version
+        run: |
+          mkdir -p sd
+          cp integrations/stream-deck/dist/com.rbs.streamdeck.streamDeckPlugin \
+            "sd/com.rbs.streamdeck-$VERSION.streamDeckPlugin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stream-deck
+          path: sd/*.streamDeckPlugin
+          if-no-files-found: error
+
   release:
     name: draft release
-    needs: [check, licences, build]
+    needs: [check, licences, build, stream-deck]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -218,7 +246,7 @@ jobs:
           tag="v$VERSION"
           flags=(--draft --title "RBS $VERSION")
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
-          mapfile -t files < <(find out -type f \( -name '*.zip' -o -name '*.zip.sha256' -o -name 'THIRD_PARTY_LICENSES.txt' \))
+          mapfile -t files < <(find out -type f \( -name '*.zip' -o -name '*.zip.sha256' -o -name 'THIRD_PARTY_LICENSES.txt' -o -name '*.streamDeckPlugin' \))
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
             --notes-file out/notes/notes.md "${flags[@]}" "${files[@]}"
           echo "Draft release $tag created. Open it on the Releases page and press Publish."

@@ -271,6 +271,8 @@ pub(crate) enum WireRequest {
     AutomationSetEnabled(SetRuleEnabled),
     #[serde(rename = "automation.pause")]
     AutomationPause(Empty),
+    #[serde(rename = "automation.set_manual_hold")]
+    AutomationSetManualHold(SetManualHold),
     #[serde(rename = "automation.resume")]
     AutomationResume(Empty),
     #[serde(rename = "automation.run")]
@@ -608,6 +610,7 @@ wire_conversions! {
         WireRequest::AutomationSet(p) => Request::Command(C::Automation(AutomationCommand::Set(p))),
         WireRequest::AutomationRemove(p) => Request::Command(C::Automation(AutomationCommand::Remove(p))),
         WireRequest::AutomationSetEnabled(p) => Request::Command(C::Automation(AutomationCommand::SetEnabled(p))),
+        WireRequest::AutomationSetManualHold(p) => Request::Command(C::Automation(AutomationCommand::SetManualHold(p))),
         WireRequest::AutomationPause(_) => Request::Command(C::Automation(AutomationCommand::Pause)),
         WireRequest::AutomationResume(_) => Request::Command(C::Automation(AutomationCommand::Resume)),
         WireRequest::AutomationRun(p) => Request::Command(C::Automation(AutomationCommand::Run(p))),
@@ -689,6 +692,7 @@ wire_conversions! {
         C::Automation(AutomationCommand::Set(p)) => WireRequest::AutomationSet(p),
         C::Automation(AutomationCommand::Remove(p)) => WireRequest::AutomationRemove(p),
         C::Automation(AutomationCommand::SetEnabled(p)) => WireRequest::AutomationSetEnabled(p),
+        C::Automation(AutomationCommand::SetManualHold(p)) => WireRequest::AutomationSetManualHold(p),
         C::Automation(AutomationCommand::Pause) => WireRequest::AutomationPause(Empty {}),
         C::Automation(AutomationCommand::Resume) => WireRequest::AutomationResume(Empty {}),
         C::Automation(AutomationCommand::Run(p)) => WireRequest::AutomationRun(p),

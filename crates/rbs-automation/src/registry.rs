@@ -85,6 +85,12 @@ pub trait Trigger: Send {
     fn fire(&mut self, cx: &Context<'_>, signal: Signal<'_>) -> bool;
     /// When it next wants a [`Signal::Tick`], if ever.
     fn deadline(&self, cx: &Context<'_>) -> Option<Timestamp>;
+    /// It fired but its rule was skipped for a passing reason (cooldown, a scene
+    /// changed by hand, a run still going). A trigger that fires once per edge may
+    /// arm itself again so the rule can run when the reason is gone.
+    fn skipped(&mut self, cx: &Context<'_>) {
+        let _ = cx;
+    }
     /// What it names.
     fn refs(&self) -> Refs {
         Refs::default()

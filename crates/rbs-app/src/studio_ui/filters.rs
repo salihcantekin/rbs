@@ -603,6 +603,16 @@ pub(super) fn number_at(
 }
 
 impl StudioUi {
+    /// Whether pointer filters fit source `source` (a display, window or application
+    /// capture, read from its type's record). False for an unknown source.
+    pub fn takes_pointer_filters(&self, source: i32) -> bool {
+        self.rows
+            .iter()
+            .find(|r| r.id.get() as i32 == source)
+            .and_then(|r| r.kind)
+            .is_some_and(rbs_app::studio_host::SourceKind::takes_pointer_filters)
+    }
+
     /// Add filter: the filter type `type_id` on `source`. The catalogue it comes from
     /// (picture filters, or audio filters on the Audio tab) is the caller's; an id that
     /// is in neither does nothing.
@@ -616,9 +626,10 @@ impl StudioUi {
             ));
             return;
         }
+        let pointer = self.takes_pointer_filters(source);
         if filter_types(true)
             .iter()
-            .chain(&filter_types(false))
+            .chain(&filter_types_for(false, pointer))
             .all(|(_, id)| id.as_str() != type_id)
         {
             return;
@@ -927,6 +938,13 @@ fn served() -> rbs_filters::Needs {
 /// The filter types Add filter offers, `(name, type id)`: the audio catalogue for the
 /// Audio tab (`audio`), else the picture types the platform can run (ADR-0082).
 pub fn filter_types(audio: bool) -> Vec<(String, String)> {
+    filter_types_for(audio, true)
+}
+
+/// [`filter_types`] for one source: `pointer` says whether pointer filters fit it
+/// (`SourceKind::takes_pointer_filters`). A camera, picture, page, text or sound source
+/// is not offered halo, click rings or pointer zoom; the host refuses them there too.
+pub fn filter_types_for(audio: bool, pointer: bool) -> Vec<(String, String)> {
     if audio {
         // The voice chain first: four filters in one step (ADR-0130 decision 10).
         std::iter::once(("Voice chain (4 filters)".to_owned(), VOICE_CHAIN.to_owned()))
@@ -939,6 +957,7 @@ pub fn filter_types(audio: bool) -> Vec<(String, String)> {
     } else {
         rbs_filters::registry()
             .offered(served())
+            .filter(|t| pointer || !t.needs().contains(rbs_filters::Needs::POINTER))
             .map(|t| (t.name().to_owned(), t.type_id().as_str().to_owned()))
             .collect()
     }
@@ -989,6 +1008,25 @@ mod tests {
             filter_types(true)
                 .iter()
                 .all(|(_, a)| filter_types(false).iter().all(|(_, b)| a != b))
+        );
+    }
+
+    #[test]
+    fn pointer_types_are_left_out_for_a_source_they_do_not_fit() {
+        let with: Vec<_> = filter_types_for(false, true)
+            .into_iter()
+            .map(|(_, i)| i)
+            .collect();
+        let without: Vec<_> = filter_types_for(false, false)
+            .into_iter()
+            .map(|(_, i)| i)
+            .collect();
+        assert!(!without.iter().any(|id| id == rbs_filters::CLICK_RINGS));
+        assert!(!without.iter().any(|id| id == rbs_filters::POINTER_HALO));
+        assert!(without.len() <= with.len());
+        assert!(
+            without.iter().all(|id| with.contains(id)),
+            "only pointer types are dropped"
         );
     }
 

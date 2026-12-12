@@ -36,6 +36,14 @@ impl Studio {
             .collect()
     }
 
+    /// The listened sources that have a tap now, in id order. Borrowed, so a host can
+    /// put the tap set into its change check every round without allocating: a tap
+    /// often comes back a few rounds after the scene change that removed it (when the
+    /// transition ends), with nothing else changed.
+    pub fn tapped_sources(&self) -> impl Iterator<Item = SourceId> + '_ {
+        self.taps.keys().copied()
+    }
+
     /// Adds, relinks and removes taps in the studio's graph to match the listened set
     /// (decision 7), before the plan is made so the sound is scheduled and the meter
     /// exists. True when a tap came or went. A source heard by the program mixer has
@@ -66,6 +74,11 @@ impl Studio {
             .collect();
         for id in stale {
             if let Some(tap) = self.taps.remove(&id) {
+                rbs_core::debug!(
+                    rbs_core::log::Area::Audio,
+                    "level tap of source {} removed",
+                    id.get()
+                );
                 let _ = self.graph.set_state(tap.node, Lifecycle::Standby);
                 let _ = self.graph.remove_node(tap.node);
                 self.pending_takes.push((
@@ -95,6 +108,11 @@ impl Studio {
             self.graph.connect(producer, &pin, node, "in")?;
             self.engine.adopt::<()>(partition, node, Box::new(tap))?;
             self.taps.insert(id, LevelTap { node, producer });
+            rbs_core::debug!(
+                rbs_core::log::Area::Audio,
+                "level tap of source {} added",
+                id.get()
+            );
             changed = true;
         }
         Ok(changed)

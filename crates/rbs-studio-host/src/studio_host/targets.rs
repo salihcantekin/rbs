@@ -131,6 +131,12 @@ impl SourceKind {
             .is_some_and(|t| t.tracks == rbs_sources::Tracks::SOUND)
     }
 
+    /// True when pointer filters fit this kind (a display, window or application
+    /// capture); read from the source type's record, not a list of kinds.
+    pub fn takes_pointer_filters(self) -> bool {
+        rbs_sources::source_type(&self.type_id()).is_some_and(|t| t.pointer_filters)
+    }
+
     /// True when Add source opens a file or URL dialog instead of a device list.
     pub fn picks_path(self) -> bool {
         matches!(self, SourceKind::Media | SourceKind::Image)

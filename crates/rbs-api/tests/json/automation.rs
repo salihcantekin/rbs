@@ -24,6 +24,7 @@ pub(super) fn automation_requests() -> Vec<Request> {
         AutomationCommand::Pause,
         AutomationCommand::Resume,
         AutomationCommand::Run(RuleRef { id: 3 }),
+        AutomationCommand::SetManualHold(SetManualHold { ms: 15_000 }),
         AutomationCommand::Types,
         AutomationCommand::FieldOptions(AutomationFieldOptions {
             type_id: "org.rbs.trigger.app-focus".into(),

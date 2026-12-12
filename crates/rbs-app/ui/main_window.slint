@@ -221,7 +221,8 @@ component StackView inherits PanelCard {
         width: parent.width - 2 * Tokens.size-border;
         height: bar;
         HorizontalLayout {
-            padding-left: Tokens.space-1;
+            // The first tab's plate starts clear of the card's rounded corner.
+            padding-left: max(Tokens.space-1, Tokens.radius-lg);
             padding-right: Tokens.space-1;
             spacing: Tokens.space-1;
             tabs := HorizontalLayout {

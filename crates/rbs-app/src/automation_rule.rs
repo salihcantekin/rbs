@@ -322,6 +322,51 @@ impl Lists for Choices {
     }
 }
 
+/// The lists the fields of the trigger of type `type_id` choose from.
+fn trigger_lists(type_id: &str) -> &'static dyn Lists {
+    if type_id == rbs_automation::builtin::AUDIO_LEVEL {
+        &SoundChoices
+    } else {
+        &Choices
+    }
+}
+
+/// The lists the fields of a trigger (`part` 0) or condition or action choose from.
+fn lists_for(part: i32, d: &Draft) -> &'static dyn Lists {
+    if part == 0 {
+        trigger_lists(&d.trigger.type_id)
+    } else {
+        &Choices
+    }
+}
+
+/// The lists of a trigger that listens to a source's level: only sources with sound.
+struct SoundChoices;
+
+impl Lists for SoundChoices {
+    fn scenes(&self) -> Vec<(u64, String)> {
+        Choices.scenes()
+    }
+
+    fn sources(&self) -> Vec<(u64, String)> {
+        NAMES.with(|n| {
+            n.borrow()
+                .sound_sources()
+                .into_iter()
+                .map(|(id, s)| (u64::from(id), s))
+                .collect()
+        })
+    }
+
+    fn host(&self, list: &str) -> Vec<(String, String)> {
+        Choices.host(list)
+    }
+
+    fn suggested(&self, list: &str) -> Vec<(String, String)> {
+        Choices.suggested(list)
+    }
+}
+
 fn kinds(list: &[AutomationType]) -> Vec<SharedString> {
     list.iter().map(|t| t.name.as_str().into()).collect()
 }
@@ -332,8 +377,12 @@ fn schema<'a>(list: &'a [AutomationType], id: &str) -> &'a [SettingField] {
         .map_or(&[], |t| t.fields.as_slice())
 }
 
-fn field_rows(fields: &[SettingField], values: &Map<String, Value>) -> ModelRc<SettingFieldData> {
-    let rows: Vec<SettingFieldData> = fields::rows(fields, values, &Choices)
+fn field_rows(
+    fields: &[SettingField],
+    values: &Map<String, Value>,
+    lists: &dyn Lists,
+) -> ModelRc<SettingFieldData> {
+    let rows: Vec<SettingFieldData> = fields::rows(fields, values, lists)
         .into_iter()
         .map(|r| SettingFieldData {
             key: r.key.into(),
@@ -372,14 +421,14 @@ fn field_rows(fields: &[SettingField], values: &Map<String, Value>) -> ModelRc<S
     ModelRc::new(VecModel::from(rows))
 }
 
-fn part_data(list: &[AutomationType], p: &Part) -> RulePartData {
+fn part_data(list: &[AutomationType], p: &Part, lists: &dyn Lists) -> RulePartData {
     RulePartData {
         type_index: list
             .iter()
             .position(|t| t.id == p.type_id)
             .and_then(|i| i32::try_from(i).ok())
             .unwrap_or(-1),
-        fields: field_rows(schema(list, &p.type_id), &p.params),
+        fields: field_rows(schema(list, &p.type_id), &p.params, lists),
     }
 }
 
@@ -399,12 +448,12 @@ fn push() {
     each_window(|w| {
         let g = w.global::<Rule>();
         g.set_trigger_types(ModelRc::new(VecModel::from(kinds(&types.triggers))));
-        g.set_trigger(part_data(&types.triggers, &d.trigger));
+        g.set_trigger(part_data(&types.triggers, &d.trigger, lists_for(0, &d)));
         g.set_condition_types(ModelRc::new(VecModel::from(kinds(&types.conditions))));
         let conditions: Vec<RulePartData> = d
             .conditions
             .iter()
-            .map(|c| part_data(&types.conditions, c))
+            .map(|c| part_data(&types.conditions, c, &Choices))
             .collect();
         g.set_conditions(ModelRc::new(VecModel::from(conditions)));
         let names = draft::action_names();
@@ -423,8 +472,11 @@ fn push() {
 
 fn action_data(a: &ActionDraft) -> RuleActionData {
     let (kind, fields) = match a.curated {
-        Some(i) => (i, field_rows(&draft::curated_fields(i), &a.params)),
-        None => (CURATED.len(), field_rows(&[], &Map::new())),
+        Some(i) => (
+            i,
+            field_rows(&draft::curated_fields(i), &a.params, &Choices),
+        ),
+        None => (CURATED.len(), field_rows(&[], &Map::new(), &Choices)),
     };
     RuleActionData {
         kind: i32::try_from(kind).unwrap_or(0),
@@ -475,7 +527,11 @@ fn conditions() -> Vec<AutomationType> {
 /// `i`; then applies `e` to `key`.
 fn edit_field(part: i32, i: i32, key: &str, e: Edit) {
     let i = usize::try_from(i).unwrap_or(usize::MAX);
-    let redraw = !matches!(e, Edit::Text(_)) || shown_depends_on(part, i, key);
+    // A typed or dragged number is written into the rows already shown: building
+    // new row models would recreate the slider under the pointer and end the drag.
+    let in_place = matches!(e, Edit::Number(_)) && !shown_depends_on(part, i, key);
+    let redraw = !in_place && (!matches!(e, Edit::Text(_)) || shown_depends_on(part, i, key));
+    let lists = lists_for(part, &DRAFT.with(|d| d.borrow().clone()));
     edit(redraw, |d| {
         let (schema, values) = match part {
             0 => (
@@ -494,8 +550,71 @@ fn edit_field(part: i32, i: i32, key: &str, e: Edit) {
                 None => return,
             },
         };
-        fields::apply(&schema, values, key, e, &Choices);
+        fields::apply(&schema, values, key, e, lists);
     });
+    if in_place {
+        refresh_rows(part, i);
+    }
+}
+
+/// Copies the rows of `new` into `shown` in place when both list the same keys; false
+/// when the lists differ (the caller then draws the whole draft).
+fn update_rows(shown: &ModelRc<SettingFieldData>, new: &ModelRc<SettingFieldData>) -> bool {
+    use slint::Model;
+    let n = new.row_count();
+    if shown.row_count() != n {
+        return false;
+    }
+    let same_keys = (0..n).all(|r| match (shown.row_data(r), new.row_data(r)) {
+        (Some(a), Some(b)) => a.key == b.key,
+        _ => false,
+    });
+    if !same_keys {
+        return false;
+    }
+    for r in 0..n {
+        if let Some(row) = new.row_data(r) {
+            shown.set_row_data(r, row);
+        }
+    }
+    true
+}
+
+/// Draws the values of part `part` (see `edit_field`) into its shown rows; draws the
+/// whole draft when the rows do not line up.
+fn refresh_rows(part: i32, i: usize) {
+    use slint::Model;
+    let types = TYPES.with(|t| t.borrow().clone());
+    let d = DRAFT.with(|d| d.borrow().clone());
+    let Some(types) = types else { return push() };
+    let new = match part {
+        0 => field_rows(
+            schema(&types.triggers, &d.trigger.type_id),
+            &d.trigger.params,
+            lists_for(0, &d),
+        ),
+        1 => match d.conditions.get(i) {
+            Some(c) => field_rows(schema(&types.conditions, &c.type_id), &c.params, &Choices),
+            None => return,
+        },
+        _ => match d.actions.get(i) {
+            Some(a) => action_data(a).fields,
+            None => return,
+        },
+    };
+    let done = Cell::new(true);
+    each_window(|w| {
+        let g = w.global::<Rule>();
+        let shown = match part {
+            0 => Some(g.get_trigger().fields),
+            1 => g.get_conditions().row_data(i).map(|c| c.fields),
+            _ => g.get_actions().row_data(i).map(|a| a.fields),
+        };
+        done.set(done.get() & shown.is_some_and(|s| update_rows(&s, &new)));
+    });
+    if !done.get() {
+        push();
+    }
 }
 
 /// A text field another field's visibility follows (none in the built-in schemas;
@@ -676,4 +795,47 @@ fn with_action(ai: i32, f: impl FnOnce(&mut ActionDraft)) {
             f(a);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+
+    fn row(key: &str, number: f32) -> SettingFieldData {
+        SettingFieldData {
+            key: key.into(),
+            number,
+            ..Default::default()
+        }
+    }
+
+    fn model(rows: &[(&str, f32)]) -> ModelRc<SettingFieldData> {
+        ModelRc::new(VecModel::from(
+            rows.iter().map(|(k, n)| row(k, *n)).collect::<Vec<_>>(),
+        ))
+    }
+
+    /// A dragged number must change the rows already shown, not replace the list: a new
+    /// list recreates the slider and the drag ends (the "Level" slider bug).
+    #[test]
+    fn a_number_edit_updates_the_shown_rows_in_place() {
+        let shown = model(&[("level", -30.0), ("reset", -60.0)]);
+        let same = shown.clone();
+        assert!(update_rows(
+            &shown,
+            &model(&[("level", -19.0), ("reset", -60.0)])
+        ));
+        assert_eq!(same.row_data(0).map(|r| r.number), Some(-19.0));
+    }
+
+    #[test]
+    fn rows_that_do_not_line_up_ask_for_a_full_redraw() {
+        let shown = model(&[("level", -30.0)]);
+        assert!(!update_rows(
+            &shown,
+            &model(&[("level", 1.0), ("reset", 2.0)])
+        ));
+        assert!(!update_rows(&shown, &model(&[("other", 1.0)])));
+    }
 }

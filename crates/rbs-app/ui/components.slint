@@ -1666,7 +1666,7 @@ export component PanelTab inherits Rectangle {
     Rectangle {
         x: title.x + (root.visible-title - self.width) / 2;
         width: root.line;
-        y: parent.height - Tokens.size-tab-indicator;
+        y: parent.height - Tokens.size-tab-indicator - Tokens.size-border;
         height: Tokens.size-tab-indicator;
         border-radius: self.height / 2;
         background: Theme.accent;
@@ -2451,7 +2451,7 @@ component TabItem inherits Rectangle {
     Rectangle {
         width: root.checked ? min(label.preferred-width, max(0px, parent.width - 2 * Tokens.space-2)) : 0px;
         x: (parent.width - self.width) / 2;
-        y: parent.height - Tokens.size-tab-indicator;
+        y: parent.height - Tokens.size-tab-indicator - Tokens.size-border;
         height: Tokens.size-tab-indicator;
         border-radius: self.height / 2;
         background: Theme.accent;
@@ -6540,16 +6540,17 @@ export component FeatureSection inherits VerticalLayout {
     // a distinct sub-group under their heading.
     Rectangle {
         visible: !root.closed;
-        height: root.closed ? 0px : inner.preferred-height + 2 * Tokens.space-2;
-        min-width: root.closed ? 0px : inner.min-width + 2 * Tokens.space-2;
+        // The card's size comes from its layout, so the last row is always inside it.
+        // Closed, it takes no room at all (a hidden item still holds its place).
+        min-width: root.closed ? 0px : inner.min-width;
+        min-height: root.closed ? 0px : inner.min-height;
+        max-height: root.closed ? 0px : inner.max-height;
         background: Theme.surface-sunken;
         border-radius: Tokens.radius-md;
         border-width: Tokens.size-border;
         border-color: Theme.border-subtle;
         inner := VerticalLayout {
-            x: Tokens.space-2;
-            y: Tokens.space-2;
-            width: max(0px, parent.width - 2 * Tokens.space-2);
+            padding: Tokens.space-2;
             spacing: Tokens.size-field-gap;
             @children
             if root.more-hidden && !root.show-all: MoreHidden {
@@ -6558,6 +6559,45 @@ export component FeatureSection inherits VerticalLayout {
                     if root.id != "" { Experience.show(root.id); Experience.rev += 1; }
                 }
             }
+        }
+    }
+}
+
+// A time of day as hour and minute (24-hour clock, "HH : MM"): two dropdowns side by
+// side, so the format is never guessed. `seconds` is the time as seconds since
+// midnight; `edited` gives the new one, keeping the seconds part.
+export component TimeField inherits Rectangle {
+    in property <string> label;
+    in property <float> seconds;
+    in property <bool> enabled: true;
+    callback edited(float);
+    property <int> hour: Math.min(23, Math.max(0, Math.floor(root.seconds / 3600)));
+    property <int> minute: Math.min(59, Math.max(0, Math.floor(Math.mod(root.seconds, 3600) / 60)));
+    property <float> rest: Math.mod(root.seconds, 60);
+    height: Tokens.size-control-md;
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        Select {
+            horizontal-stretch: 1;
+            label: @tr("{} hour", root.label);
+            enabled: root.enabled;
+            options: ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"];
+            index: root.hour;
+            selected(i) => { root.edited(i * 3600 + root.minute * 60 + root.rest); }
+        }
+        Text {
+            text: ":";
+            color: Theme.text-secondary;
+            font-size: Tokens.type-body-size;
+            vertical-alignment: center;
+        }
+        Select {
+            horizontal-stretch: 1;
+            label: @tr("{} minute", root.label);
+            enabled: root.enabled;
+            options: ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59"];
+            index: root.minute;
+            selected(i) => { root.edited(root.hour * 3600 + i * 60 + root.rest); }
         }
     }
 }

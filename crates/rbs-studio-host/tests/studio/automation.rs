@@ -32,6 +32,21 @@ fn rules(c: &mut Client) -> Value {
 }
 
 #[test]
+fn the_manual_hold_is_set_in_milliseconds_and_limited() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    assert_eq!(rules(&mut c)["manual_hold_ms"], 10_000);
+    ok(&c.call("automation.set_manual_hold", json!({"ms": 0})));
+    assert_eq!(rules(&mut c)["manual_hold_ms"], 0);
+    ok(&c.call("automation.set_manual_hold", json!({"ms": 600_000})));
+    assert_eq!(rules(&mut c)["manual_hold_ms"], 600_000);
+    let r = c.call("automation.set_manual_hold", json!({"ms": 600_001}));
+    assert_eq!(kind(&r), "invalid_params", "{r}");
+    assert_eq!(rules(&mut c)["manual_hold_ms"], 600_000);
+}
+
+#[test]
 fn rules_are_checked_saved_run_paused_and_removed() {
     let Some((_host, _updates, _api, mut c)) = start() else {
         return;

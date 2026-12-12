@@ -754,3 +754,20 @@ fn required_parameters_pickers_and_escapes() {
     let lower = CommandId::parse("ui.workspace.switch?name=a%2ab").unwrap();
     assert_eq!(lower.to_string(), "ui.workspace.switch?name=a%2Ab");
 }
+
+/// The Mixer source menu opens Properties on the source; it never runs the Panels
+/// menu's toggle, which closed an open Properties panel.
+#[test]
+fn the_mixer_source_menu_opens_properties_instead_of_toggling_it() {
+    let target = vec![("source".to_owned(), "3".to_owned())];
+    let menu = ids(&context_menu(Context::MixerSource, &target, &Picky));
+    assert!(
+        menu.iter()
+            .any(|id| id.starts_with("ui.properties.show?") && id.contains("tab=audio")),
+        "{menu:?}"
+    );
+    assert!(
+        !menu.iter().any(|id| id.starts_with("ui.panel.select")),
+        "{menu:?}"
+    );
+}

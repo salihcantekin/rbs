@@ -437,6 +437,11 @@ pub const METHODS: &[MethodInfo] = &[
     m("automation.pause", Some(Scope::Control), Effect::Edit),
     m("automation.resume", Some(Scope::Control), Effect::Edit),
     m("automation.run", Some(Scope::Control), Effect::Edit),
+    m(
+        "automation.set_manual_hold",
+        Some(Scope::Control),
+        Effect::Edit,
+    ),
     m("automation.types", Some(Scope::Control), Effect::Read),
     m(
         "automation.field_options",

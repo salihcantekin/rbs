@@ -4,7 +4,7 @@
 // switch, a one-line summary, what last happened to it, an edit button and its menu
 // (Run now, Rule on, Remove rule).
 import { Theme, Tokens } from "tokens.slint";
-import { StatusLine, IconButton, EmptyState, ScrollArea, Icon, MenuArea, Toggle } from "components.slint";
+import { NumberField, StatusLine, IconButton, EmptyState, ScrollArea, Icon, MenuArea, Toggle } from "components.slint";
 import { CommandMenu } from "context_menu.slint";
 import { Automation, IconName } from "base/types.slint";
 
@@ -59,6 +59,28 @@ export component AutomationPanel inherits Rectangle {
             Rectangle {
                 height: Tokens.size-border;
                 background: Theme.border-subtle;
+            }
+            // After a scene change by hand, scene-switching rules wait this long.
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Wait after a scene change by hand");
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                NumberField {
+                    label: @tr("Wait after a scene change by hand, in seconds, 0 for none");
+                    minimum: 0;
+                    maximum: 600;
+                    value: Automation.manual-hold;
+                    unit: "s";
+                    step: 1;
+                    enabled: Automation.ready;
+                    edited(v) => { Automation.set-manual-hold(v); }
+                }
             }
             // Each rule is its own small card (owner, 2026-12-03): name and switch on
             // top, what it does under them, then what last happened and its buttons.

@@ -127,7 +127,9 @@ export namespace EventsSubscribeParams {
 		| "addon.changed"
 		| "group.changed"
 		| "group.render_state"
-		| "group.scroll_finished";
+		| "group.scroll_finished"
+		| "automation.changed"
+		| "voice_check.changed";
 
 	/**
 	 * `events.subscribe`.
@@ -175,6 +177,7 @@ export namespace SceneListResult {
 	export type SourceKind =
 		| "screen"
 		| "window"
+		| "application"
 		| "camera"
 		| "audio_input"
 		| "system_audio"
@@ -185,7 +188,8 @@ export namespace SceneListResult {
 		| "browser"
 		| "text"
 		| "slideshow"
-		| "guest";
+		| "guest"
+		| "ndi";
 
 	/**
 	 * A state query's answer: the data and the `seq` of each state key it includes, so a
@@ -278,6 +282,16 @@ export namespace SceneListResult {
 		 * collection's.
 		 */
 		transition_in?: SceneTransition | null;
+		/**
+		 * The type id of `transition_in`'s kind (protocol 1.137, ADR-0221 decision 11):
+		 * the stored id when that kind is not installed. Absent without a kind.
+		 */
+		transition_in_kind_id?: string | null;
+		/**
+		 * `transition_in`'s kind is not installed: it plays as `cut` (protocol 1.137).
+		 * Absent when false.
+		 */
+		transition_in_missing?: boolean;
 	}
 	/**
 	 * A scene's transition override (protocol 1.86, ADR-0135 decision 8): an absent part
@@ -320,6 +334,15 @@ export namespace SceneListResult {
 		 * Its name.
 		 */
 		name: string;
+		/**
+		 * Its stored type id (protocol 1.137, ADR-0221); `""` from an older server.
+		 */
+		type_id: string;
+		/**
+		 * Its type is not installed on this computer (protocol 1.137, as on
+		 * [`SourceInfo`]). Absent when false.
+		 */
+		type_missing?: boolean;
 	}
 	/**
 	 * Collection or source glide timing (protocol 1.35, ADR-0100).
@@ -343,11 +366,30 @@ export namespace SceneListResult {
 		 * What a program-scene change looks like (protocol 1.81, ADR-0128).
 		 */
 		direct_kind?: "cut" | "fade" | "move" | "swipe" | "slide" | "stinger";
+		/**
+		 * The type id of `direct_kind`, as `kind_id` (protocol 1.137).
+		 */
+		direct_kind_id: string;
+		/**
+		 * `direct_kind` is the `cut` stand-in for a kind that is not installed (protocol
+		 * 1.137). Absent when false.
+		 */
+		direct_kind_missing?: boolean;
 		fade: FadeTransition;
 		/**
 		 * What a program-scene change looks like (protocol 1.81, ADR-0128).
 		 */
 		kind: "cut" | "fade" | "move" | "swipe" | "slide" | "stinger";
+		/**
+		 * The type id of `kind` (protocol 1.137, ADR-0221 decision 11): the stored id
+		 * when that kind is not installed; `""` from an older server.
+		 */
+		kind_id: string;
+		/**
+		 * `kind` is the `cut` stand-in for a kind that is not installed (protocol 1.137).
+		 * Absent when false.
+		 */
+		kind_missing?: boolean;
 		slide: SwipeTransition;
 		stinger?: StingerTransition;
 		swipe: SwipeTransition1;
@@ -443,6 +485,10 @@ export namespace SceneSwitchParams {
 		 */
 		kind?: TransitionKind | null;
 		/**
+		 * `kind` by type id (protocol 1.137, ADR-0221 decision 11).
+		 */
+		kind_id?: string | null;
+		/**
 		 * The scene's id (`scene.list`).
 		 */
 		scene: number;
@@ -467,6 +513,7 @@ export namespace SourceListResult {
 	export type SourceKind =
 		| "screen"
 		| "window"
+		| "application"
 		| "camera"
 		| "audio_input"
 		| "system_audio"
@@ -477,7 +524,8 @@ export namespace SourceListResult {
 		| "browser"
 		| "text"
 		| "slideshow"
-		| "guest";
+		| "guest"
+		| "ndi";
 
 	/**
 	 * A state query's answer: the data and the `seq` of each state key it includes, so a
@@ -588,6 +636,11 @@ export namespace SourceListResult {
 		 */
 		name: string;
 		/**
+		 * Live NDI receiver status (protocol 1.138, ADR-0229 decision 12); absent for
+		 * non-NDI sources.
+		 */
+		ndi?: NdiStreamInfo | null;
+		/**
 		 * Width and height in pixels of the picture it delivers, as last seen while it ran
 		 * (protocol 1.5, ADR-0058); absent for sound-only sources and before it ran.
 		 *
@@ -642,6 +695,17 @@ export namespace SourceListResult {
 		 * Sync offset of its sound in milliseconds (protocol 1.8; absent when 0).
 		 */
 		sync_offset_ms?: number;
+		/**
+		 * Its stored type id, such as `org.rbs.source.camera` (protocol 1.137,
+		 * ADR-0221); `""` from an older server.
+		 */
+		type_id: string;
+		/**
+		 * Its type is not installed on this computer: unknown here, or known with no
+		 * adapter to run it (protocol 1.137, ADR-0221). Its settings are kept. Absent
+		 * when false.
+		 */
+		type_missing?: boolean;
 		/**
 		 * The part of `filter_latency_ms` the input's advance limit left uncompensated,
 		 * in milliseconds; for a source without an audio input (media, browser audio)
@@ -818,9 +882,31 @@ export namespace SourceListResult {
 	 */
 	export interface StyleBorder {
 		/**
-		 * `#rrggbb` or `#rrggbbaa`.
+		 * The gradient's direction in degrees, -360 to 360: 0 runs top to bottom, 90 left to
+		 * right. Only with `color2`; absent means 0.
+		 */
+		angle?: number | null;
+		/**
+		 * How the gradient moves, `"slide"` (the colours run along the axis and back) or
+		 * `"rotate"` (the angle turns); protocol 1.134, ADR-0214 phase 2. Only with
+		 * `color2`. Absent: the gradient stands still.
+		 */
+		anim?: string | null;
+		/**
+		 * Slide: cycles per second, 0.05 to 4. Rotate: degrees per second, 5 to 360. Only
+		 * with `anim`; absent means 0.25 for slide and 45 for rotate.
+		 */
+		anim_speed?: number | null;
+		/**
+		 * `#rrggbb` or `#rrggbbaa`. With `color2`, the colour the gradient starts with.
 		 */
 		color: string;
+		/**
+		 * The end colour of a linear gradient across the item's box (protocol 1.133,
+		 * ADR-0214). Absent: a solid border. `item.set_style` replaces the whole style, so
+		 * leaving it out removes a gradient.
+		 */
+		color2?: string | null;
 		/**
 		 * Width, more than 0.
 		 */
@@ -845,6 +931,32 @@ export namespace SourceListResult {
 		 * @maxItems 2
 		 */
 		offset: [number, number];
+	}
+	/**
+	 * Live NDI stream status carried on [`SourceInfo`] (protocol 1.138, ADR-0229 decision 12).
+	 */
+	export interface NdiStreamInfo {
+		/**
+		 * Measured bit rate in bits per second.
+		 */
+		bit_rate: number;
+		/**
+		 * Total dropped frames (helper + jitter buffer).
+		 */
+		dropped: number;
+		/**
+		 * Measured frame rate in frames per second.
+		 */
+		fps: number;
+		/**
+		 * True when the sender uses NDI HX.
+		 */
+		hx: boolean;
+		/**
+		 * Optional status reason id (`ndi_runtime_missing`, `ndi_runtime_too_old`,
+		 * `ndi_source_offline`, `ndi_helper_stopped`, `ndi_local_network`).
+		 */
+		reason?: string | null;
 	}
 	/**
 	 * The feeds of a source marked to record separately (protocol 1.52).
@@ -3545,6 +3657,10 @@ export namespace CanvasTransitionParams {
 		 * The kind for this change.
 		 */
 		kind?: TransitionKind | null;
+		/**
+		 * `kind` by type id (protocol 1.137, ADR-0221 decision 11).
+		 */
+		kind_id?: string | null;
 	}
 }
 export namespace CanvasTransitionResult {

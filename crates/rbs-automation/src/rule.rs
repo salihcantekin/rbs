@@ -176,6 +176,20 @@ impl Rule {
         self.actions.iter().any(Action::switches_scene)
     }
 
+    /// Whether running it would change nothing on the main canvas because every action
+    /// puts `program` on air with `scene.switch`, and `program` is on air already. Such
+    /// a firing is dropped before the guards: it neither runs nor starts a cooldown.
+    pub fn only_switches_to(&self, program: Option<u32>) -> bool {
+        let Some(program) = program else {
+            return false;
+        };
+        !self.actions.is_empty()
+            && self.actions.iter().all(|a| {
+                a.method == "scene.switch"
+                    && a.params.get("scene").and_then(Value::as_u64) == Some(u64::from(program))
+            })
+    }
+
     /// Whether any action waits.
     pub fn has_delay(&self) -> bool {
         self.actions.iter().any(|a| a.delay_ms > 0)

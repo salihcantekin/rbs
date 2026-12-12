@@ -119,7 +119,11 @@ building, prompts and packaging are still to come.
 **Stream Deck.** The [RBS plugin](integrations/stream-deck/) puts scenes,
 record, stream, mute, source visibility, markers, replay save and volume dials
 on your keys, and the keys show the live state
-([ADR-0198](docs/adr/0198-stream-deck-plugin.md)).
+([ADR-0198](docs/adr/0198-stream-deck-plugin.md)). It is not on the Elgato
+Marketplace yet: download the `.streamDeckPlugin` file from the
+[latest release](https://github.com/salihcantekin/rbs/releases), double-click it
+and follow the [install steps](integrations/stream-deck/README.md#install-a-built-package)
+(Stream Deck 7.1 or newer).
 
 Both are clients of the open [control API](docs/specs/control-api.md), which you
 can script yourself.

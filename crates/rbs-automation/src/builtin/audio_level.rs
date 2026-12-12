@@ -32,18 +32,15 @@ const FIELDS: &[DocField] = &[
         "Level",
         DocKind::number(FLOOR_DB, 0.0, -30.0, 1.0, "dBFS"),
     )
-    .optional()
-    .with_help("Fires when the sound passes this level. Left out: -30 dBFS above, -40 below."),
+    .with_help("Fires when the sound passes this level. It reads the average level of the loudest channel over a moment, a little below the peak the meter shows."),
     DocField::new(
         "off_db",
         "Reset level",
         DocKind::number(FLOOR_DB, 0.0, -40.0, 1.0, "dBFS"),
     )
-    .optional()
-    .with_help("Fires again only after the sound passes this level the other way. Left out: -40 dBFS above, -30 below."),
-    DocField::new("hold_ms", "Hold", DocKind::int(0, MAX_HOLD_MS, 1_000, "ms"))
-        .optional()
-        .with_help("How long the level must hold first. Left out: 1 s above, 10 s below."),
+    .with_help("Fires again only after the sound passes this level the other way. Stopped sound always passes it. For Below, set the Level under the Reset level."),
+    DocField::new("hold_ms", "Hold", DocKind::int(0, MAX_HOLD_MS, 400, "ms"))
+        .with_help("How long the level must hold first. Short dips do not restart it."),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -53,11 +50,11 @@ enum When {
 }
 
 impl When {
-    /// Defaults: talking is above −30 dBFS after 1 s and ends below −40; silence is
+    /// Defaults for a rule that stores no value: talking is above −30 dBFS after 0.4 s and ends below −40; silence is
     /// below −40 dBFS for 10 s and ends above −30.
     fn defaults(self) -> (f32, f32, u32) {
         match self {
-            When::Above => (-30.0, -40.0, 1_000),
+            When::Above => (-30.0, -40.0, 400),
             When::Below => (-40.0, -30.0, 10_000),
         }
     }
@@ -71,7 +68,22 @@ struct Compiled {
     hold: Duration,
     active: bool,
     since: Option<Timestamp>,
+    /// When the level left the entering side while the hold ran.
+    dip: Option<Timestamp>,
+    /// A rule that was skipped for a passing reason tries again no sooner than this.
+    retry_at: Option<Timestamp>,
+    /// The source had a row in the last sample (logged when this changes).
+    listed: bool,
+    /// When a fired trigger's level first passed the reset level; it re-arms once
+    /// that has lasted [`DIP_MS`], so one silent reading does not re-arm it.
+    quiet: Option<Timestamp>,
 }
+
+/// A dip out of the entering side shorter than this does not restart the hold.
+const DIP_MS: u64 = 300;
+/// After a skip (cooldown, a hand-made scene change) the trigger waits this long
+/// before it fires again while the sound stays up.
+const RETRY_MS: u64 = 1_000;
 
 impl TriggerType for AudioLevel {
     fn id(&self) -> &'static str {
@@ -120,6 +132,10 @@ impl TriggerType for AudioLevel {
             hold: Duration::from_millis(u64::try_from(hold_ms).unwrap_or(0)),
             active: false,
             since: None,
+            dip: None,
+            retry_at: None,
+            listed: true,
+            quiet: None,
         }))
     }
 }
@@ -161,23 +177,77 @@ impl Trigger for Compiled {
         };
         let db = self.level(rows);
         let now = cx.at.now;
+        let listed = rows.iter().any(|r| r.source == self.source);
+        if listed != self.listed {
+            self.listed = listed;
+            rbs_core::debug!(
+                rbs_core::log::Area::Automation,
+                "sound level: source {} {} the level list",
+                self.source,
+                if listed { "is in" } else { "left" }
+            );
+        }
+        // Not listed is not silence: a source drops out of the list for a moment when
+        // it leaves the air (between the program strip and its level tap). Reading
+        // that gap as silence re-armed a fired rule, which then switched back to its
+        // scene while the sound never stopped. Nothing changes until it is listed.
+        if !listed {
+            return false;
+        }
         if self.active {
-            if self.leaving(db) {
+            if !self.leaving(db) {
+                self.quiet = None;
+                return false;
+            }
+            let quiet = *self.quiet.get_or_insert(now);
+            if now.saturating_since(quiet) >= Duration::from_millis(DIP_MS) {
                 self.active = false;
+                self.quiet = None;
+                rbs_core::debug!(
+                    rbs_core::log::Area::Automation,
+                    "sound level: source {} passed the reset level at {db:.1} dBFS, armed again",
+                    self.source
+                );
             }
             return false;
         }
         if !self.entering(db) {
-            self.since = None;
+            if self.since.is_some() {
+                let dip = *self.dip.get_or_insert(now);
+                if now.saturating_since(dip) >= Duration::from_millis(DIP_MS) {
+                    self.since = None;
+                    self.dip = None;
+                }
+            }
+            return false;
+        }
+        self.dip = None;
+        if self.retry_at.is_some_and(|t| now < t) {
             return false;
         }
         let since = *self.since.get_or_insert(now);
         if now.saturating_since(since) >= self.hold {
             self.active = true;
             self.since = None;
+            self.quiet = None;
+            rbs_core::debug!(
+                rbs_core::log::Area::Automation,
+                "sound level: source {} held {db:.1} dBFS, firing",
+                self.source
+            );
             return true;
         }
         false
+    }
+
+    fn skipped(&mut self, cx: &Context<'_>) {
+        // The sound is still up but the rule did not run: it fires again after a
+        // moment instead of waiting for the sound to stop and start.
+        self.active = false;
+        self.since = None;
+        self.dip = None;
+        self.quiet = None;
+        self.retry_at = Some(cx.at.now + Duration::from_millis(RETRY_MS));
     }
 
     fn deadline(&self, _cx: &Context<'_>) -> Option<Timestamp> {

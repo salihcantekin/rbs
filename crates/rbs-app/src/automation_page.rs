@@ -9,7 +9,9 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rbs_api::Command as Api;
-use rbs_api::request::{AutomationCommand, AutomationState, RuleRef, SetRuleEnabled};
+use rbs_api::request::{
+    AutomationCommand, AutomationState, RuleRef, SetManualHold, SetRuleEnabled,
+};
 use rbs_app::automation_panel as model;
 use rbs_app::studio_host::Update;
 use rbs_ui::panel::PanelId;
@@ -237,6 +239,7 @@ fn push(app: &App) {
     g.set_state_text(header.text.into());
     g.set_paused(header.paused);
     g.set_by_limit(header.by_limit);
+    g.set_manual_hold(state.manual_hold_ms as f32 / 1000.0);
     let names = app.studio.automation_names();
     let rows: Vec<AutomationRuleRow> = model::rows(&state, &names, now_ms())
         .into_iter()
@@ -291,6 +294,10 @@ fn install(ctx: &Ctx, app: &App) {
                 AutomationCommand::Resume
             },
         );
+    });
+    on!(on_set_manual_hold, |_c, app, seconds| {
+        let ms = (f64::from(seconds).clamp(0.0, 600.0) * 1000.0).round() as u32;
+        call(app, AutomationCommand::SetManualHold(SetManualHold { ms }));
     });
     on!(on_run, |_c, app, id| {
         call(app, AutomationCommand::Run(rule(id)));

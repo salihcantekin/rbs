@@ -2112,6 +2112,10 @@ export global Automation {
     // The studio runs: the controls act.
     in property <bool> ready;
     in property <[AutomationRuleRow]> rules;
+    // How long scene-switching rules wait after a scene change by hand, in seconds
+    // (0 = off).
+    in property <float> manual-hold;
+    callback set-manual-hold(float);
     // Pause (true) or resume all rules.
     callback pause(bool);
     callback add();

@@ -27,6 +27,8 @@ pub enum AutomationCommand {
     Types,
     /// `automation.field_options` (protocol 1.132).
     FieldOptions(AutomationFieldOptions),
+    /// `automation.set_manual_hold` (protocol 1.148).
+    SetManualHold(SetManualHold),
 }
 
 impl AutomationCommand {
@@ -42,6 +44,7 @@ impl AutomationCommand {
             Self::Run(_) => "automation.run",
             Self::Types => "automation.types",
             Self::FieldOptions(_) => "automation.field_options",
+            Self::SetManualHold(_) => "automation.set_manual_hold",
         }
     }
 }
@@ -88,6 +91,16 @@ pub struct SetRuleEnabled {
     pub id: u32,
     /// On or off.
     pub enabled: bool,
+}
+
+/// `automation.set_manual_hold` (protocol 1.148): how long scene-switching rules wait
+/// after a scene change by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SetManualHold {
+    /// Milliseconds, 0 to 600000; 0 turns the hold off.
+    pub ms: u32,
 }
 
 /// `automation.set`'s answer.
