@@ -48,7 +48,7 @@ jobs:
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - id: sha
@@ -64,7 +64,7 @@ jobs:
             { echo "::error::Cargo.toml says $cargo_version; bump it to $VERSION first"; exit 1; }
       - name: CHANGELOG has a section for this version
         run: python3 .github/scripts/release-notes.py "$VERSION" CHANGELOG.md > notes.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: notes
           path: notes.md
@@ -81,7 +81,7 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.check.outputs.sha }}
       - uses: dtolnay/rust-toolchain@stable
@@ -95,7 +95,7 @@ jobs:
           cargo about generate --workspace --fail -c tools/release/about.toml \
             tools/release/third-party-licenses.hbs > THIRD_PARTY_LICENSES.txt
           cat tools/release/third-party-extra.txt >> THIRD_PARTY_LICENSES.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: licences
           path: THIRD_PARTY_LICENSES.txt
@@ -124,12 +124,12 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.skip.outputs.skip != 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.check.outputs.sha }}
       # The package scripts put it in the zip beside LICENSE and NOTICE.
       - if: steps.skip.outputs.skip != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: licences
           path: .
@@ -190,7 +190,7 @@ jobs:
         shell: pwsh
         run: .\tools\package\package.ps1 -Version $env:VERSION -Label '${{ matrix.label }}' -Out dist
       - if: steps.skip.outputs.skip != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zip-${{ matrix.label }}
           path: |
@@ -205,7 +205,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: out
       - name: create the draft and upload
