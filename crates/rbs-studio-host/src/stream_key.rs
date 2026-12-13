@@ -41,7 +41,7 @@ pub fn vertical_account(account: &str) -> String {
 }
 
 /// Why the key store did not read, save or remove a key. The text is shown to the user
-/// after "could not be read from <place>: ".
+/// after `"could not be read from <place>: "`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyStoreError {

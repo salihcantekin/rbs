@@ -28,7 +28,7 @@ impl Refusal {
         }
     }
 
-    /// The message, for the UI edge ([`Update::Error`]).
+    /// The message, for the UI edge (`Update::Error`).
     pub fn into_message(self) -> Message {
         match self {
             Self::NotFound(m) | Self::Invalid(m) | Self::Conflict(m) | Self::Failed(m) => m,

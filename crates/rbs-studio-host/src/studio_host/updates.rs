@@ -260,7 +260,7 @@ pub enum Update {
         result: Result<Vec<WindowChoice>, String>,
     },
     /// A source was deleted, or (`from_scene`) removed from one scene;
-    /// [`Command::UndoDelete`] brings it back.
+    /// `Command::UndoDelete` brings it back.
     Deleted {
         /// The source's name.
         name: String,

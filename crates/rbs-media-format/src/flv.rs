@@ -139,7 +139,7 @@ pub enum TrackKind {
 ///
 /// Video plans remember where each kept NAL unit sits in the packet, so
 /// [`FlvTracks::write_body`] copies those bytes and does not scan the packet again.
-/// At most [`MAX_NAL_UNITS`] units are kept; the list is inline, so `plan` does not
+/// At most `MAX_NAL_UNITS` units are kept; the list is inline, so `plan` does not
 /// allocate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BodyPlan {

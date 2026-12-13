@@ -1399,8 +1399,12 @@ mod tests {
             1,
             "expected a single ACE for current user: {sddl}"
         );
+        // SDDL writes a few well-known SIDs as aliases: the built-in Administrator
+        // account (RID 500, which CI runners use) appears as `LA`.
+        let alias = sid.ends_with("-500").then_some("LA");
+        let trustee = aces[0].rsplit(';').next().unwrap_or_default();
         assert!(
-            aces[0].ends_with(&format!(";;;{sid}")),
+            trustee == sid || Some(trustee) == alias,
             "ACE must name only the current user SID {sid}: {sddl}"
         );
     }

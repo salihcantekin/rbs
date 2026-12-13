@@ -1009,7 +1009,7 @@ impl Engine {
         self.media.estimate()
     }
 
-    /// Starts the send estimate again from [`BWE_HEADROOM`] times `bps` and lets it
+    /// Starts the send estimate again from `BWE_HEADROOM` times `bps` and lets it
     /// probe up to that, never below the share's floor (ADR-0139 decision 9). 0 does
     /// nothing.
     pub fn set_send_bitrate(&mut self, bps: u64) {

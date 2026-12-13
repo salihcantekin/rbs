@@ -3,7 +3,7 @@
 //!
 //! # How events travel
 //!
-//! - [`WinInput::start`] spawns the thread `rbs-input-win`. It makes itself per-monitor
+//! - `WinInput::start` spawns the thread `rbs-input-win`. It makes itself per-monitor
 //!   DPI aware (v2), creates a message-only window and registers it for the mouse with
 //!   Raw Input (`RIDEV_INPUTSINK`, so events arrive while another app has the focus),
 //!   then runs a message loop.
@@ -19,7 +19,7 @@
 //! Raw Input needs no permission. It sees neither the secure desktop (UAC, sign-in)
 //! nor, from a process that is not elevated, input to an elevated window (UIPI).
 //!
-//! [`WinForeground`] is the foreground watch (ADR-0200 decision 7): an out-of-context
+//! `WinForeground` is the foreground watch (ADR-0200 decision 7): an out-of-context
 //! `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` on its own thread, which blocks in
 //! `GetMessageW` with no timeout.
 //!

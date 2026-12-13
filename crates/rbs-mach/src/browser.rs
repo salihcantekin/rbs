@@ -387,6 +387,23 @@ mod tests {
         handover.state()
     }
 
+    /// Whether a look-up of `name` starts failing. launchd learns that the service's
+    /// receive right is gone from a dead-name notification, so a look-up right after
+    /// the removal may still succeed for a moment on a busy machine.
+    fn name_goes_away(name: &str) -> bool {
+        let name = CString::new(name).unwrap();
+        let guard = std::time::Instant::now();
+        // A hang guard only, not a timing wait: the loop ends at the first failure.
+        while guard.elapsed() < std::time::Duration::from_secs(5) {
+            match look_up(&name) {
+                Err(_) => return true,
+                Ok(port) => deallocate(port),
+            }
+            std::thread::yield_now();
+        }
+        false
+    }
+
     #[test]
     fn the_helper_gets_every_surface_and_the_service_is_gone() {
         let surfaces: Vec<Port> = (0..4).map(|_| fake_surface()).collect();
@@ -399,7 +416,7 @@ mod tests {
         );
         assert_eq!(fetched.join().unwrap(), Ok(4));
         // Removed after one reply: a second look-up fails.
-        assert!(look_up(&CString::new(name).unwrap()).is_err());
+        assert!(name_goes_away(&name));
     }
 
     #[test]
@@ -445,6 +462,6 @@ mod tests {
         // Hang guard only: zero-timeout calls.
         assert!(start.elapsed() < std::time::Duration::from_secs(1));
         handover.close();
-        assert!(look_up(&CString::new(handover.name()).unwrap()).is_err());
+        assert!(name_goes_away(handover.name()));
     }
 }

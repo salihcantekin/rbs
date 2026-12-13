@@ -1,5 +1,5 @@
 //! WebRTC adapter of the RBS peer port (`rbs-peer`) on str0m, a sans-IO WebRTC
-//! library (ADR-0139 decision 2). Pure-Rust crypto: see [`crypto`].
+//! library (ADR-0139 decision 2). Pure-Rust crypto: see `crypto`.
 //!
 //! Contract: `docs/specs/peer-port.md`.
 

@@ -1,5 +1,5 @@
 //! The built-in filter types (spec `video-filters.md`, "Catalogue"); the registry
-//! ([`crate::registry`]) lists them.
+//! ([`crate::registry()`]) lists them.
 
 use std::borrow::Cow;
 
