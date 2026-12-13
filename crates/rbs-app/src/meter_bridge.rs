@@ -520,11 +520,14 @@ fn place_one(window: &MainWindow, which: Which) {
                 st.mark = mark;
                 st.dirty = true;
             }
-            if !has_bars {
+            if !has_bars && st.layer.is_some() {
                 // A layer that drew a gate bar must not keep it: the visuals stay on
                 // screen until the layer is told (another source was selected while
                 // Properties stayed open).
-                st.leave_layer();
+                if st.dirty {
+                    st.apply();
+                }
+                imp::hide(st);
             }
             st.native = st.wanted && has_bars && imp::place(st, window);
             (st.native != was).then(|| (st.native, st.hook.clone()))
@@ -635,18 +638,6 @@ impl State {
                 .and_then(|i| old_views.get(i).copied())
                 .unwrap_or(MeterView::SILENT);
             self.views.push(v);
-        }
-    }
-
-    /// No bar is left: takes the bars off the layer and hides it, so nothing stays drawn
-    /// over whatever Slint shows there now. Does nothing while there is no layer.
-    fn leave_layer(&mut self) {
-        #[cfg(any(target_os = "macos", windows))]
-        if self.layer.is_some() {
-            if self.dirty {
-                self.apply();
-            }
-            imp::hide(self);
         }
     }
 
@@ -1337,8 +1328,8 @@ mod tests {
     #[test]
     fn a_gate_bar_of_another_source_leaves_nothing_for_the_layer_to_draw() {
         // Another source is selected while Properties stays open: the old gate bar
-        // does not answer the check, the bridge has no bar left, and leaving the layer
-        // (which hides what it drew) must be safe with and without a layer.
+        // does not answer the check, and the bridge has no bar left (and is dirty, so
+        // the layer is told to drop them).
         let mut st = State {
             wanted: true,
             ..State::default()
@@ -1362,7 +1353,6 @@ mod tests {
         st.end_sweep();
         assert!(st.bars.is_empty(), "no gate bar answered, so none is left");
         assert!(st.dirty, "the layer is told to drop them");
-        st.leave_layer();
     }
 
     #[test]
