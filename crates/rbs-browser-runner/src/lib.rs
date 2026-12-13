@@ -928,7 +928,7 @@ impl Supervisor {
 
     /// Queues a control message for the running helper (ADR-0132 decision 8); the
     /// supervisor thread writes it at its next poll. False once the helper stopped or
-    /// when [`OUTBOX`] messages already wait. Never waits.
+    /// when `OUTBOX` messages already wait. Never waits.
     pub fn send(&self, message: &Control) -> bool {
         if self.exited() || self.thread.is_none() {
             return false;
