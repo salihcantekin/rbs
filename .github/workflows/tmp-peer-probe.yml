@@ -21,7 +21,7 @@ jobs:
           1..6 | ForEach-Object { Start-Process -WindowStyle Hidden powershell -ArgumentList '-NoProfile','-Command','$e=(Get-Date).AddMinutes(12); while((Get-Date) -lt $e){ [math]::Sqrt(12345) | Out-Null }' }
       - shell: bash
         run: |
-          for i in 1 2 3 4 5 6 7 8; do
+          for i in $(seq 1 25); do
             cargo nextest run -p rbs-peer-str0m -j 16 --run-ignored only -E 'binary(slow_local)' --no-fail-fast --no-capture 2>&1 | grep -a "FAIL\|left:\|right:\|PROBE\|panicked\|^running" || true
             echo "=== round $i done"
           done
