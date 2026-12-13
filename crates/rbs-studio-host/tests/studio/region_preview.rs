@@ -46,6 +46,39 @@ fn next<T>(
     }
 }
 
+/// [`next`] with the studio's clock kept at real time: 20 ms of clock per 20 ms of real
+/// time, however many updates arrive in between. For a wait whose end is a frame the
+/// GPU renders and reads back: [`next`] runs the clock up to four times faster than real
+/// time and only while no update comes, so on a slow software adapter (WARP on the
+/// Windows CI) a studio grab's wait (`GRAB_WAIT`, three seconds) of clock time could pass before any frame
+/// was read back, on every try. At real time the wait is the one the product has.
+fn next_at_real_time<T>(
+    rx: &Receiver<Update>,
+    clock: &TestClock,
+    mut pick: impl FnMut(&Update) -> Option<T>,
+) -> T {
+    const STEP: Duration = Duration::from_millis(20);
+    let deadline = std::time::Instant::now() + LIMIT;
+    let mut ticked = std::time::Instant::now();
+    loop {
+        let now = std::time::Instant::now();
+        assert!(now < deadline, "the host never answered");
+        while now.duration_since(ticked) >= STEP {
+            clock.advance(STEP);
+            ticked += STEP;
+        }
+        match rx.recv_timeout(STEP) {
+            Ok(u) => {
+                if let Some(t) = pick(&u) {
+                    return t;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(e) => panic!("the host answered: {e}"),
+        }
+    }
+}
+
 /// A started host on the reference adapters, `factory` capturing.
 fn started(
     factory: Arc<TestCaptureFactory>,
@@ -226,16 +259,17 @@ fn the_studio_grab_fallback_tells_the_section_the_real_capture_size() {
             return;
         };
         // The display was just added: on a slow runner (WARP on the Windows CI) its first
-        // frame can come after the grab's wait, which the test clock runs through four
-        // times faster than real time, and the section then gets no picture. Open the
-        // section again until the running source has a frame; the size is what is
-        // checked, not how fast the source starts. `LIMIT` bounds the wait.
-        let deadline = std::time::Instant::now() + LIMIT;
+        // frame can come after the grab's wait, and the section then gets no picture.
+        // The clock runs at real time here (`next_at_real_time`), so the wait is the
+        // product's three seconds, and the section is opened again until the running
+        // source has a frame; the size is what is checked, not how fast the source
+        // starts. `LIMIT` bounds the wait.
+        let deadline = std::time::Instant::now() + 2 * LIMIT;
         let (picture, known) = loop {
             assert!(std::time::Instant::now() < deadline, "no picture");
             host.send(Command::OpenSourceSettings(id, false));
             let mut known = (0, 0);
-            let picture = next(&rx, &clock, |u| match u {
+            let picture = next_at_real_time(&rx, &clock, |u| match u {
                 Update::SourceSettings(view) if view.id == id => {
                     known = (view.pic_w, view.pic_h);
                     None
