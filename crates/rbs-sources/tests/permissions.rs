@@ -77,8 +77,12 @@ fn types(
 fn adapters_without_a_permission_model_need_none() {
     let (reg, _, _) = types(TestCaptureFactory::new(), TestAudioBackend::new());
     for kind in PermissionKind::ALL {
-        // Input monitoring comes from the input monitor, which is not set here.
-        let expected = if kind == PermissionKind::InputMonitoring {
+        // Input monitoring comes from the input monitor, which is not set here, and no
+        // adapter answers for the local network (no OS API reads it, ADR-0229 d4).
+        let expected = if matches!(
+            kind,
+            PermissionKind::InputMonitoring | PermissionKind::LocalNetwork
+        ) {
             PermissionStatus::Unavailable
         } else {
             PermissionStatus::NotNeeded
