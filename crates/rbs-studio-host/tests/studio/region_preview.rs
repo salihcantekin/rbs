@@ -209,6 +209,53 @@ fn a_display_without_adapter_or_target_gets_a_picture_of_the_running_source() {
     check_picture(TestCaptureFactory::new(), false, false);
 }
 
+/// First enable of Visible area on a display whose picture is the scaled studio frame
+/// (owner, 2026-12-13): the section must learn the real capture size (1280 x 720 here),
+/// not the scaled picture's (960 x 540), or its edges are counted at the wrong scale
+/// and the first save crops wrongly. The size comes with the settings view or with a
+/// `TargetListed` before the picture.
+#[test]
+fn the_studio_grab_fallback_tells_the_section_the_real_capture_size() {
+    for named in [true, false] {
+        let factory = if named {
+            TestCaptureFactory::new().with_failing_region_grab()
+        } else {
+            TestCaptureFactory::new()
+        };
+        let Some((host, rx, clock, id)) = with_display(factory, named) else {
+            return;
+        };
+        host.send(Command::OpenSourceSettings(id, false));
+        let mut known = (0, 0);
+        let picture = next(&rx, &clock, |u| match u {
+            Update::SourceSettings(view) if view.id == id => {
+                known = (view.pic_w, view.pic_h);
+                None
+            }
+            Update::TargetListed {
+                id: got,
+                size: Some((w, h)),
+                ..
+            } if *got == id && known.0 == 0 => {
+                known = (*w, *h);
+                None
+            }
+            Update::RegionPreview {
+                id: got, picture, ..
+            } if *got == id => Some(picture.clone()),
+            _ => None,
+        });
+        let picture = picture.expect("no picture");
+        assert!(
+            picture.width() < 1280,
+            "the picture was not scaled: the test proves nothing"
+        );
+        assert_eq!(known, (1280, 720), "named: {named}");
+        drop(host);
+        while rx.recv_timeout(LIMIT).is_ok() {}
+    }
+}
+
 /// An application on a desktop the OS does not draw now (ADR-0212, owner decision
 /// 2026-12-03): Source settings says so and offers to show it, and the user's "Show
 /// it and take a picture" grabs through `region_grab_shown`, never on its own.
