@@ -226,8 +226,8 @@ impl ShareSide {
                     Ok((n, from))
                         if discovery::is_query(&buf[..n]) && discovery::is_local(from) =>
                     {
-                        eprintln!("PROBE share {} answers {from}", self.config.port);
-                        let _ = socket.send_to(&reply, from);
+                        let sent = socket.send_to(&reply, from);
+                        eprintln!("PROBE share {} answers {from}: {sent:?}", self.config.port);
                     }
                     Ok(_) => {}
                     Err(_) => break,
@@ -449,6 +449,9 @@ const MAX_ANSWERS: usize = 8;
 
 /// Gathers answers for one query gap.
 fn collect(v4: &UdpSocket, v6: Option<&UdpSocket>, found: &mut Vec<([u8; 8], SocketAddr)>) {
+    let began = Instant::now();
+    let mut loops = 0u32;
+    let mut errs: Vec<String> = Vec::new();
     let end = Instant::now() + discovery::QUERY_GAP;
     let mut buf = [0u8; 64];
     let step = Duration::from_millis(25);
@@ -457,8 +460,17 @@ fn collect(v4: &UdpSocket, v6: Option<&UdpSocket>, found: &mut Vec<([u8; 8], Soc
         let _ = s.set_nonblocking(true);
     }
     while Instant::now() < end && found.len() < MAX_ANSWERS {
+        loops += 1;
         for socket in std::iter::once(v4).chain(v6) {
-            if let Ok((n, from)) = socket.recv_from(&mut buf)
+            let got = socket.recv_from(&mut buf);
+            if let Err(e) = &got
+                && errs.len() < 6
+                && e.kind() != ErrorKind::TimedOut
+                && e.kind() != ErrorKind::WouldBlock
+            {
+                errs.push(format!("{:?}@{:?}", e.kind(), began.elapsed()));
+            }
+            if let Ok((n, from)) = got
                 && discovery::is_local(from)
                 && let Some(a) = discovery::read_answer(&buf[..n])
             {
@@ -471,6 +483,7 @@ fn collect(v4: &UdpSocket, v6: Option<&UdpSocket>, found: &mut Vec<([u8; 8], Soc
             }
         }
     }
+    eprintln!("PROBE collect loops {loops} took {:?} found {} errs {errs:?}", began.elapsed(), found.len());
 }
 
 /// One run up to the offer. `Err(true)` once the share had the keys (a wrong number),
