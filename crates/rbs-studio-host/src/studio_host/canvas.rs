@@ -384,6 +384,8 @@ impl Host {
         }
         // A share's output and slots go with the old studio; new codes are needed.
         self.end_guest_shares();
+        // A collection switched in may be the first with a browser source.
+        self.ensure_browser_engine();
         let canvas = self
             .collection
             .canvas(self.canvas)
