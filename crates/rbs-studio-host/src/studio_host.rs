@@ -998,6 +998,7 @@ impl Host {
     }
 
     fn apply(&mut self, notify: &dyn Fn(Update)) {
+        self.ensure_browser_engine();
         self.prune_monitor_solo();
         self.mark_scene_changes();
         let run = self.run_collection();

@@ -398,7 +398,7 @@ fn add_source_browser_leads_to_the_engine_until_it_is_installed() {
     });
     // A runner that needs the engine; never started: nothing in this test draws the
     // program.
-    config.browser = Some(Arc::new(EngineTrees));
+    config.browser = Some(Arc::new(EngineTrees::default()));
     let host = StudioHost::spawn(
         config,
         || (RecordAdapters::new(), Vec::new()),
@@ -462,8 +462,11 @@ fn add_source_browser_leads_to_the_engine_until_it_is_installed() {
 
 /// Browser trees whose runner needs the engine add-on, as the shipped runner does
 /// (ADR-0159 decision 4). A start is refused: no test here draws a page.
-#[derive(Debug)]
-struct EngineTrees;
+#[derive(Debug, Default)]
+struct EngineTrees {
+    /// The slot the host made, for a test to read.
+    slot: Arc<std::sync::Mutex<Option<Arc<EngineSlot>>>>,
+}
 
 impl BrowserTrees for EngineTrees {
     fn create(
@@ -472,6 +475,7 @@ impl BrowserTrees for EngineTrees {
         _profiles: Option<PathBuf>,
         _gpu: &Arc<GpuContext>,
     ) -> Arc<dyn HostBrowserTree> {
+        *self.slot.lock().unwrap() = Some(Arc::clone(&engine));
         Arc::new(EngineTree { engine })
     }
 }
@@ -508,4 +512,88 @@ impl HostBrowserTree for EngineTree {
     fn needs_engine(&self) -> bool {
         self.engine.get().is_none()
     }
+}
+
+/// A collection with a browser source that is switched in after a start whose first
+/// collection had none finds the installed engine, with no restart of RBS: the slot
+/// was resolved only at start, so the pages failed for good on a first run.
+#[test]
+fn a_collection_switched_in_with_a_browser_source_finds_the_installed_engine() {
+    use rbs_studio_host::studio_host::Command;
+    let Some(gpu) = gpu() else { return };
+    let root = temp_root("engine-switch");
+    let engine = rbs_studio_host::add_ons::BROWSER_ENGINE;
+    let setup = || AddOnsSetup {
+        catalog: vec![entry(engine, "ok.tar.gz", true)],
+        root: root.clone(),
+        fs: Arc::new(rbs_add_ons_sys::SysFs),
+        fetch: Arc::new(FakeFetch),
+        unpack: Arc::new(FakeUnpack),
+        clock: Arc::new(TestClock::new()),
+    };
+    let spawn = |trees: Arc<EngineTrees>, collection, gpu| {
+        let (tx, updates) = mpsc::channel();
+        let mut config = HostConfig::desktop();
+        config.preview = None;
+        config.collection = collection;
+        config.add_ons = Some(setup());
+        config.browser = Some(trees);
+        let host = StudioHost::spawn(
+            config,
+            || (RecordAdapters::new(), Vec::new()),
+            move || Ok(gpu),
+            || {
+                Engine::with_clock(
+                    Arc::new(TestClock::new()),
+                    EngineConfig::default().swap_timeout(LIMIT),
+                )
+            },
+            crate::watch::forward(tx),
+        )
+        .unwrap();
+        next(&updates, |u| match u {
+            Update::Started { .. } => Some(()),
+            Update::Failed(e) => panic!("{e}"),
+            _ => None,
+        });
+        (host, updates)
+    };
+    // One run installs the engine on disk.
+    let (host, updates) = spawn(
+        Arc::new(EngineTrees::default()),
+        Some(browser_collection()),
+        gpu.clone(),
+    );
+    host.send(Command::Api {
+        call: Box::new(rbs_api::Command::AddonInstall(rbs_api::request::AddOnRef {
+            id: engine.into(),
+        })),
+        reply: rbs_studio_host::studio_host::ApiReply::Shown,
+    });
+    next(&updates, |u| match u {
+        Update::AddOnChanged(c) if c.id == engine => {
+            matches!(c.status, rbs_api::types::AddOnStatus::Installed { .. }).then_some(())
+        }
+        _ => None,
+    });
+    drop(host);
+
+    // The next run starts with no browser source: the slot stays empty.
+    let trees = Arc::new(EngineTrees::default());
+    let (host, updates) = spawn(Arc::clone(&trees), None, gpu);
+    let slot = trees.slot.lock().unwrap().clone().expect("the tree is made");
+    assert!(slot.get().is_none(), "no browser source, nothing resolved");
+    host.send(Command::SwitchCollection {
+        seq: 1,
+        collection: Box::new(browser_collection()),
+        autosave: None,
+    });
+    next(&updates, |u| match u {
+        Update::Canvas { .. } | Update::Started { .. } => Some(()),
+        Update::Failed(e) => panic!("{e}"),
+        _ => None,
+    });
+    assert!(slot.get().is_some(), "the switch found the installed engine");
+    drop(host);
+    let _ = std::fs::remove_dir_all(&root);
 }
