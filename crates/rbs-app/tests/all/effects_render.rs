@@ -585,8 +585,11 @@ fn zone_only(file: &TokenFile, base: Base, density: Density) -> ThemeSlot {
 }
 
 /// The most a button lift darkens a channel of the ground beside a button: about 3 tones
-/// in Dark and 10 in Light with the built-in themes.
-const LIFT_TONES: u8 = 10;
+/// in Dark and 10 in Light with the built-in themes. macOS renders the Light lift one
+/// tone darker in its edge row (#e1e2e7 on #ececf0, 11 tones in red, GitHub macOS
+/// runner 2026-12-12), so the bound is 12; a ring, rim or glow is lighter or farther
+/// out and still fails.
+const LIFT_TONES: u8 = 12;
 
 /// Within `zone` of the box and outside it there is only `ground`, except for the
 /// theme's own button lift (ADR-0225 decision 4; owner approval 2026-12-07): within
