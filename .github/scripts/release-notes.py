@@ -39,7 +39,10 @@ def main() -> None:
     print(notes)
     print()
     print("Downloads are not code-signed yet. On Windows choose More info > Run anyway the first")
-    print("time; on macOS right-click RBS.app and choose Open. Check each zip against its .sha256.")
+    print("time. On macOS 15 and later, try to open RBS.app once, then press Open Anyway in")
+    print("System Settings > Privacy & Security (right-click > Open no longer works there); on")
+    print("macOS 14 and earlier, right-click RBS.app and choose Open. The macOS Intel (x64) build")
+    print("is untested. Check each zip against its .sha256.")
     print("Third-party licences: THIRD_PARTY_LICENSES.txt below.")
 
 

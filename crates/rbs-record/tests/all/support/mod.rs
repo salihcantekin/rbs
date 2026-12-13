@@ -47,8 +47,14 @@ use rbs_transport::{
 pub const W: u32 = 64;
 pub const H: u32 = 36;
 pub const FPS: FrameRate = FrameRate::FPS_30;
-/// Hang guard only; the loop ends when the packet counts are reached.
-pub const LIMIT: Duration = Duration::from_secs(20);
+/// Hang guard only; the loop ends when the packet counts are reached. 40 s, not 20:
+/// some Windows CI runners render on WARP far slower than others with the same image
+/// and nothing else running beside the two GPU test processes (2026-12-13: `hold`
+/// `a_stream_sharing_a_recordings_chain_sends_the_scenes_sound_while_the_recording_pauses`
+/// took 1.6 to 1.9 s on some runs and 27 to 31 s on others; its wait past the 2 s hold
+/// timeout, 500 steps, alone passed 20 s once). A healthy slow run stays well inside
+/// nextest's 60 s limit for one test.
+pub const LIMIT: Duration = Duration::from_secs(40);
 /// Clock step per loop round: half an audio block, so the audio worker never falls
 /// behind its catch-up window.
 pub const STEP: Duration = Duration::from_millis(5);

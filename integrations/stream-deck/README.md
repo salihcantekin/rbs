@@ -16,7 +16,7 @@ Every [GitHub release](https://github.com/salihcantekin/rbs/releases) has `com.r
 npm ci --ignore-scripts
 npm test            # schema drift check + vitest
 npm run build       # bundles src/plugin.ts into the .sdPlugin folder
-npm run pack        # dist/com.rbs.streamdeck.streamDeckPlugin
+npm run pack        # dist/com.rbs.streamdeck.streamDeckPlugin (RBS_VERSION=0.1.0-beta.2 sets the manifest Version to 0.1.0.2)
 npx streamdeck link com.rbs.streamdeck.sdPlugin   # load it into Stream Deck for development
 npm run gen-types   # after a schema change in crates/rbs-api/schemas
 ```
