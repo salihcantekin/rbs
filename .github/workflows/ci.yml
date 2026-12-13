@@ -1,12 +1,14 @@
 name: CI
 
-# The PR check: every pull request, every push to main and a nightly run on main. Public repositories get
+# The PR check: every pull request, and a nightly run on main. Public repositories get
 # free minutes on standard runners (owner, 2026-12-12: CI on in the public repository).
 # Every job is skipped while the repository is private.
+# No run on a push to main (owner, 2026-12-13: CI is long): every change reaches main
+# through a pull request whose run already checked it, so a second full run per merge
+# only cost an hour. The nightly run checks main as it stands and saves main's cache
+# for the pull requests.
 on:
   pull_request:
-  push:
-    branches: [main]
   # Nightly on main (owner, 2026-12-13: reds must not come back unnoticed): the same
   # jobs, so a test that fails only now and then, or a runner image change, shows up
   # the next morning instead of in an unrelated pull request.
