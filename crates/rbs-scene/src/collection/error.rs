@@ -89,7 +89,7 @@ pub enum SceneError {
     /// Two filters share an id.
     DuplicateFilter(FilterId),
     /// A document lists two canvases, sources, scenes or items with the same id
-    /// ([`SceneCollection::from_parts`]): the id, as `canvas#3`, `item#7`, ...
+    /// (`SceneCollection::from_parts`): the id, as `canvas#3`, `item#7`, ...
     DuplicateId(String),
     /// A canvas side is larger than [`MAX_CANVAS_SIDE`].
     CanvasTooLarge,

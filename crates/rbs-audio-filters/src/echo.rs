@@ -5,7 +5,7 @@
 //! the mixer, ADR-0206 decision 9): its player pushes it into a [`ReferenceProducer`]
 //! registered under a number, and the filter's `reference` setting names that number.
 //!
-//! The echo canceller itself is an [`EchoCanceller`](rbs_aec::EchoCanceller) made by a
+//! The echo canceller itself is an [`EchoCanceller`] made by a
 //! factory the composition root installs with [`install_canceller_factory`] (this crate
 //! knows no library, principle P1). A filter made while no factory is installed is
 //! refused.

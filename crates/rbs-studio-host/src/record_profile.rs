@@ -41,7 +41,7 @@ const RECOMMENDED_H264_30: [(u64, u32); 4] = [
 /// (design system, Settings, Recording): it does not change the saved rate.
 /// `None` when a side or the frame rate is zero.
 ///
-/// H.264 at 30 fps and below uses [`RECOMMENDED_H264_30`]. Above 30 fps the
+/// H.264 at 30 fps and below uses `RECOMMENDED_H264_30`. Above 30 fps the
 /// figure is that value times `(30 + fps) / 60`, and 60 fps and above stay at
 /// 1.5 times (the fps used in the scale is capped at 60). HEVC is two thirds
 /// of the H.264 figure and AV1 is half, rounded down.

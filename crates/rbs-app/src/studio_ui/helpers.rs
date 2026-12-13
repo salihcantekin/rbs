@@ -876,7 +876,7 @@ pub struct ProblemView {
     pub tone: i32,
     /// Other problems of the canvas.
     pub more: i32,
-    /// The button ([`problem_action`]).
+    /// The button (`problem_action`).
     pub action: i32,
 }
 

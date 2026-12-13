@@ -79,7 +79,7 @@ fn video_requirement(config: &VideoEncoderConfig) -> Requirement {
 
 /// True when a video encoder that lists `codec` declares no width or height range
 /// that excludes `size` (ADR-0205 decision 5: a share's size is checked at *Share*,
-/// with the rule [`video_encoder`] applies at start).
+/// with the rule `video_encoder` applies at start).
 pub fn video_encoder_takes(
     registry: &Registry<dyn VideoEncoderFactory>,
     codec: rbs_core::media::CodecId,

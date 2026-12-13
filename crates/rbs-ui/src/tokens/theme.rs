@@ -581,7 +581,7 @@ fn known_table(name: &str) -> Option<&'static str> {
     None
 }
 
-/// Why display text is refused ([`plain_line`]); `what` names the text.
+/// Why display text is refused (`plain_line`); `what` names the text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LineError {
     /// More than `max` characters.

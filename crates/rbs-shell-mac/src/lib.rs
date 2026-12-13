@@ -1,4 +1,4 @@
-//! The macOS platform shell adapter (ADR-0222): [`MacShell`] implements
+//! The macOS platform shell adapter (ADR-0222): `MacShell` implements
 //! `rbs_shell::PlatformShell` through AppKit and Foundation. It holds what
 //! `rbs-app/src/native` held: the quit route (ADR-0055), the way back from the
 //! background and the Dock (ADR-0056), the second launch's reopen (ADR-0181), the

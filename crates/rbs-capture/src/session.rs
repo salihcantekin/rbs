@@ -427,8 +427,8 @@ pub trait CaptureFactory: AdapterFactory {
 
     /// One picture for the source Region section (ADR-0103 decision 4).
     ///
-    /// Not [`Self::thumbnail`]: the long side is at most [`REGION_GRAB_LONG`]
-    /// (960), whatever `max_long` asks for, and [`THUMBNAIL_MAX`] is not raised.
+    /// Not [`Self::thumbnail`]: the long side is at most `REGION_GRAB_LONG`
+    /// (960), whatever `max_long` asks for, and `THUMBNAIL_MAX` is not raised.
     /// The picture is scaled to fit in a square of that side, keeps the target's
     /// aspect, is never scaled up and is at least 1 x 1, in sRGB. An empty
     /// `max_long` returns [`CaptureError::FormatUnsupported`].

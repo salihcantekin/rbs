@@ -1007,7 +1007,7 @@ impl SceneCollection {
     }
 
     /// Changes a text source's settings and the default layout of one of its items as
-    /// one undo step (a crisp resize, ADR-0129 decision 12): an [`Op::Batch`] of a
+    /// one undo step (a crisp resize, ADR-0129 decision 12): an `Op::Batch` of a
     /// `ReplaceSource` and a `ReplaceItem`. The item must place `source`.
     pub fn resize_text(
         &mut self,
