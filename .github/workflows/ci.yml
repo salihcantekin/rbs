@@ -1,12 +1,17 @@
 name: CI
 
-# The PR check: every pull request and every push to main. Public repositories get
+# The PR check: every pull request, every push to main and a nightly run on main. Public repositories get
 # free minutes on standard runners (owner, 2026-12-12: CI on in the public repository).
 # Every job is skipped while the repository is private.
 on:
   pull_request:
   push:
     branches: [main]
+  # Nightly on main (owner, 2026-12-13: reds must not come back unnoticed): the same
+  # jobs, so a test that fails only now and then, or a runner image change, shows up
+  # the next morning instead of in an unrelated pull request.
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +22,7 @@ permissions:
 # three systems) and four ran side by side. The newest run checks everything the older
 # ones would have, and it is the one that saves main's cache.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
