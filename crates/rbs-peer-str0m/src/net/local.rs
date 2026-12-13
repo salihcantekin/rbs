@@ -409,7 +409,6 @@ fn discover(
             break;
         }
     }
-    eprintln!("PROBE discover found {found:?} targets {:?}", config.targets);
     choose(&found).map_err(HostEnd::Failed)
 }
 

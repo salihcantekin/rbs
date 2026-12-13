@@ -25,12 +25,29 @@ fn wait(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// A UDP port nothing uses right now.
+/// A UDP port nothing uses right now, and none another test process will be handed.
+///
+/// Asking the OS for port 0 and letting go of it races with the other test processes
+/// (nextest runs each test in its own): on Windows a concurrent process's own
+/// ephemeral socket takes the freed port before the share binds it, and a share on a
+/// port someone else holds is never asked or answered (a missing answer, or no
+/// number at all). So the ports come from a range below the OS's ephemeral one, cut
+/// into slots by process id: two live processes never draw from the same slot.
 fn free_port() -> u16 {
-    UdpSocket::bind("127.0.0.1:0")
-        .and_then(|s| s.local_addr())
-        .map(|a| a.port())
-        .unwrap()
+    use std::sync::atomic::{AtomicU16, Ordering};
+    const FIRST: u32 = 20_000;
+    const SLOT: u32 = 16;
+    const SLOTS: u32 = 700; // ends below 32 768, where Linux's ephemeral range starts
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    // Windows process ids are multiples of 4; `/ 4` keeps neighbours in separate slots.
+    let slot = (std::process::id() / 4) % SLOTS;
+    loop {
+        let n = u32::from(NEXT.fetch_add(1, Ordering::Relaxed)) % SLOT;
+        let port = u16::try_from(FIRST + slot * SLOT + n).unwrap();
+        if UdpSocket::bind(("0.0.0.0", port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 fn factory(port: u16, targets: &[u16]) -> WebRtcPeerFactory {
