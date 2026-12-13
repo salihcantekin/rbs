@@ -593,11 +593,13 @@ fn a_collection_switched_in_with_a_browser_source_finds_the_installed_engine() {
         collection: Box::new(browser_collection()),
         autosave: None,
     });
-    next(&updates, |u| match u {
-        Update::Canvas { .. } | Update::Started { .. } => Some(()),
+    // The switch's own answer: it comes after the new collection's apply.
+    let switched = next(&updates, |u| match u {
+        Update::CollectionSwitched { seq: 1, result } => Some(result),
         Update::Failed(e) => panic!("{e}"),
         _ => None,
     });
+    assert_eq!(switched, Ok(()));
     assert!(
         slot.get().is_some(),
         "the switch found the installed engine"
