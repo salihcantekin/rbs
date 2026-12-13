@@ -95,7 +95,9 @@ fn dropping_the_studio_copy_does_not_join_a_live_helper() {
 #[test]
 fn a_lost_heartbeat_stops_the_helper_and_counts_as_an_exit() {
     let mut child = spawn(&["--hang"]);
-    wait_until(&mut child, |c| c.refresh());
+    // The helper paints its frame before its one beat: wait for the beat itself, or
+    // the checks below can run before it and see no beat at all.
+    wait_until(&mut child, |c| c.refresh() && c.has_beaten());
     let now = Instant::now();
     assert!(child.check_heartbeat(now), "the first beat is seen");
     assert!(child.process_alive(), "still running before the limit");
