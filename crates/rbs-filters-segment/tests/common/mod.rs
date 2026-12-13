@@ -373,20 +373,25 @@ impl Rig {
             if self.stats.frames() > 0 && lock(&self.last).is_some() {
                 return true;
             }
-            // Before the first picture reaches the session, let the readback thread
-            // lend it before the next tick: on a busy runner it could lag behind the
-            // ticks past the half second the plain picture is kept (0.5 s = 30 ticks),
-            // and the first matte frame would fade in from nothing instead. The bound
-            // is a hang guard. The schedule's first tick runs no filter, so it lends nothing.
-            let lend = std::time::Instant::now();
-            while self.tick >= 2
-                && self.log.submits.load(Ordering::Relaxed) == 0
-                && lend.elapsed() < std::time::Duration::from_secs(2)
-            {
-                std::thread::yield_now();
-            }
+            self.wait_first_lend();
         }
         false
+    }
+
+    /// Before the first picture reaches the session, lets the readback thread lend it
+    /// before the next tick: on a busy runner it could lag behind the ticks past the
+    /// half second the plain picture is kept (0.5 s = 30 ticks), so the first matte
+    /// frame would fade in from nothing, or the first picture lent would be a later
+    /// tick's. The bound is a hang guard. The schedule's first tick runs no filter, so
+    /// it lends nothing; after the first lend this returns at once.
+    pub fn wait_first_lend(&self) {
+        let lend = std::time::Instant::now();
+        while self.tick >= 2
+            && self.log.submits.load(Ordering::Relaxed) == 0
+            && lend.elapsed() < std::time::Duration::from_secs(2)
+        {
+            std::thread::yield_now();
+        }
     }
 
     pub fn output(&mut self) -> Option<Picture> {

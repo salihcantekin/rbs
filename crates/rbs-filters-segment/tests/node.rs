@@ -219,6 +219,9 @@ fn exact_mode_works_on_a_4_2_0_camera_picture() {
         rig.set_nv12(16, 8, [grey(n), 128, 128]);
         rig.tick();
         rig.ctx.wait_idle().unwrap();
+        // An early picture reaches the session even on a busy machine; otherwise the
+        // first lent picture could be the newest and the test would prove nothing.
+        rig.wait_first_lend();
     }
     assert!(rig.until_first_output());
     let time = lock(&rig.last).as_ref().unwrap().timestamp();
