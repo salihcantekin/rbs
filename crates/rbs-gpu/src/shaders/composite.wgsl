@@ -166,27 +166,58 @@ fn vs_styled(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
     return out;
 }
 
-// Signed distance to a polygon of `n` points (at most 7). The loop always runs 7 times
-// so it stays uniform; points past `n` are ignored. Negative inside.
-fn polygon_distance(p: vec2<f32>, v: array<vec2<f32>, 7>, n: i32) -> f32 {
-    var d = dot(p - v[0], p - v[0]);
-    var s = 1.0;
-    var j = n - 1;
-    for (var i: i32 = 0; i < 7; i++) {
-        if (i < n) {
-            let e = v[j] - v[i];
-            let w = p - v[i];
-            let b = w - e * clamp(dot(w, e) / max(dot(e, e), 1e-6), 0.0, 1.0);
-            d = min(d, dot(b, b));
-            let c0 = p.y >= v[i].y;
-            let c1 = p.y < v[j].y;
-            let c2 = e.x * w.y > e.y * w.x;
-            if ((c0 && c1 && c2) || (!c0 && !c1 && !c2)) {
-                s = -s;
-            }
-            j = i;
-        }
+// One polygon edge from `a` to `b`: the squared distance from `p` to the segment, and
+// -1.0 when the edge flips the inside/outside parity of the point (even-odd crossing test,
+// `a` is the later point of the pair, `b` the one before it), else 1.0. The polygon helpers below unroll their edges by hand instead of looping over a
+// local array with a dynamic index: Direct3D's software rasteriser (WARP) answered such a
+// loop wrongly for a pixel near the arrow tip, so the arrow was missing there.
+fn edge_d2(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let e = b - a;
+    let w = p - a;
+    let q = w - e * clamp(dot(w, e) / max(dot(e, e), 1e-6), 0.0, 1.0);
+    return dot(q, q);
+}
+
+fn edge_flip(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let e = b - a;
+    let w = p - a;
+    let c0 = p.y >= a.y;
+    let c1 = p.y < b.y;
+    let c2 = e.x * w.y > e.y * w.x;
+    if ((c0 && c1 && c2) || (!c0 && !c1 && !c2)) {
+        return -1.0;
     }
+    return 1.0;
+}
+
+// Signed distance to the triangle `a`, `b`, `c`. Negative inside.
+fn triangle_distance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> f32 {
+    let d = min(edge_d2(p, a, b), min(edge_d2(p, b, c), edge_d2(p, c, a)));
+    let s = edge_flip(p, a, c) * edge_flip(p, b, a) * edge_flip(p, c, b);
+    return s * sqrt(d);
+}
+
+// Signed distance to the seven-point arrow `v0..v6` (pointing right). Negative inside.
+fn arrow_distance(p: vec2<f32>, half: vec2<f32>) -> f32 {
+    let neck = half.x * 0.15;
+    let shaft = half.y * 0.38;
+    let v0 = vec2<f32>(half.x, 0.0);
+    let v1 = vec2<f32>(neck, half.y);
+    let v2 = vec2<f32>(neck, shaft);
+    let v3 = vec2<f32>(-half.x, shaft);
+    let v4 = vec2<f32>(-half.x, -shaft);
+    let v5 = vec2<f32>(neck, -shaft);
+    let v6 = vec2<f32>(neck, -half.y);
+    var d = edge_d2(p, v0, v1);
+    d = min(d, edge_d2(p, v1, v2));
+    d = min(d, edge_d2(p, v2, v3));
+    d = min(d, edge_d2(p, v3, v4));
+    d = min(d, edge_d2(p, v4, v5));
+    d = min(d, edge_d2(p, v5, v6));
+    d = min(d, edge_d2(p, v6, v0));
+    var s = edge_flip(p, v1, v0) * edge_flip(p, v2, v1) * edge_flip(p, v3, v2);
+    s = s * edge_flip(p, v4, v3) * edge_flip(p, v5, v4);
+    s = s * edge_flip(p, v6, v5) * edge_flip(p, v0, v6);
     return s * sqrt(d);
 }
 
@@ -215,25 +246,15 @@ fn shape_distance(kind: f32, radius: f32, p: vec2<f32>, half: vec2<f32>) -> f32 
         return (k - 1.0) * k / max(length(p / (h * h)), 1e-6);
     }
     // Triangle (tip on the top edge) and arrow (pointing right). Both fill the box.
-    var v: array<vec2<f32>, 7>;
-    var n: i32 = 3;
     if (kind < 4.5) {
-        v[0] = vec2<f32>(0.0, -half.y);
-        v[1] = vec2<f32>(half.x, half.y);
-        v[2] = vec2<f32>(-half.x, half.y);
-    } else {
-        let neck = half.x * 0.15;
-        let shaft = half.y * 0.38;
-        v[0] = vec2<f32>(half.x, 0.0);
-        v[1] = vec2<f32>(neck, half.y);
-        v[2] = vec2<f32>(neck, shaft);
-        v[3] = vec2<f32>(-half.x, shaft);
-        v[4] = vec2<f32>(-half.x, -shaft);
-        v[5] = vec2<f32>(neck, -shaft);
-        v[6] = vec2<f32>(neck, -half.y);
-        n = 7;
+        return triangle_distance(
+            p,
+            vec2<f32>(0.0, -half.y),
+            vec2<f32>(half.x, half.y),
+            vec2<f32>(-half.x, half.y),
+        );
     }
-    return polygon_distance(p, v, n);
+    return arrow_distance(p, half);
 }
 
 // The grown quad samples past the crop; clamp to it.

@@ -666,7 +666,10 @@ impl Node<GpuRuntime> for BackgroundRemovalNode {
 
         // 1. (The helper thread lends finished readbacks to the session.)
         // 2. A new picture is drawn small and read back, when a staging buffer is free.
-        if self.submitted != Some((input_id, time)) {
+        // Not while a reset after an aspect change waits for the session lock: the
+        // helper could lend the new picture first and the late reset would drop it, so a
+        // still picture (lent once) never got a matte.
+        if self.submitted != Some((input_id, time)) && !self.reset_pending {
             let free = prepared
                 .slots
                 .iter()

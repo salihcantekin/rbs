@@ -369,7 +369,17 @@ fn an_arrow_points_right_and_leaves_the_corners() {
         off.then(|| format!("({x},{y}) got {got:?} want {want:?}"))
     })
     .collect();
-    assert!(wrong.is_empty(), "{}", wrong.join("; "));
+    // On a failure, show the row through the tip too: which pixels of the head are missing
+    // says whether the shader or the reference rasteriser is at fault.
+    let row: Vec<String> = (50..64)
+        .map(|x| format!("{x}:{:.2}", at(&px, W, x, 32)[3]))
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} (alpha along y=32: {})",
+        wrong.join("; "),
+        row.join(" ")
+    );
 }
 
 #[test]

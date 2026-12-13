@@ -165,6 +165,9 @@ impl Host {
             return self.pickers.studio_grab.as_ref().map(|_| GRAB_POLL);
         }
         let late = self.clock.now() >= until;
+        // The frame's own size: the picture below is scaled to fit, so it is not the
+        // capture's size, and edges counted on it would crop at the wrong scale.
+        let mut full = None;
         let picture = match &grab.added {
             None => {
                 let Ok(col) = self.auxiliary_run_collection() else {
@@ -195,6 +198,8 @@ impl Host {
             }
             Some((picture, slot)) => {
                 if let Some(frame) = slot.take() {
+                    let size = frame.format().size;
+                    full = Some((size.width, size.height));
                     let picture = region_picture(&frame);
                     if picture.is_none() {
                         rbs_core::warn!(
@@ -219,6 +224,16 @@ impl Host {
             }
         };
         self.end_studio_grab();
+        // Before the picture, so the section knows the capture size when it draws
+        // (the settings view may have been sent before the size table had one; the
+        // window keeps a size it already knows).
+        if let Some(size) = full {
+            notify(Update::TargetListed {
+                id,
+                hidden: false,
+                size: Some(size),
+            });
+        }
         notify(Update::RegionPreview {
             id,
             generation,

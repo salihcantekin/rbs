@@ -56,9 +56,13 @@ test-group = 'gpu'
 # machine misses: `rbs-peer-str0m` `slow_pictures_at_12_mbit_keep_up_with_the_sound` saw
 # its sound 140 ms behind (limit 100 ms) while the fuzz and replay tests filled the four
 # CI cores. `rbs-audio-io-pipewire` `slow_passes_conformance` dropped one block of a
-# real-time PipeWire stream (-1000 ppm case) the same way. They run alone; the limits stay.
+# real-time PipeWire stream (-1000 ppm case) the same way. `rbs-peer-str0m` `slow_local`
+# finds a share by what answers within one 500 ms query gap: on a loaded four-core
+# Windows runner a share's answer came after the gap (slow_no_share_and_several_shares_are_reported
+# saw one share of two and said WrongNumber). The share and host threads are woken up to
+# 200 ms late there. They run alone; the limits stay.
 [[profile.default.overrides]]
-filter = '(package(rbs-peer-str0m) & binary(slow_pacing)) | (package(rbs-audio-io-pipewire) & test(/^slow_/))'
+filter = '(package(rbs-peer-str0m) & (binary(slow_pacing) | binary(slow_local))) | (package(rbs-audio-io-pipewire) & test(/^slow_/))'
 threads-required = 'num-cpus'
 
 [profile.default]

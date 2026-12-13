@@ -432,6 +432,25 @@ impl Host {
         self.browser.needs_engine()
     }
 
+    /// Looks for the installed engine once a collection with a browser source runs
+    /// (before each apply). The slot is resolved at start only when the first
+    /// collection has a browser source, so a collection switched in later, or a source
+    /// added later, found it empty and every page failed for good until a restart.
+    /// Reads the disk only while a browser source exists and the slot is empty.
+    pub(super) fn ensure_browser_engine(&mut self) {
+        if !self.browser.needs_engine() {
+            return;
+        }
+        if !self
+            .collection
+            .sources()
+            .any(|s| s.type_id.as_str() == rbs_sources::types::BROWSER_SOURCE)
+        {
+            return;
+        }
+        self.engine_slot.set(self.add_ons.browser_engine());
+    }
+
     /// The browser engine was installed or removed: the runner's slot follows, and
     /// every browser source waiting for the engine starts again with no restart
     /// (add-ons spec "Browser engine consumer").
