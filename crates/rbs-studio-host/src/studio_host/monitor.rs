@@ -242,6 +242,11 @@ impl Host {
             .map_err(|e| Refusal::Failed(Message::audio_monitor_settings_were_saved(&e)))
     }
 
+    /// The monitor's chosen device; `None`: System default.
+    pub(super) fn monitor_device(&self) -> Option<&str> {
+        self.monitor.settings.device.as_deref()
+    }
+
     /// The monitor output as `monitor.status` and `monitor.changed` show it.
     pub(super) fn api_monitor(&self) -> api::MonitorStatus {
         let state = self.studio.monitor();

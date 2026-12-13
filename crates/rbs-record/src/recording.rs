@@ -614,6 +614,8 @@ pub enum RecordError {
     ReplayArmed,
     /// The monitor output plays already ([`Studio::start_monitor`]).
     MonitorPlaying,
+    /// This device send plays already ([`Studio::start_device_send`], ADR-0246).
+    DeviceSendPlaying,
     /// An explicit output size is odd or outside 2..=7680 (ADR-0102). Nothing was
     /// started. An absent size is the canvas, including a side above 7680.
     OutputSize {
@@ -682,6 +684,7 @@ impl fmt::Display for RecordError {
             }
             RecordError::ReplayArmed => f.write_str("the replay buffer is armed already"),
             RecordError::MonitorPlaying => f.write_str("the monitor output plays already"),
+            RecordError::DeviceSendPlaying => f.write_str("this device send plays already"),
             RecordError::OutputSize { width, height } => {
                 write!(
                     f,

@@ -15,6 +15,8 @@ use slint::Model;
 use super::{StudioUi, strings};
 use crate::ui::Globals;
 
+mod device_sends;
+
 /// The Mixer button's code for a mode: 0 off, 1 monitor and output, 2 monitor only.
 pub fn mode_code(m: SourceMonitor) -> i32 {
     match m {
@@ -46,6 +48,8 @@ pub struct MonitorUi {
     page_shown: bool,
     /// The level in words while a fader drag has not yet been confirmed by the host.
     drag_text: Option<String>,
+    /// Settings › Audio › Send to a device (ADR-0246).
+    sends: device_sends::DeviceSendUi,
 }
 
 /// The monitor as the Mixer row and the Settings card show it.
@@ -162,6 +166,9 @@ impl MonitorUi {
 impl StudioUi {
     /// Takes the host's monitor updates. Returns true when they were monitor updates.
     pub(super) fn monitor_update(&mut self, u: &Update) -> bool {
+        if self.device_send_update(u) {
+            return true;
+        }
         match u {
             Update::Monitor(s) => {
                 let became_wanted =
@@ -194,6 +201,7 @@ impl StudioUi {
 
     /// Pushes the monitor's state into a window's `Studio` global.
     pub(super) fn push_monitor(&self, g: &Globals<'_>) {
+        self.push_device_sends(g);
         let Some(g) = &g.mixer else {
             return;
         };
@@ -319,6 +327,7 @@ impl StudioUi {
     pub fn monitor_page_shown(&mut self, shown: bool) {
         if shown && !self.monitor.page_shown {
             self.list_monitor_devices();
+            self.list_device_sends();
         }
         if shown != self.monitor.page_shown {
             self.voice_page_shown(shown);

@@ -191,8 +191,7 @@ const VERTICAL_SEQ: u64 = 1 << 62;
 const UI_GESTURE: u64 = rbs_app::studio_host::WINDOW_GESTURE | 1 << 61;
 
 /// The undo gesture of a UI drag number: 0 (or less) is none and never joins a step.
-/// A film's play range for Properties: start and end in ms, the end -1 for the end
-/// of the file.
+/// A film's play range for Properties: start and end in ms, the end -1 for the end of the file.
 fn media_range(media: Option<&crate::studio_host::MediaSettings>) -> (i32, i32) {
     let ms = |v: i64| i32::try_from(v).unwrap_or(i32::MAX);
     (
@@ -4717,6 +4716,7 @@ impl StudioUi {
             Update::Monitor(_)
             | Update::Loudness(_)
             | Update::VoiceCheck(_)
+            | Update::DeviceSends(_)
             | Update::Profile(_)
             | Update::StreamProfile(_)
             | Update::SeparateFiles(_)

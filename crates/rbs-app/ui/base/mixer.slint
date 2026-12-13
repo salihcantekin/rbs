@@ -1,7 +1,7 @@
 // The Mixer: level meters (native meters, ADR-0035), faders, mute, monitoring,
 // tracks (ADR-0170), scene levels (ADR-0091) and loudness (ADR-0092).
 // Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
-import { LoudnessData, MeterRow, ScaleMark, VoiceCheckData } from "types.slint";
+import { DeviceSendData, LoudnessData, MeterRow, ScaleMark, VoiceCheckData } from "types.slint";
 
 export global Mixer {
     // The kind `targets` lists; -1 while a list is being made.
@@ -128,6 +128,15 @@ export global Mixer {
     callback voice-open();
     callback voice-cancel();
     callback voice-apply();
+    // Settings › Audio › Send to a device (ADR-0246): both sends, and the edits, named
+    // by the send's number and the field's key.
+    in property <[DeviceSendData]> device-sends;
+    callback device-send-toggled(int /* send */, string /* key */, bool);
+    callback device-send-chose(int /* send */, string /* key */, int /* option */);
+    // The volume as a fader position, sent when the pointer is released.
+    callback device-send-volume(int /* send */, float /* position */);
+    // A source of the `left-out` row picked (left out) or not.
+    callback device-send-leave-out(int /* send */, int /* option */, bool);
     // The fader position (0 to 1) of a level the user typed, such as "-6 dB"; -1 when the
     // text is not a level. Pure: it reads nothing from the app.
     pure callback level-position(string) -> float;

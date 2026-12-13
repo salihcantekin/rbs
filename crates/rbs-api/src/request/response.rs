@@ -291,6 +291,8 @@ pub enum Response {
     VoiceCheckApplied(VoiceCheckApplied),
     /// `voice_check.status` (protocol 1.142).
     VoiceCheckStatus(VoiceCheckStatusInfo),
+    /// `device_send.list` (protocol 1.149).
+    DeviceSends(DeviceSendList),
     /// `source.types` (protocol 1.130).
     SourceTypes(SourceTypeList),
     /// `source.field_options` (protocol 1.130).

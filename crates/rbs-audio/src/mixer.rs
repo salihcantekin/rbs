@@ -1,6 +1,7 @@
 //! The mixer: per-strip gain and mute with ramps, post-fader meters (ADR-0037 decision
 //! 7, audio graph spec "Mixer"), the monitor mix (ADR-0097 decisions 5 and 6) and the
-//! bus outputs (ADR-0097 decisions 6 and 10, ADR-0170 decisions 1 and 2).
+//! bus outputs (ADR-0097 decisions 6 and 10, ADR-0170 decisions 1 and 2), the return
+//! taps (ADR-0206 decision 5) and the device send taps (ADR-0246 decision 2).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -39,13 +40,27 @@ pub const MAX_RETURN_TAPS: usize = 4;
 /// Names of the return taps' output pins (ADR-0206 decision 5), by tap.
 pub const RETURN_PINS: [&str; MAX_RETURN_TAPS] = ["return1", "return2", "return3", "return4"];
 
-/// Sum slots: the bus slots, then the return tap. The tap is a bus-like pin with its own
-/// send per strip (`Strip::return_send`), so a strip left out of the return is simply a
-/// strip with send 0; nothing is subtracted from a rendered mix.
-const TAP_SLOTS: usize = MAX_BUS_OUTPUTS + MAX_RETURN_TAPS;
+/// Device send taps (ADR-0246 decision 1: at most two device sends). Output pin
+/// `11 + k` is send tap `k`.
+pub const MAX_SEND_TAPS: usize = 2;
+
+/// Names of the device send taps' output pins (ADR-0246 decision 2), by tap.
+pub const SEND_PINS: [&str; MAX_SEND_TAPS] = ["send1", "send2"];
+
+/// Sum slots: the bus slots, then the return taps, then the send taps. A tap is a
+/// bus-like pin with its own send per strip (`Strip::return_sends`,
+/// `Strip::device_sends`), so a strip left out of it is simply a strip with send 0;
+/// nothing is subtracted from a rendered mix.
+const TAP_SLOTS: usize = MAX_BUS_OUTPUTS + MAX_RETURN_TAPS + MAX_SEND_TAPS;
 
 /// The first return tap's slot (the taps follow the bus slots).
 const RETURN_SLOT: usize = MAX_BUS_OUTPUTS;
+
+/// The first send tap's slot (after the return taps).
+const SEND_SLOT: usize = RETURN_SLOT + MAX_RETURN_TAPS;
+
+// The read mask is a `u16`.
+const _: () = assert!(TAP_SLOTS <= 16);
 
 /// Whether a strip is heard on the monitor (ADR-0097 decision 5).
 #[non_exhaustive]
@@ -90,6 +105,10 @@ pub struct Strip {
     /// host sets 0 for the strips of the pairing a tap serves (ADR-0206 decision 5: an
     /// exclusion mask, so the guest never hears its own voice).
     pub return_sends: [f32; MAX_RETURN_TAPS],
+    /// Send level to each device send tap, post-fader; default 0. The studio sets the
+    /// strip's send to the send's bus, and 0 for a strip the send leaves out (ADR-0246
+    /// decision 2: the exclusion mask of ADR-0206, never a subtraction).
+    pub device_sends: [f32; MAX_SEND_TAPS],
 }
 
 impl Strip {
@@ -106,7 +125,17 @@ impl Strip {
             main_send: 1.0,
             sends: [0.0; MAX_BUS_OUTPUTS],
             return_sends: [0.0; MAX_RETURN_TAPS],
+            device_sends: [0.0; MAX_SEND_TAPS],
         }
+    }
+
+    /// Sets the send level to device send tap `tap`; a tap past [`MAX_SEND_TAPS`] is
+    /// ignored.
+    pub fn with_device_send(mut self, tap: usize, level: f32) -> Self {
+        if let Some(s) = self.device_sends.get_mut(tap) {
+            *s = level;
+        }
+        self
     }
 
     /// Sets the send level to return tap `tap`; a tap past [`MAX_RETURN_TAPS`] is
@@ -209,6 +238,9 @@ pub struct MixerParams {
     /// The return taps' faders and meters (the `return1`..`return4` pins; ADR-0206
     /// decision 5), by tap.
     pub return_outputs: [BusOutput; MAX_RETURN_TAPS],
+    /// The device send taps' faders and meters (the `send1` and `send2` pins; ADR-0246
+    /// decision 2), by tap: the fader of the bus the send plays.
+    pub send_outputs: [BusOutput; MAX_SEND_TAPS],
 }
 
 impl Default for MixerParams {
@@ -220,6 +252,7 @@ impl Default for MixerParams {
             ramp: DEFAULT_RAMP,
             buses: Default::default(),
             return_outputs: Default::default(),
+            send_outputs: Default::default(),
         }
     }
 }
@@ -260,6 +293,20 @@ impl MixerParams {
         meter: Option<Arc<LevelMeter>>,
     ) -> Self {
         if let Some(o) = self.return_outputs.get_mut(tap) {
+            *o = BusOutput { gain, meter };
+        }
+        self
+    }
+
+    /// Sets device send tap `tap`'s gain (its bus's fader) and meter; a tap past
+    /// [`MAX_SEND_TAPS`] is ignored.
+    pub fn with_send_output(
+        mut self,
+        tap: usize,
+        gain: f32,
+        meter: Option<Arc<LevelMeter>>,
+    ) -> Self {
+        if let Some(o) = self.send_outputs.get_mut(tap) {
             *o = BusOutput { gain, meter };
         }
         self
@@ -431,6 +478,8 @@ pub fn mixer_descriptor() -> NodeDescriptor {
             Pin::one(RETURN_PINS[1], LinkKind::Audio),
             Pin::one(RETURN_PINS[2], LinkKind::Audio),
             Pin::one(RETURN_PINS[3], LinkKind::Audio),
+            Pin::one(SEND_PINS[0], LinkKind::Audio),
+            Pin::one(SEND_PINS[1], LinkKind::Audio),
         ],
     )
 }
@@ -493,7 +542,9 @@ impl MixerNode {
             };
             let send = sanitize(strip.main_send) * on_mix;
             let bus: [f32; TAP_SLOTS] = std::array::from_fn(|k| {
-                let level = if k >= RETURN_SLOT {
+                let level = if k >= SEND_SLOT {
+                    strip.device_sends[k - SEND_SLOT]
+                } else if k >= RETURN_SLOT {
                     strip.return_sends[k - RETURN_SLOT]
                 } else {
                     strip.sends[k]
@@ -560,7 +611,11 @@ impl MixerNode {
         } else {
             self.master.towards(master, t, ramp)
         };
-        let outputs = p.buses.iter().chain(p.return_outputs.iter());
+        let outputs = p
+            .buses
+            .iter()
+            .chain(p.return_outputs.iter())
+            .chain(p.send_outputs.iter());
         for (state, bus) in self.bus_masters.iter_mut().zip(outputs) {
             let gain = sanitize(bus.gain);
             *state = if self.fresh {
@@ -775,7 +830,9 @@ impl<X: Runtime> Node<X> for MixerNode {
             let (a0, a1) = (self.bus_masters[k].at(t0), self.bus_masters[k].at(t1));
             let da = (a1 - a0) * inv;
             let params = self.params.get();
-            let meter = if k >= RETURN_SLOT {
+            let meter = if k >= SEND_SLOT {
+                params.send_outputs[k - SEND_SLOT].meter.as_deref()
+            } else if k >= RETURN_SLOT {
                 params.return_outputs[k - RETURN_SLOT].meter.as_deref()
             } else {
                 params.buses[k].meter.as_deref()

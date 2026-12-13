@@ -275,6 +275,9 @@ struct CanvasDoc {
     /// Send levels that differ from the default (format 29).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     sends: Vec<buses::SendDoc>,
+    /// Device sends each source is left out of (format 36, ADR-0246).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    left_out: Vec<buses::LeftOutDoc>,
 }
 
 /// A follower's fallback: `"keep_last"` or `{ scene = id }`.
@@ -1197,9 +1200,13 @@ fn later(found: u32, keys: &'static str, since: u32) -> BodyError {
 
 impl Document for SceneCollection {
     const KIND: &'static str = "scene-collection";
-    const FORMAT: u32 = 35;
+    const FORMAT: u32 = 36;
 
     fn write_format(&self) -> u32 {
+        // An older build refuses a canvas's `left_out` (ADR-0246).
+        if buses::needs_36(self) {
+            return 36;
+        }
         // An older build refuses a border's `anim` and `anim_speed` (ADR-0214 phase 2).
         let moving = |l: &Layout| {
             l.style
@@ -1375,6 +1382,7 @@ impl Document for SceneCollection {
     fn upgrade(from: u32, body: &mut toml::Table) -> Result<(), BodyError> {
         groups::refuse_old_keys(from, body)?;
         buses::refuse_before_29(from, body)?;
+        buses::refuse_before_36(from, body)?;
         let inactive = body
             .get("scenes")
             .and_then(toml::Value::as_array)
@@ -1404,7 +1412,7 @@ impl Document for SceneCollection {
         if from < 35 && border_motion::has_border_key(body, &["anim", "anim_speed"]) {
             return Err(later(from, "border `anim`/`anim_speed`", 35));
         }
-        if (28..=34).contains(&from) {
+        if (28..=35).contains(&from) {
             return Ok(());
         }
         let direct = body
@@ -1516,6 +1524,7 @@ impl Document for SceneCollection {
                     layout_height: (c.layout_size != c.size).then_some(c.layout_size.height),
                     buses: buses::bus_docs(c)?,
                     sends: buses::send_docs(c),
+                    left_out: buses::left_out_docs(c),
                 })
             })
             .collect::<Result<_, BodyError>>()?;
@@ -1674,6 +1683,7 @@ impl Document for SceneCollection {
                     }
                 };
                 buses::read(&mut canvas, c.buses, c.sends)?;
+                buses::read_left_out(&mut canvas, c.left_out)?;
                 Ok(canvas)
             })
             .collect::<Result<Vec<_>, BodyError>>()?;

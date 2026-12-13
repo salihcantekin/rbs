@@ -196,6 +196,15 @@ impl Studio {
     pub fn stop_monitor(&mut self) -> bool;             // false when no monitor plays
     pub fn set_monitor_volume(&mut self, volume: f32) -> bool;
     pub fn monitor(&self) -> Option<MonitorState>;      // while it plays
+    pub fn set_device_send_tap(&mut self, tap: usize, value: Option<DeviceSendTap>) -> bool; // ADR-0246
+    pub fn device_send_tap(&self, tap: usize) -> Option<&DeviceSendTap>;
+    pub fn has_bus(&self, name: &str) -> bool;          // `main` always
+    pub fn start_device_send(&mut self, tap: usize, output: Box<dyn AudioOutput>, volume: f32,
+        mix: OutputMix) -> Result<(), RecordError>;    // DeviceSendPlaying, NotBound(..)
+    pub fn stop_device_send(&mut self, tap: usize) -> bool;
+    pub fn set_device_send_volume(&mut self, tap: usize, volume: f32) -> bool;
+    pub fn device_send(&self, tap: usize) -> Option<MonitorState>; // while it plays
+    pub fn can_send(&self) -> bool;                     // the studio has a mixer
     pub fn set_solo(&mut self, solo: BTreeSet<SourceId>) -> bool; // session state; false: no mixer
     pub fn solo(&self) -> &BTreeSet<SourceId>;
     pub fn shutdown(&mut self) -> (Vec<(OutputId, FinishReport)>, Vec<String>);
@@ -207,6 +216,8 @@ pub struct MonitorState { pub latency: Duration, pub stats: Arc<rbs_audio::Outpu
     pub failure: Option<String> }
 impl Recording { pub fn studio(&self) -> &Studio; }
 // RecordError gains MonitorPlaying (ADR-0097).
+pub struct DeviceSendTap { pub bus: String, pub feedback: BTreeSet<SourceId> } // ADR-0246 decision 2
+// RecordError gains DeviceSendPlaying (ADR-0246).
 // RecordError gains OutputSize { width, height } (ADR-0102): an explicit size that is odd or outside 2..=7680. Nothing starts.
 // RecordError gains TooManyOutputs and OutputFinishing (ADR-0047; they replace ADR-0041's AlreadyRecording).
 // RecordError gains NoEncoderSlot (ADR-0127 decision 2): a new encoder chain past MAX_CHAINS_PER_CANVAS or MAX_CHAINS.
@@ -296,6 +307,7 @@ Control-thread only; the graph's hot paths are the nodes' and keep their budgets
 ## Conformance tests
 
 - `crates/rbs-record/tests/all/vcam.rs` (one test, with `rbs-vcam-test`): a camera that is not installed fails the start and leaves nothing; while not sending, no node, render worker or camera thread; a second start fails; the camera is not an output and schedules the program on its own; a recording starts and stops while it sends and it keeps sending, frames in order; after stop no render worker and no camera thread (Linux lists threads by name).
+- `crates/rbs-record/tests/all/device_send.rs` (same rig, the reference output): a send on `main` plays the mix minus a left-out and a feedback source, a second start is `DeviceSendPlaying`, a send without its tap or out of range is `NotBound`, stop removes the device stream (ADR-0246).
 - `crates/rbs-record/tests/all/monitor.rs` (same rig and clock driver, the reference audio backend's output): nothing monitored, nothing wanted and no monitor; an `Only` source asks for it; the monitor starts, a second start is `MonitorPlaying`, latency above the graph latency, the device gets the monitor pin's frames, one more active stream; stopped, the device stream is gone; solo alone asks for it and is not saved. A device removed before the start: the monitor reports a failure and the studio and its sources run on. Without audio, `NotBound("mixer")`.
 - `crates/rbs-record/tests/all/iso_audio.rs` (same rig and clock driver): no audio flag adds no node and no ISO worker; a muted microphone marked for audio records AAC from its own pin while a video flag opens no video encoder; the files are not an output slot, so a normal output starts while they are open; a second start is `IsoRunning`; after stop the ISO workers are gone. A destination that cannot open fails with `Start` and the next start works. `iso_pcm_bit_depth_reaches_the_audio_encoder` and `iso_flac_bit_depth_reaches_the_audio_encoder`: the session is created with adapter option `bit_depth` = `24`.
 - `crates/rbs-studio-host/tests/studio/record.rs` (the host with reference sources, the PCM encoder and the WAV muxer): `a_marked_microphone_records_its_own_file_next_to_the_master`: an unmarked collection and `iso: false` record one file; a marked microphone gives `<name>/master.mkv`, one WAV with sound in its `data` chunk and a manifest with no directory in it; the tracks stop with the master; the same name again is refused; the mark is one undo step. `separate_files_clean_up_after_a_refused_or_panicked_start`: a picture source cannot be marked; a start that panics after the master started leaves no track running, so the next take with tracks starts; a master whose encoder cannot open leaves no folder; deleting the marked microphone during the take keeps both files valid.

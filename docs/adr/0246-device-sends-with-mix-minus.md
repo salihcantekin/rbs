@@ -34,13 +34,13 @@ Owner answers (Salih, 2026-12-13): a send runs whenever RBS runs, not only on ai
 
 6. **Stored per computer.** The sends are this computer's settings, in `device-sends.toml` in the config folder beside `monitor.toml`, with `format_version = 1` and the same rules as `monitor.toml` (a newer or unreadable file loads as no sends, says why in the log and is not overwritten until the user changes a send; a user-data spec row): per send `enabled`, `device` (a playback endpoint id), `bus` (a bus name, default `main`), `volume` (linear `0.0..=1.0`, default 1) and `mono` (default false). They are not in the Output profile or the collection, so a profile or collection moved to another computer never plays into a device that computer has not chosen. A send naming a bus the loaded collection does not have does not play and reports why; it never falls back to `main` (ADR-0097 decision 12).
 
-7. **Leaving sources out (mix-minus).** Which sources a send leaves out is collection data, because sources exist only in their collection. It is stored on the main canvas next to the bus sends (ADR-0097 decision 9: per-source mix routing lives on the canvas), as `Canvas::left_out: BTreeMap<SourceId, LeftOut>`, where `LeftOut` is a `Copy` bitmask over `MAX_DEVICE_SENDS` (bit *k* = left out of send *k + 1*); an absent entry means "in every send", and removing a source removes its entry in that op. The key is written only while used, at scene format 36; an older build refuses such a file and never overwrites it (`bump-format`). A number with no enabled send on this computer is kept and ignored. Setting it is a live control like the monitor mode: it is sent to the mixer without rebinding and is not on the undo stack.
+7. **Leaving sources out (mix-minus).** Which sources a send leaves out is collection data, because sources exist only in their collection. It is stored on the main canvas next to the bus sends (ADR-0097 decision 9: per-source mix routing lives on the canvas), in the source's entry of `Canvas::sends` beside its bus send levels (`Sends::left_out`, written as the canvas's `left_out` list), where `LeftOut` is a `Copy` bitmask over `MAX_DEVICE_SENDS` (bit *k* = left out of send *k + 1*); an absent entry means "in every send", and removing a source removes its entry in that op. The key is written only while used, at scene format 36; an older build refuses such a file and never overwrites it (`bump-format`). A number with no enabled send on this computer is kept and ignored. Setting it is a live control like the monitor mode: it is sent to the mixer without rebinding and is not on the undo stack.
 
-8. **Feedback guard.** While a send plays, a source that captures the send's own device is left out of that send automatically and named in the send's status (`feedback`); the stored set is not changed. A source captures the device when its endpoint's `device_key` equals the send device's (ADR-0097 decision 8) and it is either an audio input or an output loopback that cannot leave RBS's own sound out (`exclude_own_process` off or unsupported, ADR-0096; one that can carries no RBS sound back). CoreAudio `Input` endpoints carry the device UID as their `device_key` from this change on (adapter, audio I/O port spec and a reference-adapter test), so a device that is both input and output (BlackHole) is caught; WASAPI capture and render endpoints of one device have different ids, so on Windows only loopbacks are caught; a cable whose input and output are separate devices (VB-Cable) has different keys, so the Settings card also says in its help which side to pick and which side the other app uses. The engine never matches device names or vendors (P3). Choosing the monitor's device for a send is allowed and shown as a warning in the status (`same_as_monitor`).
+8. **Feedback guard.** While a send plays, a source that captures the send's own device is left out of that send automatically and named in the send's status (`feedback`); the stored set is not changed. A source captures the device when its endpoint's `device_key` equals the send device's (ADR-0097 decision 8) and it is either an audio input or an output loopback that cannot leave RBS's own sound out (`exclude_own_process` off or unsupported, ADR-0096; one that can carries no RBS sound back). CoreAudio `Input` endpoints carry the device UID as their `device_key` from this change on (adapter and audio I/O port spec; checked in the Mac device test, since the cloud cannot run CoreAudio), so a device that is both input and output (BlackHole) is caught; WASAPI capture and render endpoints of one device have different ids, so on Windows only loopbacks are caught; a cable whose input and output are separate devices (VB-Cable) has different keys, so the Settings card also says in its help which side to pick and which side the other app uses. The engine never matches device names or vendors (P3). Choosing the monitor's device for a send is allowed and shown as a warning in the status (`same_as_monitor`).
 
 9. **Extension-ready (ADR-0162 decision 8, rule 19).** No output-kind registry exists yet (ADR-0162 decision 4 lists it as later). A device send has the type id `org.rbs.output.device-send` and declares its settings as an `rbs-params` schema (`enabled`, `device`, `bus`, `volume`, `mono`; option lists for `device` and `bus` come from the playback device list and the buses at the time they are asked for). The host validates `device_send.set` against that schema and the Settings card renders it with the shared field renderer, so the send joins the registry unchanged when it lands. The left-out set is a set of sources, a kind the schema does not have, and it lives in the collection (decision 7), so it is not a schema field. A send reaches the engine only through the audio output port, mixer parameters and `OutputNode`; no closed list or `match` on built-in types is added.
 
-10. **Control API (protocol 1.149).** `device_send.list` (read: every send's settings, status and the schema), `device_send.set` (control: creates or changes send 1 or 2, only the fields given), `device_send.remove` (control), `device_send.set_left_out` (control: the sources a send leaves out), and topic `device_send.changed`. Playback devices come from the existing `monitor.devices`. Status per send: `playing`, `latency_ms`, `error`, `feedback` (source ids) and `same_as_monitor`.
+10. **Control API (protocol 1.149).** `device_send.list` (read: every send's settings, status and the schema), `device_send.set` (admin, like `monitor.set_device`, because the device belongs to the computer: creates or changes send 1 or 2, only the fields given), `device_send.remove` (admin), `device_send.set_left_out` (control: the sources a send leaves out), and topic `device_send.changed`. Playback devices come from the existing `monitor.devices`. Status per send: `playing`, `latency_ms`, `error`, `feedback` (source ids) and `same_as_monitor`.
 
 11. **UI.** A new "Send to a device" card on the Settings › Audio page, built from library components and tokens, rendering the schema fields plus a left-out source list. It is a new card for a new feature, so it is merged without pre-approval and listed in `docs/ui/owner-checks.md` (ADR-0239). Any entry point in an existing window (a Mixer menu item) changes existing UI and is proposed with dark screenshots and approved before it merges (rule 16).
 
@@ -52,7 +52,7 @@ Owner answers (Salih, 2026-12-13): a send runs whenever RBS runs, not only on ai
 - Two more tap pins add fixed-capacity ramp state per strip and two `is_linked` checks per block; the bench must show "no send read" equal to today within noise.
 - An enabled send keeps the audio graph awake while RBS runs; the card's help says so.
 - An enabled send keeps the inputs open and, on macOS, the microphone indicator on while RBS runs (decision 5).
-- Scene format 36 for `Canvas::left_out`; the API grows by four methods and a topic.
+- Scene format 36 for the canvas's `left_out` list; the API grows by four methods and a topic.
 - Follow-up work: specs (audio graph "Send tap", recording "Device sends", user data "Scene format 36", control API "Protocol 1.149", hot paths), tests with the reference output (`rbs-audio-io-test`, no hardware), a device check on the Mac (BlackHole) and the Windows PC (VB-Cable) listed in owner-checks.md, and later the bus-filter instance on the tap (decision 3).
 
 ## Alternatives considered
@@ -64,15 +64,29 @@ Owner answers (Salih, 2026-12-13): a send runs whenever RBS runs, not only on ai
 - **Store the left-out set per computer.** Source ids belong to a collection; a per-computer list would point at the wrong sources after a collection switch.
 - **A separate downmix node for Mono.** One more node per send for a choice that is fixed for the send's life; folding it into the matrix `OutputNode` already applies costs nothing per block.
 
+## Measurements (staging, P15)
+
+`cargo bench -p rbs-audio --bench nodes`, cloud container (Xeon, 4 cores), criterion defaults, `main` (`origin/main` worktree) and this branch run alternately, two rounds:
+
+| Row | main | branch |
+| --- | --- | --- |
+| Mixer, 16 stereo strips with meters, no send read | 10.20 / 10.46 µs | 10.09 / 10.19 µs |
+| Mixer, 16 stereo strips without meters, no send read | 4.29 / 4.41 µs | 4.23 / 4.26 µs |
+| Mixer, 16 strips, one device send read, without / with meters | (new row) | 6.54 / 13.25 µs |
+| Mixer, 16 strips, one return tap read, without meters (first round, noisy) | 6.78 µs | 7.49 µs |
+| Output node, 48 kHz stereo device, stereo / mono mix | 4.32 µs | 4.35 / 4.54 µs |
+
+No send read is equal to `main` within noise, which decision 2 requires; a read send costs one more add-only pass per strip, as a return tap does. The return tap row moved in one noisy round only; it is to be measured again on the owner's machines with the release profile before merge.
+
 ## Review
 
 Reviewer: independent AI session (given only the ADR, principles, specs, cited ADRs and code)
 Date: 2026-12-13
 Verdict: changes requested; all concerns resolved in this revision
 Concerns:
-1. (blocking) No `Input` endpoint had a `device_key`, so the BlackHole case was not caught -> decision 8 now makes CoreAudio `Input` endpoints carry the device UID (adapter, audio I/O port spec, reference-adapter test) and says Windows catches loopbacks only.
+1. (blocking) No `Input` endpoint had a `device_key`, so the BlackHole case was not caught -> decision 8 now makes CoreAudio `Input` endpoints carry the device UID (adapter, audio I/O port spec, Mac device check) and says Windows catches loopbacks only.
 2. (blocking) Bus filter chains are stored but not run; `bus_has_filters` differed from ADR-0206's `mix_has_filters` -> decision 3 states what is true now and shares ADR-0206's rule and reason code.
-3. `SourceAudio` is `Copy` and per-source routing lives on the canvas -> decision 7 stores a `Copy` bitmask on the main canvas (`Canvas::left_out`).
+3. `SourceAudio` is `Copy` and per-source routing lives on the canvas -> decision 7 stores a `Copy` bitmask on the main canvas (in `Canvas::sends`).
 4. Loopbacks that can exclude RBS's own sound carry no feedback -> decision 8 leaves out only loopbacks that cannot (ADR-0096, ADR-0097 decision 8).
 5. Mono cost and definition -> decision 4 defines the composed matrix and adds a "send read, mono" bench row.
 6. An enabled send keeps inputs and the macOS microphone indicator on -> stated in decision 5 and Consequences; owner answer 1 accepted running whenever RBS runs.

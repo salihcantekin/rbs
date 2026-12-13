@@ -377,7 +377,7 @@ fn schema<'a>(list: &'a [AutomationType], id: &str) -> &'a [SettingField] {
         .map_or(&[], |t| t.fields.as_slice())
 }
 
-fn field_rows(
+pub(crate) fn field_rows(
     fields: &[SettingField],
     values: &Map<String, Value>,
     lists: &dyn Lists,

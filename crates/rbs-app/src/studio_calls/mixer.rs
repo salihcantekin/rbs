@@ -3,6 +3,7 @@
 use crate::entry;
 use crate::ui::{Globals, Mixer};
 use crate::{App, Ctx};
+use slint::SharedString;
 
 pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     macro_rules! on {
@@ -158,6 +159,27 @@ fn install_mixer(g: &Mixer<'_>, ctx: &Ctx) {
     on!(on_voice_apply, |app| {
         app.studio.voice_apply();
     });
+    on!(
+        on_device_send_toggled,
+        |app, send: i32, key: SharedString, on: bool| {
+            app.studio.device_send_toggled(send, key.as_str(), on);
+        }
+    );
+    on!(
+        on_device_send_chose,
+        |app, send: i32, key: SharedString, index: i32| {
+            app.studio.device_send_chose(send, key.as_str(), index);
+        }
+    );
+    on!(on_device_send_volume, |app, send: i32, position: f32| {
+        app.studio.device_send_volume(send, position);
+    });
+    on!(
+        on_device_send_leave_out,
+        |app, send: i32, index: i32, on: bool| {
+            app.studio.device_send_leave_out(send, index, on);
+        }
+    );
     let c = ctx.clone();
     g.on_voice_open(move || {
         let ctx = c.clone();

@@ -1,0 +1,417 @@
+{
+  "device_send.list": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "DeviceSendStatus": {
+          "description": "One device send as `device_send.list` and `device_send.changed` show it (protocol\n1.149).",
+          "properties": {
+            "bus": {
+              "description": "The bus it plays.",
+              "type": "string"
+            },
+            "device": {
+              "description": "The playback device.",
+              "type": "string"
+            },
+            "enabled": {
+              "description": "Whether it should play.",
+              "type": "boolean"
+            },
+            "error": {
+              "description": "Why it does not play (the device failed, the bus is gone), until it plays.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "feedback": {
+              "description": "Sources left out on their own because they capture this send's device, which\nwould play the send back into itself.",
+              "items": {
+                "format": "uint32",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "latency_ms": {
+              "description": "The device's delay while it plays, milliseconds.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "left_out": {
+              "description": "The sources left out of it by the user.",
+              "items": {
+                "format": "uint32",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "mono": {
+              "description": "Mixed to one channel.",
+              "type": "boolean"
+            },
+            "playing": {
+              "description": "It plays now.",
+              "type": "boolean"
+            },
+            "same_as_monitor": {
+              "description": "The monitor plays on the same device, so both are heard there.",
+              "type": "boolean"
+            },
+            "send": {
+              "description": "The send's number.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "volume": {
+              "description": "Linear gain, 0 to 1.",
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "send",
+            "enabled",
+            "device",
+            "bus",
+            "volume",
+            "mono",
+            "left_out",
+            "playing"
+          ],
+          "type": "object"
+        },
+        "SettingField": {
+          "description": "One setting of a document schema (`rbs-params` document fields).",
+          "properties": {
+            "default": {
+              "description": "The value when left out, as stored."
+            },
+            "help": {
+              "description": "One sentence shown with the control.",
+              "type": "string"
+            },
+            "hint": {
+              "description": "A text's form: `single_line`, `multi_line`, `path` or `url`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "key": {
+              "description": "Its key in `params`.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "`number`, `int`, `toggle`, `color`, `choice`, `host_choice`, `text`, `source`,\n`scene`, `scenes`, `sources`, `time_of_day` or `weekdays`.",
+              "type": "string"
+            },
+            "label": {
+              "description": "English label.",
+              "type": "string"
+            },
+            "list": {
+              "description": "A host choice's list id.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "max": {
+              "description": "Largest number.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max_len": {
+              "description": "Most characters of a text, or entries of a list.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "min": {
+              "description": "Smallest number.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "option": {
+              "description": "A source setting Reset source and Paste attributes change (protocol 1.130,\nADR-0133); absent (false) elsewhere.",
+              "type": "boolean"
+            },
+            "optional": {
+              "description": "May be left out (Automatic).",
+              "type": "boolean"
+            },
+            "options": {
+              "description": "A choice's options.",
+              "items": {
+                "$ref": "#/$defs/SettingOption"
+              },
+              "type": "array"
+            },
+            "pair": {
+              "description": "The source setting set or removed together with this one (protocol 1.130).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "description": "Must be given.",
+              "type": "boolean"
+            },
+            "shown_when": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ShownWhen"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Shown only while the choice `key` holds the option `option`."
+            },
+            "suggest": {
+              "description": "The list a server offers for this setting: `source.field_options` for a source\nsetting (protocol 1.130), `automation.field_options` for a trigger or condition\nsetting (protocol 1.132).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unit": {
+              "description": "Shown after a number.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "label",
+            "kind"
+          ],
+          "type": "object"
+        },
+        "SettingOption": {
+          "description": "An option of a choice.",
+          "properties": {
+            "key": {
+              "description": "What is stored.",
+              "type": "string"
+            },
+            "label": {
+              "description": "English label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "label"
+          ],
+          "type": "object"
+        },
+        "ShownWhen": {
+          "description": "When a field is shown.",
+          "properties": {
+            "key": {
+              "description": "The choice field's key.",
+              "type": "string"
+            },
+            "option": {
+              "description": "The option's key.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "option"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`device_send.list`'s answer (protocol 1.149).",
+      "properties": {
+        "fields": {
+          "description": "A send's settings, in display order (the `org.rbs.output.device-send` schema).\n`device` is a host choice of `playback_devices` (`monitor.devices`) and `bus`\nof `buses` (`main`, then the main canvas's buses); both carry their options as\nthey are when listed.",
+          "items": {
+            "$ref": "#/$defs/SettingField"
+          },
+          "type": "array"
+        },
+        "max": {
+          "description": "How many sends there can be.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sends": {
+          "description": "The sends set, by number.",
+          "items": {
+            "$ref": "#/$defs/DeviceSendStatus"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "max",
+        "sends",
+        "fields"
+      ],
+      "title": "DeviceSendList",
+      "type": "object"
+    }
+  },
+  "device_send.remove": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`device_send.remove` (protocol 1.149).",
+      "properties": {
+        "send": {
+          "description": "The send's number.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "send"
+      ],
+      "title": "DeviceSendRef",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "device_send.set": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`device_send.set` (protocol 1.149): creates send `send` or changes the fields given;\nan absent field keeps its value (on a new send: its default). A new send needs a\n`device`.",
+      "properties": {
+        "bus": {
+          "description": "The bus it plays: `main` or a bus of the main canvas. Default `main`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "device": {
+          "description": "The playback device, a `device` of `monitor.devices`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "description": "Whether it plays while RBS is open. Default true.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "mono": {
+          "description": "Both channels mixed into one, played on every speaker. Default false.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "send": {
+          "description": "The send's number, 1 to `max` of `device_send.list`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "volume": {
+          "description": "Linear gain, 0 to 1. Default 1.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "send"
+      ],
+      "title": "DeviceSendSet",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
+  "device_send.set_left_out": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`device_send.set_left_out` (protocol 1.149): the sources of the main canvas that\nsend `send` leaves out (mix-minus), replacing the list. Saved in the scene\ncollection and an undo step.",
+      "properties": {
+        "send": {
+          "description": "The send's number, 1 to `max`; the send itself need not exist.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sources": {
+          "description": "Source ids; empty leaves nothing out.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "send",
+        "sources"
+      ],
+      "title": "DeviceSendLeftOut",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  }
+}

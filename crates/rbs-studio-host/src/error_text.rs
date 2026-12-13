@@ -162,6 +162,7 @@ pub fn record_error(e: &RecordError) -> Message {
         RecordError::OutputFinishing => Message::output_error_output_finishing(),
         RecordError::ReplayArmed => Message::output_error_replay_armed(),
         RecordError::MonitorPlaying => Message::output_error_monitor_playing(),
+        RecordError::DeviceSendPlaying => Message::output_error_device_send_playing(),
         RecordError::OutputSize { width, height } => {
             Message::output_error_output_size(width, height)
         }

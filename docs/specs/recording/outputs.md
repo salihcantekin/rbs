@@ -104,6 +104,10 @@ A hold can show a scene of the collection instead of the last frame or black, wi
 - **Running.** The node is not essential: its failure is kept in `MonitorState::failure` (cleared when it runs again), never in `failure()` or an output's failure. `MonitorState::latency` is the graph latency plus the ring target plus the device's latency. `set_monitor_volume` ramps (`OUTPUT_VOLUME_RAMP`), clamped to `0..=MAX_OUTPUT_VOLUME`.
 - **Stop.** `stop_monitor` removes the node with a plain apply and takes it back, through the pending takes if the audio partition still runs it; the device is stopped and dropped on the control thread. `shutdown` stops the monitor.
 
+### Device sends (ADR-0246)
+
+Up to two sends play one bus of the main canvas (by name, `main` by default) on a playback device, minus the sources left out of the send. `Studio::set_device_send_tap` tells the mixer what tap *k* carries (`DeviceSendTap`: the bus and the feedback sources); the left-out sources come from the collection (`Canvas::sends`, `LeftOut`) with every `set_mix`. `Studio::start_device_send` adds an `OutputNode` (with `OutputMix::Stereo` or `Mono`) on the audio partition linked to pin `send{k+1}`; `stop_device_send` removes it with a plain swap and drops the device on the control thread. A bus the canvas does not have is refused (never a fall back to `main`). A backstage guest is never in a send. The host (`studio_host::device_send`) opens, closes and retries each device with back-off and keeps the settings in `device-sends.toml`; after a studio swap the sends are rebuilt on the new studio. Nothing of a send exists while none is set (ADR-0013).
+
 ### Loudness meter (ADR-0092 stage 1)
 
 - **Start.** `start_loudness` adds a `LoudnessTapNode` Active on the audio partition and links the main canvas mixer's `main` output to it, beside the meter sink and the encoders, then applies. The mixer instance is kept and nothing it feeds changes, so the stream and recordings do not dip. It answers `Ok(true)` when it started, `Ok(false)` when it was already running (the measurement goes on), and `NotBound("mixer")` without audio; a refused apply takes the node back.

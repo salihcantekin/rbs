@@ -224,6 +224,7 @@ impl Studio {
             source_adjusted: Vec::new(),
             camera: None,
             monitor: None,
+            device_sends: Default::default(),
             loudness: None,
             sync_measure: None,
             sync_measure_next_id: 0,

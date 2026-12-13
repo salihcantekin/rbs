@@ -103,11 +103,14 @@ pub enum Topic {
     /// A voice check's progress and result (state, protocol 1.142, ADR-0236).
     #[serde(rename = "voice_check.changed")]
     VoiceCheckChanged,
+    /// The device sends (state, protocol 1.149, ADR-0246).
+    #[serde(rename = "device_send.changed")]
+    DeviceSendChanged,
 }
 
 impl Topic {
     /// Every topic.
-    pub const ALL: [Topic; 26] = [
+    pub const ALL: [Topic; 27] = [
         Topic::SourceChanged,
         Topic::RecordState,
         Topic::CanvasChanged,
@@ -134,6 +137,7 @@ impl Topic {
         Topic::GroupScrollFinished,
         Topic::AutomationChanged,
         Topic::VoiceCheckChanged,
+        Topic::DeviceSendChanged,
     ];
 
     /// Its name on the wire.
@@ -165,6 +169,7 @@ impl Topic {
             Topic::GroupScrollFinished => "group.scroll_finished",
             Topic::AutomationChanged => "automation.changed",
             Topic::VoiceCheckChanged => "voice_check.changed",
+            Topic::DeviceSendChanged => "device_send.changed",
         }
     }
 
@@ -367,6 +372,9 @@ pub enum EventPayload {
     /// A voice check (protocol 1.142).
     #[serde(rename = "voice_check.changed")]
     VoiceCheckChanged(crate::request::VoiceCheckChanged),
+    /// The device sends (protocol 1.149).
+    #[serde(rename = "device_send.changed")]
+    DeviceSendChanged(crate::request::DeviceSendChanged),
 }
 
 impl EventPayload {
@@ -399,6 +407,7 @@ impl EventPayload {
             EventPayload::GroupScrollFinished(_) => Topic::GroupScrollFinished,
             EventPayload::AutomationChanged(_) => Topic::AutomationChanged,
             EventPayload::VoiceCheckChanged(_) => Topic::VoiceCheckChanged,
+            EventPayload::DeviceSendChanged(_) => Topic::DeviceSendChanged,
         }
     }
 }

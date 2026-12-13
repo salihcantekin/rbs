@@ -100,6 +100,7 @@ const SHARDS: &[(&str, &str)] = &[
     ("calibration", include_str!("../schemas/calibration.json")),
     ("canvas", include_str!("../schemas/canvas.json")),
     ("collection", include_str!("../schemas/collection.json")),
+    ("device_send", include_str!("../schemas/device_send.json")),
     ("edit", include_str!("../schemas/edit.json")),
     ("events", include_str!("../schemas/events.json")),
     ("filter", include_str!("../schemas/filter.json")),
@@ -204,6 +205,7 @@ pub fn generate_schemas() -> Result<BTreeMap<String, MethodSchemas>, serde_json:
         .chain(recent_entries()?)
         .chain(second_entries()?)
         .chain(voice_check_entries()?)
+        .chain(device_send_entries()?)
         .chain(item_entries()?)
         .chain(media_entries()?)
         .chain(arrange_entries()?)
@@ -607,6 +609,30 @@ fn voice_check_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Err
         (
             "voice_check.status".into(),
             pair::<Empty, crate::request::VoiceCheckStatusInfo>(WireRequest::VoiceCheckStatus)?,
+        ),
+    ])
+}
+
+/// `device_send.*` (protocol 1.149, ADR-0246).
+#[cfg(feature = "schema")]
+fn device_send_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
+    use crate::request::{DeviceSendLeftOut, DeviceSendList, DeviceSendRef, DeviceSendSet};
+    Ok(vec![
+        (
+            "device_send.list".into(),
+            pair::<Empty, DeviceSendList>(WireRequest::DeviceSendList)?,
+        ),
+        (
+            "device_send.set".into(),
+            pair::<DeviceSendSet, Empty>(WireRequest::DeviceSendSet)?,
+        ),
+        (
+            "device_send.remove".into(),
+            pair::<DeviceSendRef, Empty>(WireRequest::DeviceSendRemove)?,
+        ),
+        (
+            "device_send.set_left_out".into(),
+            pair::<DeviceSendLeftOut, Empty>(WireRequest::DeviceSendSetLeftOut)?,
         ),
     ])
 }

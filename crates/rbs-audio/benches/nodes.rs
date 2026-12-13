@@ -20,7 +20,7 @@ use std::time::Duration;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use rbs_audio::{
     AudioGraphConfig, BUS_PINS, DEFAULT_OUTPUT_TARGET, InputNode, LevelMeter, MixerNode,
-    MixerParams, MonitorMode, OutputNode, RETURN_PINS, Strip,
+    MixerParams, MonitorMode, OutputMix, OutputNode, RETURN_PINS, SEND_PINS, Strip,
 };
 use rbs_audio_io::{
     AudioBackend, AudioIoError, AudioOutput, EndpointId, InputRequest, OutputConsumer,
@@ -204,10 +204,11 @@ fn mixer(c: &mut Criterion) {
     // `inputs` stereo strips; `monitored` of them on the monitor (`Also`), its output
     // read when non-zero; the last `muted` strips muted; a meter on every strip and
     // the output when `meters`; the first `buses` bus outputs read, every strip
-    // sending to each of them (ADR-0170), with a meter on each when `meters`; the return
-    // tap read (every strip sending to it, ADR-0206) when `tap`.
+    // sending to each of them (ADR-0170), with a meter on each when `meters`; `tap` 1:
+    // the return tap read (every strip sending to it, ADR-0206), 2: device send tap 0
+    // read likewise (ADR-0246).
     for (label, inputs, monitored, muted, meters, buses, tap) in [
-        ("16_stereo_inputs_with_meters", 16, 0, 0, true, 0, false),
+        ("16_stereo_inputs_with_meters", 16, 0, 0, true, 0, 0),
         (
             "16_stereo_inputs_with_meters_4_monitored",
             16,
@@ -215,7 +216,7 @@ fn mixer(c: &mut Criterion) {
             0,
             true,
             0,
-            false,
+            0,
         ),
         (
             "16_stereo_inputs_no_meters_return_tap",
@@ -224,7 +225,7 @@ fn mixer(c: &mut Criterion) {
             0,
             false,
             0,
-            true,
+            1,
         ),
         (
             "16_stereo_inputs_with_meters_return_tap",
@@ -233,27 +234,11 @@ fn mixer(c: &mut Criterion) {
             0,
             true,
             0,
-            true,
-        ),
-        (
-            "1_stereo_input_no_meters_return_tap",
             1,
-            0,
-            0,
-            false,
-            0,
-            true,
         ),
-        (
-            "16_stereo_inputs_with_meters_8_muted",
-            16,
-            0,
-            8,
-            true,
-            0,
-            false,
-        ),
-        ("16_stereo_inputs_no_meters", 16, 0, 0, false, 0, false),
+        ("1_stereo_input_no_meters_return_tap", 1, 0, 0, false, 0, 1),
+        ("16_stereo_inputs_with_meters_8_muted", 16, 0, 8, true, 0, 0),
+        ("16_stereo_inputs_no_meters", 16, 0, 0, false, 0, 0),
         (
             "16_stereo_inputs_no_meters_4_monitored",
             16,
@@ -261,39 +246,33 @@ fn mixer(c: &mut Criterion) {
             0,
             false,
             0,
+            0,
+        ),
+        ("16_stereo_inputs_with_meters_1_bus", 16, 0, 0, true, 1, 0),
+        ("16_stereo_inputs_with_meters_5_buses", 16, 0, 0, true, 5, 0),
+        ("16_stereo_inputs_no_meters_1_bus", 16, 0, 0, false, 1, 0),
+        ("4_stereo_inputs_with_meters", 4, 0, 0, true, 0, 0),
+        ("4_stereo_inputs_no_meters", 4, 0, 0, false, 0, 0),
+        ("1_stereo_input_with_meters", 1, 0, 0, true, 0, 0),
+        ("1_stereo_input_no_meters", 1, 0, 0, false, 0, 0),
+        (
+            "16_stereo_inputs_no_meters_device_send",
+            16,
+            0,
+            0,
             false,
+            0,
+            2,
         ),
         (
-            "16_stereo_inputs_with_meters_1_bus",
+            "16_stereo_inputs_with_meters_device_send",
             16,
             0,
             0,
             true,
-            1,
-            false,
+            0,
+            2,
         ),
-        (
-            "16_stereo_inputs_with_meters_5_buses",
-            16,
-            0,
-            0,
-            true,
-            5,
-            false,
-        ),
-        (
-            "16_stereo_inputs_no_meters_1_bus",
-            16,
-            0,
-            0,
-            false,
-            1,
-            false,
-        ),
-        ("4_stereo_inputs_with_meters", 4, 0, 0, true, 0, false),
-        ("4_stereo_inputs_no_meters", 4, 0, 0, false, 0, false),
-        ("1_stereo_input_with_meters", 1, 0, 0, true, 0, false),
-        ("1_stereo_input_no_meters", 1, 0, 0, false, 0, false),
     ] {
         let config = AudioGraphConfig::default();
         let (mut ctl, mut exec) = channel::<()>(Arc::new(()), ());
@@ -326,8 +305,11 @@ fn mixer(c: &mut Criterion) {
             for slot in 0..buses {
                 strip = strip.with_send(slot, 0.8);
             }
-            if tap {
+            if tap == 1 {
                 strip = strip.with_return_send(0, 0.8);
+            }
+            if tap == 2 {
+                strip = strip.with_device_send(0, 0.8);
             }
             strips.push(if meters {
                 strip.with_meter(Arc::new(LevelMeter::new(2)))
@@ -350,10 +332,15 @@ fn mixer(c: &mut Criterion) {
         let m = active(&mut g, Node::<()>::descriptor(&mixer));
         let s = sink();
         let o = active(&mut g, &s.0);
-        if tap {
+        if tap > 0 {
             let s = sink();
             let ro = active(&mut g, &s.0);
-            g.connect(m, RETURN_PINS[0], ro, "in").unwrap();
+            let pin = if tap == 1 {
+                RETURN_PINS[0]
+            } else {
+                SEND_PINS[0]
+            };
+            g.connect(m, pin, ro, "in").unwrap();
             ctl.adopt(ro, Box::new(s)).unwrap();
         }
         for id in ids {
@@ -420,21 +407,31 @@ fn output(c: &mut Criterion) {
     use rbs_core::media::ChannelLayout;
     use rbs_core::timing::SampleRate;
     let mut group = c.benchmark_group("audio_output_block");
-    for (label, rate) in [
-        ("device_48k_stereo", SampleRate::HZ_48000),
-        ("device_44k1_stereo", SampleRate::HZ_44100),
+    for (label, rate, mix) in [
+        ("device_48k_stereo", SampleRate::HZ_48000, OutputMix::Stereo),
+        (
+            "device_44k1_stereo",
+            SampleRate::HZ_44100,
+            OutputMix::Stereo,
+        ),
+        (
+            "device_48k_stereo_mono_mix",
+            SampleRate::HZ_48000,
+            OutputMix::Mono,
+        ),
     ] {
         let config = AudioGraphConfig::default();
         let format = AudioFormat::new(rate, ChannelLayout::Stereo).unwrap();
         let (producer, mut consumer): (OutputProducer, OutputConsumer) =
             rbs_audio_io::output::channel(2, 16_384);
-        let (node, _, _) = OutputNode::new(
+        let (node, _, _) = OutputNode::with_mix(
             Box::new(Pulled {
                 format,
                 producer: Some(producer),
             }),
             config,
             DEFAULT_OUTPUT_TARGET,
+            mix,
         );
         let tone: Vec<f32> = (0..480).map(|f| (f as f32 * 0.01).sin() * 0.3).collect();
         let src = Block(

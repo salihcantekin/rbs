@@ -10,6 +10,7 @@ mod buses;
 mod calibration;
 mod calibration_export;
 mod destinations;
+mod device_send;
 mod disk_full;
 mod estimate;
 mod estimate_probe;

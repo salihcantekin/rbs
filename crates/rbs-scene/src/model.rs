@@ -74,7 +74,7 @@ id_type!(
 );
 
 mod bus;
-pub use bus::{Bus, MAIN_BUS_NAME, MAX_BUSES, Sends};
+pub use bus::{Bus, LeftOut, MAIN_BUS_NAME, MAX_BUSES, MAX_DEVICE_SENDS, Sends};
 
 /// One setting value. Settings schemas come with the plugin SDK; until then values are
 /// stored as given and validated by the node type.

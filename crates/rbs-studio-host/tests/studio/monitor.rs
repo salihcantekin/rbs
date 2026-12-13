@@ -72,13 +72,21 @@ fn start_clocked(
     monitor: SourceMonitor,
     clock: TestClock,
 ) -> Option<(StudioHost, Receiver<Update>, Arc<TestAudioBackend>)> {
+    start_with(collection(monitor), clock)
+}
+
+/// A host on reference adapters that runs `col`.
+pub(crate) fn start_with(
+    col: SceneCollection,
+    clock: TestClock,
+) -> Option<(StudioHost, Receiver<Update>, Arc<TestAudioBackend>)> {
     let gpu = gpu()?;
     let (tx, updates) = mpsc::channel();
     let audio = Arc::new(TestAudioBackend::new());
     let backend = Arc::clone(&audio);
     let mut config = HostConfig::desktop();
     config.preview = None;
-    config.collection = Some(collection(monitor));
+    config.collection = Some(col);
     let host = StudioHost::spawn(
         config,
         move || {
@@ -112,7 +120,7 @@ fn start_clocked(
 }
 
 /// Waits (hang guard only) until `audio` has `streams` active streams.
-fn streams_reach(audio: &TestAudioBackend, streams: usize) -> bool {
+pub(crate) fn streams_reach(audio: &TestAudioBackend, streams: usize) -> bool {
     let deadline = Instant::now() + LIMIT;
     while Instant::now() < deadline {
         if audio.active_streams() == streams {
@@ -204,7 +212,7 @@ impl ConnectionSender for ChannelSender {
     fn close(&mut self, _reason: CloseReason) {}
 }
 
-struct Client {
+pub(crate) struct Client {
     handle: ConnectionHandle,
     rx: Receiver<Value>,
     next: i64,
@@ -212,7 +220,7 @@ struct Client {
 }
 
 impl Client {
-    fn call(&mut self, method: &str, params: Value) -> Value {
+    pub(crate) fn call(&mut self, method: &str, params: Value) -> Value {
         let id = self.next;
         self.next += 1;
         let text = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
@@ -227,7 +235,7 @@ impl Client {
     }
 
     /// The next event of `topic` with data accepted by `ok`.
-    fn event(&mut self, topic: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    pub(crate) fn event(&mut self, topic: &str, ok: impl Fn(&Value) -> bool) -> Value {
         if let Some(i) = self
             .events
             .iter()
@@ -244,16 +252,16 @@ impl Client {
     }
 }
 
-fn ok(answer: &Value) -> &Value {
+pub(crate) fn ok(answer: &Value) -> &Value {
     assert!(answer.get("error").is_none(), "{answer}");
     &answer["result"]
 }
 
-fn kind(answer: &Value) -> &Value {
+pub(crate) fn kind(answer: &Value) -> &Value {
     &answer["error"]["data"]["kind"]
 }
 
-fn connect(host: &StudioHost) -> (ApiServer, Client) {
+pub(crate) fn connect(host: &StudioHost) -> (ApiServer, Client) {
     let server = ServerConfig::new(ClientInfo::new("rbs", "test")).unwrap();
     let (api, endpoint) =
         ApiServer::start(server, TokenStore::new(), ApiOptions::new(host.api_waker())).unwrap();

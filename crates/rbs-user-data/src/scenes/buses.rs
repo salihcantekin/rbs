@@ -11,11 +11,14 @@
 //! source = 3
 //! bus = 1                             # 0 is `main`
 //! level = 0.8
+//! [[canvases.left_out]]               # format 36, ADR-0246: device sends a source
+//! source = 5                          # is left out of (mix-minus)
+//! sends = [1]
 //! ```
 
 use rbs_graph::node::NodeTypeId;
 use rbs_scene::SceneCollection;
-use rbs_scene::model::{Bus, BusId, Canvas, Filter, FilterId, MasterAudio, SourceId};
+use rbs_scene::model::{Bus, BusId, Canvas, Filter, FilterId, LeftOut, MasterAudio, SourceId};
 use serde::{Deserialize, Serialize};
 
 use super::{FilterDoc, MasterDoc, later, settings, settings_doc, wide};
@@ -38,6 +41,75 @@ pub(super) struct SendDoc {
     source: u32,
     bus: u32,
     level: f64,
+}
+
+/// The device sends one source is left out of (format 36, ADR-0246 decision 7).
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LeftOutDoc {
+    source: u32,
+    sends: Vec<u8>,
+}
+
+/// The canvas's left-out entries for the document, by source.
+pub(super) fn left_out_docs(c: &Canvas) -> Vec<LeftOutDoc> {
+    c.sends
+        .iter()
+        .filter(|(_, s)| !s.left_out().is_empty())
+        .map(|(source, s)| LeftOutDoc {
+            source: source.get(),
+            sends: s.left_out().numbers().collect(),
+        })
+        .collect()
+}
+
+/// Reads a canvas's left-out entries; a source listed twice or a send number outside
+/// 1 and 2 is refused.
+pub(super) fn read_left_out(canvas: &mut Canvas, docs: Vec<LeftOutDoc>) -> Result<(), BodyError> {
+    let mut seen = std::collections::BTreeSet::new();
+    for d in docs {
+        if !seen.insert(d.source) {
+            return Err(BodyError::Value(format!(
+                "canvas {:?}: source {} is listed twice in left_out",
+                canvas.name, d.source
+            )));
+        }
+        let mask = LeftOut::of(d.sends.iter().copied()).ok_or_else(|| {
+            BodyError::Value(format!(
+                "canvas {:?}: left_out of source {} names a device send other than 1 or 2",
+                canvas.name, d.source
+            ))
+        })?;
+        if !mask.is_empty() {
+            canvas
+                .sends
+                .entry(SourceId::from_raw(d.source))
+                .or_default()
+                .set_left_out(mask);
+        }
+    }
+    Ok(())
+}
+
+/// A collection that leaves a source out of a device send is written as format 36.
+pub(super) fn needs_36(col: &SceneCollection) -> bool {
+    col.canvases()
+        .any(|c| c.sends.values().any(|s| !s.left_out().is_empty()))
+}
+
+/// An older file that carries `left_out` was not written by a build that knew it.
+pub(super) fn refuse_before_36(from: u32, body: &toml::Table) -> Result<(), BodyError> {
+    let used = body
+        .get("canvases")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .any(|c| c.contains_key("left_out"));
+    if from < 36 && used {
+        return Err(later(from, "canvas `left_out`", 36));
+    }
+    Ok(())
 }
 
 /// The canvas's buses for the document.

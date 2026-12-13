@@ -8,6 +8,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 
 | New UI | How to open it | Commit | Date |
 | --- | --- | --- | --- |
+| Send to a device card (ADR-0246) | Settings › Audio › Send to a device: switch Send 1 on, pick a device, Leave out a source, move Volume, Mono | `claude/project-thread-fywd7s` | 2026-12-13 |
 
 ## Other device checks
 
@@ -15,6 +16,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 
 | Check | Machine | Steps | From |
 | --- | --- | --- | --- |
+| Device send into a virtual cable | Mac (BlackHole 2ch), SC-PC (VB-Cable) | Settings › Audio › Send to a device: Send 1 on BlackHole / CABLE Input; in a call app (or QuickTime/Voice Recorder) pick BlackHole / CABLE Output as the microphone: it hears the mix; Leave out the mic: it is gone there but still in the stream; a BlackHole input source added to the scene is named "Left out on its own" (Mac only) | ADR-0246 |
 | Every window fits its screen | Mac | Open Settings from the menu; scroll to the last card | `44251c5f` |
 | Voice check | Mac (SC-PC done) | Settings › Audio › Voice check on the global microphone; Apply | ADR-0236 |
 | Problem warnings | Mac, SC-PC | Record with a source that fails; the Program panel names it | ADR-0237 |

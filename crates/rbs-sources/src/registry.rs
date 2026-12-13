@@ -843,6 +843,25 @@ impl SourceTypes {
         out
     }
 
+    /// The capture endpoints (audio inputs and output loopbacks) that name the
+    /// physical device they belong to, as `(adapter, target, device_key)`: a host
+    /// compares the key with a device send's to leave a source that captures the
+    /// send's own device out of it (ADR-0246 decision 8). Enumerates: call it only
+    /// when a send opens its device.
+    pub fn capture_device_keys(&self) -> Vec<(AdapterId, String, String)> {
+        let mut out = Vec::new();
+        for kind in [EndpointKind::Input, EndpointKind::OutputLoopback] {
+            for b in self.audio.select(&audio_requirement(kind)).candidates {
+                for e in b.enumerate(kind).unwrap_or_default() {
+                    if let Some(key) = e.device_key {
+                        out.push((b.id(), e.id.as_str().to_owned(), key));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Opens a monitor output (in Standby) on the control thread: on `target`, a
     /// playback endpoint id from [`SourceTypes::monitor_devices`], from the first
     /// adapter, best first, that lists it; `None` (System default) takes the OS default
