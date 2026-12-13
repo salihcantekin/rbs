@@ -49,7 +49,7 @@ criterion = { version = "0.8", default-features = false, features = ["cargo_benc
 rbs-gpu = { path = "../rbs-gpu" }
 
 [[example]]
-name = "decode_bench"
+name = "mf_live_decode_bench"
 required-features = ["testing"]
 
 [[bench]]

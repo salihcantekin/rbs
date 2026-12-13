@@ -96,8 +96,15 @@ fn dropping_the_studio_copy_does_not_join_a_live_helper() {
 fn a_lost_heartbeat_stops_the_helper_and_counts_as_an_exit() {
     let mut child = spawn(&["--hang"]);
     // The helper paints its frame before its one beat: wait for the beat itself, or
-    // the checks below can run before it and see no beat at all.
-    wait_until(&mut child, |c| c.refresh() && c.has_beaten());
+    // the checks below can run before it and see no beat at all. `refresh` is true
+    // only once per new frame, and a hung helper paints one: remember that it came,
+    // or a poll that takes the frame before the beat waits for a second frame that
+    // never comes (macOS CI, 2026-12-13: the hang guard ran out).
+    let mut framed = false;
+    wait_until(&mut child, |c| {
+        framed |= c.refresh();
+        framed && c.has_beaten()
+    });
     let now = Instant::now();
     assert!(child.check_heartbeat(now), "the first beat is seen");
     assert!(child.process_alive(), "still running before the limit");

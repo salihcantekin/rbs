@@ -1,7 +1,7 @@
 //! Decodes every picture and sound chunk of a file and prints the cost per picture,
 //! for the measurements ADR-0108 decision 4 asks for (1080p60, 4K60).
 //!
-//! `cargo run --release -p rbs-media-mf --example decode_bench -- <file> [seconds] [copy]`
+//! `cargo run --release -p rbs-media-mf --example mf_decode_bench -- <file> [seconds] [copy]`
 //!
 //! Native shared D3D11 textures on the first DXGI adapter (`zero-copy`) by default;
 //! `copy` measures the `Rgba8` copy (`cpu-upload`). Each picture is dropped at once, as

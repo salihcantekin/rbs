@@ -357,3 +357,20 @@ impl std::fmt::Write for Short {
         Err(std::fmt::Error)
     }
 }
+
+/// The newest `n` diagnostics log lines of this process that contain `needle`, oldest
+/// first, one per line: for a test's own failure message, so a failure on a CI runner
+/// says what the host did (the ring keeps the last [`LOG_LINES`] lines).
+pub(crate) fn log_lines_with(needle: &str, n: usize) -> String {
+    let w = watch();
+    let log = w.log.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut lines: Vec<&str> = log
+        .iter()
+        .rev()
+        .filter(|l| l.text.contains(needle))
+        .take(n)
+        .map(|l| l.text.as_str())
+        .collect();
+    lines.reverse();
+    lines.join("\n")
+}

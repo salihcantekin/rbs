@@ -1,7 +1,7 @@
 [package]
 name = "rbs-browser-cef"
 description = "CEF browser helper executable (ADR-0109, ADR-0132). Built outside the workspace so no workspace command downloads CEF."
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2024"
 rust-version = "1.87"
 repository = "https://github.com/salihcantekin/rbs"

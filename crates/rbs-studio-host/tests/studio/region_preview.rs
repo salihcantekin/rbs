@@ -46,6 +46,39 @@ fn next<T>(
     }
 }
 
+/// [`next`] with the studio's clock kept at real time: 20 ms of clock per 20 ms of real
+/// time, however many updates arrive in between. For a wait whose end is a frame the
+/// GPU renders and reads back: [`next`] runs the clock up to four times faster than real
+/// time and only while no update comes, so on a slow software adapter (WARP on the
+/// Windows CI) a studio grab's wait (`GRAB_WAIT`, three seconds) of clock time could pass before any frame
+/// was read back, on every try. At real time the wait is the one the product has.
+fn next_at_real_time<T>(
+    rx: &Receiver<Update>,
+    clock: &TestClock,
+    mut pick: impl FnMut(&Update) -> Option<T>,
+) -> T {
+    const STEP: Duration = Duration::from_millis(20);
+    let deadline = std::time::Instant::now() + LIMIT;
+    let mut ticked = std::time::Instant::now();
+    loop {
+        let now = std::time::Instant::now();
+        assert!(now < deadline, "the host never answered");
+        while now.duration_since(ticked) >= STEP {
+            clock.advance(STEP);
+            ticked += STEP;
+        }
+        match rx.recv_timeout(STEP) {
+            Ok(u) => {
+                if let Some(t) = pick(&u) {
+                    return t;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(e) => panic!("the host answered: {e}"),
+        }
+    }
+}
+
 /// A started host on the reference adapters, `factory` capturing.
 fn started(
     factory: Arc<TestCaptureFactory>,
@@ -214,57 +247,139 @@ fn a_display_without_adapter_or_target_gets_a_picture_of_the_running_source() {
 /// not the scaled picture's (960 x 540), or its edges are counted at the wrong scale
 /// and the first save crops wrongly. The size comes with the settings view or with a
 /// `TargetListed` before the picture.
+///
+/// One host per test: on the Windows CI runner (WARP) a second studio host in the same
+/// test process got no frame from a studio grab, on every try (the unnamed case, run
+/// second in one test, failed there).
+fn check_studio_grab_size(named: bool) {
+    let factory = if named {
+        TestCaptureFactory::new().with_failing_region_grab()
+    } else {
+        TestCaptureFactory::new()
+    };
+    let Some((host, rx, clock, id)) = with_display(factory, named) else {
+        return;
+    };
+    // The display was just added: on a slow runner (WARP on the Windows CI) its first
+    // frame can come after the grab's wait, and the section then gets no picture.
+    // The clock runs at real time here (`next_at_real_time`), so the wait is the
+    // product's three seconds, and the section is opened again until the running
+    // source has a frame; the size is what is checked, not how fast the source
+    // starts. `LIMIT` bounds the wait.
+    let deadline = std::time::Instant::now() + 2 * LIMIT;
+    let mut tries = 0;
+    let (picture, known) = loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no picture after {tries} tries (named: {named}); the host's region log:\n{}\ncapture log:\n{}",
+            crate::watch::log_lines_with("region preview", 12),
+            crate::watch::log_lines_with(" capture ", 20)
+        );
+        tries += 1;
+        host.send(Command::OpenSourceSettings(id, false));
+        let mut known = (0, 0);
+        let picture = next_at_real_time(&rx, &clock, |u| match u {
+            Update::SourceSettings(view) if view.id == id => {
+                known = (view.pic_w, view.pic_h);
+                None
+            }
+            Update::TargetListed {
+                id: got,
+                size: Some((w, h)),
+                ..
+            } if *got == id && known.0 == 0 => {
+                known = (*w, *h);
+                None
+            }
+            Update::RegionPreview {
+                id: got, picture, ..
+            } if *got == id => Some(picture.clone()),
+            _ => None,
+        });
+        if let Some(picture) = picture {
+            break (picture, known);
+        }
+    };
+    assert!(
+        picture.width() < 1280,
+        "the picture was not scaled: the test proves nothing"
+    );
+    assert_eq!(known, (1280, 720), "named: {named}");
+    drop(host);
+    while rx.recv_timeout(LIMIT).is_ok() {}
+}
+
 #[test]
 fn the_studio_grab_fallback_tells_the_section_the_real_capture_size() {
-    for named in [true, false] {
-        let factory = if named {
-            TestCaptureFactory::new().with_failing_region_grab()
-        } else {
-            TestCaptureFactory::new()
-        };
-        let Some((host, rx, clock, id)) = with_display(factory, named) else {
-            return;
-        };
-        // The display was just added: on a slow runner (WARP on the Windows CI) its first
-        // frame can come after the grab's wait, which the test clock runs through four
-        // times faster than real time, and the section then gets no picture. Open the
-        // section again until the running source has a frame; the size is what is
-        // checked, not how fast the source starts. `LIMIT` bounds the wait.
-        let deadline = std::time::Instant::now() + LIMIT;
-        let (picture, known) = loop {
-            assert!(std::time::Instant::now() < deadline, "no picture");
-            host.send(Command::OpenSourceSettings(id, false));
-            let mut known = (0, 0);
-            let picture = next(&rx, &clock, |u| match u {
-                Update::SourceSettings(view) if view.id == id => {
-                    known = (view.pic_w, view.pic_h);
-                    None
-                }
-                Update::TargetListed {
-                    id: got,
-                    size: Some((w, h)),
-                    ..
-                } if *got == id && known.0 == 0 => {
-                    known = (*w, *h);
-                    None
-                }
-                Update::RegionPreview {
-                    id: got, picture, ..
-                } if *got == id => Some(picture.clone()),
-                _ => None,
-            });
-            if let Some(picture) = picture {
-                break (picture, known);
-            }
-        };
-        assert!(
-            picture.width() < 1280,
-            "the picture was not scaled: the test proves nothing"
-        );
-        assert_eq!(known, (1280, 720), "named: {named}");
-        drop(host);
-        while rx.recv_timeout(LIMIT).is_ok() {}
+    check_studio_grab_size(true);
+}
+
+/// The same for a display that names no adapter or target: no adapter grab at all.
+#[test]
+fn the_studio_grab_of_an_unnamed_display_tells_the_real_capture_size() {
+    check_studio_grab_size(false);
+}
+
+/// Opens Source settings of `id` and waits for its Region picture: the settings view's
+/// capture width and the size of a `TargetListed` sent for it, in that order.
+fn open_sizes(
+    host: &StudioHost,
+    rx: &Receiver<Update>,
+    clock: &TestClock,
+    id: SourceId,
+) -> (u32, Option<(u32, u32)>) {
+    host.send(Command::OpenSourceSettings(id, false));
+    let (mut pic_w, mut listed) = (0, None);
+    next(rx, clock, |u| match u {
+        Update::SourceSettings(view) if view.id == id => {
+            pic_w = view.pic_w;
+            None
+        }
+        Update::TargetListed { id: got, size, .. } if *got == id && size.is_some() => {
+            listed = *size;
+            None
+        }
+        Update::RegionPreview { id: got, .. } if *got == id => Some(()),
+        _ => None,
+    });
+    (pic_w, listed)
+}
+
+/// The adapter's own grab of a display whose capture size the host already knows from
+/// a frame still tells the section that size before the scaled picture (owner,
+/// 2026-12-13, Windows): the size went out only while no frame had told it, so a
+/// section whose settings view came before the size took the 960-pixel grab as the
+/// capture size and cropped at the wrong scale.
+#[test]
+fn the_adapter_grab_tells_a_known_capture_size_before_the_picture() {
+    let Some((host, rx, clock, id)) = with_display(TestCaptureFactory::new(), true) else {
+        return;
+    };
+    let target = crate::listed(&host, &rx, SourceKind::Screen)
+        .into_iter()
+        .next()
+        .expect("a display is listed");
+    let named = |on: bool| -> std::collections::BTreeMap<String, serde_json::Value> {
+        [
+            ("adapter", on.then(|| serde_json::json!(target.adapter))),
+            ("target", on.then(|| serde_json::json!(target.target))),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.unwrap_or(serde_json::Value::Null)))
+        .into()
+    };
+    // Unnamed, the section's picture comes from the running source, whose frame tells
+    // the host the capture size.
+    host.send(crate::set_settings(id, named(false), 0));
+    let deadline = std::time::Instant::now() + LIMIT;
+    while open_sizes(&host, &rx, &clock, id).0 == 0 {
+        assert!(std::time::Instant::now() < deadline, "no size from a frame");
     }
+    // Named again: the adapter grabs, and the host knows the size already.
+    host.send(crate::set_settings(id, named(true), 1));
+    let (_, listed) = open_sizes(&host, &rx, &clock, id);
+    assert_eq!(listed, Some((1280, 720)), "the capture size came first");
+    drop(host);
+    while rx.recv_timeout(LIMIT).is_ok() {}
 }
 
 /// An application on a desktop the OS does not draw now (ADR-0212, owner decision

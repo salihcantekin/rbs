@@ -1,6 +1,6 @@
 //! Milliseconds per picture of the Media Foundation live H.264 decoder at 1080p30,
 //! for PR notes: `cargo run --release -p rbs-codec-mf --features testing --example
-//! decode_bench`. Encodes a 1080p Baseline clip at start (Microsoft's H.264 encoder),
+//! mf_live_decode_bench`. Encodes a 1080p Baseline clip at start (Microsoft's H.264 encoder),
 //! then times `submit` + `drain` per packet, for system-memory output and for native
 //! output on the first DXGI adapter. Windows only.
 
