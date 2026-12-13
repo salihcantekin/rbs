@@ -265,8 +265,15 @@ fn the_studio_grab_fallback_tells_the_section_the_real_capture_size() {
         // source has a frame; the size is what is checked, not how fast the source
         // starts. `LIMIT` bounds the wait.
         let deadline = std::time::Instant::now() + 2 * LIMIT;
+        let mut tries = 0;
         let (picture, known) = loop {
-            assert!(std::time::Instant::now() < deadline, "no picture");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no picture after {tries} tries (named: {named}); the host's region log:\n{}\ncapture log:\n{}",
+                crate::watch::log_lines_with("region preview", 12),
+                crate::watch::log_lines_with(" capture ", 20)
+            );
+            tries += 1;
             host.send(Command::OpenSourceSettings(id, false));
             let mut known = (0, 0);
             let picture = next_at_real_time(&rx, &clock, |u| match u {
@@ -301,9 +308,6 @@ fn the_studio_grab_fallback_tells_the_section_the_real_capture_size() {
     }
 }
 
-/// An application on a desktop the OS does not draw now (ADR-0212, owner decision
-/// 2026-12-03): Source settings says so and offers to show it, and the user's "Show
-/// it and take a picture" grabs through `region_grab_shown`, never on its own.
 /// Opens Source settings of `id` and waits for its Region picture: the settings view's
 /// capture width and the size of a `TargetListed` sent for it, in that order.
 fn open_sizes(
@@ -366,6 +370,9 @@ fn the_adapter_grab_tells_a_known_capture_size_before_the_picture() {
     while rx.recv_timeout(LIMIT).is_ok() {}
 }
 
+/// An application on a desktop the OS does not draw now (ADR-0212, owner decision
+/// 2026-12-03): Source settings says so and offers to show it, and the user's "Show
+/// it and take a picture" grabs through `region_grab_shown`, never on its own.
 #[test]
 fn a_hidden_application_is_shown_for_its_picture_only_when_asked() {
     let factory = Arc::new(TestCaptureFactory::new().with_app_full_screen_elsewhere());
