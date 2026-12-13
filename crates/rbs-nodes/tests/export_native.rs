@@ -154,7 +154,11 @@ impl Node<GpuRuntime> for Sink {
 }
 
 fn gpu() -> Option<Arc<GpuContext>> {
-    match GpuContext::new(&GpuRequest::default()) {
+    // CPU adapters count: CI runners have WARP (Windows) and no hardware GPU.
+    match GpuContext::new(&GpuRequest {
+        allow_software: true,
+        ..GpuRequest::default()
+    }) {
         Ok(ctx) => Some(Arc::new(ctx)),
         Err(GpuError::NoAdapter) => {
             assert!(

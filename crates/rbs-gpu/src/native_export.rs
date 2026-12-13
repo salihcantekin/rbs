@@ -6,8 +6,8 @@
 //! gives a native exporter the same calls: it keeps the exports and repeat entries in
 //! the order queued and hands frames out like the readback does, so the node's rules
 //! keep their meaning in native mode. The queue logic is platform-neutral and tested
-//! without a GPU; [`NativeDownload`] (macOS and Windows) joins it to the platform's
-//! exporter ([`PlatformExporter`]).
+//! without a GPU; `NativeDownload` (macOS and Windows) joins it to the platform's
+//! exporter (`PlatformExporter`).
 //!
 //! Hot path: no call allocates. The entry ring is sized once.
 
@@ -35,8 +35,8 @@ pub struct ExportStats {
 }
 
 /// The exporter of this platform's render API (ADR-0147 decision 6): IOSurfaces on
-/// macOS ([`crate::export::SurfaceExporter`]), shared D3D12 buffers on Windows
-/// ([`crate::export_d3d12::D3dBufferExporter`]). Both have the same calls.
+/// macOS (`crate::export::SurfaceExporter`), shared D3D12 buffers on Windows
+/// (`crate::export_d3d12::D3dBufferExporter`). Both have the same calls.
 #[cfg(target_vendor = "apple")]
 pub type PlatformExporter = crate::export::SurfaceExporter;
 /// The exporter of this platform's render API (ADR-0147 decision 6).

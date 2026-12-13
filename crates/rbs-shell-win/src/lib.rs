@@ -1,4 +1,4 @@
-//! The Windows platform shell adapter (ADR-0222): [`WinShell`] implements
+//! The Windows platform shell adapter (ADR-0222): `WinShell` implements
 //! `rbs_shell::PlatformShell` through Win32. It holds what `rbs-app/src/win` held:
 //! keeping RBS running without a window (ADR-0056: the tray icon and the named event a
 //! second launch signals, ADR-0181), the toolbar row as the title bar (ADR-0071), windows

@@ -1,0 +1,4 @@
+# Every text file is checked out with LF line endings on every platform, Windows
+# included: golden files, kept fixtures and generated text are compared byte for byte,
+# and Git for Windows would otherwise turn them into CRLF on checkout.
+* text=auto eol=lf

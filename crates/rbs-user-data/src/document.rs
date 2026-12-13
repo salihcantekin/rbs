@@ -592,11 +592,11 @@ pub fn write<T: Document>(path: &Path, document: &T, name: Option<&str>) -> Resu
     write_known(path, document, name, &mut Written::default())
 }
 
-/// [`write`] for the one writer that keeps a [`Written`]: a file that still holds the
+/// [`write()`] for the one writer that keeps a [`Written`]: a file that still holds the
 /// bytes this writer last wrote there is not parsed again (audit F-09). Rendering is
 /// deterministic and only a valid document of this build is rendered, so such a file
 /// loads; a file changed since, by hand or by another program, is checked as
-/// [`write`] checks it.
+/// [`write()`] checks it.
 pub fn write_known<T: Document>(
     path: &Path,
     document: &T,

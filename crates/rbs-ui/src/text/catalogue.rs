@@ -1,6 +1,6 @@
 //! The table of every message, one module per area (ADR-0215 decision 2).
 //!
-//! Each line of a [`messages!`] block declares one message:
+//! Each line of a `messages!` block declares one message:
 //!
 //! ```text
 //! /// When it is shown.
