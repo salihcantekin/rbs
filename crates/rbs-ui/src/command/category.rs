@@ -2,7 +2,7 @@
 //! lists.
 
 /// What a command is about, for filtering long command lists (Settings › Shortcuts).
-/// Unlike [`Menu`], it follows the thing a command acts on: output profiles and scene
+/// Unlike `Menu`, it follows the thing a command acts on: output profiles and scene
 /// collections are under File in the menu bar, but have a category of their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Category {

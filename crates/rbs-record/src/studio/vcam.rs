@@ -132,7 +132,7 @@ impl Studio {
     /// Starts sending the program to a virtual camera (ADR-0066 decision 6): opens a
     /// session of `factory` for `settings` on this (the control) thread, then adds a
     /// [`VirtualCameraNode`] on [`RENDER`] after the program compositor and applies. It
-    /// is not one of the [`MAX_OUTPUTS`] outputs and touches none of them. Fails with
+    /// is not one of the `MAX_OUTPUTS` outputs and touches none of them. Fails with
     /// `InvalidConfig` while the camera already sends; an engine or graph refusal is
     /// `Os { code: 0, .. }`, and nothing of the camera stays.
     pub fn start_virtual_camera(

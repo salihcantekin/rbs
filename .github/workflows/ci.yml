@@ -1,21 +1,29 @@
 name: CI
 
-# The PR check: every pull request and every push to main. Public repositories get
+# The PR check: every pull request, every push to main and a nightly run on main. Public repositories get
 # free minutes on standard runners (owner, 2026-12-12: CI on in the public repository).
 # Every job is skipped while the repository is private.
 on:
   pull_request:
   push:
     branches: [main]
+  # Nightly on main (owner, 2026-12-13: reds must not come back unnoticed): the same
+  # jobs, so a test that fails only now and then, or a runner image change, shows up
+  # the next morning instead of in an unrelated pull request.
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older run; runs on main are never cancelled.
+# A new push cancels the older run of the same pull request or branch, main included:
+# with several direct pushes to main, each started a full run (about an hour cold on
+# three systems) and four ran side by side. The newest run checks everything the older
+# ones would have, and it is the one that saves main's cache.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -72,8 +80,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # A hung test is killed by nextest after 60 s; this bounds everything else.
-    timeout-minutes: 60
+    # A hung test is killed by nextest after 60 s; this bounds everything else. A cold
+    # cache on macOS (tests, clippy and both doc builds on one runner) took over 60.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,6 +101,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Save even when a test or lint failed: the build itself is what the next
+          # run needs, and an unsaved cache makes every run start cold (45+ minutes).
+          cache-on-failure: true
       # Link with the toolchain's rust-lld instead of MSVC link.exe: dozens of test
       # binaries are linked per run and link.exe is the slowest step on Windows. Set
       # after the cache step so the cache key stays the same (only links change; the
@@ -153,13 +165,16 @@ jobs:
           RBS_REQUIRE_PIPEWIRE: ${{ runner.os == 'Linux' && '1' || '' }}
           RBS_REQUIRE_VIDEOTOOLBOX: ${{ runner.os == 'macOS' && '1' || '' }}
       # The slow tier: `#[ignore = "slow: ..."]` tests named `slow_*`. Other ignored tests
-      # (child-process helpers, tool-dependent `ffmpeg_interop`) are not selected.
+      # (child-process helpers, tool-dependent `ffmpeg_interop`) are not selected, nor
+      # slow tests that need what no runner has: the ffmpeg tool (`mov_ffmpeg_interop`)
+      # and ONNX Runtime with the person models (`rbs-segment-ort` `real`). Their file
+      # headers say how to run them by hand.
       - if: env.RBS_CODE == 'true'
         name: slow tests
         shell: bash
         run: >-
           cargo nextest run --workspace --profile ci --run-ignored only --no-tests=pass
-          -E 'test(/^slow_/)'
+          -E 'test(/^slow_/) - binary(mov_ffmpeg_interop) - (package(rbs-segment-ort) & binary(real))'
         env:
           RBS_REQUIRE_GPU: "1"
           RBS_REQUIRE_D3D12: ${{ runner.os == 'Windows' && '1' || '' }}
@@ -216,6 +231,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Save even when a test or lint failed: the build itself is what the next
+          # run needs, and an unsaved cache makes every run start cold (45+ minutes).
+          cache-on-failure: true
       # The same .deb cache as the test job, which is the one that saves it; only the
       # build's headers and libraries are installed here.
       # Keyed by runner image and package list, so each new image starts a fresh cache.

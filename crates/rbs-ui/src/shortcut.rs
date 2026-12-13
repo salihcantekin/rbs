@@ -1296,6 +1296,10 @@ mod tests {
         assert_eq!(chords.len(), n, "two defaults share a chord");
         for (id, ch, scope) in &d {
             for p in PLATFORMS {
+                // macOS-only defaults (the window keys) are checked on macOS only.
+                if !defaults_on(p).iter().any(|(i, c, _)| i == id && c == ch) {
+                    continue;
+                }
                 assert!(ch.reserved(p).is_none(), "{id} {ch} reserved on {p:?}");
                 assert!(
                     ch.app_problem(p).is_none(),

@@ -1,7 +1,7 @@
 //! Mach port and message helpers (macOS).
 //!
 //! Shared by the cross-process preview (ADR-0028, `rbs-gpu` `share`) and the browser
-//! surface handover (ADR-0167, [`browser`]), so both sides of each protocol use one
+//! surface handover (ADR-0167, `browser`), so both sides of each protocol use one
 //! copy of the port calls. The crate has no dependency beyond `mach2` and builds
 //! empty on other systems.
 //!

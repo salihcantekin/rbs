@@ -1,7 +1,7 @@
 //! `audio.levels` for the control API (control-api spec) and the levels automation
 //! rules read (ADR-0200 decision 8).
 //!
-//! The studio's control thread publishes the [`LevelMeter`](rbs_audio::LevelMeter) of
+//! The studio's control thread publishes the [`LevelMeter`] of
 //! each running audio source. The API thread samples them only while a client is
 //! subscribed, the automation thread only while an `audio-level` rule needs them, and
 //! neither takes the peaks the Mixer is reading. `LevelMeter::observe` resets its
@@ -74,7 +74,7 @@ impl LevelFeed {
     }
 
     /// Each source's levels since `reader`'s last read; `None` when no source is
-    /// listed or the list is being replaced. Silence is [`SILENCE_DB`].
+    /// listed or the list is being replaced. Silence is `SILENCE_DB`.
     pub fn read(&self, reader: LevelReader) -> Option<Vec<SourceLevels>> {
         let guard = match self.slots.try_read() {
             Ok(guard) => guard,

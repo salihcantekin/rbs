@@ -352,7 +352,7 @@ impl MappingCell {
 
     /// The newest published mapping (any thread; real-time). `None` when none was
     /// published, the last publish was `None`, or a publish kept the read from a
-    /// stable copy [`CELL_READ_TRIES`] times in a row.
+    /// stable copy `CELL_READ_TRIES` times in a row.
     pub fn get(&self) -> Option<PictureMapping> {
         let inner = &*self.inner;
         for _ in 0..CELL_READ_TRIES {
@@ -515,11 +515,18 @@ mod tests {
         // stops after enough stable reads, the writer when told.
         let cell = MappingCell::new();
         let stop = Arc::new(AtomicBool::new(false));
+        // Stable reads so far. The writer stays at most 64 publishes ahead of them, so
+        // a busy runner with few cores cannot starve the reader into giving up.
+        let reads = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let writer = {
-            let (cell, stop) = (cell.clone(), Arc::clone(&stop));
+            let (cell, stop, reads) = (cell.clone(), Arc::clone(&stop), Arc::clone(&reads));
             std::thread::spawn(move || {
                 let mut n = 1u64;
                 while !stop.load(Ordering::Acquire) {
+                    if n > reads.load(Ordering::Acquire) + 64 {
+                        std::thread::yield_now();
+                        continue;
+                    }
                     #[allow(clippy::cast_precision_loss)]
                     let f = n as f64;
                     cell.publish(Some(PictureMapping::new(
@@ -551,6 +558,7 @@ mod tests {
                 assert!(t >= last, "went back from {last} to {t}");
                 last = t;
                 seen += 1;
+                reads.fetch_add(1, Ordering::Release);
             }
             std::thread::yield_now();
         }
