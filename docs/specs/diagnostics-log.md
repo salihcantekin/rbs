@@ -133,7 +133,7 @@ Default filter: `Info` for every area except `Lib` (`Warn`).
 | `gpu` | device lost | software adapter in use | adapter and backend chosen | surface and format details |
 | `capture`, `audio` | a device failed to open or vanished | a format fallback | device opened or closed, format chosen | formats offered, negotiation |
 | `encode`, `record`, `stream` | a recording or stream failed to start or stopped on an error | encoder fallback, a live decoder falling back to system memory, reconnect attempt, frames dropped in the last 5 s | start and stop with encoder, size, rate and bitrate; reconnected | candidates tried, keyframe and pause events |
-| `browser` | the helper crashed | GPU path fell back to shared memory | helper started and exited (exit code) | page host and path (Debug), IPC message kinds (Trace) |
+| `browser` | the helper crashed or could not start | GPU path fell back to shared memory; a page cannot start (browser engine or helper missing); a started page has shown no picture after 15 s | helper started and exited (exit code) | page host and path (Debug), IPC message kinds (Trace) |
 | `remote` | the server could not start | a refused connection or token | client connected and left (address with its last part hidden); a guest worker's once-a-minute drop and late-picture summary, only in a minute with some (`guest-source.md`) | each request (Trace) |
 | `addons`, `plugin`, `userdata` | install, load or import failed | a newer file kept read only | installed, imported, exported | file details |
 | `automation` | (none) | an action refused or failed; paused by the action limit, with the rule ids | (none) | a rule ran, by id (ADR-0200 decision 12) |

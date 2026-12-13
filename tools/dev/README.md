@@ -55,7 +55,9 @@ link step is the only whole-program cost. `build.sh --fast` also makes `RBS.app`
 builds the browser runner with the same profile; `run.sh --fast` / `run.ps1 -Fast` run it.
 The Slint UI crates (`rbs-app-ui`, `-base`, `-main`, `-settings`, `-dialogs`) build at
 opt-level 1 in `devrel`: their generated code is the longest part of the build and runs only
-on the UI thread. Idle CPU and other numbers therefore come from `--release` too.
+on the UI thread. Idle CPU and other numbers therefore come from `--release` too. In `release` those crates and `rbs-app` use 16 codegen units and the UI crates build
+for size (opt-level "s"), so the distribution build does not spend an hour on one core; every
+other crate keeps opt-level 3 and one codegen unit.
 
 Measured on SC-PC (Windows, RTX 4090, `-Fast -NoBrowser`): cold build 7 min 49 s and 4.5 GB in
 `target/devrel`; a one-line change in `rbs-core` or in `rbs-app` rebuilds in about 70 s (release:

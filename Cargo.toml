@@ -52,6 +52,34 @@ lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
 
+# Release builds take the longest in a few very large crates that hold no hot path
+# (docs/architecture/hot-paths.md): the Slint UI crates (about 62 MB of generated Rust,
+# ADR-0138) and the `rbs-app` composition root. At one codegen unit each, their
+# optimisation and thin LTO run on one core: on the GitHub macOS Intel runner the
+# 0.1.0-beta.1 build took 99 minutes, 71 of them in the final `rbs-app` step. Sixteen
+# units let those steps use every core. The UI crates also build for size
+# (opt-level "s", perf audit 2026-11 devloop D-01 and D-11): their code runs property
+# bindings on the UI thread, and it is most of the binary. Every other crate, the hot
+# paths included, keeps opt-level 3 and one codegen unit, so hot-path measurements on
+# release are unchanged (CLAUDE.md rule 12).
+[profile.release.package.rbs-app]
+codegen-units = 16
+[profile.release.package.rbs-app-ui]
+codegen-units = 16
+opt-level = "s"
+[profile.release.package.rbs-app-ui-base]
+codegen-units = 16
+opt-level = "s"
+[profile.release.package.rbs-app-ui-main]
+codegen-units = 16
+opt-level = "s"
+[profile.release.package.rbs-app-ui-settings]
+codegen-units = 16
+opt-level = "s"
+[profile.release.package.rbs-app-ui-dialogs]
+codegen-units = 16
+opt-level = "s"
+
 # Device test builds (Mac, SC-PC): `tools/dev/build.sh --fast` / `build.ps1 -Fast`.
 # Optimised like release (opt-level 3, same code on the hot paths inside a crate) but
 # built for turnaround: parallel code generation, no cross-crate LTO and incremental
@@ -69,8 +97,8 @@ debug = false
 # 2026-12-04). The generated code runs property bindings on the UI thread, never on a hot
 # path (docs/architecture/hot-paths.md), so opt-level 1 keeps it fast enough to try out.
 # `rbs-app-ui-probes` and `-single` are test and live-preview builds only and stay as they
-# are. Release builds keep opt-level 3 everywhere. Measure with `--timings` at the next
-# device build.
+# are. Release builds build them for size (`profile.release.package` above). Measure
+# with `--timings` at the next device build.
 [profile.devrel.package.rbs-app-ui]
 opt-level = 1
 [profile.devrel.package.rbs-app-ui-base]

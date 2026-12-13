@@ -684,6 +684,12 @@ pub const HIDDEN_SOUND_DRAIN: Duration = Duration::from_millis(100);
 /// second, as for a page painting once per second.
 pub const HIDDEN_POLL: Duration = Duration::from_millis(500);
 
+/// How long a started page may show no picture before the supervisor writes one Warn
+/// line (diagnostics log spec, `browser` row): a helper that runs but never paints,
+/// such as an engine that cannot draw on this machine, otherwise leaves no trace at
+/// the default level. Once per start.
+pub const NO_PICTURE_WARN: Duration = Duration::from_secs(15);
+
 impl Supervisor {
     /// Moves `child` onto a new supervisor thread.
     pub fn start(
@@ -743,6 +749,7 @@ impl Supervisor {
                 // A control thread, not a real-time one (ADR-0055).
                 rbs_crash::report_panics_on_this_thread();
                 let mut last_rung = None;
+                let mut blank = Some(Instant::now());
                 while !stop_flag.load(Ordering::Acquire) {
                     // Before the reads: a publish after this rings again.
                     child.rearm_bell();
@@ -775,6 +782,7 @@ impl Supervisor {
                             None => None,
                         };
                         if let Some(p) = picture {
+                            blank = None;
                             publish(
                                 &mut child.frame,
                                 child.ring.width(),
@@ -802,6 +810,7 @@ impl Supervisor {
                         // spare buffer waiting for the next section copy.
                         let again = republish_flag.swap(false, Ordering::AcqRel);
                         if fresh || (again && child.width > 0 && child.height > 0) {
+                            blank = None;
                             publish(
                                 &mut child.frame,
                                 child.width,
@@ -810,6 +819,14 @@ impl Supervisor {
                                 PagePicture::Bytes { fresh },
                             );
                         }
+                    }
+                    if blank.is_some_and(|since| since.elapsed() >= NO_PICTURE_WARN) {
+                        blank = None;
+                        rbs_core::warn!(
+                            Area::Browser,
+                            "a browser page has shown no picture {} s after its helper started",
+                            NO_PICTURE_WARN.as_secs()
+                        );
                     }
                     if !child.process_alive() || !child.check_heartbeat(Instant::now()) {
                         let cause = child.exit_cause();
