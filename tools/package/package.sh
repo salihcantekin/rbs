@@ -50,6 +50,12 @@ label=${label:-$platform-$arch}
 name=RBS-$version-$label
 bin=$target/release
 
+# The oldest macOS the app runs on (Info.plist LSMinimumSystemVersion, macos-bundle.sh).
+# Without it an Intel build made on Apple silicon targeted 10.12 and crashed at start
+# (no LC_RPATH, missing @rpath/libswiftCoreMedia.dylib; beta.2, 2026-12-13).
+if [ "$platform" = macos ]; then
+    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
+fi
 if [ "$build" = 1 ]; then
     "$root/tools/dev/build.sh" --release --no-guests
 fi
@@ -89,7 +95,9 @@ printf '%s\n' "$version" > "$stage/VERSION.txt"
 (
     cd "$out"
     if [ "$platform" = macos ]; then
-        ditto -c -k --keepParent "$name" "$name.zip"
+        # No AppleDouble `._*` entries (--norsrc, COPYFILE_DISABLE): plain `unzip` turns
+        # them into files inside RBS.app, which breaks its signature (beta.2, 2026-12-13).
+        COPYFILE_DISABLE=1 ditto -c -k --norsrc --keepParent "$name" "$name.zip"
     else
         zip -qr -X "$name.zip" "$name"
     fi
