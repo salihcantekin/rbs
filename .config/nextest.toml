@@ -55,9 +55,10 @@ test-group = 'gpu'
 # Real-time tests measure delays over real sockets and threads with limits a loaded
 # machine misses: `rbs-peer-str0m` `slow_pictures_at_12_mbit_keep_up_with_the_sound` saw
 # its sound 140 ms behind (limit 100 ms) while the fuzz and replay tests filled the four
-# CI cores. They run alone; the limits stay.
+# CI cores. `rbs-audio-io-pipewire` `slow_passes_conformance` dropped one block of a
+# real-time PipeWire stream (-1000 ppm case) the same way. They run alone; the limits stay.
 [[profile.default.overrides]]
-filter = 'package(rbs-peer-str0m) & binary(slow_pacing)'
+filter = '(package(rbs-peer-str0m) & binary(slow_pacing)) | (package(rbs-audio-io-pipewire) & test(/^slow_/))'
 threads-required = 'num-cpus'
 
 [profile.default]
