@@ -42,7 +42,7 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -65,7 +65,7 @@ jobs:
     name: dependency bans and licenses
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check bans licenses
@@ -86,7 +86,7 @@ jobs:
     # cache on macOS (tests, clippy and both doc builds on one runner) took over 60.
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 2
       # Documentation-only pull requests skip every step below (RBS_CODE=false).
@@ -125,7 +125,7 @@ jobs:
         run: echo "key=apt-${{ runner.os }}-$ImageOS-$ImageVersion-${{ hashFiles('.github/scripts/apt-install.sh') }}" >> "$GITHUB_OUTPUT"
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true'
         id: apt-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}
@@ -135,7 +135,7 @@ jobs:
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true'
         run: bash .github/scripts/apt-install.sh ~/apt-archives
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true' && github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
@@ -225,7 +225,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 2
       - name: what changed
@@ -250,7 +250,7 @@ jobs:
         id: apt-key
         run: echo "key=apt-${{ runner.os }}-$ImageOS-$ImageVersion-${{ hashFiles('.github/scripts/apt-install.sh') }}" >> "$GITHUB_OUTPUT"
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}
