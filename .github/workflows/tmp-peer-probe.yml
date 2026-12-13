@@ -13,6 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p rbs-peer-str0m --test zz_probe -- --ignored --nocapture
-      - run: cargo test -p rbs-peer-str0m --test slow_local -- --ignored --nocapture
-        continue-on-error: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - shell: bash
+        run: |
+          for i in 1 2 3 4 5 6; do
+            cargo nextest run -p rbs-peer-str0m --run-ignored only -E 'test(/^slow_/)' --no-fail-fast --no-capture 2>&1 | grep -a "PASS\|FAIL\|left:\|right:\|ports a\|answer\|numbers" || true
+            echo "=== round $i done"
+          done
