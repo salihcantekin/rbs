@@ -6,6 +6,22 @@ A section is written when a release is made; the release workflow copies it into
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12
+
+Fixes for the first beta. Same systems and downloads as 0.1.0-beta.1.
+
+### Fixed
+
+- Browser pages load after switching to a scene collection that has them, on the first start, without restarting RBS.
+- The noise gate's meter no longer draws over another source.
+- Visible area learns the real capture size the first time it is turned on for a display, so the first save crops at the right scale.
+- Background removal keeps a still picture's matte after the picture's aspect ratio changes.
+- Arrow shapes draw on Windows machines that use software rendering.
+
+### Changed
+
+- Build and CI warnings cleaned up; pull request checks run faster.
+
 ## [0.1.0-beta.1] - 2026-12
 
 The first public beta, for Windows 10/11 (x64) and macOS 13 or later (Apple silicon; Intel builds are provided but untested). Downloads are not code-signed yet.
