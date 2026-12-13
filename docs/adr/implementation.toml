@@ -479,3 +479,5 @@
 "0244" = "partial: device check owed (docs/ui/owner-checks.md); built 2026-12-12 d1-d10, protocol 1.147"
 # Download builds compile the guest feature off
 "0245" = "done"
+# Device sends: play a bus, minus chosen sources, on a playback device
+"0246" = "not started"
