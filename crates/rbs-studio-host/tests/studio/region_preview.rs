@@ -304,6 +304,68 @@ fn the_studio_grab_fallback_tells_the_section_the_real_capture_size() {
 /// An application on a desktop the OS does not draw now (ADR-0212, owner decision
 /// 2026-12-03): Source settings says so and offers to show it, and the user's "Show
 /// it and take a picture" grabs through `region_grab_shown`, never on its own.
+/// Opens Source settings of `id` and waits for its Region picture: the settings view's
+/// capture width and the size of a `TargetListed` sent for it, in that order.
+fn open_sizes(
+    host: &StudioHost,
+    rx: &Receiver<Update>,
+    clock: &TestClock,
+    id: SourceId,
+) -> (u32, Option<(u32, u32)>) {
+    host.send(Command::OpenSourceSettings(id, false));
+    let (mut pic_w, mut listed) = (0, None);
+    next(rx, clock, |u| match u {
+        Update::SourceSettings(view) if view.id == id => {
+            pic_w = view.pic_w;
+            None
+        }
+        Update::TargetListed { id: got, size, .. } if *got == id && size.is_some() => {
+            listed = *size;
+            None
+        }
+        Update::RegionPreview { id: got, .. } if *got == id => Some(()),
+        _ => None,
+    });
+    (pic_w, listed)
+}
+
+/// The adapter's own grab of a display whose capture size the host already knows from
+/// a frame still tells the section that size before the scaled picture (owner,
+/// 2026-12-13, Windows): the size went out only while no frame had told it, so a
+/// section whose settings view came before the size took the 960-pixel grab as the
+/// capture size and cropped at the wrong scale.
+#[test]
+fn the_adapter_grab_tells_a_known_capture_size_before_the_picture() {
+    let Some((host, rx, clock, id)) = with_display(TestCaptureFactory::new(), true) else {
+        return;
+    };
+    let target = crate::listed(&host, &rx, SourceKind::Screen)
+        .into_iter()
+        .next()
+        .expect("a display is listed");
+    let named = |on: bool| -> std::collections::BTreeMap<String, serde_json::Value> {
+        [
+            ("adapter", on.then(|| serde_json::json!(target.adapter))),
+            ("target", on.then(|| serde_json::json!(target.target))),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.unwrap_or(serde_json::Value::Null)))
+        .into()
+    };
+    // Unnamed, the section's picture comes from the running source, whose frame tells
+    // the host the capture size.
+    host.send(crate::set_settings(id, named(false), 0));
+    let deadline = std::time::Instant::now() + LIMIT;
+    while open_sizes(&host, &rx, &clock, id).0 == 0 {
+        assert!(std::time::Instant::now() < deadline, "no size from a frame");
+    }
+    // Named again: the adapter grabs, and the host knows the size already.
+    host.send(crate::set_settings(id, named(true), 1));
+    let (_, listed) = open_sizes(&host, &rx, &clock, id);
+    assert_eq!(listed, Some((1280, 720)), "the capture size came first");
+    drop(host);
+    while rx.recv_timeout(LIMIT).is_ok() {}
+}
+
 #[test]
 fn a_hidden_application_is_shown_for_its_picture_only_when_asked() {
     let factory = Arc::new(TestCaptureFactory::new().with_app_full_screen_elsewhere());

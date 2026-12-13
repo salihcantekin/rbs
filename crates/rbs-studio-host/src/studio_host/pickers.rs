@@ -401,8 +401,11 @@ impl Host {
         size: Option<(u32, u32)>,
         notify: &dyn Fn(Update),
     ) {
-        // A size only while no frame told the real one.
-        let size = size.filter(|_| !self.sizes.contains_key(&id));
+        // The capture's size goes before the picture, which is scaled: the settings
+        // view may have been sent before a frame told it (the window keeps a size
+        // it already knows). The listing counts only while no frame did.
+        let size = self.sizes.get(&id).copied().or(size);
+        let size = size.or_else(|| self.studio.picture_size(id));
         if hidden || size.is_some() {
             notify(Update::TargetListed { id, hidden, size });
         }
