@@ -581,7 +581,12 @@ fn a_collection_switched_in_with_a_browser_source_finds_the_installed_engine() {
     // The next run starts with no browser source: the slot stays empty.
     let trees = Arc::new(EngineTrees::default());
     let (host, updates) = spawn(Arc::clone(&trees), None, gpu);
-    let slot = trees.slot.lock().unwrap().clone().expect("the tree is made");
+    let slot = trees
+        .slot
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the tree is made");
     assert!(slot.get().is_none(), "no browser source, nothing resolved");
     host.send(Command::SwitchCollection {
         seq: 1,
@@ -593,7 +598,10 @@ fn a_collection_switched_in_with_a_browser_source_finds_the_installed_engine() {
         Update::Failed(e) => panic!("{e}"),
         _ => None,
     });
-    assert!(slot.get().is_some(), "the switch found the installed engine");
+    assert!(
+        slot.get().is_some(),
+        "the switch found the installed engine"
+    );
     drop(host);
     let _ = std::fs::remove_dir_all(&root);
 }
