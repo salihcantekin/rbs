@@ -1,7 +1,7 @@
 //! Document fields (ADR-0200 decision 12; owner, 2026-12-03: every source's settings
 //! will go through `rbs-params`).
 //!
-//! [`Values`] is built for the real-time path: fixed size, `Copy`, no allocation. Settings that live in a file or arrive in a control API call (automation
+//! `Values` is built for the real-time path: fixed size, `Copy`, no allocation. Settings that live in a file or arrive in a control API call (automation
 //! triggers and conditions today, source settings later) also need text, whole numbers,
 //! lists of ids, times of day and options the host knows only at run time. A
 //! [`DocField`] describes one such setting; [`parse`] checks what a document or a call

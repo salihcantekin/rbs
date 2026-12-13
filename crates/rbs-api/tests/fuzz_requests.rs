@@ -303,6 +303,47 @@ struct Tally {
 
 /// Runs `per_method` seeds for every method with a schema.
 fn run(schemas: &BTreeMap<String, MethodSchemas>, first_seed: u64, per_method: u64) -> Tally {
+    run_part(schemas, first_seed, per_method, (0, 1))
+}
+
+/// Like `run`, with the methods dealt over one thread per core: each method keeps its
+/// seeds (they follow its place in the whole list), so the slow tier checks the same
+/// requests in a fraction of the time (one thread took over 60 s on the 4-core CI
+/// runners when other slow tests ran beside it, and hit nextest's terminate-after).
+fn run_on_every_core(
+    schemas: &BTreeMap<String, MethodSchemas>,
+    first_seed: u64,
+    per_method: u64,
+) -> Tally {
+    let parts = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|s| {
+        let workers: Vec<_> = (0..parts)
+            .map(|part| s.spawn(move || run_part(schemas, first_seed, per_method, (part, parts))))
+            .collect();
+        let mut all = Tally {
+            decoded: BTreeMap::new(),
+            refused: Vec::new(),
+            gaps: Default::default(),
+        };
+        for worker in workers {
+            let tally = worker.join().unwrap();
+            for (method, count) in tally.decoded {
+                *all.decoded.entry(method).or_default() += count;
+            }
+            all.refused.extend(tally.refused);
+            all.gaps.extend(tally.gaps);
+        }
+        all
+    })
+}
+
+/// The methods whose place `n` in the list gives `n % parts == part`.
+fn run_part(
+    schemas: &BTreeMap<String, MethodSchemas>,
+    first_seed: u64,
+    per_method: u64,
+    (part, parts): (usize, usize),
+) -> Tally {
     let codec = JsonCodec;
     let mut tally = Tally {
         decoded: BTreeMap::new(),
@@ -310,6 +351,9 @@ fn run(schemas: &BTreeMap<String, MethodSchemas>, first_seed: u64, per_method: u
         gaps: Default::default(),
     };
     for (n, (method, pair)) in schemas.iter().enumerate() {
+        if n % parts != part {
+            continue;
+        }
         let validator = jsonschema::validator_for(&pair.input_schema).unwrap();
         let defs = pair.input_schema.get("$defs").and_then(Value::as_object);
         for k in 0..per_method {
@@ -439,7 +483,7 @@ fn envelopes_that_are_not_requests_get_their_json_rpc_error() {
 #[ignore = "slow: about 60 000 generated and damaged requests"]
 fn slow_every_method_reads_what_its_schema_allows_and_survives_damage() {
     let schemas = builtin_schemas().unwrap();
-    let tally = run(&schemas, 50_000_000, 250);
+    let tally = run_on_every_core(&schemas, 50_000_000, 250);
     assert!(
         tally.refused.is_empty(),
         "schema-valid params refused by the reader ({}):\n{}",

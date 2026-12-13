@@ -160,7 +160,7 @@ pub fn ago(now_ms: u64, then_ms: u64) -> String {
     }
 }
 
-/// "When <trigger>, <first action>" and how many more actions follow.
+/// `"When <trigger>, <first action>"` and how many more actions follow.
 pub fn summary(rule: &Map<String, Value>, names: &dyn Names) -> String {
     let when = rule
         .get("trigger")

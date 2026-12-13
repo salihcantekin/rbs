@@ -424,8 +424,13 @@ fn a_canvas_drawn_every_tick_needs_two_textures() {
     }
     assert!(applied, "the download joined the schedule");
     // Live sources: a new picture, so a new draw, every tick; past several low-water
-    // windows of the pool.
-    rig.run(&scene, 600);
+    // windows of the pool. Waiting after each tick completes its readback: the executor
+    // only polls the device, and software adapters (WARP) may leave readbacks pending.
+    for _ in 0..600 {
+        rig.tick();
+        rig.ctx.wait_idle().unwrap();
+    }
+    rig.run(&scene, 0);
     assert!(
         delivered.load(Ordering::Relaxed) > 500,
         "the download read the canvases"

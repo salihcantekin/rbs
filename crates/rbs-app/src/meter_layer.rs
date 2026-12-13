@@ -3,7 +3,7 @@
 //! draws plain values (ADR-0222 decision 6); this module maps the UI's meter views to
 //! them, into buffers it keeps, so an update allocates nothing.
 //!
-//! The mapping is pure and tested on every system; [`MeterBridgeLayer`] exists where
+//! The mapping is pure and tested on every system; `MeterBridgeLayer` exists where
 //! the layer does.
 
 use rbs_gpu::share::{

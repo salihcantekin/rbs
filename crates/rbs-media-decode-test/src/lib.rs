@@ -1,4 +1,4 @@
-//! Fake [`MediaDecoder`](rbs_media_decode::MediaDecoder) (ADR-0108 decision 10).
+//! Fake [`MediaDecoder`] (ADR-0108 decision 10).
 //!
 //! Frames are preloaded in the factory. Neither `open` nor a read touches the file. A
 //! clip with no audio stream reports `has_audio` false; the source still has a sound

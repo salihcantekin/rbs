@@ -45,7 +45,7 @@ pub(crate) fn service_of(d: &Destination) -> Option<&'static Service> {
         .or_else(|| stream_services::by_server(&d.server))
 }
 
-/// The name a row shows: the saved one, the service's, else "Destination <n>".
+/// The name a row shows: the saved one, the service's, else `"Destination <n>"`.
 pub(crate) fn label(d: &Destination) -> String {
     if !d.name.trim().is_empty() {
         return d.name.clone();

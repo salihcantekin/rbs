@@ -3,7 +3,7 @@
 //!
 //! # How events travel
 //!
-//! - [`MacInput::start`] spawns the thread `rbs-input-mac`. It creates a listen-only
+//! - `MacInput::start` spawns the thread `rbs-input-mac`. It creates a listen-only
 //!   `CGEventTap` at session level (`kCGSessionEventTap`, head insert,
 //!   `kCGEventTapOptionListenOnly`) for only the event types the mask needs, adds its
 //!   run-loop source to the thread's run loop and runs that loop. A tap the system
@@ -26,7 +26,7 @@
 //! Input Monitoring even for mouse events: without it the tap is created and receives
 //! nothing, so `start` checks `CGPreflightListenEventAccess` (which never prompts) and
 //! returns `PermissionDenied`. Asking for the permission is the host's job (ADR-0141).
-//! [`MacForeground`] is the foreground watch (ADR-0200 decision 7): an observer of
+//! `MacForeground` is the foreground watch (ADR-0200 decision 7): an observer of
 //! `NSWorkspaceDidActivateApplicationNotification`, delivered on the main thread by
 //! the app's own event loop (no thread or polling of its own).
 //!
