@@ -520,6 +520,12 @@ fn place_one(window: &MainWindow, which: Which) {
                 st.mark = mark;
                 st.dirty = true;
             }
+            if !has_bars {
+                // A layer that drew a gate bar must not keep it: the visuals stay on
+                // screen until the layer is told (another source was selected while
+                // Properties stayed open).
+                st.leave_layer();
+            }
             st.native = st.wanted && has_bars && imp::place(st, window);
             (st.native != was).then(|| (st.native, st.hook.clone()))
         });
@@ -632,6 +638,18 @@ impl State {
         }
     }
 
+    /// No bar is left: takes the bars off the layer and hides it, so nothing stays drawn
+    /// over whatever Slint shows there now. Does nothing while there is no layer.
+    fn leave_layer(&mut self) {
+        #[cfg(any(target_os = "macos", windows))]
+        if self.layer.is_some() {
+            if self.dirty {
+                self.apply();
+            }
+            imp::hide(self);
+        }
+    }
+
     /// Gives a changed layout to the bridge at once (it redraws without Slint).
     fn apply(&mut self) {
         #[cfg(any(target_os = "macos", windows))]
@@ -738,6 +756,13 @@ mod mac {
             apply(st);
         }
         true
+    }
+
+    /// Hides the layer: no bar shows.
+    pub(super) fn hide(st: &mut State) {
+        if let Some(l) = st.layer.as_ref() {
+            l.bridge.set_hidden(true);
+        }
     }
 
     /// Gives the viewport and the bars to the bridge.
@@ -1025,6 +1050,13 @@ mod win {
         true
     }
 
+    /// Hides the layer: no bar shows.
+    pub(super) fn hide(st: &mut State) {
+        if let Some(l) = st.layer.as_ref() {
+            l.bridge.solids.set_hidden(true);
+        }
+    }
+
     /// Gives the viewport and the bars to the bridge.
     pub(super) fn apply(st: &mut State) {
         st.sync_keys();
@@ -1300,6 +1332,37 @@ mod tests {
             Sweep::Idle,
             "nothing while the Mixer is not shown"
         );
+    }
+
+    #[test]
+    fn a_gate_bar_of_another_source_leaves_nothing_for_the_layer_to_draw() {
+        // Another source is selected while Properties stays open: the old gate bar
+        // does not answer the check, the bridge has no bar left, and leaving the layer
+        // (which hides what it drew) must be safe with and without a layer.
+        let mut st = State {
+            wanted: true,
+            ..State::default()
+        };
+        let gate = BarKind::Gate {
+            close: 0.2,
+            open: 0.4,
+            mark: 0.0,
+        };
+        for key in [GATE_INPUT, GATE_REDUCTION] {
+            st.bars.insert(
+                key,
+                Bar {
+                    rect: rect(0.0),
+                    vertical: false,
+                    kind: gate,
+                },
+            );
+        }
+        st.sweep = Sweep::Asking { asked: true };
+        st.end_sweep();
+        assert!(st.bars.is_empty(), "no gate bar answered, so none is left");
+        assert!(st.dirty, "the layer is told to drop them");
+        st.leave_layer();
     }
 
     #[test]
