@@ -1,0 +1,18 @@
+# TEMPORARY: probe of the Windows discovery test; removed before merge.
+name: tmp-peer-probe
+on:
+  pull_request:
+    paths: ['.github/workflows/tmp-peer-probe.yml', 'crates/rbs-peer-str0m/tests/zz_probe.rs']
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p rbs-peer-str0m --test zz_probe -- --ignored --nocapture
+      - run: cargo test -p rbs-peer-str0m --test slow_local -- --ignored --nocapture
+        continue-on-error: true
