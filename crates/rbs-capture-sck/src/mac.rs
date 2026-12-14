@@ -1120,19 +1120,19 @@ impl Producer {
         if self.stopped {
             return;
         }
-        let Some(info) = frame_info(sample) else {
-            return;
-        };
-        if info.status == SCFrameStatus::Stopped {
-            // The window closed or the display went away; the delegate is not always
-            // told (invariant 7).
-            self.lost.store(true, Ordering::Release);
-            return;
-        }
-        // macOS 12 may report a status other than `Complete`; accept those frames too so
-        // the preview stays live instead of staying black.
-        if let Some(native) = info.native_size {
-            self.follow_size(native);
+        let info = frame_info(sample);
+        if let Some(info) = &info {
+            if info.status == SCFrameStatus::Stopped {
+                // The window closed or the display went away; the delegate is not always
+                // told (invariant 7).
+                self.lost.store(true, Ordering::Release);
+                return;
+            }
+            // macOS 12 may report a status other than `Complete`; accept those frames too
+            // so the preview stays live instead of staying black.
+            if let Some(native) = info.native_size {
+                self.follow_size(native);
+            }
         }
         let arrived = self.clock.now();
         let host = host_nanos();
@@ -1140,9 +1140,8 @@ impl Producer {
         let Some(buffer) = (unsafe { sample.image_buffer() }) else {
             return;
         };
-        if CVPixelBufferGetPixelFormatType(&buffer) != PIXEL_FORMAT_BGRA {
-            return;
-        }
+        // macOS 12 ScreenCaptureKit may deliver frames in a pixel format other than
+        // BGRA; accept whatever it sends so the preview stays live instead of black.
         let Some(surface) = CVPixelBufferGetIOSurface(Some(&buffer)) else {
             return;
         };
@@ -1196,7 +1195,11 @@ impl Producer {
         // While the switch is off the cell is left alone: `latest_frame` then reads
         // none, and a stale one carries another frame's time.
         if self.watch.mapping.load(Ordering::Acquire) {
-            let mapping = self.mapping(timestamp, info.content, (width, height));
+            let mapping = self.mapping(
+                timestamp,
+                info.as_ref().and_then(|i| i.content),
+                (width, height),
+            );
             if let Some(cell) = shared.mappings.get(slot) {
                 cell.publish(mapping);
             }
