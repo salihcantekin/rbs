@@ -1,6 +1,6 @@
 # ADR-0247: Record the cursor as a separate track
 
-- Status: Proposed (draft for the owner's questions; not reviewed)
+- Status: Proposed (owner answered the open questions 2026-12-14; independent review owed)
 - Date: 2026-12-14
 - Deciders: Salih (owner)
 - Builds on: ADR-0165 (input port, picture mapping), ADR-0202 (pointer zoom), ADR-0086 (separate files), ADR-0117 (image tracks), ADR-0089 (recording manifest, editor project), ADR-0013 (zero cost when unused), ADR-0162 (extension-ready registries), ADR-0213 (`rbs-params`)
@@ -42,7 +42,7 @@ So the cursor-free screen file already exists (Show the cursor off + Record sepa
 
 ## Decision (proposed)
 
-1. **v1 is option (c), in two phases.** Phase 1: the cursor track (data and shape images) is recorded with the separate screen file. Phase 2: an offline *Render cursor layer* turns it into a transparent video and the editor project gains a lane for it. A cursor drawn live by RBS into the master (so the master keeps a cursor while the separate file is clean) is a later, separate decision (Alternatives).
+1. **v1 is option (c): the data and the cursor layer together** (owner, 2026-12-14: users want the cursor on a second track first). v1 records the cursor track (data and shape images) with the separate screen file (decisions 2 to 6) and ships the offline *Render cursor layer* with its editor lane (decision 7). The cursor layer for an edited timeline (decision 8) is a later step. A cursor drawn live by RBS into the master (so the master keeps a cursor while the separate file is clean) is a later, separate decision (Alternatives).
 
 2. **Where the switch lives.** A display, window or application source that is marked *Record separately* (video) gains one more option, **Record the cursor as data**. It is stored in the source's `record_separately` table as `cursor = true` (scene format bump, `bump-format` skill; written only when true). Turning it on suggests turning *Show the cursor* off for that source, in one sentence, but does not change it: some users want both a cursor in the picture and the data. The cursor track's coordinates are the separate file's pixels, so it is only offered with Record separately (decision 4).
 
@@ -60,15 +60,15 @@ So the cursor-free screen file already exists (Show the cursor off + Record sepa
 
 6. **Cursor shape is an input-port capability.** `rbs-input` gains `input.cursor_shape` and a small cold-path call on the backend, `current_cursor() -> Option<CursorShape { id, image: Rgba8, hot_x, hot_y, scale, name }>`, called only by the writer thread. `rbs-input-win` implements it (decision 3 facts). `rbs-input-mac` implements it only if the spike on macOS 26 shows `NSCursor.currentSystemCursor` still returns the system cursor; otherwise it reports the capability as absent and the track writes `unknown`. No engine code checks the OS (P3).
 
-7. **Phase 2: offline cursor layer and editor lane.** *Render cursor layer* (on a finished recording, and a setting to do it at stop, off by default) reads the cursor file and renders, on a worker thread after the media is closed, a transparent video the size and rate of the track, with the user's style, all as an `rbs-params` schema: cursor size, opacity (0 hides it), path smoothing, hide when still for N seconds, click effect (ring, as the Click rings filter), and use the recorded shapes, a standard arrow, or one chosen cursor image for every shape. Size is applied here around the hot spot, not by scaling the layer in the editor (which would also move the path). Format, decided by a manual import test in Resolve, Premiere and Final Cut before it is announced (as ADR-0089 decision 9 requires for projects): ProRes 4444 through VideoToolbox on macOS; on Windows a PNG image sequence or a lossless codec with alpha in MOV, whichever Resolve and Premiere import with alpha (to be tested; no new encoder dependency without its own decision). `rbs-project` places the cursor layer on the lane directly above its screen track. The renderer is a new crate in the recording model layer (depends on `rbs-core`, `rbs-manifest` and an image or encoder port, never the engine).
+7. **Offline cursor layer and editor lane (v1).** *Render cursor layer* (on a finished recording, and a setting to do it at stop, off by default) reads the cursor file and renders, on a worker thread after the media is closed, a transparent video the size and rate of the track, with the user's style, all as an `rbs-params` schema: cursor size, opacity (0 hides it), path smoothing, hide when still for N seconds, click effect (ring, as the Click rings filter), and use the recorded shapes, a standard arrow, or one chosen cursor image for every shape. Size is applied here around the hot spot, not by scaling the layer in the editor (which would also move the path). Format, decided by a manual import test in Resolve, Premiere and Final Cut before it is announced (as ADR-0089 decision 9 requires for projects): ProRes 4444 through VideoToolbox on macOS; on Windows a PNG image sequence or a lossless codec with alpha in MOV, whichever Resolve and Premiere import with alpha (to be tested; no new encoder dependency without its own decision). `rbs-project` places the cursor layer on the lane directly above its screen track. The renderer is a new crate in the recording model layer (depends on `rbs-core`, `rbs-manifest` and an image or encoder port, never the engine).
 
 8. **Later: a cursor layer for the edited timeline.** Cuts in the editor make the cursor jump between two recorded positions. A later step reads the edited timeline exported from the editor (FCPXML or EDL from Resolve, Premiere or Final Cut), maps each clip back to its range of the recording, and renders one cursor layer for the whole edit that glides from the last position before a cut to the first one after it. This gives path editing across cuts in any editor without building an editor into RBS.
 
 9. **Open format, so others can build on it.** The cursor file format is specified in `recording/files.md` with a golden-file test, so a script for After Effects (keyframes from JSON), a Resolve Fusion macro or a plugin can read it. RBS ships none of these scripts in v1; they are a later step if users ask.
 
-10. **Control API.** `source.set_record_separately` gains `cursor?: bool` (same patch rules). Phase 2 adds `recording.render_cursor {recording, track, style?}` with the same naming and path rules as `project.export`. Protocol numbers are taken at merge (`cargo xtask next protocol`).
+10. **Control API.** `source.set_record_separately` gains `cursor?: bool` (same patch rules). Decision 7 adds `recording.render_cursor {recording, track, style?}` with the same naming and path rules as `project.export`. Protocol numbers are taken at merge (`cargo xtask next protocol`).
 
-11. **UI** (rule 16: one option row added to an existing card, so proposal and dark screenshots before merge). One switch, *Record the cursor as data*, under *Record separately* in Source settings, with one line of help: "Saves where the cursor was and when it clicked, so you can add or change the cursor in your editor." Phase 2: a *Render cursor layer…* entry for a finished recording (where recordings are listed today) and a Settings › Recording row for "at stop".
+11. **UI** (rule 16: one option row added to an existing card, so proposal and dark screenshots before merge). One switch, *Record the cursor as data*, under *Record separately* in Source settings, with one line of help: "Saves where the cursor was and when it clicked, so you can add or change the cursor in your editor." For decision 7: a *Render cursor layer…* entry for a finished recording (where recordings are listed today) and a Settings › Recording row for "at stop".
 
 ## Consequences
 
@@ -80,11 +80,20 @@ So the cursor-free screen file already exists (Show the cursor off + Record sepa
 ## Alternatives considered
 
 - **Live alpha video only (option b).** Rejected for v1: the look is fixed at record time, it adds an encoder and a GPU pass to the recording (hot path), and there is no alpha encoder on Windows.
-- **RBS draws the cursor live into the picture (a "Cursor" pointer filter, OS cursor off), so the master keeps a cursor and the separate file with *Exclude filters* is clean.** Attractive and beyond OBS (live cursor size and smoothing), but it is a full-frame filter pass on every frame the cursor moves (hot path, P15) and needs the shape on both OSes first. A separate decision after phase 1 proves the shape capture.
+- **RBS draws the cursor live into the picture (a "Cursor" pointer filter, OS cursor off), so the master keeps a cursor and the separate file with *Exclude filters* is clean.** Attractive and beyond OBS (live cursor size and smoothing), but it is a full-frame filter pass on every frame the cursor moves (hot path, P15) and needs the shape on both OSes first. A separate decision after v1 proves the shape capture.
 - **Cursor data in master pixels.** Needs every item's transform per tick and breaks across scene changes; deferred (decision 4).
 - **Store only frame-rate samples.** Smaller, but loses fast movements and click timing between frames; 250 Hz on change is small enough.
 - **Binary or CSV file.** JSON Lines is a little larger but self-describing, appendable after a crash (every complete line is valid), and readable by any script.
 
 ## Review
+
+### Owner answers, 2026-12-14
+
+- v1 ships the data and the rendered cursor layer together; the edited-timeline layer comes later (decision 1). Reason: a user who asked for the feature wants the cursor on a second track first.
+- Cursor coordinates follow the source's separate file, not the master (decision 4).
+- A cursor drawn live by RBS into the master is a later, separate ADR.
+- The macOS cursor-shape spike runs on the owner's Mac (about 5 minutes); without it macOS draws a standard arrow (decision 6).
+
+### Independent review
 
 Not reviewed yet. Needs an independent review (ADR-0014) of the input-port capability (decision 6), the scene format change and the manifest field before it is Accepted.
