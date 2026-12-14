@@ -55,3 +55,7 @@ Reviewer: independent AI session (architecture-review skill; read only the ADR, 
 - (6) Bulk writes of `cursor`. Resolved: decision 5 refuses only an explicit change.
 - (7) Scope. Resolved: decision 4 adds separate files, the vertical canvas and discoverability (a further hint left to the owner).
 - (8) Touches, tests, text catalogue. Resolved in the header, Consequences and decision 5.
+
+### Independent review, round 2 (2026-12-14, 77d0329)
+
+Reviewer: independent AI session (architecture-review skill). Verdict: approve. All eight round-1 concerns are resolved in the text; the reviewer checked that a profile switch is refused while any output runs (`control-api/recording.md`, `streaming.md`). No open concerns. Non-blocking implementation note: when `settings.set` carries several keys and only `recording.cursor.enabled` is refused (decision 3 or 6), the whole patch is refused, as `settings.set` does for its other refusals, so a request is never half applied. The ADR becomes Accepted with the owner's approval.
