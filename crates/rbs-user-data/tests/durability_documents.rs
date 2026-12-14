@@ -509,10 +509,20 @@ fn every_state_of_random_edits_undo_and_redo_saves_and_loads() {
     }
 }
 
+// The 100 sequences run as two tests of 50, so each stays well inside the CI
+// timeout on a slow runner (one test of 100 took over 60 s there on 2026-12-14).
 #[test]
-#[ignore = "slow: 100 edit sequences of 150 steps, about 30 s"]
+#[ignore = "slow: 50 edit sequences of 150 steps, about 15 s"]
 fn slow_every_state_of_random_edits_undo_and_redo_saves_and_loads() {
-    for seed in 90_000_000..90_000_100 {
+    for seed in 90_000_000..90_000_050 {
+        edits_undo_and_save(seed, 150);
+    }
+}
+
+#[test]
+#[ignore = "slow: 50 edit sequences of 150 steps, about 15 s"]
+fn slow_every_state_of_more_random_edits_undo_and_redo_saves_and_loads() {
+    for seed in 90_000_050..90_000_100 {
         edits_undo_and_save(seed, 150);
     }
 }

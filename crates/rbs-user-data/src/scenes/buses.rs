@@ -200,6 +200,9 @@ pub(super) fn read(
             .or_default()
             .set(BusId::from_raw(s.bus), s.level as f32);
     }
+    // A send at its default level stores nothing, so a file that lists one reads as
+    // if it did not (the model keeps no empty entry, which the writer would drop).
+    canvas.sends.retain(|_, s| !s.is_default());
     Ok(())
 }
 
