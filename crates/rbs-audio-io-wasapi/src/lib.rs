@@ -123,8 +123,9 @@ pub(crate) mod device_key {
 
         #[test]
         fn a_root_device_gives_its_instance_as_the_key() {
-            let render = r"{2}.\\?\ROOT#MEDIA#0000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\wave";
-            let capture = r"{2}.\\?\root#media#0000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\wavein";
+            // Recorded on SC-PC (VB-Cable), 2026-12-14.
+            let render = r"{2}.\\?\root#media#0000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\vbaudiovacwdm2022_out1_topo_e51a78a01fb100001";
+            let capture = r"{2}.\\?\root#media#0000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\vbaudiovacwdm2022_in1_topo_e51a78a01fb200001";
             assert_eq!(
                 software_device(render).as_deref(),
                 Some("rootdevice:root#media#0000")
@@ -135,8 +136,10 @@ pub(crate) mod device_key {
         #[test]
         fn hardware_and_malformed_ids_give_none() {
             for id in [
-                r"{2}.\\?\hdaudio#func_01&ven_10de&dev_00a3#5&1#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\topo",
-                r"{2}.\\?\usb#vid_14ed&pid_1019&mi_00#6&2#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\global",
+                // Recorded on SC-PC, 2026-12-14: HDMI audio, USB microphones.
+                r"{2}.\\?\hdaudio#func_01&ven_10de&dev_00a3&subsys_1462510b&rev_1001#5&1987d74e&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\topo01",
+                r"{2}.\\?\usb#vid_14ed&pid_1019&mi_01#f&3e54269&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\msft_topo",
+                r"{2}.\\?\usb#vid_046d&pid_086b&mi_03#10&395f5cba&0&0003#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\global",
                 "root#media#0000",
                 r"\\?\root#media#0000",
                 "",

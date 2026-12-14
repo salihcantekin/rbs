@@ -12,6 +12,7 @@ The SC-PC device check of ADR-0246 (2026-12-14) sent the mix to VB-Cable's playb
 Read-only checks on SC-PC (2026-12-14) showed what the two sides share:
 
 - The PnP container id is the same, but it is `{00000000-0000-0000-FFFF-FFFFFFFFFFFF}`, the container Windows gives every built-in device. Pairing on it would pair a built-in microphone with built-in speakers.
+- The filter each endpoint's connector 0 connects to (`IConnector::GetDeviceIdConnectedTo`) lies on the same device instance for both sides: CABLE Input gives `{2}.\\?\root#media#0000#{6994ad04-...}\vbaudiovacwdm2022_out1_topo_...`, CABLE Output `{2}.\\?\root#media#0000#{6994ad04-...}\vbaudiovacwdm2022_in1_topo_...`; the HDMI output gives `hdaudio#func_01&ven_10de...`, the USB microphones `usb#vid_...` instances. With the code built on SC-PC, CABLE Input (playback and loopback), CABLE In 16 Ch and CABLE Output all list `rootdevice:root#media#0000`; the HDMI output keeps its endpoint id and the USB microphones keep no key.
 - The parent device is the same, `ROOT\MEDIA\0000`, a device the OS enumerates itself (`ROOT`), which is how software audio drivers such as VB-Cable and Voicemeeter install. Hardware endpoints hang off `HDAUDIO\...` or `USB\...` parents.
 
 ## Decision
@@ -41,7 +42,7 @@ Read-only checks on SC-PC (2026-12-14) showed what the two sides share:
 
 Reviewer: independent AI session (fresh Claude session, given only the proposal, specs and code), 2026-12-14. Verdict: accept with changes.
 
-1. (blocking) The connected-to ids the code parses were not recorded on a real machine and the Windows code was not compiled -> open: SC-PC build and the real ids for CABLE Input, CABLE Output, one HDAudio and one USB endpoint go into Context and the parser fixtures.
+1. (blocking) The connected-to ids the code parses were not recorded on a real machine and the Windows code was not compiled -> fixed: built on SC-PC (wasapi tests 18/18 and conformance 2/2, workspace clippy clean), the real ids are in Context and are the parser fixtures, and the listed keys match decision 1.
 2. (blocking) The code named ADR-0247 -> fixed (ADR-0248).
 3. False positives have no override; Virtual Audio Cable lines pair like Voicemeeter -> Consequences now says so; the owner chose this scope on the decision card.
 4. `swdevice:` suggested `SWD\` devices, which the rule does not match -> key renamed `rootdevice:`; Consequences and the port spec say `SWD\` devices are not matched.
