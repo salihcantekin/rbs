@@ -17,6 +17,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Camera | Yes (`rbs-capture-avf`) | Yes (`rbs-capture-mf`) | Built (PipeWire) | Colour space and range: ADR-0175 |
 | Audio input and output | Yes (`rbs-audio-io-coreaudio`) | Yes (`rbs-audio-io-wasapi`) | Built (`rbs-audio-io-pipewire`) | ADR-0033 |
 | Application or loopback audio | Built (Core Audio) | Built (WASAPI) | Not checked | |
+| Device send (mix to a playback device, mix-minus) | Built (Core Audio; the feedback guard also catches an input of the same device, such as BlackHole) | Built (WASAPI; the feedback guard catches loopbacks only) | Built (PipeWire), not checked | ADR-0246; device checks owed |
 | Media file: video | Yes (`rbs-media-avf`, zero-copy) | Yes (`rbs-media-mf`, zero-copy) | No (test decoder until FFmpeg ships) | ADR-0108 |
 | Media file: GIF, APNG, WebP | Yes (`rbs-media-anim`) | Yes | Built | Pure Rust |
 | Browser page | Built (CEF, IOSurface path, ADR-0167) | Built (CEF, D3D12 fence path, ADR-0157) | Built (software paint) | macOS and Windows real-engine checks and the sandbox are open (ADR-0109) |

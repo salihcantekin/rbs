@@ -147,6 +147,7 @@ fn every_simple_record_error_has_its_own_message() {
         RecordError::OutputFinishing,
         RecordError::ReplayArmed,
         RecordError::MonitorPlaying,
+        RecordError::DeviceSendPlaying,
         RecordError::OutputSize {
             width: 3,
             height: 4,

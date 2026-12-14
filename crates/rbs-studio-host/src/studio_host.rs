@@ -75,6 +75,7 @@ mod attributes;
 mod automation;
 pub use attributes::{AttributeTargetView, AttributesView};
 mod calibration;
+mod device_send;
 mod device_sync;
 mod failures;
 mod seams;
@@ -752,6 +753,8 @@ struct Host {
     /// The monitor output: its saved device and volume, when its device opens, what
     /// the API saw last (ADR-0097).
     monitor: monitor::MonitorHost,
+    /// This computer's device sends and their run state (ADR-0246).
+    device_sends: device_send::DeviceSendHost,
     /// The loudness meter: shown or not, its settings and what was sent.
     loudness_state: loudness::LoudnessState,
     /// The replay buffer's settings and state (ADR-0088).

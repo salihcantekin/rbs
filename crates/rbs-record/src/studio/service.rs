@@ -137,6 +137,9 @@ impl Studio {
                         // Not essential: the mix and the encoders never wait for the
                         // monitor (ADR-0097 decision 4).
                         m.failure = Some(source_fault_message(cause));
+                    } else if let Some(d) = self.device_send_of(*node) {
+                        // Not essential either (ADR-0246 decision 4).
+                        d.failure = Some(source_fault_message(cause));
                     } else if let Some(e) = self.entries.iter_mut().find(|e| e.state.node == *node)
                     {
                         e.state.failed = Some(source_fault_message(cause));
@@ -148,6 +151,9 @@ impl Studio {
                     }
                     if let Some(m) = self.monitor.as_mut().filter(|m| m.node() == *node) {
                         m.failure = None;
+                    }
+                    if let Some(d) = self.device_send_of(*node) {
+                        d.failure = None;
                     }
                     if let Some(e) = self.entries.iter_mut().find(|e| e.state.node == *node) {
                         e.state.failed = None;

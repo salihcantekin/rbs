@@ -27,6 +27,7 @@ mod automation;
 mod browser;
 mod buses;
 mod canvas;
+mod device_send;
 mod events;
 mod groups;
 mod guest;
@@ -60,6 +61,7 @@ pub use automation::*;
 pub use browser::*;
 pub use buses::*;
 pub use canvas::*;
+pub use device_send::*;
 pub use events::{Subscribe, Unsubscribe};
 pub use groups::*;
 pub use guest::*;
@@ -1334,6 +1336,8 @@ pub enum Command {
     Automation(AutomationCommand),
     /// The voice check methods (protocol 1.142, ADR-0236).
     VoiceCheck(VoiceCheckCommand),
+    /// The device send methods (protocol 1.149, ADR-0246).
+    DeviceSend(DeviceSendCommand),
     /// `source.types` and `source.field_options` (protocol 1.130).
     SourceSchema(SourceSchemaCommand),
     /// `item.add` (protocol 1.6).

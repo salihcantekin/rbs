@@ -65,6 +65,7 @@ pub use rbs_studio_host::levels;
 pub use rbs_studio_host::loudness_settings;
 pub mod menu_layout;
 pub mod meter_layer;
+pub use rbs_studio_host::device_send_settings;
 pub use rbs_studio_host::monitor_settings;
 pub mod network_access;
 pub mod option_lists;

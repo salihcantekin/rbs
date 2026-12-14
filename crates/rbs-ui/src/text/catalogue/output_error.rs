@@ -43,6 +43,8 @@ messages! {
     output_error_replay_armed = "output-error.replay-armed": "The replay buffer is already on.";
     #[doc = "The monitor output is already playing."]
     output_error_monitor_playing = "output-error.monitor-playing": "The monitor output is already playing.";
+    #[doc = "This device send is already playing."]
+    output_error_device_send_playing = "output-error.device-send-playing": "This device send is already playing.";
     #[doc = "The output size {width} x {height} must have even sides from 2 to 7680."]
     output_error_output_size = "output-error.output-size": "The output size {width} x {height} must have even sides from 2 to 7680.", width: Int, height: Int;
     #[doc = "There is no audio bus named {name}."]

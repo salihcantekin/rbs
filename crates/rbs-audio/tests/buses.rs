@@ -8,7 +8,8 @@
 use std::sync::{Arc, Mutex};
 
 use rbs_audio::{
-    AudioGraphConfig, BUS_PINS, LevelMeter, MixerNode, MixerParams, MonitorMode, RETURN_PINS, Strip,
+    AudioGraphConfig, BUS_PINS, LevelMeter, MixerNode, MixerParams, MonitorMode, RETURN_PINS,
+    SEND_PINS, Strip,
 };
 use rbs_core::lifecycle::Lifecycle;
 use rbs_core::media::AudioFormat;
@@ -183,7 +184,11 @@ impl Rig {
         if on {
             let to = match pin {
                 "monitor" => self.monitor,
-                p if p == BUS_PINS[SLOTS[0]] || p == RETURN_PINS[0] || p == RETURN_PINS[1] => {
+                p if p == BUS_PINS[SLOTS[0]]
+                    || p == RETURN_PINS[0]
+                    || p == RETURN_PINS[1]
+                    || p == SEND_PINS[0] =>
+                {
                     self.buses[0]
                 }
                 _ => self.buses[1],
@@ -509,4 +514,86 @@ fn each_return_tap_has_its_own_exclusion_mask() {
     b.link(RETURN_PINS[1], true);
     b.run(3);
     assert!(all(&Rig::last(&b.bus[0]).unwrap(), 0.5));
+}
+
+// The device send taps (ADR-0246 decision 2): like the return taps, with their own send
+// per strip and their own fader, beside the return taps and independent of them.
+
+/// Strip 0 is a captured call app (left out of send 1), strip 1 the microphone, strip
+/// 2 music; faders 0.5, master 2. Send 1 plays `main` minus strip 0, send 2 all of it.
+fn send_params(s: &[NodeId]) -> MixerParams {
+    MixerParams::new(vec![
+        Strip::new(s[0], 0.5).with_device_send(1, 1.0),
+        Strip::new(s[1], 0.5)
+            .with_device_send(0, 1.0)
+            .with_device_send(1, 1.0),
+        Strip::new(s[2], 0.5)
+            .with_device_send(0, 1.0)
+            .with_device_send(1, 1.0),
+    ])
+    .with_master(2.0)
+    .with_send_output(0, 2.0, None)
+    .with_send_output(1, 2.0, None)
+}
+
+#[test]
+fn an_unread_device_send_gives_nothing_and_leaves_main_alone() {
+    let mut r = Rig::new(&[0.4, 0.2, 0.1], send_params);
+    r.run(3);
+    assert_eq!(Rig::last(&r.bus[0]), None);
+    assert_eq!(Rig::last(&r.bus[1]), None);
+    assert!(all(&Rig::last(&r.main).unwrap(), 0.7));
+}
+
+#[test]
+fn a_device_send_is_its_bus_without_the_left_out_strips() {
+    let mut r = Rig::new(&[0.4, 0.2, 0.1], send_params);
+    r.link(SEND_PINS[0], true);
+    r.run(3);
+    // 2 x 0.5 x (0.2 + 0.1): the call app's 0.4 is absent; main still has it all.
+    assert!(all(&Rig::last(&r.bus[0]).unwrap(), 0.3));
+    assert!(all(&Rig::last(&r.main).unwrap(), 0.7));
+}
+
+#[test]
+fn each_device_send_has_its_own_mask_and_both_play_at_once() {
+    let mut r = Rig::new(&[0.4, 0.2, 0.1], send_params);
+    r.link(SEND_PINS[0], true);
+    r.link(SEND_PINS[1], true);
+    r.run(3);
+    assert!(all(&Rig::last(&r.bus[0]).unwrap(), 0.3));
+    // Send 2 leaves nothing out: the same as `main`.
+    assert!(all(&Rig::last(&r.bus[1]).unwrap(), 0.7));
+}
+
+#[test]
+fn a_device_send_does_not_feed_a_return_tap_and_the_reverse() {
+    // Strip 0 sends only to return tap 0, strip 1 only to device send 0.
+    let params = |s: &[NodeId]| {
+        MixerParams::new(vec![
+            Strip::new(s[0], 1.0).with_return_send(0, 1.0),
+            Strip::new(s[1], 1.0).with_device_send(0, 1.0),
+        ])
+    };
+    let mut ret = Rig::new(&[0.4, 0.2], params);
+    ret.link(RETURN_PINS[0], true);
+    ret.link(SEND_PINS[1], true);
+    ret.run(3);
+    assert!(all(&Rig::last(&ret.bus[0]).unwrap(), 0.4));
+    // Send tap 1 has no send from either strip.
+    assert!(all(&Rig::last(&ret.bus[1]).unwrap(), 0.0));
+    let mut send = Rig::new(&[0.4, 0.2], params);
+    send.link(SEND_PINS[0], true);
+    send.run(3);
+    assert!(all(&Rig::last(&send.bus[0]).unwrap(), 0.2));
+}
+
+#[test]
+fn a_device_send_follows_the_master_mute_through_its_fader() {
+    let mut r = Rig::new(&[0.4, 0.2, 0.1], |s| {
+        send_params(s).with_send_output(0, 0.0, None)
+    });
+    r.link(SEND_PINS[0], true);
+    r.run(3);
+    assert!(all(&Rig::last(&r.bus[0]).unwrap(), 0.0));
 }

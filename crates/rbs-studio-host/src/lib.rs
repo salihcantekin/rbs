@@ -24,6 +24,7 @@ pub mod api_tokens;
 pub mod browser_profiles;
 pub mod calibration_file;
 pub mod canvas_profile;
+pub mod device_send_settings;
 pub mod device_sync_file;
 pub mod edit_history;
 pub mod error_text;

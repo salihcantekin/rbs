@@ -2,16 +2,56 @@
 // with the monitor's device, its volume and its state, the Loudness card (ADR-0092:
 // Show loudness, the target and the true-peak limit) and the Voice check card
 // (ADR-0236: record a microphone, see what it measured and the suggested filters, apply
-// them as one undo step). These settings belong to this computer (`monitor.toml`,
-// `loudness.toml`), not to the scene collection. Rust pushes the state into the `Studio`
+// them as one undo step) and the Send to a device card (ADR-0246: play the mix on a
+// second device, such as a virtual cable, leaving chosen sources out). These settings
+// belong to this computer (`monitor.toml`, `loudness.toml`, `device-sends.toml`), not
+// to the scene collection; only a send's left-out sources are kept in the collection. Rust pushes the state into the `Studio`
 // and `Mixer` globals and lists the devices and microphones when the page is shown.
 import { Theme, Tokens } from "tokens.slint";
 import { Button, NumberField, SegmentedControl, Select, Slider, Toggle, ValueReadout, SettingValue, SettingRow } from "components.slint";
 import { SettingsCard, SettingsStatus } from "settings.slint";
+import { SettingFieldView } from "setting_fields.slint";
 import { Studio, IconName } from "base/types.slint";
 import { Mixer } from "base/mixer.slint";
 import { Sources } from "base/sources.slint";
 
+// A device send's volume as a fader (like the monitor's): the position while a drag
+// runs is kept here, so the knob does not jump back before the host answers.
+component DeviceSendVolume inherits SettingRow {
+    in property <int> send;
+    in property <string> title;
+    // The fader position and the level in words.
+    in property <float> volume;
+    in property <string> volume-text;
+    property <float> drag: -1;
+    property <float> shown: root.volume;
+    changed shown => {
+        if root.drag >= 0 && Math.abs(root.shown - root.drag) < 0.02 {
+            root.drag = -1;
+        }
+    }
+    // find: none (one per send; the card is indexed).
+    label: @tr("Volume");
+    summary: @tr("Only this send");
+    hint: @tr("The send's own level. It does not change the stream, the recording or the monitor.");
+    changed: root.volume < 1;
+    default-text: @tr("0 dB");
+    reset => { root.drag = -1; Mixer.device-send-volume(root.send, 1); }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        Slider {
+            horizontal-stretch: 1;
+            label: @tr("Volume of {}", root.title);
+            value: root.drag >= 0 ? root.drag : root.volume;
+            value-text: root.volume-text;
+            moved(v) => { root.drag = v; }
+            released => { if root.drag >= 0 { Mixer.device-send-volume(root.send, root.drag); } }
+            cancelled => { root.drag = -1; }
+            reset => { root.drag = -1; Mixer.device-send-volume(root.send, 1); }
+        }
+        ValueReadout { text: root.volume-text; }
+    }
+}
 
 export component AudioSettings inherits Rectangle {
     // The fader position while a drag runs; -1 otherwise. Cleared once the host
@@ -85,6 +125,35 @@ export component AudioSettings inherits Rectangle {
                 SettingValue {
                     text: Mixer.monitor-latency != "" ? Mixer.monitor-latency : @tr("Shown while the monitor plays");
                     muted: Mixer.monitor-latency == "";
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Send to a device");
+            id: "settings.audio.device-send";
+            description: @tr("Plays the mix on another audio device, such as a virtual cable a call app listens to, and can leave sources out so callers do not hear themselves. These settings belong to this computer.");
+            for s[n] in Mixer.device-sends: VerticalLayout {
+                for f[i] in s.fields: SettingFieldView {
+                    data: f;
+                    owner: s.title;
+                    divider: n > 0 || i > 0;
+                    toggled(on) => { Mixer.device-send-toggled(s.send, f.key, on); }
+                    chose(o) => { Mixer.device-send-chose(s.send, f.key, o); }
+                }
+                if s.set: DeviceSendVolume {
+                    send: s.send;
+                    title: s.title;
+                    volume: s.volume;
+                    volume-text: s.volume-text;
+                }
+                if s.set && s.left-out.options.length > 0: SettingFieldView {
+                    data: s.left-out;
+                    owner: s.title;
+                    picked(o, on) => { Mixer.device-send-leave-out(s.send, o, on); }
+                }
+                if s.status != "": SettingsStatus {
+                    text: s.status;
+                    tone: s.tone;
                 }
             }
         }

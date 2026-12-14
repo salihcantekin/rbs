@@ -176,6 +176,7 @@ pub(super) fn start(
         clock,
         vcam: outputs::CameraState::new(config.virtual_camera.map(|f| f.0)),
         monitor: monitor::MonitorHost::new(config.monitor, can_monitor),
+        device_sends: device_send::DeviceSendHost::new(config.device_sends),
         loudness_state: loudness::LoudnessState::new(config.loudness),
         replay: replay::ReplayHost::new(),
         screenshot: Default::default(),

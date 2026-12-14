@@ -218,8 +218,11 @@ pub(super) fn family(command: &C) -> Family {
         C::TokensList | C::TokensCreate(..) | C::TokensRevoke(..) => Family::Source3,
         C::GroupCreate(..) | C::GroupRemove(..) | C::GroupRename(..) => Family::Group,
         C::GroupList(..) | C::GroupGet(..) | C::GroupApply(..) => Family::Group,
-        C::Bus(..) | C::Guest(..) | C::Automation(..) | C::SourceSchema(..) | C::VoiceCheck(..) => {
-            Family::Nested
-        }
+        C::Bus(..)
+        | C::Guest(..)
+        | C::Automation(..)
+        | C::SourceSchema(..)
+        | C::VoiceCheck(..)
+        | C::DeviceSend(..) => Family::Nested,
     }
 }

@@ -56,7 +56,9 @@ pub use recording::{
     VIDEO_ENCODER_3, VIDEO_ENCODER_4, VIDEO_ENCODER_POOL, VideoSettings,
 };
 pub use select::{Chosen, scheme_of, video_encoder_takes};
-pub use studio::buses::{RETURN_BUS_PREFIX, ReturnSound, ReturnTap, return_bus_name};
+pub use studio::buses::{
+    DeviceSendTap, RETURN_BUS_PREFIX, ReturnSound, ReturnTap, return_bus_name,
+};
 pub use studio::{
     AudioLatency, DEFAULT_GIVE_WAY_SHARE, END_TAIL_LIMIT, ExtraCanvas, FILTER_UNAVAILABLE,
     FilterSettingsAdjusted, HOLD_SCENE_TIMEOUT, HeldShowCues, HoldFallback, HoldRefused, HoldSound,

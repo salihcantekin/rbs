@@ -106,6 +106,7 @@ use adopt::{adopt_slideshow, adopt_with_sound, render_instance, text_worker};
 pub use estimate_plan::{PlannedOutput, StartPlanRequest};
 use vcam::{CameraDownload, CameraRun, download_share};
 pub use vcam::{VirtualCameraSettings, VirtualCameraState};
+mod device_send;
 mod glide;
 mod guest;
 mod hold;
@@ -937,6 +938,9 @@ pub struct Studio {
     /// The monitor output while it plays (ADR-0097 F1); `None` otherwise, so no device,
     /// ring or node of it exists.
     monitor: Option<monitor::MonitorRun>,
+    /// The device sends while they play (ADR-0246), by tap; `None` otherwise, so no
+    /// device, ring or node of a send exists.
+    device_sends: [Option<device_send::DeviceSendRun>; rbs_audio::MAX_SEND_TAPS],
     /// The loudness tap while loudness is measured (ADR-0092 stage 1); `None`
     /// otherwise, so nothing of the meter runs.
     loudness: Option<loudness::LoudnessRun>,
