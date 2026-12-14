@@ -2,7 +2,7 @@
 
 Which feature works on which system, by the adapter that serves it. Checked against the tree at `ccfa3d5` (2026-12-04): the adapter lists in `rbs-platform` (`crates/rbs-platform/src/lib.rs`), `rbs-app`, [status.md](status.md) and the ADRs. When a change adds a platform to a feature or takes one away, update the row in the same change.
 
-The first releases are macOS and Windows. Linux builds and runs its tests in the cloud but is not tested on a device and is not a release target (owner, 2026-11-24 and 2026-11-27).
+The first releases are macOS (12.3 or later) and Windows. Linux builds and runs its tests in the cloud but is not tested on a device and is not a release target (owner, 2026-11-24 and 2026-11-27).
 
 Legend: **Yes** built and checked on a device; **Built** in the tree, not yet checked on a device or with an open point in the note; **No** not built; **Not checked** not looked at for this table; **n/a** the system has nothing to serve it.
 

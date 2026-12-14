@@ -15,6 +15,8 @@ rbs-core = { path = "../rbs-core" }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Slot counting and the janitor of the decoder's native pool (as rbs-media-avf).
 rbs-capture = { path = "../rbs-capture" }
+# dlsym for VideoToolbox keys newer than the macOS 12.3 deployment target.
+libc = "0.2"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFData", "CFDictionary", "CFNumber", "CFString"] }
 objc2-core-media = { version = "0.3.2", default-features = false, features = ["std", "CMBase", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2-core-video"] }
 objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferIOSurface", "CVPixelBufferPool", "CVReturn", "objc2-io-surface"] }
