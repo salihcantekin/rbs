@@ -12,7 +12,7 @@
 //! Loopback and playback endpoints of one device carry its endpoint id as `device_key`.
 //! Endpoints of a software device (one the OS enumerates under `ROOT`, such as a
 //! virtual cable) carry that device's instance id instead, on capture endpoints too, so
-//! a cable's playback side and its recording side compare equal ([`device_key`]).
+//! a cable's playback side and its recording side compare equal (ADR-0248).
 //!
 //! Endpoint ids are the `IMMDevice` ids, stable across restarts. `enumerate` creates
 //! the device enumerator and, per endpoint, an audio client to read the mix format,
