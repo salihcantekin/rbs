@@ -1,6 +1,6 @@
 # ADR-0246: Device sends: play a bus, minus chosen sources, on a playback device
 
-- Status: Accepted
+- Status: Accepted (decision 8 superseded in part by ADR-0248)
 - Date: 2026-12-13
 - Deciders: Salih (owner)
 

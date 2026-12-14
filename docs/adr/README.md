@@ -262,5 +262,5 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0243](0243-guest-connection-robustness.md) | Guest connection robustness: an optional relay, the guest thread class, an automatic delay, faster clock recovery | Accepted |
 | [0244](0244-guest-picture-limit-and-connection-line.md) | The host sets a guest's picture limit, the guest says what it sends, and both sides show a connection line | Accepted |
 | [0245](0245-download-builds-compile-the-guest-feature-off.md) | Download builds compile the guest feature off | Accepted |
-| [0246](0246-device-sends-with-mix-minus.md) | Device sends: play a bus, minus chosen sources, on a playback device | Accepted |
-| [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Proposed |
+| [0246](0246-device-sends-with-mix-minus.md) | Device sends: play a bus, minus chosen sources, on a playback device | Accepted; superseded in part by ADR-0248 |
+| [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |

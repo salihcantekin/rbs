@@ -1,6 +1,6 @@
 # ADR-0248: Both sides of a virtual cable pair on Windows
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-14
 - Deciders: Salih (owner)
 - Supersedes: ADR-0246 decision 8 in part (the sentences "WASAPI capture and render endpoints of one device have different ids, so on Windows only loopbacks are caught; a cable whose input and output are separate devices (VB-Cable) has different keys"). ADR-0246 decision 8 otherwise stays as it is.
@@ -51,3 +51,5 @@ Reviewer: independent AI session (fresh Claude session, given only the proposal,
 7. Stale wording in `SourceTypes::capture_device_keys` ("physical device") -> fixed. `implementation.toml` stays "not started" while Proposed (check-docs); the code merges only after acceptance.
 8. P3, P13 and the failure path are met -> no change.
 9. Only the parser is tested -> the host layer is covered by `captures_device`'s unit test (an audio input whose target is in the send's capture list counts) and `capture_device_keys` lists `Input` endpoints by key; no reference-adapter endpoint was added, since the reference endpoint list is shared by the conformance suite.
+
+Owner approval: Salih accepted ADR-0248 in the project thread, 2026-12-14 15:46 UTC, after the SC-PC check passed (a CABLE Output audio input was left out of a send to CABLE Input on its own).
