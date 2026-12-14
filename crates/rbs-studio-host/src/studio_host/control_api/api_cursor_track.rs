@@ -23,7 +23,7 @@ impl Host {
         if turning && self.outs[slot(OutputCanvas::Main)].recording.is_some() {
             return Err(ApiError::new(
                 ErrorKind::Conflict,
-                "stop the recording before turning Cursor as a separate track on or off",
+                "Stop the recording to change this",
             ));
         }
         if turning && a.enabled {
@@ -68,6 +68,41 @@ impl Host {
         }
         notify(Update::CursorTrack(track));
         true
+    }
+
+    /// Refuses a `source.set_settings` that changes a cursor source's *Show the
+    /// cursor* while the feature is on (ADR-0249 decision 5). A patch carrying the
+    /// saved value passes, and so do the bulk paths, which never come here.
+    pub(super) fn check_cursor_setting(
+        &self,
+        source: SourceId,
+        patch: &std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<(), ApiError> {
+        if !self.recording.cursor_track {
+            return Ok(());
+        }
+        let Some(asked) = patch.get(rbs_sources::types::keys::CURSOR) else {
+            return Ok(());
+        };
+        let Some(s) = self.collection.source(source) else {
+            return Ok(());
+        };
+        if !rbs_sources::schema::has_cursor(&s.type_id) {
+            return Ok(());
+        }
+        let saved = match s.settings.get(rbs_sources::types::keys::CURSOR) {
+            Some(rbs_scene::model::SettingValue::Bool(b)) => *b,
+            _ => true,
+        };
+        // `null` removes the key, which is the default: shown.
+        let wanted = asked.as_bool().unwrap_or(true);
+        if wanted == saved {
+            return Ok(());
+        }
+        Err(ApiError::new(
+            ErrorKind::Conflict,
+            "the pointer is recorded as a separate track (Settings › Recording); turn that off to change Show the cursor",
+        ))
     }
 
     /// The `cursor_track` field of `settings.get` (protocol 1.150).

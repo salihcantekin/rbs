@@ -88,12 +88,28 @@ fn turning_the_cursor_track_on_reopens_cursor_sources_without_the_cursor_and_kee
     let got = ok(&c.call("settings.get", json!({}))).clone();
     assert_eq!(got["data"]["cursor_track"]["enabled"], true, "{got}");
 
+    // An explicit change of Show the cursor is refused while it is on; the saved
+    // value and other keys pass (ADR-0249 decision 5).
+    let changed = c.call(
+        "source.set_settings",
+        json!({"source": screen, "settings": {"cursor": false}}),
+    );
+    assert_eq!(kind(&changed), "conflict", "{changed}");
+    ok(&c.call(
+        "source.set_settings",
+        json!({"source": screen, "settings": {"cursor": true, "fps": 30}}),
+    ));
+
     // A source added while it is on starts without the cursor.
     add(&mut c, "screen", "Second screen");
     assert_eq!(capture.last_cursor(), Some(false));
 
     ok(&set(&mut c, false));
     assert_eq!(capture.last_cursor(), Some(true));
+    ok(&c.call(
+        "source.set_settings",
+        json!({"source": screen, "settings": {"cursor": false}}),
+    ));
 }
 
 #[test]

@@ -22,6 +22,7 @@ impl ApiTarget<'_> {
                 }))
             }
             C::SourceSetSettings(p) => {
+                host.check_cursor_setting(SourceId::from_raw(p.source), &p.settings)?;
                 if host
                     .patch_source_settings_in(SourceId::from_raw(p.source), &p.settings, p.gesture)
                     .map_err(|e| refused(&e))?
