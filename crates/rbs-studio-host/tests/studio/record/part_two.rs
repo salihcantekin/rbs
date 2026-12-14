@@ -454,7 +454,7 @@ pub(super) fn the_start_gate_refuses_or_skips_video_files_past_the_encoder_cap()
         let videos = manifest.files.iter().filter(|f| f.role == "video").count();
         assert_eq!(videos, 3, "{name}: {manifest:?}");
         assert_eq!(manifest.skipped.len(), 1, "{name}: {manifest:?}");
-        assert_eq!(manifest.skipped[0].source.get(), ids[3]);
+        assert_eq!(manifest.skipped[0].source.map(|s| s.get()), Some(ids[3]));
         assert_eq!(manifest.skipped[0].reason, "limit");
         assert_eq!(manifest.skipped[0].role, "video");
         match stop_recording(&host, &rx, &clock) {

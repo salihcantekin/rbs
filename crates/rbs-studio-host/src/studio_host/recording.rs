@@ -186,7 +186,7 @@ impl Host {
         skipped
             .iter()
             .map(|t| rbs_manifest::SkippedEntry {
-                source: rbs_manifest::SourceRef::new(t.source),
+                source: Some(rbs_manifest::SourceRef::new(t.source)),
                 source_name: self
                     .collection
                     .source(SourceId::from_raw(t.source))
@@ -903,11 +903,18 @@ impl Host {
                     markers.set_cursor(name);
                 }
             }
-            Err(e) => rbs_core::warn!(
-                rbs_core::log::Area::Record,
-                "recording without its cursor track: {}",
-                e.skip_reason()
-            ),
+            Err(e) => {
+                rbs_core::warn!(
+                    rbs_core::log::Area::Record,
+                    "recording without its cursor track: {}",
+                    e.skip_reason()
+                );
+                // Listed in the manifest and said once (ADR-0249 decision 6).
+                if let Some(markers) = self.outs[slot(OutputCanvas::Main)].markers.as_mut() {
+                    markers.skip_cursor(e.skip_reason());
+                }
+                self.recording.cursor_notice = Some(Message::recording_no_cursor_track(&e));
+            }
         }
     }
 
@@ -1658,6 +1665,9 @@ pub(super) struct RecordingState {
     /// `recording.cursor.render_at_stop`: render the cursor layer when the
     /// recording stops (ADR-0247 decision 6).
     pub(super) cursor_render_at_stop: bool,
+    /// Why the take just started has no cursor track, said once by the next
+    /// publish (ADR-0249 decision 6).
+    pub(super) cursor_notice: Option<Message>,
     /// The profile's `recording.iso.on_hardware_limit` (ADR-0087 decision 5), and
     /// whether this build knows the saved value.
     pub(super) limit_policy: (LimitPolicy, bool),
@@ -1675,6 +1685,7 @@ impl RecordingState {
             separate_files: true,
             cursor_track: false,
             cursor_render_at_stop: true,
+            cursor_notice: None,
             limit_policy: (LimitPolicy::Ask, true),
             iso: None,
             profile: RecordProfile::new(),

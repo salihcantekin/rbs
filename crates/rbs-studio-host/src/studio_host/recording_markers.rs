@@ -255,6 +255,18 @@ impl RecordingMarkers {
         }
     }
 
+    /// The take has no cursor track: `[[skipped]] role = "cursor"` with `reason`
+    /// (ADR-0247 decision 4), so the manifest is written at stop.
+    pub(super) fn skip_cursor(&mut self, reason: &str) {
+        self.manifest.skipped.push(rbs_manifest::SkippedEntry {
+            source: None,
+            source_name: None,
+            role: "cursor".to_owned(),
+            reason: reason.to_owned(),
+        });
+        self.dirty = true;
+    }
+
     /// What the cursor layer of this stopped recording needs, when its master names
     /// a cursor file (ADR-0247 decision 9). After [`Self::write`].
     pub(super) fn layer_order(&self) -> Option<super::cursor_layer::LayerOrder> {
@@ -286,6 +298,7 @@ impl RecordingMarkers {
             && self.log.markers().is_empty()
             && self.project.is_none()
             && !self.has_cursor()
+            && self.manifest.skipped.is_empty()
         {
             // A flush wrote one for markers since taken back: it goes.
             if self.flushed {

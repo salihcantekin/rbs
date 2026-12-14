@@ -197,11 +197,11 @@ pub struct RecordingManifest {
 /// A marked source a take left without its file (`[[skipped]]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedEntry {
-    /// The source.
-    pub source: SourceRef,
+    /// The source; `None` for a feed of no source (the cursor track, ADR-0247).
+    pub source: Option<SourceRef>,
     /// The source's name when the take started.
     pub source_name: Option<String>,
-    /// The feed that was not written: `video`, `image` or `audio`.
+    /// The feed that was not written: `video`, `image`, `audio` or `cursor`.
     pub role: String,
     /// Why, as `record.status` names it (`limit`, `no_picture`, `open_failed`, ...).
     pub reason: String,
@@ -344,7 +344,9 @@ impl RecordingManifest {
         }
         for s in &self.skipped {
             text.push_str("\n[[skipped]]\n");
-            text.push_str(&format!("source = {}\n", s.source.get()));
+            if let Some(source) = s.source {
+                text.push_str(&format!("source = {}\n", source.get()));
+            }
             if let Some(name) = &s.source_name {
                 text.push_str(&format!("source_name = {}\n", toml_string(name)));
             }
@@ -551,16 +553,23 @@ mod tests {
         let mut m = complete();
         m.skipped = vec![
             SkippedEntry {
-                source: SourceRef::new(4),
+                source: Some(SourceRef::new(4)),
                 source_name: Some("Cam \"4\"".into()),
                 role: "video".into(),
                 reason: "limit".into(),
             },
             SkippedEntry {
-                source: SourceRef::new(7),
+                source: Some(SourceRef::new(7)),
                 source_name: None,
                 role: "audio".into(),
                 reason: "open_failed".into(),
+            },
+            // The cursor track names no source (ADR-0247 decision 4).
+            SkippedEntry {
+                source: None,
+                source_name: None,
+                role: "cursor".into(),
+                reason: "input_permission".into(),
             },
         ];
         let text = m.to_toml();
@@ -571,6 +580,10 @@ mod tests {
             back.files
                 .iter()
                 .all(|f| f.source.map(SourceRef::get) != Some(4))
+        );
+        assert!(
+            text.contains("\n[[skipped]]\nrole = \"cursor\"\nreason = \"input_permission\"\n"),
+            "{text}"
         );
     }
 

@@ -1108,6 +1108,9 @@ impl Host {
         if self.cursor_layers.progress().is_some() {
             self.cursor_layers.set_live(self.outputs_live());
         }
+        if let Some(why) = self.recording.cursor_notice.take() {
+            notify(Update::Error(why));
+        }
         self.sync_projectors(notify);
         self.sync_interacts(notify);
         self.publish_save();

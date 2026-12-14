@@ -263,7 +263,7 @@ pub(crate) fn parse(text: &str) -> Result<RecordingManifest, ReadError> {
 
 fn skipped(t: &Table) -> Result<SkippedEntry, ReadError> {
     Ok(SkippedEntry {
-        source: SourceRef::new(need(u32_of(t, "source")?, "source")?),
+        source: u32_of(t, "source")?.map(SourceRef::new),
         source_name: string(t, "source_name")?,
         role: need(string(t, "role")?, "role")?,
         reason: need(string(t, "reason")?, "reason")?,

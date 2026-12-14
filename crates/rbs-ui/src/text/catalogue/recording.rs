@@ -121,4 +121,6 @@ messages! {
     recording_file_exists = "recording.file-exists": "{path} already exists.", path: Detail;
     #[doc = "The recording could not pause or resume. {why}"]
     recording_pause_toggle_failed = "recording.pause-toggle-failed": "The recording could not pause or resume. {why}", why: Message;
+    #[doc = "This recording has no cursor track: {why}."]
+    recording_no_cursor_track = "recording.no-cursor-track": "This recording has no cursor track: {why}.", why: Detail;
 }
