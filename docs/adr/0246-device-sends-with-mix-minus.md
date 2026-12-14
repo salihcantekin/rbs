@@ -80,6 +80,18 @@ No send read is equal to `main` within noise, which decision 2 requires; a read 
 
 Hot-path approval (P15): Salih approved these numbers in the project thread, 2026-12-14 09:53 UTC.
 
+Release profile, SC-PC (Windows, owner's machine), 2026-12-14, `cargo bench -p rbs-audio --bench nodes`, `main` dc97e69 and branch 3c07b81 alternately, medians of round 2 (round 1 of `main` had outliers):
+
+| Row | main | branch |
+| --- | --- | --- |
+| Mixer, 16 strips with / without meters | 6.46 / 3.22 µs | 6.74 / 3.04 µs |
+| Mixer, 16 strips, return tap read, with / without meters | 7.85 / 4.56 µs | 8.26 / 4.70 µs |
+| Mixer, 16 strips, device send read, with / without meters | (new row) | 8.52 / 4.73 µs |
+| Mixer, one bus, with / without meters (both rounds) | 7.97-8.05 / 4.54 µs | 8.35-8.37 / 4.69-4.73 µs |
+| Output node, 48 kHz stereo / mono mix | 3.64 µs | 3.74 / 4.52 µs |
+
+The one-bus rows are 3-5 % slower on the branch in both rounds (two more tap pins to walk); the other rows are within round-to-round noise.
+
 ## Review
 
 Reviewer: independent AI session (given only the ADR, principles, specs, cited ADRs and code)
