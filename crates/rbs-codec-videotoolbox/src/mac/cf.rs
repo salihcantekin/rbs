@@ -1,6 +1,8 @@
 //! Small CoreFoundation and VideoToolbox helpers. Set-up code only; nothing here runs
 //! per frame.
 
+use std::sync::OnceLock;
+
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 };
@@ -56,6 +58,34 @@ pub(crate) fn set_bool<S: VtSession>(
     value: bool,
 ) -> Result<(), Status> {
     set_property(session, key, CFBoolean::new(value))
+}
+
+/// `kVTCompressionPropertyKey_ConstantBitRate`, or `None` where the system lacks it.
+///
+/// The key appeared in macOS 13. Linking it like the other keys would make the binary
+/// fail to load on macOS 12.3 (dyld: symbol not found), so it is looked up at run time
+/// once, like the process-tap functions in `rbs-audio-io-coreaudio`.
+pub(crate) fn constant_bit_rate_key() -> Option<&'static CFString> {
+    static KEY: OnceLock<usize> = OnceLock::new();
+    let address = *KEY.get_or_init(|| {
+        // SAFETY: dlsym with RTLD_DEFAULT and a NUL-terminated name; VideoToolbox is
+        // loaded, since the crate links its other symbols.
+        let symbol = unsafe {
+            libc::dlsym(
+                libc::RTLD_DEFAULT,
+                c"kVTCompressionPropertyKey_ConstantBitRate".as_ptr(),
+            )
+        };
+        if symbol.is_null() {
+            return 0;
+        }
+        // SAFETY: the symbol is VideoToolbox's `const CFStringRef` variable, so it can
+        // be read as a pointer; the string it points to is a framework constant.
+        unsafe { symbol.cast::<*const CFString>().read() as usize }
+    });
+    // SAFETY: a non-zero address is the framework constant read above, which lives
+    // for the whole process and is never mutated.
+    (address != 0).then(|| unsafe { &*(address as *const CFString) })
 }
 
 /// Sets an integer property.

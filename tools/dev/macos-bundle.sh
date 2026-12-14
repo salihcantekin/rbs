@@ -29,7 +29,7 @@ runner_plist() { # <plist path> <executable> <identifier> <helper: 0|1>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleVersion</key><string>1.0.0</string>
     <key>CFBundleShortVersionString</key><string>1.0.0</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSMinimumSystemVersion</key><string>12.3</string>
     <key>LSEnvironment</key><dict><key>MallocNanoZone</key><string>0</string></dict>
     <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 $ui_element
