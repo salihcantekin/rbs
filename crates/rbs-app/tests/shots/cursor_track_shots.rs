@@ -6,6 +6,8 @@
 //!
 //! `RBS_SHOTS_DIR=/tmp/shots cargo test -p rbs-app --test shots cursor_track_shots:: -- --ignored`
 
+#![allow(clippy::expect_used, clippy::unwrap_used)] // A tool run by hand.
+
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
 use rbs_app_ui::{
     Experience, FilterData, FilterFieldData, MainWindow, Outputs, PropertiesProbe, SettingsWindow,

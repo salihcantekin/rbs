@@ -22,7 +22,7 @@ pub(super) struct CursorRun {
 
 impl Studio {
     /// Starts the cursor track of the main recording described by `start`: opens one
-    /// input subscription (`POINTER | BUTTONS | WHEEL`), creates the cursor file and
+    /// input subscription (`POINTER | BUTTONS`, and `WHEEL` where offered), creates the cursor file and
     /// starts its thread. Answers the cursor file's name for the manifest's `cursor`
     /// key. Nothing is started on an error, and the take goes on without the track.
     pub fn start_cursor_track(
@@ -40,13 +40,20 @@ impl Studio {
         if monitor.permission() == Permission::Denied {
             return Err(CursorTrackError::Permission);
         }
-        let subscription = monitor
-            .subscribe(EventMask::POINTER | EventMask::BUTTONS | EventMask::WHEEL)
-            .map_err(|e| match e {
-                InputError::PermissionDenied => CursorTrackError::Permission,
-                InputError::Busy => CursorTrackError::Busy,
-                _ => CursorTrackError::Unsupported,
-            })?;
+        // The wheel only where the backend offers it: positions and clicks are the track.
+        let wheel = matches!(
+            monitor.capabilities().get(&rbs_input::caps::WHEEL),
+            Some(rbs_core::capability::CapabilityValue::Flag(true))
+        );
+        let mut mask = EventMask::POINTER | EventMask::BUTTONS;
+        if wheel {
+            mask = mask | EventMask::WHEEL;
+        }
+        let subscription = monitor.subscribe(mask).map_err(|e| match e {
+            InputError::PermissionDenied => CursorTrackError::Permission,
+            InputError::Busy => CursorTrackError::Busy,
+            _ => CursorTrackError::Unsupported,
+        })?;
         let output =
             super::output_size::resolve_output_size(start.output, self.size).unwrap_or(self.size);
         let paths = TrackPaths::beside(&start.master);

@@ -3322,7 +3322,7 @@ fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
 pub(crate) const AI_TOOLS_READY: bool = true;
 
 /// Every folding Settings card (ADR-0078), for "Collapse all"; a test checks it with `ui/*.slint`.
-const SETTINGS_SECTIONS: [&str; 48] = [
+const SETTINGS_SECTIONS: [&str; 49] = [
     "settings.add-ons.list",
     "settings.advanced.logging",
     "settings.advanced.ndi",
@@ -3350,6 +3350,7 @@ const SETTINGS_SECTIONS: [&str; 48] = [
     "settings.permissions.holder",
     "settings.recording.files",
     "settings.recording.separate",
+    "settings.recording.cursor",
     "settings.recording.markers",
     "settings.recording.encoding",
     "settings.recording.replay",
@@ -3966,8 +3967,7 @@ fn primary_button_up() -> bool {
 mod section_tests {
     use super::SETTINGS_SECTIONS;
 
-    /// "Collapse all" works from a list in Rust, so it must name every card the
-    /// Settings pages fold (ADR-0078).
+    /// "Collapse all" works from a Rust list: it names every Settings card (ADR-0078).
     #[test]
     fn settings_sections_list_matches_the_cards_in_the_ui_files() {
         let mut found = Vec::new();

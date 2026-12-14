@@ -1,7 +1,7 @@
 //! Cursor as a separate track through `settings.set` (protocol 1.150, ADR-0247
-//! decision 2, ADR-0249): turning it on hides the cursor in every output by opening
-//! the cursor sources again without it, never writes the sources' saved *Show the
-//! cursor*, and is refused while the input monitor cannot start.
+//! decision 2, ADR-0249): turning it on is answered and told to the window, never
+//! writes the sources' saved *Show the cursor*, refuses a changed one, and is refused
+//! while the input monitor cannot start.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
 
@@ -56,7 +56,7 @@ fn set(c: &mut Client, enabled: bool) -> serde_json::Value {
 }
 
 #[test]
-fn turning_the_cursor_track_on_reopens_cursor_sources_without_the_cursor_and_keeps_their_setting() {
+fn turning_the_cursor_track_on_tells_the_window_and_keeps_the_sources_setting() {
     let capture = Arc::new(TestCaptureFactory::new());
     let Some((_host, updates, _api, mut c)) = start_capturing(
         Some(monitor(rbs_input::Permission::Granted)),
@@ -67,8 +67,11 @@ fn turning_the_cursor_track_on_reopens_cursor_sources_without_the_cursor_and_kee
     ) else {
         return;
     };
+    // Sources open only while an output runs (P13), and the switch is locked during a
+    // main take: the reopen without the cursor is proven on the studio itself
+    // (rbs-record `the_cursor_override_reopens_cursor_sources_without_the_cursor`);
+    // here the API side: answers, the window's update, the saved setting kept.
     let screen = add(&mut c, "screen", "Screen");
-    assert_eq!(capture.last_cursor(), Some(true));
     let got = ok(&c.call("settings.get", json!({}))).clone();
     assert_eq!(
         got["data"]["cursor_track"],
@@ -77,12 +80,12 @@ fn turning_the_cursor_track_on_reopens_cursor_sources_without_the_cursor_and_kee
     );
 
     ok(&set(&mut c, true));
-    assert_eq!(capture.last_cursor(), Some(false));
     // The window is told, so it saves the section and locks the row.
-    next(&updates, |u| match u {
-        Update::CursorTrack(t) => Some(assert!(t.enabled)),
+    let told = next(&updates, |u| match u {
+        Update::CursorTrack(t) => Some(t.enabled),
         _ => None,
     });
+    assert!(told);
     let saved = c.call("source.get_settings", json!({"source": screen}));
     assert_ne!(saved["result"]["settings"]["cursor"], false, "{saved}");
     let got = ok(&c.call("settings.get", json!({}))).clone();
@@ -100,12 +103,10 @@ fn turning_the_cursor_track_on_reopens_cursor_sources_without_the_cursor_and_kee
         json!({"source": screen, "settings": {"cursor": true, "fps": 30}}),
     ));
 
-    // A source added while it is on starts without the cursor.
+    // A source added while it is on is refused nothing.
     add(&mut c, "screen", "Second screen");
-    assert_eq!(capture.last_cursor(), Some(false));
 
     ok(&set(&mut c, false));
-    assert_eq!(capture.last_cursor(), Some(true));
     ok(&c.call(
         "source.set_settings",
         json!({"source": screen, "settings": {"cursor": false}}),

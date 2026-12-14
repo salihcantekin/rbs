@@ -604,14 +604,23 @@ fn png_pictures_are_a_32_bit_quicktime_track() {
         .write(StreamIndex(0), &png(500, b"second"), &mut chunks)
         .unwrap();
     muxer.finish(&mut chunks).unwrap();
-    let media = chunks
+    // Every picture is a sync sample, so each may open its own fragment: count the
+    // samples and the bytes over all of them.
+    let (mut samples, mut bytes) = (0, Vec::new());
+    for media in chunks
         .iter()
-        .find(|c| matches!(c.kind, ChunkKind::Media { .. }))
-        .unwrap();
-    let boxes = parse(&media.data);
-    assert_eq!(boxes[0].child(b"traf").child(b"trun").u32_at(4), 2);
-    let mdat = boxes.iter().find(|b| &b.kind == b"mdat").unwrap();
-    assert_eq!(mdat.payload, b"firstsecond");
+        .filter(|c| matches!(c.kind, ChunkKind::Media { .. }))
+    {
+        let boxes = parse(&media.data);
+        for moof in boxes.iter().filter(|b| &b.kind == b"moof") {
+            samples += moof.child(b"traf").child(b"trun").u32_at(4);
+        }
+        for mdat in boxes.iter().filter(|b| &b.kind == b"mdat") {
+            bytes.extend_from_slice(&mdat.payload);
+        }
+    }
+    assert_eq!(samples, 2);
+    assert_eq!(bytes, b"firstsecond");
 }
 
 #[test]
