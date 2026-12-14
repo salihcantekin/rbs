@@ -404,6 +404,8 @@ enum Msg {
     ScreenshotWritten(Result<std::path::PathBuf, String>),
     /// The cursor layer worker finished (ADR-0247 decision 9).
     CursorLayerDone(Result<std::path::PathBuf, String>),
+    /// The cursor layer reached another whole percent.
+    CursorLayerProgress(u32),
     /// A thumbnail worker finished one target.
     Thumbnail {
         generation: u64,

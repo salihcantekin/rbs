@@ -27,6 +27,8 @@ pub enum CursorLayerUpdate {
         /// The master's file name.
         file: String,
     },
+    /// How far it is, in whole percent; sent when the percent changes.
+    Progress(u32),
     /// It finished: the layer file, or why not (stopped or failed).
     Done(Result<PathBuf, String>),
 }
@@ -43,12 +45,14 @@ struct Running {
 }
 
 /// What the worker and the control thread share: the stop and live flags and the
-/// progress in per mille.
+/// progress in per mille. Each new whole percent goes to the control thread as a
+/// message, which also wakes it.
 #[derive(Default)]
 struct Gate {
     stop: AtomicBool,
     live: AtomicBool,
     per_mille: AtomicU32,
+    inbox: std::sync::Weak<super::control_out::ControlOut>,
 }
 
 impl Control for Gate {
@@ -60,8 +64,13 @@ impl Control for Gate {
     }
 
     fn progress(&self, done: u64, total: u64) {
-        let p = (done.saturating_mul(1000) / total.max(1)).min(1000);
-        self.per_mille.store(p as u32, Ordering::Relaxed);
+        let p = (done.saturating_mul(1000) / total.max(1)).min(1000) as u32;
+        let was = self.per_mille.swap(p, Ordering::Relaxed);
+        if p / 10 != was / 10
+            && let Some(tx) = self.inbox.upgrade()
+        {
+            let _ = tx.send(Msg::CursorLayerProgress(p / 10));
+        }
     }
 }
 
@@ -152,7 +161,10 @@ impl Host {
             );
             return Some(order);
         };
-        let gate = Arc::new(Gate::default());
+        let gate = Arc::new(Gate {
+            inbox: std::sync::Weak::clone(&self.inbox),
+            ..Gate::default()
+        });
         gate.live.store(self.outputs_live(), Ordering::Release);
         let inbox = std::sync::Weak::clone(&self.inbox);
         let worker = Arc::clone(&gate);

@@ -8,8 +8,8 @@
 
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
 use rbs_app_ui::{
-    Experience, FilterData, FilterFieldData, Outputs, PropertiesProbe, SettingsWindow, SourceData,
-    SourceSettingsData, SourceSettingsWindow, Sources, Studio, Theme, Tokens,
+    Experience, FilterData, FilterFieldData, MainWindow, Outputs, PropertiesProbe, SettingsWindow,
+    Shell, SourceData, SourceSettingsData, SourceSettingsWindow, Sources, Studio, Theme, Tokens,
 };
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -146,6 +146,20 @@ fn recording_card(file: &TokenFile, dir: &std::path::Path, on: bool) {
     w.hide().expect("hide");
 }
 
+/// The quit question while the cursor layer is being made (ADR-0247 decision 9).
+fn quit_layer(file: &TokenFile, dir: &std::path::Path) {
+    let w = MainWindow::new().expect("the main window");
+    tokens(file, &w.global::<Theme>(), &w.global::<Tokens>());
+    let g = w.global::<Shell>();
+    g.set_quit_ending(4);
+    g.set_quit_layer_percent(42);
+    g.set_quit_confirm(true);
+    show(w.window(), 1280.0, 240.0);
+    w.show().expect("show");
+    save(w.window(), dir, "quit-cursor-layer");
+    w.hide().expect("hide");
+}
+
 #[test]
 #[ignore = "a tool: writes screenshots for the owner's approval"]
 fn cursor_track_screenshots() {
@@ -164,4 +178,5 @@ fn cursor_track_screenshots() {
         halo(&file, &dir, locked);
         recording_card(&file, &dir, locked);
     }
+    quit_layer(&file, &dir);
 }

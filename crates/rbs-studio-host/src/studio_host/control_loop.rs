@@ -56,6 +56,7 @@ pub(super) fn run(
                     | Msg::ReplayWritten(_)
                     | Msg::ScreenshotWritten(_)
                     | Msg::CursorLayerDone(_)
+                    | Msg::CursorLayerProgress(_)
                     | Msg::Thumbnail { .. }
                     | Msg::RegionPreview { .. }
                     | Msg::WindowAreas { .. }
@@ -342,6 +343,9 @@ pub(super) fn take_msg(
         Some(Msg::ReplayWritten(result)) => host.replay_written(result, notify),
         Some(Msg::ScreenshotWritten(result)) => host.screenshot_written(result, notify),
         Some(Msg::CursorLayerDone(result)) => host.cursor_layer_done(result, notify),
+        Some(Msg::CursorLayerProgress(percent)) => {
+            notify(Update::CursorLayer(CursorLayerUpdate::Progress(percent)));
+        }
         Some(Msg::Thumbnail {
             generation,
             adapter,

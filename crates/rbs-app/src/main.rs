@@ -1761,8 +1761,7 @@ impl Ctx {
                     ctx.connect_vertical_preview(endpoint);
                 }
             }
-            // A vertical canvas just added opens its closed panel beside the pictures,
-            // where it can be hidden again with one click (ADR-0093 decision 7).
+            // A new vertical canvas opens its closed panel beside the pictures (ADR-0093 d7).
             if applied.vertical_added
                 && let Some(p) = panel(studio_ui::VERTICAL_PANEL)
                 && !app.session.workspace().is_open(&p)
@@ -1786,6 +1785,7 @@ impl Ctx {
             for u in applied.shell {
                 automation_page::shell_update(app, &u);
             }
+            ctx.quit_after_layer(app);
             for (id, picture, state) in applied.projectors {
                 rbs_core::debug!(
                     Area::Ui,

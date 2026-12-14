@@ -22,6 +22,32 @@ thread_local! {
     static SHUTDOWN: RefCell<Option<shutdown::Watcher>> = const { RefCell::new(None) };
     /// The shutdown's work when its thread could not start: run after the loop.
     static SHUTDOWN_INLINE: RefCell<Option<Vec<shutdown::Work>>> = const { RefCell::new(None) };
+    /// The cursor layer being made now, in whole percent (ADR-0247 decision 9): Quit
+    /// asks first while it runs.
+    static LAYER: Cell<Option<u32>> = const { Cell::new(None) };
+    /// Wait was the answer: RBS quits once the layer is done.
+    static QUIT_AFTER_LAYER: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `Shell.quit-ending`'s code while the cursor layer is being made.
+pub(crate) const LAYER_ENDING: i32 = 4;
+
+/// The cursor layer's progress (`Some`, whole percent) or its end (`None`). A quit
+/// question about it that is still open is answered as Wait: its reason is gone.
+pub(crate) fn layer(app: &App, percent: Option<u32>) {
+    LAYER.with(|l| l.set(percent));
+    let shell = app.main.global::<Shell>();
+    if let Some(p) = percent {
+        shell.set_quit_layer_percent(i32::try_from(p.min(100)).unwrap_or(100));
+    } else if shell.get_quit_confirm() && shell.get_quit_ending() == LAYER_ENDING {
+        shell.set_quit_confirm(false);
+        wait_for_layer();
+    }
+}
+
+/// Wait: quit once the cursor layer is done.
+pub(crate) fn wait_for_layer() {
+    QUIT_AFTER_LAYER.with(|q| q.set(true));
 }
 
 /// Whether Quit is decided ([`QUITTING`]).
@@ -171,18 +197,29 @@ impl Ctx {
             Action::Hide { notice: false } => {
                 self.hide_all(&mut app);
             }
-            Action::AskBeforeQuit(ending) => {
-                // Ending a stream or a recording cannot be undone: the frame asks first
-                // (U4), in a window the user can see.
-                if app.hidden {
-                    self.show_all(&mut app);
-                }
-                app.main.window().set_minimized(false);
-                let shell = app.main.global::<Shell>();
-                shell.set_quit_ending(ending.code());
-                shell.set_quit_confirm(true);
-            }
+            // Ending a stream or a recording cannot be undone: the frame asks first (U4).
+            Action::AskBeforeQuit(ending) => self.ask(&mut app, ending.code()),
+            // A cursor layer being made is lost (ADR-0247 decision 9): Wait or Quit anyway.
+            Action::Quit if LAYER.with(Cell::get).is_some() => self.ask(&mut app, LAYER_ENDING),
             Action::Quit => self.begin_quit(&mut app),
+        }
+    }
+
+    /// The quit question about `ending` (`Shell.quit-ending`), in a window the user can see.
+    fn ask(&self, app: &mut App, ending: i32) {
+        if app.hidden {
+            self.show_all(app);
+        }
+        app.main.window().set_minimized(false);
+        let shell = app.main.global::<Shell>();
+        shell.set_quit_ending(ending);
+        shell.set_quit_confirm(true);
+    }
+
+    /// Wait was the answer and the cursor layer is done: quit now.
+    pub(crate) fn quit_after_layer(&self, app: &mut App) {
+        if LAYER.with(Cell::get).is_none() && QUIT_AFTER_LAYER.with(|q| q.replace(false)) {
+            self.begin_quit(app);
         }
     }
 

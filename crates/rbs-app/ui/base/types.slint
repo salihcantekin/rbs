@@ -877,8 +877,10 @@ export global Shell {
     // Quit while a stream or a recording runs: the frame asks first (U4, ADR-0156).
     in property <bool> quit-confirm;
     // What the quit ends, so the question names it: 1 the stream, 2 the recording,
-    // 3 both.
+    // 3 both, 4 the cursor layer being made (ADR-0247 decision 9).
     in property <int> quit-ending: 1;
+    // How far the cursor layer is, in whole percent, for question 4.
+    in property <int> quit-layer-percent;
     // The first Close to the background says once where RBS went (ADR-0056): 0 none,
     // 1 macOS (the Dock), 2 Windows (the notification area).
     in property <int> background-notice;

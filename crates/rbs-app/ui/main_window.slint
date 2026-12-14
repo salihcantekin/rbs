@@ -1724,8 +1724,9 @@ component EndStreamCard inherits Rectangle {
     }
 }
 
-// Quit while a stream or a recording runs asks first (U4, ADR-0156 decision 1): a card
-// under Go live and Record, like End stream's, whose words name what ends. Keep has the
+// Quit while a stream or a recording runs, or the cursor layer is being made, asks
+// first (U4, ADR-0156 decision 1, ADR-0247 decision 9): a card under Go live and
+// Record, like End stream's, whose words name what ends. Keep has the
 // focus, so a stray Enter does not end anything.
 component QuitCard inherits Rectangle {
     property <int> ending: Shell.quit-ending;
@@ -1744,7 +1745,8 @@ component QuitCard inherits Rectangle {
         padding: Tokens.space-3;
         spacing: Tokens.space-2;
         question := Text {
-            text: root.ending == 3 ? @tr("End the stream and the recording, and quit?")
+            text: root.ending == 4 ? @tr("The cursor layer is still being made ({}%). Quit anyway?", Shell.quit-layer-percent)
+                : root.ending == 3 ? @tr("End the stream and the recording, and quit?")
                 : root.ending == 2 ? @tr("Stop recording and quit?")
                 : @tr("End the stream and quit?");
             color: Theme.text-primary;
@@ -1752,7 +1754,8 @@ component QuitCard inherits Rectangle {
             font-weight: Tokens.type-label-weight;
         }
         Text {
-            text: root.ending == 3 ? @tr("Viewers see the stream end. The recording is saved up to now.")
+            text: root.ending == 4 ? @tr("The recording is saved. Wait quits RBS when the layer is done.")
+                : root.ending == 3 ? @tr("Viewers see the stream end. The recording is saved up to now.")
                 : root.ending == 2 ? @tr("The recording is saved up to now.")
                 : @tr("Viewers see it end.");
             color: Theme.text-secondary;
@@ -1762,14 +1765,16 @@ component QuitCard inherits Rectangle {
             alignment: end;
             spacing: Tokens.space-2;
             Button {
-                text: root.ending == 3 ? @tr("End both and quit")
+                text: root.ending == 4 ? @tr("Quit anyway")
+                    : root.ending == 3 ? @tr("End both and quit")
                     : root.ending == 2 ? @tr("Stop recording and quit")
                     : @tr("End stream and quit");
                 kind: "live";
                 clicked => { Shell.quit-end-live(); }
             }
             keep := Button {
-                text: root.ending == 3 ? @tr("Keep both")
+                text: root.ending == 4 ? @tr("Wait")
+                    : root.ending == 3 ? @tr("Keep both")
                     : root.ending == 2 ? @tr("Keep recording")
                     : @tr("Keep streaming");
                 clicked => { Shell.quit-keep(); }
