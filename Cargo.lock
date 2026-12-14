@@ -6399,6 +6399,7 @@ dependencies = [
  "rbs-audio-io",
  "rbs-audio-io-test",
  "rbs-browser-ipc",
+ "rbs-capture",
  "rbs-capture-test",
  "rbs-codec",
  "rbs-codec-mf",

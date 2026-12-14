@@ -239,3 +239,9 @@ Concerns 24 to 30 are resolved; no open concerns. Implementation notes, not bloc
 ### Owner approval
 
 Salih, 2026-12-14 15:37: accepts the ADR with the confirmation dialog of decision 2.
+
+### Factual fixes during implementation, 2026-12-14
+
+- Decision 8 says the writer thread lives in "the studio host". The input monitor, the source entries' mapping cells and the switches are held by `rbs-record`'s `Studio`, so the writer, the placement snapshot and the switch predicate are built there (`rbs-record` `cursor_track`, `studio/cursor_track.rs`); `xtask` lets `rbs-record`, and no other engine crate, depend on `rbs-cursor`. The decision is unchanged.
+- Decision 4 says the host turns the cursor off with the existing `reconfigure(CaptureChange::Cursor(false))`. The adapters implement it, but the session is owned by the capture node on the render thread and the host cannot call it; the way to reach it is an owner choice still open (implementation note in `implementation.toml`), and a capture-port change, if chosen, gets its own review.
+- The `[[skipped]] role = "cursor"` entry of decision 4 needs a manifest skipped entry without a source (`SkippedEntry.source` is required today); until that small manifest change lands, a track that cannot start is logged and the take goes on.

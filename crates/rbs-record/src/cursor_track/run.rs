@@ -95,7 +95,7 @@ impl RunningTrack {
         header: &Header,
         t0: Timestamp,
         clock: Arc<dyn Clock>,
-        monitor: Arc<InputMonitor>,
+        monitor: InputMonitor,
         (subscription, reader): (Subscription, InputReader),
         place: Arc<dyn Place + Send + Sync>,
     ) -> io::Result<Self> {
@@ -112,7 +112,7 @@ impl RunningTrack {
                         track,
                         &stop,
                         clock.as_ref(),
-                        monitor.as_ref(),
+                        &monitor,
                         reader,
                         place.as_ref(),
                     )

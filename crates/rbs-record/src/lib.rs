@@ -35,6 +35,7 @@ pub mod sync_measure;
 mod timed_show;
 
 pub use clip::{CLIP_WRITE_TIMEOUT, ClipFile, ClipWriteError, ClipWriter, write_clip};
+pub use cursor_track::{CursorTrackError, CursorTrackStart};
 pub use iso::{
     IsoError, IsoPlan, IsoRole, IsoTrack, MASTER_STEM, MAX_ISO_AUDIO, MAX_ISO_IMAGES,
     MAX_ISO_VIDEO, manifest_at_start, plan, write_manifest,

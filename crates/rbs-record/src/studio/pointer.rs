@@ -117,15 +117,16 @@ impl Studio {
     }
 
     /// Sets every source entry's mapping switch to "a scheduled filter of this source
-    /// was lent the pointer" (ADR-0165 decision 5), from the filters' `scheduled`
-    /// flags. Without an input monitor no filter is lent it, so the adapter does no
+    /// was lent the pointer, or the cursor track records and the source is scheduled"
+    /// (ADR-0165 decision 5, ADR-0247 decision 6), from the filters' `scheduled` flags. Without an input monitor no filter is lent it, so the adapter does no
     /// mapping work (P13). The switch does nothing when its state is unchanged.
     pub(super) fn set_mapping_switches(&self) {
         for e in &self.entries {
             let on = self
                 .filters
                 .iter()
-                .any(|f| f.source == e.source && f.scheduled && f.fed && f.instance.is_some());
+                .any(|f| f.source == e.source && f.scheduled && f.fed && f.instance.is_some())
+                || self.cursor_wants_mapping(e.scheduled);
             e.mapping.switch.set(on);
         }
     }

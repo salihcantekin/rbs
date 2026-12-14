@@ -154,6 +154,7 @@ impl<W: Write, S: ShapeStore> Track<W, S> {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn stats(&self) -> TrackStats {
         self.stats
     }

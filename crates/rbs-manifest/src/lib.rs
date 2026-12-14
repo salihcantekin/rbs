@@ -131,6 +131,9 @@ pub struct ManifestFile {
     pub images: Vec<ImageEntry>,
     /// An image track's counters, written at stop.
     pub image_counts: Option<ImageCounts>,
+    /// The master's cursor file (`cursor = "<name>"`, ADR-0247): the cursor track
+    /// recorded beside it. `None` for every other role and a take without one.
+    pub cursor: Option<String>,
 }
 
 impl ManifestFile {
@@ -144,6 +147,7 @@ impl ManifestFile {
             timing: None,
             images: Vec::new(),
             image_counts: None,
+            cursor: None,
         }
     }
 }
@@ -301,6 +305,9 @@ impl RecordingManifest {
             }
             if let Some(name) = &file.source_name {
                 text.push_str(&format!("source_name = {}\n", toml_string(name)));
+            }
+            if let Some(cursor) = &file.cursor {
+                text.push_str(&format!("cursor = {}\n", toml_string(cursor)));
             }
             if let Some(t) = &file.timing {
                 text.push_str(&format!("start_offset_ns = {}\n", t.start_offset_ns));
@@ -568,6 +575,24 @@ mod tests {
         let back = RecordingManifest::from_toml(&text).unwrap();
         assert!(!back.is_complete());
         assert_eq!(back, m);
+    }
+
+    #[test]
+    fn the_master_names_its_cursor_file_and_reads_it_back() {
+        let mut m = RecordingManifest::new("t", 1);
+        let mut master = ManifestFile::listed("master", "master.mp4");
+        master.cursor = Some("master.cursor.jsonl".to_owned());
+        m.files.push(master);
+        let text = m.to_toml();
+        assert!(
+            text.contains("name = \"master.mp4\"\ncursor = \"master.cursor.jsonl\"\n"),
+            "{text}"
+        );
+        let back = RecordingManifest::from_toml(&text).unwrap();
+        assert_eq!(back, m);
+        // A take without a cursor track writes no key.
+        let plain = RecordingManifest::new("t", 1);
+        assert!(!plain.to_toml().contains("cursor"));
     }
 
     #[test]

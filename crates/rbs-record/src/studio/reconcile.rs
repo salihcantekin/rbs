@@ -151,6 +151,7 @@ impl Studio {
         }
         // A new entry (a loaded collection's, at start) reads its region at once.
         self.refresh_regions();
+        self.refresh_cursor_placement();
         // Break before make: a replaced source's old instance (an exclusive camera)
         // is released before its replacement opens.
         if !report.replaced_sources.is_empty() {

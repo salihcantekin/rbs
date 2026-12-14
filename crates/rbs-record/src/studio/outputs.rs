@@ -1147,6 +1147,7 @@ impl Studio {
             worker.stop();
         }
         self.stop_iso_audio();
+        self.stop_cursor_track();
         self.stop_virtual_camera();
         self.stop_monitor();
         self.stop_loudness();

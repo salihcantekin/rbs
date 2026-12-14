@@ -160,6 +160,7 @@ fn file(t: &Table) -> Result<ManifestFile, ReadError> {
             .map(image)
             .collect::<Result<_, _>>()?,
         image_counts,
+        cursor: string(t, "cursor")?,
     })
 }
 

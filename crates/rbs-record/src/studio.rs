@@ -90,6 +90,7 @@ use helpers::*;
 pub(crate) use helpers::{native_encode_of, source_fault_message};
 pub mod buses;
 mod cues;
+mod cursor_track;
 pub use cues::HeldShowCues;
 mod estimate_plan;
 mod output_size;
@@ -950,6 +951,8 @@ pub struct Studio {
     /// no worker. Not one of [`MAX_OUTPUTS`].
     iso_audio: Option<iso_audio::IsoAudioRun>,
     iso_video: Option<iso_video::IsoVideoRun>,
+    /// The main recording's cursor track while it records (ADR-0247).
+    cursor: Option<cursor_track::CursorRun>,
     /// The separate files closed since the last [`Studio::take_iso_media`] (ADR-0089).
     iso_ended: Vec<IsoFileOut>,
     /// Soloed sources (session state, never saved; ADR-0097 decision 5).
@@ -1452,6 +1455,7 @@ impl Studio {
         self.relink_source_pictures();
         let (failed, problems) = self.reconcile(sources, Some(report), Strictness::Lenient)?;
         self.refresh_regions();
+        self.refresh_cursor_placement();
         self.refresh_glide_duration();
         if let Some(e) = attach_error {
             return Err(e);
