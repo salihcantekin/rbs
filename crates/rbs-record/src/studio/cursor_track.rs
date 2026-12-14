@@ -47,17 +47,19 @@ impl Studio {
                 InputError::Busy => CursorTrackError::Busy,
                 _ => CursorTrackError::Unsupported,
             })?;
+        let output =
+            super::output_size::resolve_output_size(start.output, self.size).unwrap_or(self.size);
         let paths = TrackPaths::beside(&start.master);
         let header = Header {
             canvas: "main".to_owned(),
-            size: [start.output.0, start.output.1],
+            size: [output.0, output.1],
             frame_duration: {
                 let rate = self.fps.per_second();
                 format!("{}/{}", rate.den(), rate.num())
             },
         };
         let placement = SharedPlacement::new(self.fps.frame_duration());
-        placement.set(self.cursor_snapshot(start.output));
+        placement.set(self.cursor_snapshot(output));
         let track = RunningTrack::start(
             &paths,
             &header,
@@ -71,7 +73,7 @@ impl Studio {
         self.cursor = Some(CursorRun {
             track,
             placement,
-            output: start.output,
+            output,
             animating: self.cursor_animating(),
         });
         self.set_mapping_switches();

@@ -68,6 +68,14 @@ fn a_full_canvas_screen_maps_to_output_pixels() {
     );
     assert_eq!(place(&s, 960.0, 540.0), (Some([640.0, 360.0]), true));
     assert_eq!(place(&s, 0.0, 0.0), (Some([0.0, 0.0]), true));
+    // Another aspect is letterboxed, as the scaled download does.
+    let s = Snapshot::new(
+        [(plain([0.0, 0.0], [1920.0, 1080.0]), Some(screen()))],
+        CANVAS,
+        [1280, 1280],
+        false,
+    );
+    assert_eq!(place(&s, 0.0, 0.0), (Some([0.0, 280.0]), true));
 }
 
 #[test]

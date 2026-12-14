@@ -246,11 +246,32 @@ impl RecordingMarkers {
         self.dirty = true;
     }
 
+    /// Names the master's cursor file (ADR-0247 decision 5); a plain recording then
+    /// writes its manifest at stop like one with markers.
+    pub(super) fn set_cursor(&mut self, name: String) {
+        if let Some(master) = self.manifest.files.iter_mut().find(|f| f.role == "master") {
+            master.cursor = Some(name);
+            self.dirty = true;
+        }
+    }
+
+    /// The master names a cursor file.
+    fn has_cursor(&self) -> bool {
+        self.manifest
+            .files
+            .iter()
+            .any(|f| f.role == "master" && f.cursor.is_some())
+    }
+
     /// Writes the manifest with the markers, at stop. Nothing to write is `Ok`.
     pub(super) fn write(&mut self) -> Result<(), Refusal> {
         // A plain recording writes a manifest only when it has markers or writes an
         // editor project (ADR-0089 decision 5, owner choice 1).
-        if !self.folder && self.log.markers().is_empty() && self.project.is_none() {
+        if !self.folder
+            && self.log.markers().is_empty()
+            && self.project.is_none()
+            && !self.has_cursor()
+        {
             // A flush wrote one for markers since taken back: it goes.
             if self.flushed {
                 self.flushed = false;

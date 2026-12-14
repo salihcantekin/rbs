@@ -62,7 +62,7 @@ fn a_cursor_track_writes_its_header_and_holds_the_mapping_only_while_it_records(
     let dir = std::env::temp_dir().join(format!("rbs-cursor-studio-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let start = CursorTrackStart::new(dir.join("master.mp4"), Timestamp::ZERO, (1280, 720));
+    let start = CursorTrackStart::new(dir.join("master.mp4"), Timestamp::ZERO, Some((1280, 720)));
     let name = studio
         .start_cursor_track(&r.adapters.sources, &start)
         .unwrap();

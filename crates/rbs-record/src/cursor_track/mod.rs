@@ -26,13 +26,14 @@ pub struct CursorTrackStart {
     pub master: PathBuf,
     /// The manifest's `t0` on the master clock: every line's time counts from it.
     pub t0: Timestamp,
-    /// The master's picture size in pixels (the recording's output size).
-    pub output: (u32, u32),
+    /// The recording's explicit output size, `None` for the canvas size (ADR-0102).
+    pub output: Option<(u32, u32)>,
 }
 
 impl CursorTrackStart {
-    /// A start for the master `master` of `output` pixels, timed from `t0`.
-    pub fn new(master: PathBuf, t0: Timestamp, output: (u32, u32)) -> Self {
+    /// A start for the master `master` of `output` pixels (`None`: the canvas size),
+    /// timed from `t0`.
+    pub fn new(master: PathBuf, t0: Timestamp, output: Option<(u32, u32)>) -> Self {
         Self { master, t0, output }
     }
 }

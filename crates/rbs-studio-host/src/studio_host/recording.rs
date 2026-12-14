@@ -853,6 +853,9 @@ impl Host {
             if c == OutputCanvas::Main {
                 self.recording.iso = iso;
             }
+            if c == OutputCanvas::Main && self.recording.cursor_track {
+                self.start_cursor_track(path, t0_ns, r.size);
+            }
             let audio_tracks = self.studio.output(*id).map_or_else(Vec::new, |r| {
                 (r.tracks.iter())
                     .map(|t| api::AudioTrack {
@@ -880,6 +883,32 @@ impl Host {
             let _ = std::fs::remove_file(path);
         }
         started.map(|(_, update)| update).map_err(StartError::from)
+    }
+
+    /// Starts the main recording's cursor track beside `master` (ADR-0247 decision 6),
+    /// timed from the manifest's `t0_ns`, and names its file in the manifest. A track
+    /// that cannot start is logged; the take goes on without it.
+    fn start_cursor_track(&mut self, master: &Path, t0_ns: u64, output: Option<(u32, u32)>) {
+        let start = rbs_record::CursorTrackStart::new(
+            master.to_path_buf(),
+            Timestamp::from_nanos(t0_ns),
+            output,
+        );
+        match self
+            .studio
+            .start_cursor_track(&self.adapters.sources, &start)
+        {
+            Ok(name) => {
+                if let Some(markers) = self.outs[slot(OutputCanvas::Main)].markers.as_mut() {
+                    markers.set_cursor(name);
+                }
+            }
+            Err(e) => rbs_core::warn!(
+                rbs_core::log::Area::Record,
+                "recording without its cursor track: {}",
+                e.skip_reason()
+            ),
+        }
     }
 
     /// Scene markers (ADR-0089 decision 3): a recording whose canvas now shows
@@ -1255,6 +1284,10 @@ impl Host {
         let Some((path, id)) = o.recording.clone() else {
             return;
         };
+        // The cursor track ends with its master (ADR-0247 decision 6).
+        if c == OutputCanvas::Main {
+            self.studio.stop_cursor_track();
+        }
         let report = self.studio.stop_output(id);
         // The separate files end with their master (ADR-0086 decision 5).
         let mut separate = Vec::new();
@@ -1610,6 +1643,9 @@ pub(super) struct RecordingState {
     pub(super) iso: Option<IsoFiles>,
     /// The output profile's Separate files switch (ADR-0086 decision 4).
     pub(super) separate_files: bool,
+    /// The output profile's Cursor as a separate track switch (`recording.cursor`,
+    /// ADR-0247 decision 2): the main recording writes a cursor track.
+    pub(super) cursor_track: bool,
     /// The profile's `recording.iso.on_hardware_limit` (ADR-0087 decision 5), and
     /// whether this build knows the saved value.
     pub(super) limit_policy: (LimitPolicy, bool),
@@ -1625,6 +1661,7 @@ impl RecordingState {
     pub(super) fn new(encoders: Vec<EncoderInfo>, cannot_record: Option<Message>) -> Self {
         Self {
             separate_files: true,
+            cursor_track: false,
             limit_policy: (LimitPolicy::Ask, true),
             iso: None,
             profile: RecordProfile::new(),

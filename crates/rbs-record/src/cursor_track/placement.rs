@@ -64,8 +64,10 @@ struct Layer {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Snapshot {
     layers: Vec<Layer>,
-    /// Canvas pixels to output (master) pixels.
-    output_scale: [f64; 2],
+    /// Canvas pixels to output (master) pixels: one scale for both axes and the
+    /// letterbox offset, as the scaled download fits a canvas of another aspect.
+    output_scale: f64,
+    output_offset: [f64; 2],
     /// A transition, glide or layout animation of the canvas is running.
     animating: bool,
 }
@@ -97,13 +99,9 @@ impl Snapshot {
         output: [u32; 2],
         animating: bool,
     ) -> Self {
-        let scale = |o: u32, c: u32| {
-            if c == 0 {
-                1.0
-            } else {
-                f64::from(o) / f64::from(c)
-            }
-        };
+        let [cw, ch] = canvas.map(|v| f64::from(v.max(1)));
+        let [ow, oh] = output.map(f64::from);
+        let scale = (ow / cw).min(oh / ch);
         Self {
             layers: layers
                 .into_iter()
@@ -119,7 +117,8 @@ impl Snapshot {
                     }
                 })
                 .collect(),
-            output_scale: [scale(output[0], canvas[0]), scale(output[1], canvas[1])],
+            output_scale: scale,
+            output_offset: [(ow - cw * scale) / 2.0, (oh - ch * scale) / 2.0],
             animating,
         }
     }
@@ -137,8 +136,8 @@ impl Snapshot {
             };
             let canvas = apply(&layer.transform, unit[0], unit[1]);
             let out = [
-                canvas[0] * self.output_scale[0],
-                canvas[1] * self.output_scale[1],
+                canvas[0] * self.output_scale + self.output_offset[0],
+                canvas[1] * self.output_scale + self.output_offset[1],
             ];
             let fresh = time.as_nanos() <= (mapping.frame_time + stale).as_nanos();
             let v = !self.animating
