@@ -11,8 +11,8 @@ use rbs_core::log::Area;
 use rbs_core::time::{Clock, Timestamp};
 use rbs_core::timing::EdgeClock;
 use rbs_input::{
-    DesktopPoint, EventMask, InputBackend, InputError, InputEvent, InputSink, PointerSample,
-    RunningInput, TimedEvent, caps,
+    CursorShape, DesktopPoint, EventMask, InputBackend, InputError, InputEvent, InputSink,
+    PointerSample, RunningInput, TimedEvent, caps,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -111,6 +111,20 @@ impl InputBackend for WinInput {
             .with(caps::POINTER, CapabilityValue::Flag(true))
             .with(caps::BUTTONS, CapabilityValue::Flag(true))
             .with(caps::WHEEL, CapabilityValue::Flag(true))
+            .with(caps::CURSOR_SHAPE, CapabilityValue::Flag(true))
+            .with(caps::CURSOR_HIDDEN, CapabilityValue::Flag(true))
+    }
+
+    fn current_cursor(&self) -> Option<CursorShape> {
+        crate::cursor::shape()
+    }
+
+    fn current_cursor_key(&self) -> Option<u64> {
+        crate::cursor::key()
+    }
+
+    fn cursor_hidden(&self) -> Option<bool> {
+        crate::cursor::hidden()
     }
 
     fn start(&self, mask: EventMask, sink: InputSink) -> Result<Box<dyn RunningInput>, InputError> {
@@ -540,6 +554,28 @@ mod tests {
             *self.0.lock().unwrap() = Some(sink);
             Ok(Box::new(Idle))
         }
+    }
+
+    /// The cursor shape read (ADR-0247): where the desktop has a cursor, its image is
+    /// well formed, its key is the one `current_cursor_key` gives, and a second read
+    /// of the same handle gives the same pixels. A session with no cursor (a service
+    /// desktop) answers `None` for both and the test has nothing to check.
+    #[test]
+    fn cursor_shape_reads_the_current_cursor() {
+        let input = WinInput::new(Arc::new(MonotonicClock::new()));
+        let Some(key) = input.current_cursor_key() else {
+            assert!(input.current_cursor().is_none());
+            return;
+        };
+        let (Some(first), Some(second)) = (input.current_cursor(), input.current_cursor()) else {
+            return; // the cursor changed or vanished between the calls
+        };
+        assert!(first.is_well_formed(), "{}x{}", first.width, first.height);
+        assert!(first.scale > 0.0);
+        if first.key == key && second.key == key {
+            assert_eq!(first.rgba, second.rgba);
+        }
+        assert!(input.cursor_hidden().is_some());
     }
 
     /// Starting and stopping the real adapter is quick and leaves nothing behind;

@@ -23,8 +23,8 @@ use rbs_core::log::Area;
 use rbs_core::time::{Clock, Timestamp};
 use rbs_core::timing::EdgeClock;
 use rbs_input::{
-    DesktopPoint, EventMask, InputBackend, InputError, InputEvent, InputSink, Permission,
-    PointerSample, RunningInput, TimedEvent, caps,
+    CursorShape, DesktopPoint, EventMask, InputBackend, InputError, InputEvent, InputSink,
+    Permission, PointerSample, RunningInput, TimedEvent, caps,
 };
 
 use crate::model::{self, Kind};
@@ -122,6 +122,11 @@ impl InputBackend for MacInput {
             .with(caps::PERMISSION, CapabilityValue::Flag(true))
             .with(caps::PERMISSION_PROMPT, CapabilityValue::Flag(own_app()))
             .with(caps::PERMISSION_RESTART, CapabilityValue::Flag(true))
+            .with(caps::CURSOR_SHAPE, CapabilityValue::Flag(true))
+    }
+
+    fn current_cursor(&self) -> Option<CursorShape> {
+        crate::cursor::shape()
     }
 
     fn permission(&self) -> Permission {
@@ -636,6 +641,26 @@ mod tests {
     }
 
     /// The callback's work allocates nothing (hot-path rule, ADR-0165).
+    /// The cursor shape read (ADR-0247) off the main thread, as the writer calls it:
+    /// when macOS gives a cursor, the image is well formed at 2 pixels per point and
+    /// drawing it again gives the same key. A test process may get nil (no window
+    /// server session), which is allowed: the track then records no shapes.
+    #[test]
+    fn cursor_shape_draws_at_two_pixels_per_point() {
+        let input = MacInput::new(Arc::new(MonotonicClock::new()));
+        let Some(first) = input.current_cursor() else {
+            return;
+        };
+        assert!(first.is_well_formed(), "{}x{}", first.width, first.height);
+        assert_eq!(first.scale, 2.0);
+        assert_eq!(first.width as f32, first.size_pt[0] * 2.0);
+        if let Some(second) = input.current_cursor()
+            && second.rgba == first.rgba
+        {
+            assert_eq!(second.key, first.key);
+        }
+    }
+
     #[test]
     #[ignore = "slow: creating the first CGEvent of a process connects to the window server (0.3-2 s)"]
     fn slow_handling_an_event_does_not_allocate() {
