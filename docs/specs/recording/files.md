@@ -97,7 +97,7 @@ With Settings › Recording › *Cursor as a separate track* on, a main-canvas r
 - Reader rules: unknown line kinds and keys are ignored; a header with a higher `format` is refused (`ReadError::Format`); a click or wheel line without `v` takes the last position line's `v`; a line cut short by a crash is skipped. The writer flushes at least once a second.
 - Tests: `crates/rbs-cursor/tests/format.rs` (golden file `tests/golden/sample.cursor.jsonl`, regenerate with `RBS_BLESS=1 cargo test -p rbs-cursor` and review the diff; round trip, rounding, unknown kinds and keys, a cut last line, `v` inheritance, refusals).
 
-The writer thread, the cursor layer (`<master stem>.cursor.mov`, PNG frames in MOV) and the manifest's `cursor` key and `cursor-layer` role are later steps of ADR-0247.
+The cursor layer is `<master stem>.cursor.mov`: one QuickTime video track of PNG pictures with alpha (`CodecId::Png`, a `png ` sample entry with depth 32 and no configuration box). A sample is written only when the picture changes and lasts until the next one. `CodecId::Png` is valid only in MOV and only the cursor layer renderer writes it; no encoder offers it, and the MP4 and Matroska muxers refuse it. The renderer and the manifest's `cursor-layer` role are later steps of ADR-0247.
 
 ## Implementation status
 

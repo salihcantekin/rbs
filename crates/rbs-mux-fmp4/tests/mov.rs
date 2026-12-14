@@ -5,12 +5,13 @@
 
 use rbs_core::capability::CapabilityValue;
 use rbs_core::media::{
-    AudioFormat, BitstreamFormat, Bytes, ChannelLayout, ChunkKind, CodecId, ContainerId,
-    EncodedPacket, MuxChunk, StreamDescriptor, StreamIndex, StreamParams,
+    AudioFormat, BitstreamFormat, Bytes, ChannelLayout, ChunkKind, CodecId, ColorSpace,
+    ContainerId, EncodedPacket, MuxChunk, PixelFormat, Size, StreamDescriptor, StreamIndex,
+    StreamParams, VideoFormat,
 };
 use rbs_core::registry::AdapterFactory;
 use rbs_core::time::Timestamp;
-use rbs_core::timing::SampleRate;
+use rbs_core::timing::{FrameRate, SampleRate};
 use rbs_mux::conformance::{aac_stream, h264_stream};
 use rbs_mux::{CreateError, MuxError, MuxerConfig, MuxerFactory, caps};
 use rbs_mux_fmp4::Fmp4MuxerFactory;
@@ -545,4 +546,84 @@ fn mp4_header_is_unchanged() {
     assert_eq!(&hdlr.payload[24..], b"RBS\0");
     let dref = boxes[1].path(&[b"trak", b"mdia", b"minf", b"dinf", b"dref"]);
     assert_eq!(&dref.children[0].kind, b"url ");
+}
+
+/// The cursor layer's stream (ADR-0247): PNG pictures with alpha, one per change.
+fn png_stream() -> StreamDescriptor {
+    StreamDescriptor::new(
+        CodecId::Png,
+        BitstreamFormat::Raw,
+        Bytes::new(),
+        StreamParams::video(
+            VideoFormat::new(
+                Size::new(1920, 1080),
+                PixelFormat::Rgba8,
+                ColorSpace::BT709_FULL,
+            ),
+            FrameRate::FPS_60,
+        ),
+    )
+}
+
+fn png(ms: u64, bytes: &'static [u8]) -> EncodedPacket {
+    EncodedPacket::new(
+        CodecId::Png,
+        BitstreamFormat::Raw,
+        at(ms),
+        at(ms),
+        true,
+        Bytes::from_static(bytes),
+    )
+    .unwrap()
+}
+
+#[test]
+fn png_pictures_are_a_32_bit_quicktime_track() {
+    let config = MuxerConfig::new(MOV, vec![png_stream()]);
+    let mut muxer = Fmp4MuxerFactory.create(&config).unwrap();
+    let mut chunks = Vec::new();
+    muxer.begin(&mut chunks).unwrap();
+    let moov = &parse(&chunks[0].data)[1];
+    let trak = moov.child(b"trak");
+    assert_eq!(&trak.path(&[b"mdia", b"hdlr"]).payload[8..12], b"vide");
+    let entry = &trak.path(&[b"mdia", b"minf", b"stbl", b"stsd"]).children[0];
+    assert_eq!(&entry.kind, b"png ");
+    let p = &entry.payload;
+    assert_eq!(u16::from_be_bytes([p[24], p[25]]), 1920);
+    assert_eq!(u16::from_be_bytes([p[26], p[27]]), 1080);
+    assert_eq!(&p[42..46], b"\x03PNG", "Pascal-string compressor name");
+    assert_eq!(u16::from_be_bytes([p[74], p[75]]), 32, "depth with alpha");
+    assert_eq!(p.len(), 78, "no codec configuration box");
+
+    // A picture lasts until the next one: 0 ms, then a change at 500 ms.
+    muxer
+        .write(StreamIndex(0), &png(0, b"first"), &mut chunks)
+        .unwrap();
+    muxer
+        .write(StreamIndex(0), &png(500, b"second"), &mut chunks)
+        .unwrap();
+    muxer.finish(&mut chunks).unwrap();
+    let media = chunks
+        .iter()
+        .find(|c| matches!(c.kind, ChunkKind::Media { .. }))
+        .unwrap();
+    let boxes = parse(&media.data);
+    assert_eq!(boxes[0].child(b"traf").child(b"trun").u32_at(4), 2);
+    let mdat = boxes.iter().find(|b| &b.kind == b"mdat").unwrap();
+    assert_eq!(mdat.payload, b"firstsecond");
+}
+
+#[test]
+fn png_is_refused_outside_mov_and_beside_another_picture() {
+    let unsupported = |config: MuxerConfig| match Fmp4MuxerFactory.create(&config) {
+        Err(CreateError::Unsupported { .. }) => {}
+        Err(e) => panic!("expected Unsupported, got {e}"),
+        Ok(_) => panic!("accepted"),
+    };
+    unsupported(MuxerConfig::new(
+        ContainerId::Mp4Fragmented,
+        vec![png_stream()],
+    ));
+    unsupported(MuxerConfig::new(MOV, vec![h264_stream(), png_stream()]));
+    unsupported(MuxerConfig::new(MOV, vec![png_stream(), h264_stream()]));
 }

@@ -46,6 +46,10 @@ pub enum CodecId {
     Pcm,
     /// FLAC (ADR-0085). `rbs-codec-flac` writes one native frame per block.
     Flac,
+    /// PNG still images as video frames (ADR-0247 decision 9): valid only in MOV and
+    /// written only by the cursor layer renderer. No encoder adapter declares it, so it
+    /// never appears in `codec.video.encode` or a codec list.
+    Png,
 }
 
 impl CodecId {
@@ -60,13 +64,16 @@ impl CodecId {
             CodecId::Opus => "opus",
             CodecId::Pcm => "pcm",
             CodecId::Flac => "flac",
+            CodecId::Png => "png",
         }
     }
 
     /// Whether this codec carries video or audio.
     pub const fn media_kind(self) -> MediaKind {
         match self {
-            CodecId::H264 | CodecId::Hevc | CodecId::Av1 | CodecId::Vp9 => MediaKind::Video,
+            CodecId::H264 | CodecId::Hevc | CodecId::Av1 | CodecId::Vp9 | CodecId::Png => {
+                MediaKind::Video
+            }
             CodecId::Aac | CodecId::Opus | CodecId::Pcm | CodecId::Flac => MediaKind::Audio,
         }
     }
@@ -336,6 +343,8 @@ mod tests {
         assert_eq!(CodecId::Hevc.to_string(), "hevc");
         assert_eq!(CodecId::Opus.media_kind(), MediaKind::Audio);
         assert_eq!(CodecId::Av1.media_kind(), MediaKind::Video);
+        assert_eq!(CodecId::Png.media_kind(), MediaKind::Video);
+        assert_eq!(CodecId::Png.as_str(), "png");
     }
 
     #[test]
