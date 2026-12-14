@@ -14,6 +14,7 @@ mod border_gradient_shots;
 mod browser_props_shots;
 mod camera_colour_shots;
 mod connection_line_shots;
+mod cursor_track_shots;
 mod destinations_shots;
 mod drag_feedback_shots;
 mod guest_props_shots;

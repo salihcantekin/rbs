@@ -4099,14 +4099,19 @@ component FiltersFields inherits VerticalLayout {
                 }
                 // Pointer halo shows the capture's own Show the cursor, so the laser can
                 // stand alone (owner 2026-11-22): the same setting, not a filter value.
+                // Locked off while the cursor is recorded as a separate track (ADR-0249
+                // decision 5).
                 if f.cursor > 0: SchemaFieldView {
                     owner: f.name;
+                    editable: !Outputs.rec-cursor-on;
                     data: {
                         label: @tr("Show the cursor"),
-                        help: @tr("The source's own setting: off hides the system cursor in this capture."),
+                        help: Outputs.rec-cursor-on
+                            ? @tr("The pointer is recorded as a separate track (Settings › Recording).")
+                            : @tr("The source's own setting: off hides the system cursor in this capture."),
                         kind: 5,
-                        choice: f.cursor - 1,
-                        changed: f.cursor == 1,
+                        choice: Outputs.rec-cursor-on ? 0 : f.cursor - 1,
+                        changed: !Outputs.rec-cursor-on && f.cursor == 1,
                         default-text: @tr("On"),
                     };
                     index: 0;
