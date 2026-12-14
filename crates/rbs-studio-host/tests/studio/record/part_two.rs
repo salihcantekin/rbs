@@ -1157,10 +1157,11 @@ pub(super) fn the_window_adds_and_takes_back_a_marker() {
     // The marker was taken back, so the plain take writes no manifest.
     assert!(!dir.join("ui.rbs.toml").exists());
 
-    // Nothing records: the add is refused in words.
+    // Nothing records: the add is refused in words. A loaded machine may have
+    // reported a late mix during the take; its summary is not the refusal.
     host.send(Command::AddMarker);
     let why = next(&rx, |u| match u {
-        Update::Error(e) => Some(e),
+        Update::Error(e) if !e.english().contains("during this take") => Some(e),
         _ => None,
     });
     assert!(why.english().contains("no recording"), "{why}");
