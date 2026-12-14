@@ -234,7 +234,7 @@ Reviewed: branch claude/project-thread-39z588 at acf52bb
 Verdict: approve
 ```
 
-Concerns 24 to 30 are resolved; no open concerns. Implementation notes, not blocking: if `flatten`'s layer does not carry what the snapshot needs (for example the mask shape), extend that layer rather than reading the scene model a second way; keep the measured numbers (writer CPU, macOS shape reads, the mapping work, render time) in the merge PR for the P15 sign-off. The later owner change (a confirmation dialog when turning the feature on, decision 2) is a UI wording change with no architectural effect; the reviewer was told of it.
+Concerns 24 to 30 are resolved; no open concerns. Implementation notes, not blocking: if `flatten`'s layer does not carry what the snapshot needs (for example the mask shape), extend that layer rather than reading the scene model a second way; keep the measured numbers (writer CPU, macOS shape reads, the mapping work, render time) in the merge PR for the P15 sign-off. Addendum at `f3e7c7a`: the later owner change (a confirmation dialog when turning the feature on, decision 2) is UI only, with no new contract, and consistent with decision 4; verdict approve. Use the library's existing confirm dialog and `rbs_ui::text` for its text.
 
 ### Owner approval
 
