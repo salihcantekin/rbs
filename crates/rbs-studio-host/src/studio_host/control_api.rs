@@ -8,6 +8,7 @@ mod api_add;
 mod api_bus;
 mod api_canvas;
 mod api_collection;
+mod api_cursor_track;
 mod api_group;
 pub(super) mod api_guest;
 mod api_guest_source;

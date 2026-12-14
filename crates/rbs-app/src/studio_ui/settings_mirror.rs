@@ -37,6 +37,7 @@ impl StudioUi {
                     self.profile_note = format!("The Separate files choice was not saved: {why}");
                 }
             }
+            Update::CursorTrack(t) => self.cursor_track_changed(t),
             Update::VerticalProfile(p) => {
                 self.vertical_profile = p.clone();
                 self.folder_serial += 1;

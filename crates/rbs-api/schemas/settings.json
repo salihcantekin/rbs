@@ -194,6 +194,25 @@
             }
           ]
         },
+        "CursorTrackSettings": {
+          "additionalProperties": false,
+          "description": "`settings.cursor_track` (protocol 1.150, ADR-0247 decision 2, ADR-0249):\nSettings › Recording › Cursor as a separate track. While `enabled` is on, every\nscreen, window and application source captures without the cursor and each main\nrecording writes a cursor file. Changing `enabled` is refused with `conflict`\nwhile a main recording runs, and turning it on is refused with `conflict` when\nmouse input cannot be read (Input Monitoring not allowed); the whole patch is then\nrefused.",
+          "properties": {
+            "enabled": {
+              "description": "The feature is on.",
+              "type": "boolean"
+            },
+            "render_at_stop": {
+              "description": "Make the cursor layer when the recording stops.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled",
+            "render_at_stop"
+          ],
+          "type": "object"
+        },
         "Delivery": {
           "description": "How a recording or a stream encodes colour (protocol 1.37). Omitted when\n[`Delivery::Video`], so an older file and a 1.36 client stay on Rec. 709 limited range.",
           "oneOf": [
@@ -735,6 +754,17 @@
             "canvas": {
               "$ref": "#/$defs/Canvas",
               "description": "The canvas."
+            },
+            "cursor_track": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CursorTrackSettings"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cursor as a separate track (protocol 1.150); absent from older servers."
             },
             "loudness": {
               "anyOf": [
@@ -1436,6 +1466,25 @@
             }
           ]
         },
+        "CursorTrackSettings": {
+          "additionalProperties": false,
+          "description": "`settings.cursor_track` (protocol 1.150, ADR-0247 decision 2, ADR-0249):\nSettings › Recording › Cursor as a separate track. While `enabled` is on, every\nscreen, window and application source captures without the cursor and each main\nrecording writes a cursor file. Changing `enabled` is refused with `conflict`\nwhile a main recording runs, and turning it on is refused with `conflict` when\nmouse input cannot be read (Input Monitoring not allowed); the whole patch is then\nrefused.",
+          "properties": {
+            "enabled": {
+              "description": "The feature is on.",
+              "type": "boolean"
+            },
+            "render_at_stop": {
+              "description": "Make the cursor layer when the recording stops.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled",
+            "render_at_stop"
+          ],
+          "type": "object"
+        },
         "Delivery": {
           "description": "How a recording or a stream encodes colour (protocol 1.37). Omitted when\n[`Delivery::Video`], so an older file and a 1.36 client stay on Rec. 709 limited range.",
           "oneOf": [
@@ -2080,6 +2129,17 @@
           "default": null,
           "description": "A new canvas; the studio restarts with it. Refused while recording."
         },
+        "cursor_track": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CursorTrackSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cursor as a separate track (protocol 1.150): see\n[`crate::types::CursorTrackSettings`] for its refusals."
+        },
         "loudness": {
           "anyOf": [
             {
@@ -2239,6 +2299,25 @@
               "type": "string"
             }
           ]
+        },
+        "CursorTrackSettings": {
+          "additionalProperties": false,
+          "description": "`settings.cursor_track` (protocol 1.150, ADR-0247 decision 2, ADR-0249):\nSettings › Recording › Cursor as a separate track. While `enabled` is on, every\nscreen, window and application source captures without the cursor and each main\nrecording writes a cursor file. Changing `enabled` is refused with `conflict`\nwhile a main recording runs, and turning it on is refused with `conflict` when\nmouse input cannot be read (Input Monitoring not allowed); the whole patch is then\nrefused.",
+          "properties": {
+            "enabled": {
+              "description": "The feature is on.",
+              "type": "boolean"
+            },
+            "render_at_stop": {
+              "description": "Make the cursor layer when the recording stops.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled",
+            "render_at_stop"
+          ],
+          "type": "object"
         },
         "Delivery": {
           "description": "How a recording or a stream encodes colour (protocol 1.37). Omitted when\n[`Delivery::Video`], so an older file and a 1.36 client stay on Rec. 709 limited range.",
@@ -2781,6 +2860,17 @@
             "canvas": {
               "$ref": "#/$defs/Canvas",
               "description": "The canvas."
+            },
+            "cursor_track": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CursorTrackSettings"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cursor as a separate track (protocol 1.150); absent from older servers."
             },
             "loudness": {
               "anyOf": [

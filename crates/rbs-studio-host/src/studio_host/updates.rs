@@ -311,6 +311,9 @@ pub enum Update {
     /// keeps a hardware-limit value this build does not know when the policy is the
     /// same.
     SeparateFiles(crate::record_profile::SeparateFiles),
+    /// A control API client changed Cursor as a separate track (protocol 1.150); the
+    /// UI saves the `recording.cursor` section and locks or frees *Show the cursor*.
+    CursorTrack(crate::record_profile::CursorTrack),
     /// A control API client changed the replay buffer's settings; the UI saves them.
     ReplaySetup(crate::replay_settings::ReplaySetup),
     /// A control API client changed the vertical recording's own settings (`None`:

@@ -1646,6 +1646,9 @@ pub(super) struct RecordingState {
     /// The output profile's Cursor as a separate track switch (`recording.cursor`,
     /// ADR-0247 decision 2): the main recording writes a cursor track.
     pub(super) cursor_track: bool,
+    /// `recording.cursor.render_at_stop`: render the cursor layer when the
+    /// recording stops (ADR-0247 decision 6).
+    pub(super) cursor_render_at_stop: bool,
     /// The profile's `recording.iso.on_hardware_limit` (ADR-0087 decision 5), and
     /// whether this build knows the saved value.
     pub(super) limit_policy: (LimitPolicy, bool),
@@ -1662,6 +1665,7 @@ impl RecordingState {
         Self {
             separate_files: true,
             cursor_track: false,
+            cursor_render_at_stop: true,
             limit_policy: (LimitPolicy::Ask, true),
             iso: None,
             profile: RecordProfile::new(),

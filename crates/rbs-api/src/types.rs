@@ -34,7 +34,8 @@ pub use monitoring::*;
 pub use obs_import::*;
 pub use output_canvas::{OutputCanvas, OutputTarget};
 pub use output_settings::{
-    ReplaySettings, SeparateFilesSettings, Settings, StreamSettings, StreamSettingsPatch,
+    CursorTrackSettings, ReplaySettings, SeparateFilesSettings, Settings, StreamSettings,
+    StreamSettingsPatch,
 };
 pub use record_state::{
     AudioTrack, PictureForm, RecordState, RecordTracks, SkipReason, SkippedTrack,

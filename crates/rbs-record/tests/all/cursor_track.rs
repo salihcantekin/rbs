@@ -154,27 +154,24 @@ fn the_cursor_override_reopens_cursor_sources_without_the_cursor() {
     assert_eq!(studio.cursor_override(), None);
 
     let opens = r.capture.opens();
-    let updated = studio
-        .set_cursor_override(Some(false), &col, &r.adapters.sources)
-        .unwrap();
+    assert!(studio.set_cursor_override(Some(false)));
+    let updated = studio.update(&col, &r.adapters.sources).unwrap();
     assert!(updated.failed.is_empty(), "{updated:?}");
     assert_eq!(studio.cursor_override(), Some(false));
     assert_eq!(r.capture.opens(), opens + 1, "only the display is reopened");
     assert_eq!(r.capture.last_cursor(), Some(false));
 
     let opens = r.capture.opens();
-    studio
-        .set_cursor_override(Some(false), &col, &r.adapters.sources)
-        .unwrap();
+    assert!(!studio.set_cursor_override(Some(false)));
+    studio.update(&col, &r.adapters.sources).unwrap();
     assert_eq!(
         r.capture.opens(),
         opens,
         "an unchanged override reopens nothing"
     );
 
-    studio
-        .set_cursor_override(None, &col, &r.adapters.sources)
-        .unwrap();
+    assert!(studio.set_cursor_override(None));
+    studio.update(&col, &r.adapters.sources).unwrap();
     assert_eq!(r.capture.opens(), opens + 1);
     assert_eq!(r.capture.last_cursor(), Some(true), "the saved value again");
     assert_eq!(col, saved, "the settings are never written");

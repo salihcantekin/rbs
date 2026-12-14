@@ -207,7 +207,9 @@ use ui_routing::PendingUi;
 /// 1.147 adds the host's picture limit, what a guest sends and the send and receive
 /// rates on `guest.status`, and `max_short_side` on `guest.share` (ADR-0244).
 /// 1.148 adds `automation.set_manual_hold`.
-pub const PROTOCOL_VERSION: &str = "1.148";
+/// 1.150 adds `cursor_track` to `settings.get`, `settings.set` and `settings.changed`
+/// (ADR-0247, ADR-0249).
+pub const PROTOCOL_VERSION: &str = "1.150";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

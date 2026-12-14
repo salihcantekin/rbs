@@ -40,6 +40,9 @@ pub struct Settings {
     /// The replay buffer (protocol 1.100); absent from older servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay: Option<ReplaySettings>,
+    /// Cursor as a separate track (protocol 1.150); absent from older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_track: Option<CursorTrackSettings>,
     /// The vertical recording's own settings (protocol 1.100): `null` when the
     /// vertical recording uses the main profile; absent from older servers.
     #[serde(
@@ -72,6 +75,23 @@ pub struct SeparateFilesSettings {
     /// their encoder's capacity when it does not say. `cpu` is `invalid_params` in a
     /// patch until the CPU encoder for separate files exists (ADR-0119 step (c)).
     pub on_hardware_limit: HardwareLimitPolicy,
+}
+
+/// `settings.cursor_track` (protocol 1.150, ADR-0247 decision 2, ADR-0249):
+/// Settings › Recording › Cursor as a separate track. While `enabled` is on, every
+/// screen, window and application source captures without the cursor and each main
+/// recording writes a cursor file. Changing `enabled` is refused with `conflict`
+/// while a main recording runs, and turning it on is refused with `conflict` when
+/// mouse input cannot be read (Input Monitoring not allowed); the whole patch is then
+/// refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct CursorTrackSettings {
+    /// The feature is on.
+    pub enabled: bool,
+    /// Make the cursor layer when the recording stops.
+    pub render_at_stop: bool,
 }
 
 /// `settings.replay` (protocol 1.100): the replay buffer's settings. A change applies

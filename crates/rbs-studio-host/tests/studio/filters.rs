@@ -87,7 +87,7 @@ impl Client {
     }
 }
 
-fn next<T>(rx: &Receiver<Update>, mut pick: impl FnMut(Update) -> Option<T>) -> T {
+pub(crate) fn next<T>(rx: &Receiver<Update>, mut pick: impl FnMut(Update) -> Option<T>) -> T {
     let deadline = std::time::Instant::now() + LIMIT;
     loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -116,6 +116,19 @@ pub(crate) fn start_full(
     tokens: impl FnOnce(&ApiServer) -> Option<rbs_studio_host::api_tokens::ApiTokens>,
     foreground: Option<Arc<dyn rbs_input::ForegroundWatch>>,
 ) -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
+    let capture = Arc::new(TestCaptureFactory::new());
+    start_capturing(input, store, tokens, foreground, capture)
+}
+
+/// [`start_full`] with `capture` as the capture adapter, so a test can see what the
+/// sources asked it for.
+pub(crate) fn start_capturing(
+    input: Option<rbs_input::InputMonitor>,
+    store: TokenStore,
+    tokens: impl FnOnce(&ApiServer) -> Option<rbs_studio_host::api_tokens::ApiTokens>,
+    foreground: Option<Arc<dyn rbs_input::ForegroundWatch>>,
+    capture: Arc<TestCaptureFactory>,
+) -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
     let gpu = gpu()?;
     let (tx, updates) = mpsc::channel();
     let mut config = HostConfig::desktop();
@@ -125,9 +138,7 @@ pub(crate) fn start_full(
         config,
         || {
             let mut a = RecordAdapters::new();
-            a.sources
-                .register_capture(Arc::new(TestCaptureFactory::new()))
-                .unwrap();
+            a.sources.register_capture(capture).unwrap();
             a.sources
                 .register_audio(Arc::new(TestAudioBackend::new()))
                 .unwrap();
@@ -198,7 +209,7 @@ pub(crate) fn kind(answer: &Value) -> &Value {
 }
 
 /// Adds a source of `kind` with its first target and returns its id.
-fn add(c: &mut Client, kind: &str, name: &str) -> u64 {
+pub(crate) fn add(c: &mut Client, kind: &str, name: &str) -> u64 {
     let targets = c.call("source.targets", json!({"kind": kind}));
     let t = &ok(&targets)["targets"][0];
     let added = c.call(
