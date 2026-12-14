@@ -263,3 +263,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0244](0244-guest-picture-limit-and-connection-line.md) | The host sets a guest's picture limit, the guest says what it sends, and both sides show a connection line | Accepted |
 | [0245](0245-download-builds-compile-the-guest-feature-off.md) | Download builds compile the guest feature off | Accepted |
 | [0247](0247-record-the-cursor-as-a-separate-track.md) | Record the cursor as a separate track | Accepted |
+| [0249](0249-hide-the-cursor-while-the-cursor-track-is-on.md) | Hide the cursor while the cursor track is on | Proposed |

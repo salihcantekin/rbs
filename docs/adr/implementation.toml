@@ -480,4 +480,4 @@
 # Download builds compile the guest feature off
 "0245" = "done"
 # Record the cursor as a separate track
-"0247" = "partial: cursor file format (rbs-cursor), input port cursor shape call with Windows and macOS adapters (device check owed), writer thread, placement snapshot from flatten, Studio start/stop with the mapping switch predicate, manifest cursor key built; not built: hiding the OS cursor (owner choice open: the capture session sits in the render-thread node), host start/stop wiring, skipped entry without a source, PNG in MOV, renderer, editor lane, Settings card"
+"0247" = "partial: cursor file format (rbs-cursor), input port cursor shape call with Windows and macOS adapters (device check owed), writer thread, placement snapshot from flatten, Studio start/stop with the mapping switch predicate, host start/stop with the main take, manifest cursor key built; not built: hiding the OS cursor (ADR-0249 proposed), skipped entry without a source, PNG in MOV, renderer, editor lane, Settings card"
