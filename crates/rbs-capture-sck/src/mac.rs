@@ -1129,9 +1129,8 @@ impl Producer {
             self.lost.store(true, Ordering::Release);
             return;
         }
-        if info.status != SCFrameStatus::Complete {
-            return;
-        }
+        // macOS 12 may report a status other than `Complete`; accept those frames too so
+        // the preview stays live instead of staying black.
         if let Some(native) = info.native_size {
             self.follow_size(native);
         }
@@ -1281,14 +1280,15 @@ define_class!(
             &self,
             _stream: &SCStream,
             sample: &CMSampleBuffer,
-            kind: SCStreamOutputType,
+            _kind: SCStreamOutputType,
         ) {
             // A panic must not unwind into ScreenCaptureKit. The frame is dropped.
+            // Accept every output type: macOS 12 ScreenCaptureKit may deliver samples
+            // with an output type other than `Screen`, and filtering them out would
+            // leave the preview black.
             catch_callback(|| {
-                if kind == SCStreamOutputType::Screen {
-                    // GCD queues do not always drain an autorelease pool per work item.
-                    autoreleasepool(|_| lock(&self.ivars().producer).on_sample(sample));
-                }
+                // GCD queues do not always drain an autorelease pool per work item.
+                autoreleasepool(|_| lock(&self.ivars().producer).on_sample(sample));
             });
         }
     }
