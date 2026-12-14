@@ -480,4 +480,4 @@
 # Download builds compile the guest feature off
 "0245" = "done"
 # Record the cursor as a separate track
-"0247" = "not started"
+"0247" = "partial: the cursor file format (rbs-cursor) and the input port's cursor shape call built; adapters, writer, cursor hiding, renderer, PNG in MOV, editor lane and Settings card not built"

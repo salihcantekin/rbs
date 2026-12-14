@@ -551,6 +551,12 @@ fn deny(from: &str, to: &str) -> Option<String> {
             &["rbs-core", "toml"],
             "the recording model sees no engine, port, adapter or UI crate (ADR-0089)",
         ),
+        Class::CursorTrack => deny_named(
+            to,
+            to_class,
+            &["rbs-core", "serde_json"],
+            "the cursor track file is an open format with no engine, port, adapter or UI crate (ADR-0247)",
+        ),
         Class::EditorProject => deny_named(
             to,
             to_class,
@@ -671,6 +677,7 @@ fn deny_studio_host(to: &str, to_class: Option<Class>) -> Option<String> {
             | Class::AddOns
             | Class::Import
             | Class::RecordingModel
+            | Class::CursorTrack
             | Class::EditorProject
             | Class::Automation,
         ) => true,
@@ -798,6 +805,7 @@ fn deny_engine(from: &str, to: &str, to_class: Option<Class>) -> Option<String> 
             | Class::PluginSdk
             | Class::Diagnostics
             | Class::EditorProject
+            | Class::CursorTrack
             | Class::Platform
             | Class::StudioHost
             | Class::Automation
@@ -860,6 +868,7 @@ fn deny_adapter(from: &str, to: &str, to_class: Option<Class>) -> Option<String>
             | Class::PluginSdk
             | Class::Denoise
             | Class::RecordingModel
+            | Class::CursorTrack
             | Class::EditorProject
             | Class::Platform
             | Class::StudioHost
@@ -956,6 +965,8 @@ enum Class {
     Denoise,
     /// `rbs-manifest`: the recording model (ADR-0089).
     RecordingModel,
+    /// `rbs-cursor`: the cursor track file format (ADR-0247).
+    CursorTrack,
     /// `rbs-log`: the diagnostics log file (ADR-0158).
     Diagnostics,
     /// `rbs-project`: editor projects, used only by composition roots (ADR-0089).
@@ -1014,6 +1025,7 @@ fn class(name: &str) -> Option<Class> {
         "xtask" | "rbs-test-support" => Class::Tool,
         "rbs-denoise" => Class::Denoise,
         "rbs-manifest" => Class::RecordingModel,
+        "rbs-cursor" => Class::CursorTrack,
         "rbs-project" => Class::EditorProject,
         "rbs-capture-wgc"
         | "rbs-capture-sck"

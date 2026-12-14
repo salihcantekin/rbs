@@ -87,6 +87,18 @@ The studio host (`rbs-app`) opens the separate audio files with the main canvas'
 - `export(folder, manifest_name, format, strict)` reads the manifest (at most 8 MiB), refuses an incomplete one, leaves out separate files that are not in the folder (listed in `Exported::missing`; with `strict`, `MissingFile`), refuses a missing master (`MissingMaster`), and writes `<stem>.fcpxml` or `<stem>.xml` next to the manifest (the folder's name for `recording.rbs.toml`), or `<stem> 2.fcpxml`, ... with `create_new`, so nothing is replaced.
 - **Supported editors.** None yet. DaVinci Resolve is the default target (owner, 2026-11-14): it is imported and checked first, then Final Cut Pro. **DaVinci Resolve 21.1.1 (Windows, 2026-11-15)** imports FCPXML 1.8, 1.9 and 1.10 projects from real takes (mp4, mov, mkv) with their clips, picture and sound, but drops every marker (nine variants tried: clip markers, chapter markers, gap and no gap, 1.8 and 1.10, a `clip` with `video` instead of `asset-clip`), and writes none into its own FCPXML export; an FCP7 XML imports them by name at the right frames (all blue) as sequence markers, when each `file` has a timecode (without it the file is not found) and with one mono audio track per channel. So xmeml is the Resolve format (owner, 2026-11-15) and FCPXML the Final Cut format. The format is announced only after a manual import in DaVinci Resolve and Final Cut Pro (clips placed and aligned, the sound clips' offsets and in-points kept, markers and chapter markers visible). Record the editor, its version and what was checked here.
 
+## Cursor track (ADR-0247)
+
+With Settings › Recording › *Cursor as a separate track* on, a main-canvas recording writes `<master stem>.cursor.jsonl` and a folder `<master stem>.cursors/` with one PNG per cursor shape, beside the master. Format (crate `rbs-cursor`, ADR-0247 decision 5):
+
+- JSON Lines, UTF-8, one object per line. The first line is the header `{"kind":"rbs-cursor","format":1,"canvas":"main","size":[w,h],"frame_duration":"num/den"}` (the master's size and rate).
+- Every later line has `t`, integer nanoseconds from the manifest's `t0`, except `shape_def`. `x` and `y` are master pixels rounded to 0.01; `v` says whether the cursor is visible there.
+- Kinds, told apart by their keys: a position `{t,x,y,v}` (on the 4 ms grid, only when the position or `v` changed); `{t,down,x,y,v}` and `{t,up,x,y,v}` with the button `left`, `right`, `middle`, `back` or `forward`; `{t,wheel:[dx,dy],x,y,v}`; `{t,shape}` naming a shape id; `{shape_def,png,size,hot,scale,name?,invert}` (size and hot spot in points, `scale` PNG pixels per point), written once before the shape's first use; `{t,hidden}` (only where the platform tells it); `{t,gap}` (samples or events lost).
+- Reader rules: unknown line kinds and keys are ignored; a header with a higher `format` is refused (`ReadError::Format`); a click or wheel line without `v` takes the last position line's `v`; a line cut short by a crash is skipped. The writer flushes at least once a second.
+- Tests: `crates/rbs-cursor/tests/format.rs` (golden file `tests/golden/sample.cursor.jsonl`, regenerate with `RBS_BLESS=1 cargo test -p rbs-cursor` and review the diff; round trip, rounding, unknown kinds and keys, a cut last line, `v` inheritance, refusals).
+
+The writer thread, the cursor layer (`<master stem>.cursor.mov`, PNG frames in MOV) and the manifest's `cursor` key and `cursor-layer` role are later steps of ADR-0247.
+
 ## Implementation status
 
 What is built, as the status page summarised it on 2026-12-04.

@@ -17,3 +17,9 @@ pub const PERMISSION: CapabilityKey = CapabilityKey::new_static("input.permissio
 pub const PERMISSION_PROMPT: CapabilityKey = CapabilityKey::new_static("input.permission.prompt");
 /// Flag: a grant takes effect only after the app restarts.
 pub const PERMISSION_RESTART: CapabilityKey = CapabilityKey::new_static("input.permission.restart");
+/// Flag: [`InputMonitor::current_cursor`](crate::InputMonitor::current_cursor) returns
+/// the system cursor's image (ADR-0247).
+pub const CURSOR_SHAPE: CapabilityKey = CapabilityKey::new_static("input.cursor_shape");
+/// Flag: [`InputMonitor::cursor_hidden`](crate::InputMonitor::cursor_hidden) tells
+/// whether the OS hides the cursor (ADR-0247; Windows only).
+pub const CURSOR_HIDDEN: CapabilityKey = CapabilityKey::new_static("input.cursor_hidden");
