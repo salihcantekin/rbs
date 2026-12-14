@@ -232,6 +232,7 @@ impl Studio {
             iso_audio: None,
             iso_video: None,
             cursor: None,
+            cursor_override: None,
             iso_ended: Vec::new(),
             solo: BTreeSet::new(),
             browser_budget: BrowserBudget::shared(),

@@ -330,7 +330,8 @@ impl Studio {
         let (width, height) = self.size;
         let ctx = InstanceContext::new(self.engine.clock(), self.settings.audio_graph)
             .with_browser(Arc::clone(&self.browser_budget), self.browser_tree.clone())
-            .with_canvas(Size::new(width, height), self.fps);
+            .with_canvas(Size::new(width, height), self.fps)
+            .with_cursor_override(self.cursor_override);
         // The entries are out of `self` while their instances are made, and back before
         // any return.
         let mut entries = std::mem::take(&mut self.entries);

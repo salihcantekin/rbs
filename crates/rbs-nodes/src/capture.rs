@@ -252,6 +252,12 @@ impl CaptureSourceNode {
         }
     }
 
+    /// The request the session opens with (read on the control thread when the node
+    /// is built, for example to check the cursor setting it got, ADR-0249).
+    pub fn request(&self) -> &CaptureRequest {
+        &self.request
+    }
+
     /// Publishes the newest frame's mapping into `cell` while the request's mapping
     /// switch is on, and clears the cell when it goes off or the node is released
     /// (ADR-0165 decision 5). Without a switch in the request the cell is never

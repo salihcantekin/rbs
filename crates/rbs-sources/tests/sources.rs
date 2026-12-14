@@ -1072,3 +1072,36 @@ fn only_cameras_take_a_colour_choice() {
     );
     assert_eq!(cam.target.as_str(), "test-camera-0");
 }
+
+/// ADR-0249 decision 1: the cursor track's override wins over the saved
+/// *Show the cursor* of a type with that field, and leaves other types alone.
+#[test]
+fn the_cursor_override_wins_over_the_saved_setting_of_cursor_types_only() {
+    let (reg, _) = registry();
+    let shown = settings(&[(keys::CURSOR, SettingValue::Bool(true))]);
+    let display = source(types::DISPLAY_SOURCE, shown.clone());
+    let cursor_of = |ctx: &InstanceContext, src: &Source| {
+        video(reg.instantiate(src, ctx).unwrap())
+            .node
+            .request()
+            .cursor
+    };
+    assert!(cursor_of(&ctx(), &display), "no override: the saved value");
+    let hidden = ctx().with_cursor_override(Some(false));
+    assert!(!cursor_of(&hidden, &display), "the override wins");
+    assert_eq!(display.settings, shown, "the saved value is not written");
+    let off = source(
+        types::DISPLAY_SOURCE,
+        settings(&[(keys::CURSOR, SettingValue::Bool(false))]),
+    );
+    assert!(!cursor_of(&ctx(), &off));
+
+    assert!(rbs_sources::schema::has_cursor(&ty(types::DISPLAY_SOURCE)));
+    assert!(!rbs_sources::schema::has_cursor(&ty(types::CAMERA_SOURCE)));
+    let camera = source(types::CAMERA_SOURCE, Settings::new());
+    assert_eq!(
+        cursor_of(&hidden, &camera),
+        cursor_of(&ctx(), &camera),
+        "a camera has no cursor field and is untouched"
+    );
+}

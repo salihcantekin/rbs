@@ -104,7 +104,7 @@ fn without_an_input_monitor_the_take_has_no_cursor_track() {
     let start = CursorTrackStart::new(
         std::env::temp_dir().join("never.mp4"),
         Timestamp::ZERO,
-        (2, 2),
+        Some((2, 2)),
     );
     let e = studio
         .start_cursor_track(&r.adapters.sources, &start)
@@ -115,4 +115,69 @@ fn without_an_input_monitor_the_take_has_no_cursor_track() {
         !std::env::temp_dir().join("never.cursor.jsonl").exists(),
         "no file without a track"
     );
+}
+
+/// ADR-0249 decision 2: turning the cursor track's override on replaces the running
+/// sources that have the `cursor` field (the display), and their next capture request
+/// has no cursor; turning it off brings the cursor back. The camera (no `cursor`
+/// field) is not reopened, and the collection's settings are never written.
+#[test]
+fn the_cursor_override_reopens_cursor_sources_without_the_cursor() {
+    let Some(gpu) = gpu() else { return };
+    let r = rig();
+    let (col, canvas) = scene();
+    let saved = col.clone();
+    let (engine, clock) = engine_at_start();
+    let mut studio = Studio::start(
+        engine,
+        gpu,
+        &col,
+        &r.adapters.sources,
+        &StudioSettings::new(canvas),
+    )
+    .unwrap();
+    studio
+        .start_output(
+            &r.adapters,
+            &rbs_record::OutputSettings::new(
+                "mem://cursor",
+                rbs_core::media::ContainerId::Matroska,
+            ),
+        )
+        .unwrap();
+    assert!(run_until(&mut studio, &clock, |_| r.log.count(0) >= 3));
+    assert_eq!(
+        r.capture.last_cursor(),
+        Some(true),
+        "the saved default: shown"
+    );
+    assert_eq!(studio.cursor_override(), None);
+
+    let opens = r.capture.opens();
+    let updated = studio
+        .set_cursor_override(Some(false), &col, &r.adapters.sources)
+        .unwrap();
+    assert!(updated.failed.is_empty(), "{updated:?}");
+    assert_eq!(studio.cursor_override(), Some(false));
+    assert_eq!(r.capture.opens(), opens + 1, "only the display is reopened");
+    assert_eq!(r.capture.last_cursor(), Some(false));
+
+    let opens = r.capture.opens();
+    studio
+        .set_cursor_override(Some(false), &col, &r.adapters.sources)
+        .unwrap();
+    assert_eq!(
+        r.capture.opens(),
+        opens,
+        "an unchanged override reopens nothing"
+    );
+
+    studio
+        .set_cursor_override(None, &col, &r.adapters.sources)
+        .unwrap();
+    assert_eq!(r.capture.opens(), opens + 1);
+    assert_eq!(r.capture.last_cursor(), Some(true), "the saved value again");
+    assert_eq!(col, saved, "the settings are never written");
+    let (_, errors) = studio.shutdown();
+    assert!(errors.is_empty(), "{errors:?}");
 }

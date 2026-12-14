@@ -49,16 +49,17 @@ impl State {
             let Some(source) = collection.source(*id) else {
                 continue;
             };
-            if source.settings == bound.settings {
+            let forced = self.rebuild.remove(id);
+            if !forced && source.settings == bound.settings {
                 continue;
             }
-            if types.live_settings(&source.type_id) {
+            if !forced && types.live_settings(&source.type_id) {
                 bound.settings = source.settings.clone();
                 report.changed_sources.push((*id, bound.source.node));
                 continue;
             }
             let changed = changed_keys(&bound.settings, &source.settings);
-            if all_live(types, &source.type_id, &changed) {
+            if !forced && all_live(types, &source.type_id, &changed) {
                 bound.settings = source.settings.clone();
                 report.live_changed.push((*id, bound.source.node, changed));
                 continue;
@@ -94,6 +95,8 @@ impl State {
                 report.replaced_sources.push((*id, old, node));
             }
         }
+
+        self.rebuild.clear();
 
         // Sources that are gone.
         let gone: Vec<SourceId> = self

@@ -266,6 +266,12 @@ pub struct InstanceContext {
     /// instantiated; a capture source passes it to its session and node. `None`: no
     /// mapping is ever asked for.
     pub mapping: Option<SourceMapping>,
+    /// The cursor track's override of *Show the cursor* (ADR-0249 decision 1):
+    /// `Some(false)` while Settings › Recording › *Cursor as a separate track* is on,
+    /// `None` otherwise. It wins over the saved `cursor` setting of every type whose
+    /// schema has that key ([`crate::schema::has_cursor`]); the saved value is never
+    /// written.
+    pub cursor_override: Option<bool>,
 }
 
 impl InstanceContext {
@@ -279,7 +285,14 @@ impl InstanceContext {
             browser_tree: None,
             canvas: None,
             mapping: None,
+            cursor_override: None,
         }
+    }
+
+    /// Sets the cursor track's override (see [`Self::cursor_override`]).
+    pub fn with_cursor_override(mut self, cursor: Option<bool>) -> Self {
+        self.cursor_override = cursor;
+        self
     }
 
     /// Lends the source entry's picture mapping to the instance (see [`Self::mapping`]).
@@ -1090,7 +1103,10 @@ impl SourceTypes {
                 // of an unknown form runs as clamped or Automatic, and stays stored.
                 let v = crate::schema::read_logged(type_id, settings, rbs_core::log::Area::Capture);
                 let side = |key| v.int(key).and_then(|n| u32::try_from(n).ok());
-                let cursor = v.toggle(keys::CURSOR).unwrap_or(true);
+                let cursor = match ctx.cursor_override {
+                    Some(on) if crate::schema::has_cursor(type_id) => on,
+                    _ => v.toggle(keys::CURSOR).unwrap_or(true),
+                };
                 let size = side(keys::WIDTH)
                     .zip(side(keys::HEIGHT))
                     .map(|(w, h)| Size::new(w, h));

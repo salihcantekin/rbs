@@ -90,6 +90,7 @@ use helpers::*;
 pub(crate) use helpers::{native_encode_of, source_fault_message};
 pub mod buses;
 mod cues;
+mod cursor_override;
 mod cursor_track;
 pub use cues::HeldShowCues;
 mod estimate_plan;
@@ -813,6 +814,9 @@ pub struct Studio {
     /// The collection last bound (sources are looked up in it when a plan first
     /// schedules them).
     collection: SceneCollection,
+    /// The cursor track's override of *Show the cursor*, put into every
+    /// `InstanceContext` (ADR-0249 decision 1).
+    cursor_override: Option<bool>,
     /// Timed-show cues (ADR-0105). Session only: not saved, empty after a restart.
     cues: ShowCues,
     /// Captured deadlines for the held program's remapped item ids.

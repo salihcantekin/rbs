@@ -514,6 +514,13 @@ pub fn keys_of(type_id: &NodeTypeId) -> Option<Vec<&'static str>> {
     )
 }
 
+/// Whether the type's schema has the *Show the cursor* field (`cursor`), so the
+/// cursor track's override applies to it (ADR-0249 decision 1). A plugin type with
+/// that key in its schema answers `true` the same way.
+pub fn has_cursor(type_id: &NodeTypeId) -> bool {
+    schema(type_id).is_some_and(|fields| fields.iter().any(|f| f.key == keys::CURSOR))
+}
+
 /// The option keys of a type with a schema (ADR-0133): its fields flagged `option`.
 pub fn option_keys_of(type_id: &NodeTypeId) -> Option<Vec<&'static str>> {
     Some(
