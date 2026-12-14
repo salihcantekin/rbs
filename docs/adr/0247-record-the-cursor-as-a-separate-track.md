@@ -1,6 +1,6 @@
 # ADR-0247: Record the cursor as a separate track
 
-- Status: Proposed (owner answered the open questions 2026-12-14; independent review approved on round 2; the owner then replaced the PNG sequence with one MOV file (decision 9), rounds 1-3 approved; the owner then moved v1 to the master recording and a Settings card (decisions 2-4, 9, 12), which needs a round-4 review)
+- Status: Accepted (2026-12-14; independent review approved on round 5, owner approved with the confirmation of decision 2)
 - Date: 2026-12-14
 - Deciders: Salih (owner)
 - Builds on: ADR-0165 (input port, picture mapping), ADR-0202 (pointer zoom), ADR-0086 and ADR-0119 (separate files), ADR-0117 (image tracks), ADR-0089 (recording manifest, editor project), ADR-0141 (OS permissions), ADR-0013 (zero cost when unused), ADR-0162 (extension-ready registries), ADR-0213 (`rbs-params`)
@@ -224,3 +224,18 @@ Full text in `cursor-track/adr-0247-review.md`, "Round 4". Resolutions:
 28. Pointer zoom excludes the cursor: accepted for v1, card line, the filter-type property in Touches (decision 3, Consequences).
 29. Touches line rewritten.
 30. Master pixels in decision 5; `RwLock` instead of an atomic swap.
+
+### Independent review, round 5
+
+```
+Reviewer: independent AI session (architecture-review skill)
+Date: 2026-12-14
+Reviewed: branch claude/project-thread-39z588 at acf52bb
+Verdict: approve
+```
+
+Concerns 24 to 30 are resolved; no open concerns. Implementation notes, not blocking: if `flatten`'s layer does not carry what the snapshot needs (for example the mask shape), extend that layer rather than reading the scene model a second way; keep the measured numbers (writer CPU, macOS shape reads, the mapping work, render time) in the merge PR for the P15 sign-off. The later owner change (a confirmation dialog when turning the feature on, decision 2) is a UI wording change with no architectural effect; the reviewer was told of it.
+
+### Owner approval
+
+Salih, 2026-12-14 15:37: accepts the ADR with the confirmation dialog of decision 2.
