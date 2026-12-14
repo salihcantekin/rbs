@@ -10,6 +10,9 @@
 //! | `Output` | an active render endpoint whose mix format is 32-bit float, played with an event-driven shared-mode render stream (ADR-0097) | `play:<endpoint id>` |
 //!
 //! Loopback and playback endpoints of one device carry its endpoint id as `device_key`.
+//! Endpoints of a software device (one the OS enumerates under `ROOT`, such as a
+//! virtual cable) carry that device's instance id instead, on capture endpoints too, so
+//! a cable's playback side and its recording side compare equal ([`device_key`]).
 //!
 //! Endpoint ids are the `IMMDevice` ids, stable across restarts. `enumerate` creates
 //! the device enumerator and, per endpoint, an audio client to read the mix format,
@@ -91,6 +94,56 @@ impl Owned {
 impl Drop for Owned {
     fn drop(&mut self) {
         OWNED.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// The `device_key` of software devices (ADR-0247).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) mod device_key {
+    /// The key of the software device an endpoint belongs to, from the device id of
+    /// the kernel-streaming filter its connector 0 connects to (for example
+    /// `{2}.\\?\root#media#0000#{6994ad04-...}\wave`): the device instance part between
+    /// `\\?\` and `#{`, lower-cased, when it starts with `root#` (a device the OS
+    /// enumerates itself, which is how virtual cables install). A hardware device
+    /// (`hdaudio#`, `usb#`, ...) gives `None`: its endpoints keep their own keys, so a
+    /// built-in microphone is never paired with built-in speakers.
+    pub(crate) fn software_device(connected_to: &str) -> Option<String> {
+        let start = connected_to.find(r"\\?\")? + 4;
+        let rest = &connected_to[start..];
+        let instance = &rest[..rest.find("#{")?];
+        let instance = instance.to_ascii_lowercase();
+        instance
+            .starts_with("root#")
+            .then(|| format!("swdevice:{instance}"))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::software_device;
+
+        #[test]
+        fn a_root_device_gives_its_instance_as_the_key() {
+            let render = r"{2}.\\?\ROOT#MEDIA#0000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\wave";
+            let capture = r"{2}.\\?\root#media#0000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\wavein";
+            assert_eq!(
+                software_device(render).as_deref(),
+                Some("swdevice:root#media#0000")
+            );
+            assert_eq!(software_device(render), software_device(capture));
+        }
+
+        #[test]
+        fn hardware_and_malformed_ids_give_none() {
+            for id in [
+                r"{2}.\\?\hdaudio#func_01&ven_10de&dev_00a3#5&1#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\topo",
+                r"{2}.\\?\usb#vid_14ed&pid_1019&mi_00#6&2#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\global",
+                "root#media#0000",
+                r"\\?\root#media#0000",
+                "",
+            ] {
+                assert_eq!(software_device(id), None, "{id}");
+            }
+        }
     }
 }
 
