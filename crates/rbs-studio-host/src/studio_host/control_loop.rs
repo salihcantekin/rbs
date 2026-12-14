@@ -474,6 +474,9 @@ pub(super) fn drive_timed(
     if let Some(left) = host.drive_monitor(now) {
         arm(wait, armed, left);
     }
+    if let Some(left) = host.drive_device_sends(now) {
+        arm(wait, armed, left);
+    }
     if let Some(left) = host.drive_audio_rest(now) {
         arm(wait, armed, left);
     }
@@ -496,6 +499,7 @@ pub(super) fn drive_timed(
         arm(wait, armed, left);
     }
     host.report_monitor(notify);
+    host.report_device_sends(notify);
     if let Some(left) = host.report_replay(now, notify) {
         arm(wait, armed, left);
     }

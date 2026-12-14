@@ -7,6 +7,8 @@ use super::*;
 mod source_schema;
 // The voice check (protocol 1.142) too.
 mod voice_check;
+// The device sends (protocol 1.149) too.
+mod device_send;
 
 pub(super) fn automation_requests() -> Vec<Request> {
     let rule = json!({"name": "BRB", "trigger": {"type": "org.rbs.trigger.manual"},
@@ -35,6 +37,7 @@ pub(super) fn automation_requests() -> Vec<Request> {
     .map(|c| Request::Command(Command::Automation(c)))
     .chain(source_schema::source_schema_requests())
     .chain(voice_check::voice_check_requests())
+    .chain(device_send::device_send_requests())
     .collect()
 }
 

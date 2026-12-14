@@ -10,6 +10,7 @@ mod automation;
 mod chapters;
 mod command_path;
 mod cursor_track;
+mod device_send;
 mod faults;
 mod filters;
 mod guest_e2e;

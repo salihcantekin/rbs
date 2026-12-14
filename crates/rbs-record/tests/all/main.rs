@@ -11,6 +11,7 @@ mod calibration;
 mod calibration_export;
 mod cursor_track;
 mod destinations;
+mod device_send;
 mod disk_full;
 mod estimate;
 mod estimate_probe;

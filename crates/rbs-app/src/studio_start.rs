@@ -470,6 +470,13 @@ fn config(app: &App, keys: Arc<dyn KeyStore>, collection: SceneCollection) -> Ho
         rbs_core::warn!(Area::App, "monitor settings: {why}");
     }
     config.monitor = monitor;
+    // The device sends belong to this computer too (ADR-0246 decision 6); a file that
+    // cannot be read gives no sends and is left as it is.
+    let (sends, note) = rbs_app::device_send_settings::load(&app.config);
+    if let Some(why) = note {
+        rbs_core::warn!(Area::App, "device sends: {why}");
+    }
+    config.device_sends = sends;
     // Show loudness, the target and the true-peak limit (ADR-0092; `loudness.toml`).
     let (loudness, note) = rbs_app::loudness_settings::load(&app.config);
     if let Some(why) = note {

@@ -224,6 +224,8 @@ pub enum Update {
     SyncMeasure(Option<SyncMeasureView>),
     /// A voice check changed (ADR-0236): the same state as `voice_check.changed`.
     VoiceCheck(rbs_api::request::VoiceCheckChanged),
+    /// The device sends changed (ADR-0246): the same state as `device_send.changed`.
+    DeviceSends(rbs_api::request::DeviceSendChanged),
     /// What the attribute clipboard holds (ADR-0133); `None` while it is empty.
     AttributesClipboard(Option<rbs_api::types::AttributesClipboard>),
     /// What the Reset source or Paste attributes dialog shows (ADR-0133).

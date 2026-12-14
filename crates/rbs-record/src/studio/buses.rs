@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rbs_audio::{
-    BUS_PINS, LevelMeter, MAX_BUS_OUTPUTS, MAX_RETURN_TAPS, MixerParams, MonitorMode, RETURN_PINS,
-    Strip,
+    BUS_PINS, LevelMeter, MAX_BUS_OUTPUTS, MAX_RETURN_TAPS, MAX_SEND_TAPS, MixerParams,
+    MonitorMode, RETURN_PINS, Strip,
 };
 use rbs_scene::SceneCollection;
 use rbs_scene::model::{
@@ -56,6 +56,18 @@ pub enum ReturnSound {
     WholeMix,
 }
 
+/// What one device send tap carries (ADR-0246 decision 2): one bus of the main canvas,
+/// minus the sources the collection leaves out of the send and the sources that
+/// capture the send's own device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceSendTap {
+    /// The bus it plays, by name; [`MAIN_BUS_NAME`] is the canvas master.
+    pub bus: String,
+    /// Sources left out while the send plays because they capture its device (the
+    /// feedback guard, decision 8); the stored left-out set is not changed.
+    pub feedback: BTreeSet<SourceId>,
+}
+
 /// The buses the mixer carries, by bus pin slot.
 pub(super) struct MixBuses {
     /// The canvas's master volume and mute (ADR-0081); applies to `main` only.
@@ -77,6 +89,8 @@ pub(super) struct MixBuses {
     /// Guest sources (ADR-0233 decision 1): while muted they are backstage, heard on
     /// the monitor and on nothing else.
     backstage: BTreeSet<SourceId>,
+    /// The device send taps, by tap (send number minus one).
+    device_sends: [Option<DeviceSendTap>; MAX_SEND_TAPS],
 }
 
 impl MixBuses {
@@ -91,6 +105,7 @@ impl MixBuses {
             sends: BTreeMap::new(),
             returns: Default::default(),
             backstage: BTreeSet::new(),
+            device_sends: Default::default(),
         }
     }
 
@@ -119,6 +134,28 @@ impl MixBuses {
             }
             _ => false,
         }
+    }
+
+    /// Sets (or with `None` clears) device send tap `tap`; a tap past
+    /// [`MAX_SEND_TAPS`] is ignored. Returns whether anything changed.
+    pub(super) fn set_device_send(&mut self, tap: usize, value: Option<DeviceSendTap>) -> bool {
+        match self.device_sends.get_mut(tap) {
+            Some(slot) if *slot != value => {
+                *slot = value;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Device send tap `tap`, if one is set.
+    pub(super) fn device_send(&self, tap: usize) -> Option<&DeviceSendTap> {
+        self.device_sends.get(tap)?.as_ref()
+    }
+
+    /// Whether the main canvas has a bus called `name` (`main` always).
+    pub(super) fn has_bus(&self, name: &str) -> bool {
+        name == MAIN_BUS_NAME || self.names.iter().any(|n| n.as_deref() == Some(name))
     }
 
     /// The return tap `tap` currently serves, if any.
@@ -253,6 +290,47 @@ impl MixBuses {
         strip
     }
 
+    /// `strip` with `source`'s sends to the device send taps (ADR-0246 decision 2): 0
+    /// where the send leaves the source out (the collection's mask or the feedback
+    /// guard), otherwise the strip's send to the send's bus. Call after
+    /// [`Self::sends_of`], so the strip carries its bus sends.
+    fn device_sends_of(&self, mut strip: Strip, source: SourceId) -> Strip {
+        for (tap, send) in self.device_sends.iter().enumerate() {
+            let Some(send) = send else { continue };
+            let number = u8::try_from(tap + 1).unwrap_or(u8::MAX);
+            let left_out = send.feedback.contains(&source)
+                || self
+                    .sends
+                    .get(&source)
+                    .is_some_and(|s| s.left_out().contains(number));
+            let level = if left_out {
+                0.0
+            } else if send.bus == MAIN_BUS_NAME {
+                strip.main_send
+            } else {
+                self.names
+                    .iter()
+                    .position(|n| n.as_deref() == Some(send.bus.as_str()))
+                    .and_then(|slot| strip.sends.get(slot).copied())
+                    .unwrap_or(0.0)
+            };
+            strip = strip.with_device_send(tap, level);
+        }
+        strip
+    }
+
+    /// The fader of the bus called `name`: the master for `main`, silence for a bus
+    /// the canvas does not have.
+    fn bus_gain(&self, name: &str) -> f32 {
+        if name == MAIN_BUS_NAME {
+            return self.master.gain();
+        }
+        self.names
+            .iter()
+            .position(|n| n.as_deref() == Some(name))
+            .map_or(0.0, |slot| self.levels[slot].gain())
+    }
+
     /// `params` with every carried bus's fader, and its meter while `meters_on`.
     fn outputs(&self, mut params: MixerParams, meters_on: bool) -> MixerParams {
         for (slot, bus) in self.slots.iter().enumerate() {
@@ -264,6 +342,11 @@ impl MixBuses {
         for (tap, ret) in self.returns.iter().enumerate() {
             if let Some(ret) = ret {
                 params = params.with_return_output(tap, ret.gain, None);
+            }
+        }
+        for (tap, send) in self.device_sends.iter().enumerate() {
+            if let Some(send) = send {
+                params = params.with_send_output(tap, self.bus_gain(&send.bus), None);
             }
         }
         params
@@ -409,6 +492,9 @@ fn backstage(strip: Strip) -> Strip {
     for tap in 0..MAX_RETURN_TAPS {
         strip = strip.with_return_send(tap, 0.0);
     }
+    for tap in 0..MAX_SEND_TAPS {
+        strip = strip.with_device_send(tap, 0.0);
+    }
     strip
 }
 
@@ -447,6 +533,7 @@ pub(super) fn mixer_params(
                 .with_solo(solo.contains(&s.source))
                 .with_ramp_override(s.ramp);
             let strip = buses.returns_of(buses.sends_of(strip, s.source), s.source);
+            let strip = buses.device_sends_of(strip, s.source);
             let strip = if buses.is_backstage(s.source, s.audio.muted) {
                 backstage(strip)
             } else {
@@ -620,6 +707,75 @@ mod tests {
         );
         assert!(b.slot_of(Some(&return_bus_name(2))).is_err());
         assert!(b.slot_of(Some("rbs:return:x")).is_err());
+    }
+
+    #[test]
+    fn a_device_send_plays_its_bus_without_the_left_out_and_feedback_sources() {
+        use rbs_scene::model::LeftOut;
+        let (mut col, canvas) = canvas();
+        let ty = || NodeTypeId::new_static(rbs_sources::types::AUDIO_INPUT_SOURCE);
+        let mut add = |name| {
+            col.add_source(name, ty(), rbs_scene::model::Settings::new())
+                .unwrap()
+                .0
+        };
+        let (call, mic, cable) = (add("Call"), add("Mic"), add("Cable"));
+        let (music, _) = col.add_bus(canvas, "Music").unwrap();
+        col.set_send(canvas, mic, music, 0.5).unwrap();
+        col.set_left_out(canvas, call, LeftOut::of([1]).unwrap())
+            .unwrap();
+        col.set_canvas_master_volume(canvas, 0.5).unwrap();
+        col.set_bus_volume(canvas, music, 0.25).unwrap();
+        let mut b = MixBuses::new(2);
+        b.refresh(&col, canvas, |_| false);
+        assert!(b.has_bus("main") && b.has_bus("Music") && !b.has_bus("Chat"));
+        // Send 1 plays `main` minus the call (stored) and the cable (feedback); send 2
+        // plays `Music` and leaves nothing out.
+        assert!(b.set_device_send(
+            0,
+            Some(DeviceSendTap {
+                bus: MAIN_BUS_NAME.to_owned(),
+                feedback: [cable].into(),
+            })
+        ));
+        assert!(b.set_device_send(
+            1,
+            Some(DeviceSendTap {
+                bus: "Music".to_owned(),
+                feedback: BTreeSet::new(),
+            })
+        ));
+        fn level(b: &MixBuses, source: SourceId, tap: usize) -> f32 {
+            let strip = b.sends_of(Strip::new(any_node(), 1.0), source);
+            b.device_sends_of(strip, source).device_sends[tap]
+        }
+        let level = |source, tap| level(&b, source, tap);
+        assert_eq!(
+            (level(call, 0), level(mic, 0), level(cable, 0)),
+            (0.0, 1.0, 0.0)
+        );
+        assert_eq!(
+            (level(call, 1), level(mic, 1), level(cable, 1)),
+            (0.0, 0.5, 0.0)
+        );
+        let params = b.outputs(MixerParams::new(Vec::new()), false);
+        assert_eq!(params.send_outputs[0].gain, 0.5, "the master's fader");
+        assert_eq!(params.send_outputs[1].gain, 0.25, "the bus's fader");
+        // A backstage guest is in no send.
+        assert_eq!(
+            backstage(Strip::new(any_node(), 1.0).with_device_send(0, 1.0)).device_sends[0],
+            0.0
+        );
+        // The same value changes nothing; a tap out of range is ignored.
+        assert!(!b.set_device_send(1, b.device_send(1).cloned()));
+        assert!(!b.set_device_send(2, None));
+        assert!(b.set_device_send(0, None));
+        let strip = b.sends_of(Strip::new(any_node(), 1.0), mic);
+        assert_eq!(
+            b.device_sends_of(strip, mic).device_sends[0],
+            0.0,
+            "a cleared tap"
+        );
     }
 
     #[test]

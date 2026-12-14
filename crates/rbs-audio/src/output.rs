@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use rbs_audio_io::{AudioIoError, AudioOutput, OutputProducer};
-use rbs_core::media::MAX_CHANNELS;
+use rbs_core::media::{ChannelLayout, MAX_CHANNELS};
 use rbs_graph::node::{LinkKind, NodeDescriptor, NodeKind, NodeTypeId, Pin};
 use rbs_graph::runtime::param::{ParamReceiver, ParamSender, channel};
 use rbs_graph::runtime::{Node, NodeError, PrepareCtx, ProcessCtx, Runtime};
@@ -59,6 +59,19 @@ impl OutputParams {
     pub fn with_volume(volume: f32) -> Self {
         Self { volume }
     }
+}
+
+/// How an [`OutputNode`] maps the graph's channels to the device's, fixed for the
+/// node's life (ADR-0246 decision 4).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutputMix {
+    /// The graph's layout mapped to the device's (the monitor, a stereo send).
+    #[default]
+    Stereo,
+    /// The graph's channels averaged into one, then fed to the device as a mono
+    /// layout is: a device send whose app wants a microphone-like signal.
+    Mono,
 }
 
 impl Default for OutputParams {
@@ -189,6 +202,7 @@ impl State {
         dev_channels: usize,
         target: Duration,
         ring: usize,
+        mix: OutputMix,
     ) -> Self {
         let rate = f64::from(device.sample_rate.hz());
         let graph_rate = f64::from(config.format.sample_rate.hz());
@@ -202,7 +216,13 @@ impl State {
         let two_blocks = ((2 * block) as f64 / nominal).ceil() as usize;
         let target = wanted.max(two_blocks).min(ring / 2).max(1);
         let ramp = (OUTPUT_VOLUME_RAMP.as_secs_f64() * rate).max(1.0);
-        let m = matrix(config.format.channels, device.channels);
+        let m = match mix {
+            OutputMix::Stereo => matrix(config.format.channels, device.channels),
+            OutputMix::Mono => compose(
+                &matrix(ChannelLayout::Mono, device.channels),
+                &matrix(config.format.channels, ChannelLayout::Mono),
+            ),
+        };
         Self {
             channels,
             dev_channels,
@@ -373,6 +393,7 @@ pub struct OutputNode {
     producer: Option<OutputProducer>,
     config: AudioGraphConfig,
     target: Duration,
+    mix: OutputMix,
     params: ParamReceiver<OutputParams>,
     stats: Arc<OutputNodeStats>,
     state: Option<State>,
@@ -397,6 +418,17 @@ impl OutputNode {
         config: AudioGraphConfig,
         target: Duration,
     ) -> (Self, ParamSender<OutputParams>, Arc<OutputNodeStats>) {
+        Self::with_mix(output, config, target, OutputMix::Stereo)
+    }
+
+    /// As [`OutputNode::new`], with the channel mix `mix` (ADR-0246 decision 4): the
+    /// matrix is built once here, so `process` does the same work for either mix.
+    pub fn with_mix(
+        output: Box<dyn AudioOutput>,
+        config: AudioGraphConfig,
+        target: Duration,
+        mix: OutputMix,
+    ) -> (Self, ParamSender<OutputParams>, Arc<OutputNodeStats>) {
         let (tx, rx) = channel(OutputParams::UNITY);
         let stats = Arc::new(OutputNodeStats::default());
         (
@@ -406,6 +438,7 @@ impl OutputNode {
                 producer: None,
                 config,
                 target,
+                mix,
                 params: rx,
                 stats: Arc::clone(&stats),
                 state: None,
@@ -420,6 +453,20 @@ impl OutputNode {
     pub fn latency(&self) -> Duration {
         self.config.latency + self.target + Duration::from_nanos(self.output.latency_ns())
     }
+}
+
+/// The matrix that applies `b`, then `a`: `(a * b)[o][i] = sum_k a[o][k] * b[k][i]`.
+fn compose(
+    a: &[[f32; MAX_CHANNELS]; MAX_CHANNELS],
+    b: &[[f32; MAX_CHANNELS]; MAX_CHANNELS],
+) -> [[f32; MAX_CHANNELS]; MAX_CHANNELS] {
+    let mut m = [[0.0f32; MAX_CHANNELS]; MAX_CHANNELS];
+    for (o, row) in m.iter_mut().enumerate() {
+        for (i, v) in row.iter_mut().enumerate() {
+            *v = (0..MAX_CHANNELS).map(|k| a[o][k] * b[k][i]).sum();
+        }
+    }
+    m
 }
 
 fn device_error(e: AudioIoError) -> NodeError {
@@ -451,6 +498,7 @@ impl<X: Runtime> Node<X> for OutputNode {
             producer.channels(),
             self.target,
             producer.capacity(),
+            self.mix,
         ));
         self.output.start().map_err(|e| match e {
             AudioIoError::DeviceBusy => NodeError::Failed(format!("audio output busy: {e}")),
@@ -598,5 +646,28 @@ mod tests {
         let d = output_descriptor();
         assert_eq!(d.kind, NodeKind::Output);
         assert!(d.validate().is_ok(), "{:?}", d.validate());
+    }
+}
+
+#[cfg(test)]
+mod mix_tests {
+    use super::*;
+
+    #[test]
+    fn mono_averages_the_graph_channels_into_both_front_channels() {
+        let m = compose(
+            &matrix(ChannelLayout::Mono, ChannelLayout::Stereo),
+            &matrix(ChannelLayout::Stereo, ChannelLayout::Mono),
+        );
+        assert_eq!(&m[0][..2], &[0.5, 0.5]);
+        assert_eq!(&m[1][..2], &[0.5, 0.5]);
+        assert!(m[2..].iter().all(|row| row.iter().all(|v| *v == 0.0)));
+        assert!(route(&m).is_none());
+    }
+
+    #[test]
+    fn stereo_keeps_the_copy_route() {
+        let m = matrix(ChannelLayout::Stereo, ChannelLayout::Stereo);
+        assert!(route(&m).is_some());
     }
 }

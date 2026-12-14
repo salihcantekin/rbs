@@ -2083,8 +2083,7 @@ impl Ctx {
 
     /// Where the studio's panels are and what they show; starts and stops the meter
     /// timer and places the preview layer.
-    /// The live status from the studio, and the 1 Hz duration tick while live or
-    /// recording.
+    /// The live status from the studio, and the 1 Hz duration tick while live or recording.
     fn sync_live(&self, app: &mut App) {
         // The live indicator follows the stream and the recording.
         if app.demo_since.is_none() {
@@ -3323,7 +3322,7 @@ fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
 pub(crate) const AI_TOOLS_READY: bool = true;
 
 /// Every folding Settings card (ADR-0078), for "Collapse all"; a test checks it with `ui/*.slint`.
-const SETTINGS_SECTIONS: [&str; 47] = [
+const SETTINGS_SECTIONS: [&str; 48] = [
     "settings.add-ons.list",
     "settings.advanced.logging",
     "settings.advanced.ndi",
@@ -3338,6 +3337,7 @@ const SETTINGS_SECTIONS: [&str; 47] = [
     "settings.audio.silence",
     "settings.audio.loudness",
     "settings.audio.voice-check",
+    "settings.audio.device-send",
     "settings.appearance.themes",
     "settings.general.capture",
     "settings.general.experience",

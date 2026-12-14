@@ -471,6 +471,10 @@ impl CoreAudioBackend {
                         name,
                         format,
                     )
+                    // The UID is shared with the device's playback and loopback
+                    // endpoints, so a device that is both (a virtual cable) is
+                    // recognised by a device send's feedback guard (ADR-0246).
+                    .with_device_key(uid.clone())
                     .with_default(Some(device) == default),
                 )
             })

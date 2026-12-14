@@ -291,6 +291,14 @@ pub(crate) enum WireRequest {
     VoiceCheckCancel(VoiceCheckRef),
     #[serde(rename = "voice_check.status")]
     VoiceCheckStatus(Empty),
+    #[serde(rename = "device_send.list")]
+    DeviceSendList(Empty),
+    #[serde(rename = "device_send.set")]
+    DeviceSendSet(DeviceSendSet),
+    #[serde(rename = "device_send.remove")]
+    DeviceSendRemove(DeviceSendRef),
+    #[serde(rename = "device_send.set_left_out")]
+    DeviceSendSetLeftOut(DeviceSendLeftOut),
     #[serde(rename = "group.create")]
     GroupCreate(CreateGroup),
     #[serde(rename = "group.remove")]
@@ -621,6 +629,10 @@ wire_conversions! {
         WireRequest::VoiceCheckApply(p) => Request::Command(C::VoiceCheck(VoiceCheckCommand::Apply(p))),
         WireRequest::VoiceCheckCancel(p) => Request::Command(C::VoiceCheck(VoiceCheckCommand::Cancel(p))),
         WireRequest::VoiceCheckStatus(_) => Request::Command(C::VoiceCheck(VoiceCheckCommand::Status)),
+        WireRequest::DeviceSendList(_) => Request::Command(C::DeviceSend(DeviceSendCommand::List)),
+        WireRequest::DeviceSendSet(p) => Request::Command(C::DeviceSend(DeviceSendCommand::Set(p))),
+        WireRequest::DeviceSendRemove(p) => Request::Command(C::DeviceSend(DeviceSendCommand::Remove(p))),
+        WireRequest::DeviceSendSetLeftOut(p) => Request::Command(C::DeviceSend(DeviceSendCommand::SetLeftOut(p))),
         WireRequest::GuestSourcePair(p) => Request::Command(C::Guest(GuestCommand::SourcePair(p))),
         WireRequest::GuestSourceAnswer(p) => Request::Command(C::Guest(GuestCommand::SourceAnswer(p))),
         WireRequest::GuestSourceConfirm(p) => Request::Command(C::Guest(GuestCommand::SourceConfirm(p))),
@@ -703,6 +715,10 @@ wire_conversions! {
         C::VoiceCheck(VoiceCheckCommand::Apply(p)) => WireRequest::VoiceCheckApply(p),
         C::VoiceCheck(VoiceCheckCommand::Cancel(p)) => WireRequest::VoiceCheckCancel(p),
         C::VoiceCheck(VoiceCheckCommand::Status) => WireRequest::VoiceCheckStatus(Empty {}),
+        C::DeviceSend(DeviceSendCommand::List) => WireRequest::DeviceSendList(Empty {}),
+        C::DeviceSend(DeviceSendCommand::Set(p)) => WireRequest::DeviceSendSet(p),
+        C::DeviceSend(DeviceSendCommand::Remove(p)) => WireRequest::DeviceSendRemove(p),
+        C::DeviceSend(DeviceSendCommand::SetLeftOut(p)) => WireRequest::DeviceSendSetLeftOut(p),
         C::Guest(GuestCommand::SourcePair(p)) => WireRequest::GuestSourcePair(p),
         C::Guest(GuestCommand::SourceAnswer(p)) => WireRequest::GuestSourceAnswer(p),
         C::Guest(GuestCommand::SourceConfirm(p)) => WireRequest::GuestSourceConfirm(p),

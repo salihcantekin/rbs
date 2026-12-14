@@ -31,8 +31,8 @@ use windows::Win32::Media::Audio::{
     ActivateAudioInterfaceAsync, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow,
     IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
     IActivateAudioInterfaceCompletionHandler_Impl, IAudioCaptureClient, IAudioClient,
-    IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, IMMEndpoint,
-    MMDeviceEnumerator, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+    IAudioSessionControl2, IAudioSessionManager2, IDeviceTopology, IMMDevice, IMMDeviceEnumerator,
+    IMMEndpoint, MMDeviceEnumerator, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
     VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, eCapture, eConsole,
     eRender,
 };
@@ -240,6 +240,20 @@ fn mix_format(client: &IAudioClient) -> Result<WaveFormat, AudioIoError> {
     }
 }
 
+/// The `device_key` of the software device `device` belongs to, if it is one
+/// ([`crate::device_key::software_device`]), read from the filter its connector 0
+/// connects to. `None` when the topology cannot be read.
+fn software_device_key(device: &IMMDevice) -> Option<String> {
+    // SAFETY: plain COM calls on live interfaces; the returned string is freed by
+    // `take_string`.
+    let connected = unsafe {
+        let topology = device.Activate::<IDeviceTopology>(CLSCTX_ALL, None).ok()?;
+        let connector = topology.GetConnector(0).ok()?;
+        take_string(connector.GetDeviceIdConnectedTo().ok()?)
+    };
+    crate::device_key::software_device(&connected)
+}
+
 fn activate_client(device: &IMMDevice) -> Result<IAudioClient, AudioIoError> {
     // SAFETY: plain COM activation on a live device.
     unsafe { device.Activate::<IAudioClient>(CLSCTX_ALL, None) }.map_err(error)
@@ -286,7 +300,8 @@ fn device(
 /// Every active device of `kind` (Input, OutputLoopback or Output) with its mix
 /// format. Render endpoints (loopback and playback) carry the `IMMDevice` id as their
 /// `device_key`, equal for a device's loopback and playback endpoints (ADR-0097
-/// decision 8).
+/// decision 8); endpoints of a software device, capture ones too, carry the device's
+/// instance id instead, so both sides of a virtual cable compare equal (ADR-0248).
 fn device_endpoints(kind: EndpointKind) -> Result<Vec<(AudioEndpoint, WaveFormat)>, AudioIoError> {
     let enumerator = enumerator()?;
     let flow = flow_of(kind);
@@ -317,7 +332,9 @@ fn device_endpoints(kind: EndpointKind) -> Result<Vec<(AudioEndpoint, WaveFormat
             let mut endpoint =
                 AudioEndpoint::new(ids::endpoint(kind, &id), kind, name, wave.format)
                     .with_default(is_default);
-            if kind != EndpointKind::Input {
+            if let Some(key) = software_device_key(&device) {
+                endpoint = endpoint.with_device_key(key);
+            } else if kind != EndpointKind::Input {
                 endpoint = endpoint.with_device_key(id.clone());
             }
             found.push((endpoint, wave));

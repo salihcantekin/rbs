@@ -26,7 +26,7 @@ use rbs_core::timing::FrameRate;
 use rbs_graph::node::NodeTypeId;
 use rbs_scene::model::{
     Border, BorderGradient, BusId, Crop, DisplayChrome, Fallback, GradientMotion, ItemContent,
-    ItemStyle, Layout, MotionKind, SceneScope, SettingValue, Settings, Shadow, Shape,
+    ItemStyle, Layout, LeftOut, MotionKind, SceneScope, SettingValue, Settings, Shadow, Shape,
     SourceMonitor, SourceRegion,
 };
 use rbs_scene::{SceneCollection, SceneError, Undo};
@@ -509,10 +509,20 @@ fn every_state_of_random_edits_undo_and_redo_saves_and_loads() {
     }
 }
 
+// The 100 sequences run as two tests of 50, so each stays well inside the CI
+// timeout on a slow runner (one test of 100 took over 60 s there on 2026-12-14).
 #[test]
-#[ignore = "slow: 100 edit sequences of 150 steps, about 30 s"]
+#[ignore = "slow: 50 edit sequences of 150 steps, about 15 s"]
 fn slow_every_state_of_random_edits_undo_and_redo_saves_and_loads() {
-    for seed in 90_000_000..90_000_100 {
+    for seed in 90_000_000..90_000_050 {
+        edits_undo_and_save(seed, 150);
+    }
+}
+
+#[test]
+#[ignore = "slow: 50 edit sequences of 150 steps, about 15 s"]
+fn slow_every_state_of_more_random_edits_undo_and_redo_saves_and_loads() {
+    for seed in 90_000_050..90_000_100 {
         edits_undo_and_save(seed, 150);
     }
 }
@@ -525,8 +535,8 @@ fn ty(name: &str) -> NodeTypeId {
 
 /// Two canvases, shared and canvas-scoped scenes, filters, every setting type,
 /// per-canvas layouts with crop, shape, border and shadow, a hidden and locked item,
-/// studio mode, a followed canvas, global sources, buses and sends, a group and a
-/// moving gradient border: the newest format.
+/// studio mode, a followed canvas, global sources, buses and sends, a group, a
+/// moving gradient border and a source left out of a device send: the newest format.
 fn show() -> SceneCollection {
     let mut col = SceneCollection::new();
     let (wide, _) = col
@@ -627,6 +637,8 @@ fn show() -> SceneCollection {
     let (vod, _) = col.add_bus(wide, "VOD safe").unwrap();
     col.set_send(wide, mic, vod, 0.8).unwrap();
     col.set_send(wide, screen, BusId::MAIN, 0.0).unwrap();
+    col.set_left_out(wide, screen, LeftOut::of([1]).unwrap())
+        .unwrap();
     let (gone, _) = col.add_scene("Gone", SceneScope::Shared).unwrap();
     col.remove_scene(gone).unwrap();
     col

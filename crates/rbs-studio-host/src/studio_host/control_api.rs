@@ -191,6 +191,7 @@ impl ApiTarget<'_> {
                 C::Automation(a) => self.host.answer_automation(a, self.notify),
                 C::SourceSchema(s) => self.host.answer_source_schema(s),
                 C::VoiceCheck(v) => self.host.answer_voice_check(v, self.notify),
+                C::DeviceSend(d) => self.host.answer_device_send(d),
                 other => Err(rbs_api::control::unsupported(&other)),
             },
         }

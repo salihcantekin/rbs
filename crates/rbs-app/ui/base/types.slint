@@ -2135,6 +2135,11 @@ export global Automation {
 // side by side when `across`), 5 a kind this build does not know. `dropdown`: a
 // choice from a list that changes (scenes, sources) is never side-by-side buttons.
 export struct SettingFieldData { key: string, label: string, help: string, control: int, number: float, min: float, max: float, unit: string, whole: bool, on: bool, options: [string], index: int, picked: [bool], across: bool, dropdown: bool, text: string, placeholder: string, suggestions: [string], suggest-index: int, suggest-label: string, suggest-placeholder: string }
+// One device send on Settings › Audio › Send to a device (ADR-0246): its number and
+// name, whether it is set, its settings as schema rows (the volume apart, as a fader:
+// `volume` is the fader position), the sources it can leave out (a picks row) and its
+// state in words (`tone`: 0 neutral, 1 playing, 2 a problem).
+export struct DeviceSendData { send: int, title: string, set: bool, fields: [SettingFieldData], volume: float, volume-text: string, left-out: SettingFieldData, status: string, tone: int }
 // A trigger or condition in the Rule window: its type (an index into the global's
 // type list) and its settings.
 export struct RulePartData { type-index: int, fields: [SettingFieldData] }

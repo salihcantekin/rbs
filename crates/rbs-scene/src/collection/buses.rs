@@ -12,7 +12,8 @@ use super::{
     NextIds, Op, SceneCollection, SceneError, Undo, check_name, check_settings, check_type, issue,
 };
 use crate::model::{
-    Bus, BusId, Canvas, CanvasId, FilterId, MAIN_BUS_NAME, MAX_BUSES, MasterAudio, Sends, SourceId,
+    Bus, BusId, Canvas, CanvasId, FilterId, LeftOut, MAIN_BUS_NAME, MAX_BUSES, MasterAudio, Sends,
+    SourceId,
 };
 
 /// One bus or send record.
@@ -48,6 +49,13 @@ pub(crate) enum BusOp {
         expected: f32,
         new: f32,
     },
+    /// The device sends a source is left out of (ADR-0246 decision 7).
+    SetLeftOut {
+        canvas: CanvasId,
+        source: SourceId,
+        expected: LeftOut,
+        new: LeftOut,
+    },
 }
 
 impl BusOp {
@@ -56,6 +64,7 @@ impl BusOp {
         match self {
             BusOp::SetLevel { new, .. } => new.is_valid(),
             BusOp::SetSend { new, .. } => Sends::level_is_valid(*new),
+            BusOp::SetLeftOut { .. } => true,
             _ => false,
         }
     }
@@ -238,6 +247,38 @@ impl SceneCollection {
         }))
     }
 
+    /// Sets the device sends a source is left out of on the canvas (ADR-0246 decision
+    /// 7): a live control like a send level. The mask holds only send numbers 1 and 2
+    /// ([`LeftOut::of`]).
+    pub fn set_left_out(
+        &mut self,
+        canvas: CanvasId,
+        source: SourceId,
+        left_out: LeftOut,
+    ) -> Result<Undo, SceneError> {
+        let expected = self.sends(canvas, source).left_out();
+        self.apply(Op::Bus(BusOp::SetLeftOut {
+            canvas,
+            source,
+            expected,
+            new: left_out,
+        }))
+    }
+
+    /// The sources of the canvas left out of device send `n` (1-based), in id order.
+    pub fn left_out_of(&self, canvas: CanvasId, n: u8) -> Vec<SourceId> {
+        self.canvases
+            .get(&canvas)
+            .map(|c| {
+                c.sends
+                    .iter()
+                    .filter(|(_, s)| s.left_out().contains(n))
+                    .map(|(id, _)| *id)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     fn bus(&self, canvas: CanvasId, bus: BusId) -> Result<&Bus, SceneError> {
         self.get_canvas(canvas)?
             .buses
@@ -372,6 +413,32 @@ impl SceneCollection {
                     new: expected,
                 })
             }
+            BusOp::SetLeftOut {
+                canvas,
+                source,
+                expected,
+                new,
+            } => {
+                self.get_source(source)?;
+                let c = self.canvas_mut(canvas)?;
+                let sends = c.sends.entry(source).or_default();
+                if sends.left_out() != expected {
+                    if sends.is_default() {
+                        c.sends.remove(&source);
+                    }
+                    return Err(SceneError::UndoConflict);
+                }
+                sends.set_left_out(new);
+                if sends.is_default() {
+                    c.sends.remove(&source);
+                }
+                Ok(BusOp::SetLeftOut {
+                    canvas,
+                    source,
+                    expected: new,
+                    new: expected,
+                })
+            }
         }
     }
 
@@ -414,6 +481,7 @@ impl SceneCollection {
         for (canvas, s) in sends {
             if let Some(c) = self.canvases.get_mut(&canvas) {
                 let mut kept = Sends::default();
+                kept.set_left_out(s.left_out());
                 for (bus, level) in s.stored() {
                     if bus == BusId::MAIN || c.buses.iter().any(|b| b.id == bus) {
                         kept.set(bus, level);

@@ -41,6 +41,8 @@ pub struct HostConfig {
     /// The monitor output's device and volume (ADR-0097; `monitor.toml`). The device
     /// is opened only while a source is monitored or soloed.
     pub monitor: MonitorSettings,
+    /// This computer's device sends (ADR-0246; `device-sends.toml`).
+    pub device_sends: crate::device_send_settings::DeviceSendSettings,
     /// The loudness meter's saved settings (ADR-0092; `loudness.toml`): Show loudness,
     /// the target and the true-peak limit.
     pub loudness: crate::loudness_settings::LoudnessSettings,
@@ -143,6 +145,7 @@ impl HostConfig {
             swap_after_transition: false,
             media_pause_release: rbs_record::MEDIA_PAUSE_RELEASE,
             monitor: MonitorSettings::default(),
+            device_sends: Default::default(),
             loudness: crate::loudness_settings::LoudnessSettings::default(),
             system_probe: None,
             calibration: crate::calibration_file::CalibrationFile::default(),

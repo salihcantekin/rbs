@@ -89,6 +89,7 @@ const AUDIO_MONITOR: &[Place] = &[at("audio", "settings.audio.monitor")];
 const AUDIO_SILENCE: &[Place] = &[at("audio", "settings.audio.silence")];
 const AUDIO_LOUDNESS: &[Place] = &[at("audio", "settings.audio.loudness")];
 const AUDIO_VOICE: &[Place] = &[at("audio", "settings.audio.voice-check")];
+const AUDIO_SEND: &[Place] = &[at("audio", "settings.audio.device-send")];
 const APPEARANCE_IN_USE: &[Place] = &[at("appearance", "settings.appearance.theme-in-use")];
 const APPEARANCE_THEMES: &[Place] = &[at("appearance", "settings.appearance.themes")];
 const VIDEO_CANVAS: &[Place] = &[at("video", "settings.video.canvas")];
@@ -283,6 +284,12 @@ pub const SETTINGS: &[Setting] = &[
         "monitor delay buffer",
         AUDIO_MONITOR,
         Simple,
+    ),
+    c(
+        "settings.audio.device-send",
+        "Send to a device",
+        "virtual cable blackhole vb-cable discord zoom call mix-minus output device send",
+        AUDIO_SEND,
     ),
     c(
         "settings.audio.silence",
