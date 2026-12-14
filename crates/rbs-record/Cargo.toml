@@ -39,6 +39,8 @@ rbs-filters-segment = { path = "../rbs-filters-segment" }
 rbs-segment = { path = "../rbs-segment" }
 # The input port, for a scripted input backend (ADR-0165).
 rbs-input = { path = "../rbs-input" }
+# The cursor track file format (ADR-0247).
+rbs-cursor = { path = "../rbs-cursor" }
 # Reference adapters of the capture and audio input ports (deterministic, no devices).
 rbs-capture-test = { path = "../rbs-capture-test" }
 rbs-audio-io-test = { path = "../rbs-audio-io-test" }

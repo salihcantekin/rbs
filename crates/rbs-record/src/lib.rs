@@ -22,6 +22,7 @@
 
 pub mod calibration;
 mod clip;
+mod cursor_track;
 pub mod estimate;
 mod iso;
 mod media_span;

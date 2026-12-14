@@ -788,6 +788,11 @@ fn deny_engine(from: &str, to: &str, to_class: Option<Class>) -> Option<String> 
     if from == "rbs-engine" && !matches!(to, "rbs-core" | "rbs-graph") {
         return Some("rbs-engine depends only on rbs-core and rbs-graph".to_owned());
     }
+    // The recording crate writes the cursor track's file (ADR-0247 decision 8: its
+    // studio holds the input monitor and the mapping cells); no other engine crate.
+    if to_class == Some(Class::CursorTrack) && from == "rbs-record" {
+        return None;
+    }
     match to_class {
         Some(
             Class::Adapter
@@ -1231,6 +1236,8 @@ mod tests {
     #[test]
     fn the_recording_model_and_editor_projects_stay_small() {
         assert!(deny("rbs-record", "rbs-manifest").is_none());
+        assert!(deny("rbs-record", "rbs-cursor").is_none());
+        assert!(deny("rbs-scene", "rbs-cursor").is_some());
         assert!(deny("rbs-manifest", "rbs-graph").is_some());
         assert!(deny("rbs-project", "rbs-manifest").is_none());
         assert!(deny("rbs-record", "rbs-project").is_some());

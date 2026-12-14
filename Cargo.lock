@@ -6403,6 +6403,7 @@ dependencies = [
  "rbs-codec",
  "rbs-codec-mf",
  "rbs-core",
+ "rbs-cursor",
  "rbs-engine",
  "rbs-filters",
  "rbs-filters-segment",
