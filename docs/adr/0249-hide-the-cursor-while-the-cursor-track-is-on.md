@@ -1,6 +1,6 @@
 # ADR-0249: Hide the cursor while the cursor track is on
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-14
 - Deciders: Salih (owner)
 - Supersedes: ADR-0247 decision 4 (how and when the OS cursor is hidden); every other decision of ADR-0247 stands
@@ -59,3 +59,7 @@ Reviewer: independent AI session (architecture-review skill; read only the ADR, 
 ### Independent review, round 2 (2026-12-14, 77d0329)
 
 Reviewer: independent AI session (architecture-review skill). Verdict: approve. All eight round-1 concerns are resolved in the text; the reviewer checked that a profile switch is refused while any output runs (`control-api/recording.md`, `streaming.md`). No open concerns. Non-blocking implementation note: when `settings.set` carries several keys and only `recording.cursor.enabled` is refused (decision 3 or 6), the whole patch is refused, as `settings.set` does for its other refusals, so a request is never half applied. The ADR becomes Accepted with the owner's approval.
+
+### Owner approval, 2026-12-14
+
+Salih accepted the ADR as reviewed (decision card, 16:16).
