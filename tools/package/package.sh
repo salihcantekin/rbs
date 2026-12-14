@@ -54,7 +54,7 @@ bin=$target/release
 # Without it an Intel build made on Apple silicon targeted 10.12 and crashed at start
 # (no LC_RPATH, missing @rpath/libswiftCoreMedia.dylib; beta.2, 2026-12-13).
 if [ "$platform" = macos ]; then
-    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
+    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.3}
 fi
 if [ "$build" = 1 ]; then
     "$root/tools/dev/build.sh" --release --no-guests

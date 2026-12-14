@@ -36,8 +36,8 @@ you do not use costs nothing.
 | System | Download | Notes |
 | --- | --- | --- |
 | Windows 10/11, x64 | `RBS-<version>-windows-x64.zip` | Unzip anywhere and run `rbs.exe`. |
-| macOS 13 or later, Apple silicon | `RBS-<version>-macos-arm64.zip` | Unzip and open `RBS.app`. |
-| macOS 13 or later, Intel | `RBS-<version>-macos-x64.zip` | Built but not yet tested on Intel Macs. |
+| macOS 12.3 or later, Apple silicon | `RBS-<version>-macos-arm64.zip` | Unzip and open `RBS.app`. |
+| macOS 12.3 or later, Intel | `RBS-<version>-macos-x64.zip` | Built but not yet tested on Intel Macs. |
 
 The downloads are portable (no installer) and **not code-signed yet**, so the
 system warns the first time:

@@ -33,7 +33,7 @@ use objc2_io_surface::IOSurfaceRef;
 use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, kVTCompressionPropertyKey_AllowFrameReordering,
     kVTCompressionPropertyKey_AverageBitRate, kVTCompressionPropertyKey_ColorPrimaries,
-    kVTCompressionPropertyKey_ConstantBitRate, kVTCompressionPropertyKey_DataRateLimits,
+    kVTCompressionPropertyKey_DataRateLimits,
     kVTCompressionPropertyKey_ExpectedFrameRate, kVTCompressionPropertyKey_MaxKeyFrameInterval,
     kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
     kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_Quality,
@@ -446,8 +446,6 @@ pub struct VideoToolboxSession {
     rate_control: RateControl,
     /// Colour attachments for source buffers (`ColorSpace` as CoreVideo strings).
     color: [(&'static CFString, &'static CFString); 3],
-    /// Whether CBR uses `ConstantBitRate` (true) or an average plus a 1 s cap.
-    native_cbr: bool,
     frame_duration: CMTime,
     force_keyframe: CFRetained<CFDictionary<CFString, CFType>>,
     /// Aux attributes for pool buffers (the allocation threshold).
@@ -712,14 +710,13 @@ impl VideoToolboxSession {
         }
         // SAFETY: the session is valid.
         let color = unsafe { set_color(session, &format)? };
-        let native_cbr =
-            apply_rate_control(session, &config.rate_control, None).map_err(|s| match s {
-                s if s == kVTPropertyNotSupportedErr => unsupported(format!(
-                    "rate control {} on this encoder",
-                    config.rate_control.name()
-                )),
-                s => device("rate control", s),
-            })?;
+        apply_rate_control(session, &config.rate_control).map_err(|s| match s {
+            s if s == kVTPropertyNotSupportedErr => unsupported(format!(
+                "rate control {} on this encoder",
+                config.rate_control.name()
+            )),
+            s => device("rate control", s),
+        })?;
         // SAFETY: the session is valid.
         let status = unsafe { session.prepare_to_encode_frames() };
         if status != 0 {
@@ -761,7 +758,6 @@ impl VideoToolboxSession {
             fourcc,
             rate_control: config.rate_control,
             color,
-            native_cbr,
             frame_duration: vt_time(u64::try_from(frame_duration.as_nanos()).unwrap_or(u64::MAX)),
             force_keyframe,
             pool_limit,
@@ -1227,13 +1223,10 @@ unsafe fn set_color(
     }
 }
 
-/// Applies a rate-control mode. `native_cbr` is the previous choice for CBR (`None`
-/// at creation: try `ConstantBitRate`, fall back to an average plus a 1 s cap).
-/// Returns the CBR choice.
+/// Applies a rate-control mode. Returns `true` when native CBR was used.
 fn apply_rate_control(
     session: &VTCompressionSession,
     rc: &RateControl,
-    native_cbr: Option<bool>,
 ) -> Result<bool, Status> {
     // SAFETY: every key is a CoreFoundation constant that lives for the process.
     unsafe {
@@ -1248,18 +1241,8 @@ fn apply_rate_control(
         };
         match *rc {
             RateControl::Cbr { bitrate_bps } => {
-                if native_cbr != Some(false) {
-                    match cf::set_i64(
-                        session,
-                        kVTCompressionPropertyKey_ConstantBitRate,
-                        clamp_i64(bitrate_bps),
-                    ) {
-                        Ok(()) => return Ok(true),
-                        // Older encoders do not know `ConstantBitRate`: fall back.
-                        Err(s) if native_cbr.is_none() && s == kVTPropertyNotSupportedErr => {}
-                        Err(s) => return Err(s),
-                    }
-                }
+                // `kVTCompressionPropertyKey_ConstantBitRate` is macOS 13+ only; on macOS 12
+                // fall back to an average bit rate plus a 1 s cap instead.
                 capped(bitrate_bps, bitrate_bps).map(|()| false)
             }
             RateControl::Vbr {
@@ -1451,7 +1434,7 @@ impl VideoEncoder for VideoToolboxSession {
                     return Err(EncodeError::Unsupported);
                 }
                 check_rate_control(rc).map_err(EncodeError::InvalidInput)?;
-                match apply_rate_control(&self.handle.0, rc, Some(self.native_cbr)) {
+                match apply_rate_control(&self.handle.0, rc) {
                     Ok(_) => {
                         self.rate_control = *rc;
                         Ok(())

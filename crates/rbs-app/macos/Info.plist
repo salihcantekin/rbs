@@ -11,7 +11,7 @@
     <key>CFBundleShortVersionString</key><string>@VERSION@</string>
     <key>CFBundleVersion</key><string>@VERSION@</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSMinimumSystemVersion</key><string>12.3</string>
     <key>NSCameraUsageDescription</key><string>RBS uses cameras as video sources.</string>
     <key>NSMicrophoneUsageDescription</key><string>RBS uses microphones as audio sources.</string>
     <key>NSAudioCaptureUsageDescription</key><string>RBS records the sound of the computer and of applications as audio sources.</string>

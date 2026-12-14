@@ -24,7 +24,7 @@ Fixes for the first beta. Same systems and downloads as 0.1.0-beta.1.
 
 ## [0.1.0-beta.1] - 2026-12
 
-The first public beta, for Windows 10/11 (x64) and macOS 13 or later (Apple silicon; Intel builds are provided but untested). Downloads are not code-signed yet.
+The first public beta, for Windows 10/11 (x64) and macOS 12.3 or later (Apple silicon; Intel builds are provided but untested). Downloads are not code-signed yet.
 
 ### Studio
 

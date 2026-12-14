@@ -24,7 +24,7 @@ You need the Rust toolchain pinned in [rust-toolchain.toml](rust-toolchain.toml)
 | Platform | Also needed |
 | --- | --- |
 | Windows 10/11 x64 | Visual Studio 2022 Build Tools with "Desktop development with C++" |
-| macOS 13 or later (Apple silicon or Intel) | Xcode command line tools (`xcode-select --install`) |
+| macOS 12.3 or later (Apple silicon or Intel) | Xcode command line tools (`xcode-select --install`) |
 | Linux (builds; not yet a supported release platform) | the packages listed in [tools/cloud/setup.sh](tools/cloud/setup.sh) |
 
 ```sh
