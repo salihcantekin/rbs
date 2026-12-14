@@ -37,6 +37,9 @@ pub const FORMAT: u32 = 1;
 pub const FOLDER_MANIFEST: &str = "recording.rbs.toml";
 /// What a plain recording appends to its file stem.
 pub const FILE_SUFFIX: &str = ".rbs.toml";
+/// The role of a rendered cursor layer (ADR-0247 decision 9): a transparent picture
+/// file that belongs to the master named by its `of` key.
+pub const CURSOR_LAYER: &str = "cursor-layer";
 /// Largest manifest read, in bytes (10 000 markers of 200 characters fit).
 pub const MAX_SIZE: u64 = 8 * 1024 * 1024;
 
@@ -134,6 +137,9 @@ pub struct ManifestFile {
     /// The master's cursor file (`cursor = "<name>"`, ADR-0247): the cursor track
     /// recorded beside it. `None` for every other role and a take without one.
     pub cursor: Option<String>,
+    /// The file this one belongs to (`of = "<name>"`): the master a `cursor-layer`
+    /// was rendered for (ADR-0247 decision 9). `None` for every other role.
+    pub of: Option<String>,
 }
 
 impl ManifestFile {
@@ -148,6 +154,7 @@ impl ManifestFile {
             images: Vec::new(),
             image_counts: None,
             cursor: None,
+            of: None,
         }
     }
 }
@@ -308,6 +315,9 @@ impl RecordingManifest {
             }
             if let Some(cursor) = &file.cursor {
                 text.push_str(&format!("cursor = {}\n", toml_string(cursor)));
+            }
+            if let Some(of) = &file.of {
+                text.push_str(&format!("of = {}\n", toml_string(of)));
             }
             if let Some(t) = &file.timing {
                 text.push_str(&format!("start_offset_ns = {}\n", t.start_offset_ns));
@@ -593,6 +603,19 @@ mod tests {
         // A take without a cursor track writes no key.
         let plain = RecordingManifest::new("t", 1);
         assert!(!plain.to_toml().contains("cursor"));
+
+        // The rendered layer names its master.
+        let mut layer = ManifestFile::listed("cursor-layer", "master.cursor.mov");
+        layer.of = Some("master.mp4".to_owned());
+        m.files.push(layer);
+        let text = m.to_toml();
+        assert!(
+            text.contains(
+                "role = \"cursor-layer\"\nname = \"master.cursor.mov\"\nof = \"master.mp4\"\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(RecordingManifest::from_toml(&text).unwrap(), m);
     }
 
     #[test]

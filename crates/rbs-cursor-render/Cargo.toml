@@ -1,0 +1,22 @@
+[package]
+name = "rbs-cursor-render"
+description = "Renders the transparent cursor layer of a recording from its cursor file (ADR-0247)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Cursor render class (docs/architecture/overview.md#layers): the cursor file, the
+# recording manifest, the mux port and PNG. Used only by composition roots and the
+# studio host, like rbs-project; the muxer factory is handed in.
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-cursor = { path = "../rbs-cursor" }
+rbs-manifest = { path = "../rbs-manifest" }
+rbs-mux = { path = "../rbs-mux" }
+png = "0.18"
+
+[lints]
+workspace = true

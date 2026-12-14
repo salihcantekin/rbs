@@ -563,6 +563,12 @@ fn deny(from: &str, to: &str) -> Option<String> {
             &["rbs-core", "rbs-manifest"],
             "an editor project is written from the recording manifest only (ADR-0089)",
         ),
+        Class::CursorRender => deny_named(
+            to,
+            to_class,
+            &["rbs-core", "rbs-manifest", "rbs-cursor", "rbs-mux", "png"],
+            "the cursor layer is rendered from the cursor file and the manifest; the muxer factory is handed in (ADR-0247)",
+        ),
         Class::Plugin => deny_named(
             to,
             to_class,
@@ -679,6 +685,7 @@ fn deny_studio_host(to: &str, to_class: Option<Class>) -> Option<String> {
             | Class::RecordingModel
             | Class::CursorTrack
             | Class::EditorProject
+            | Class::CursorRender
             | Class::Automation,
         ) => true,
         Some(_) => false,
@@ -810,6 +817,7 @@ fn deny_engine(from: &str, to: &str, to_class: Option<Class>) -> Option<String> 
             | Class::PluginSdk
             | Class::Diagnostics
             | Class::EditorProject
+            | Class::CursorRender
             | Class::CursorTrack
             | Class::Platform
             | Class::StudioHost
@@ -875,6 +883,7 @@ fn deny_adapter(from: &str, to: &str, to_class: Option<Class>) -> Option<String>
             | Class::RecordingModel
             | Class::CursorTrack
             | Class::EditorProject
+            | Class::CursorRender
             | Class::Platform
             | Class::StudioHost
             | Class::Automation
@@ -976,6 +985,9 @@ enum Class {
     Diagnostics,
     /// `rbs-project`: editor projects, used only by composition roots (ADR-0089).
     EditorProject,
+    /// `rbs-cursor-render`: the cursor layer renderer, used only by composition roots
+    /// and the studio host (ADR-0247 decision 8).
+    CursorRender,
     /// `rbs-platform`: the built-in adapter list of rbs-app and rbs-cli (ADR-0160).
     Platform,
     /// `rbs-studio-host`: the studio host, free of toolkits and adapters (ADR-0159).
@@ -1032,6 +1044,7 @@ fn class(name: &str) -> Option<Class> {
         "rbs-manifest" => Class::RecordingModel,
         "rbs-cursor" => Class::CursorTrack,
         "rbs-project" => Class::EditorProject,
+        "rbs-cursor-render" => Class::CursorRender,
         "rbs-capture-wgc"
         | "rbs-capture-sck"
         | "rbs-capture-avf"
@@ -1238,6 +1251,12 @@ mod tests {
         assert!(deny("rbs-record", "rbs-manifest").is_none());
         assert!(deny("rbs-record", "rbs-cursor").is_none());
         assert!(deny("rbs-scene", "rbs-cursor").is_some());
+        assert!(deny("rbs-cursor-render", "rbs-mux").is_none());
+        assert!(deny("rbs-cursor-render", "rbs-cursor").is_none());
+        assert!(deny("rbs-cursor-render", "rbs-mux-fmp4").is_some());
+        assert!(deny("rbs-cursor-render", "rbs-record").is_some());
+        assert!(deny("rbs-record", "rbs-cursor-render").is_some());
+        assert!(deny("rbs-studio-host", "rbs-cursor-render").is_none());
         assert!(deny("rbs-manifest", "rbs-graph").is_some());
         assert!(deny("rbs-project", "rbs-manifest").is_none());
         assert!(deny("rbs-record", "rbs-project").is_some());

@@ -141,17 +141,7 @@ pub(crate) fn write(
     let mut formats: Vec<FormatKey> = vec![seq_picture.into()];
     let mut asset_format = Vec::with_capacity(manifest.files.len());
     for file in &manifest.files {
-        let t = timing(file)?;
-        match file.role.as_str() {
-            "master" | "video" | "audio" => {}
-            other => return Err(ProjectError::UnknownRole(other.to_owned())),
-        }
-        if file.role == "video" && t.picture.is_none() {
-            return Err(ProjectError::MissingTiming(file.file_name.clone()));
-        }
-        if file.role == "audio" && t.sound.is_none() {
-            return Err(ProjectError::MissingTiming(file.file_name.clone()));
-        }
+        let t = crate::placeable(file)?;
         asset_format.push(t.picture.map(|p| {
             let key = FormatKey::from(p);
             match formats.iter().position(|k| *k == key) {
@@ -173,13 +163,14 @@ pub(crate) fn write(
 
     let mut items = Vec::new();
     let (mut video_lane, mut audio_lane) = (0i32, 0i32);
-    for (i, file) in manifest.files.iter().enumerate() {
+    for i in crate::lane_order(manifest) {
+        let file = &manifest.files[i];
         if i == master_index {
             continue;
         }
         let t = timing(file)?;
         let name = file.source_name.as_deref().unwrap_or(stem(&file.file_name));
-        let (lane, at, start, frames) = if file.role == "video" {
+        let (lane, at, start, frames) = if file.role != "audio" {
             video_lane += 1;
             let at = nearest_frame(t.start_offset_ns, rate);
             let frames = nearest_frame(t.duration_ns, rate);

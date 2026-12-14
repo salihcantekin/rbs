@@ -109,14 +109,7 @@ pub(crate) fn write(
     let master = &manifest.files[master_index];
     let master_timing = timing(master)?;
     for file in &manifest.files {
-        let t = timing(file)?;
-        match file.role.as_str() {
-            "master" => {}
-            "video" if t.picture.is_some() => {}
-            "audio" if t.sound.is_some() => {}
-            "video" | "audio" => return Err(ProjectError::MissingTiming(file.file_name.clone())),
-            other => return Err(ProjectError::UnknownRole(other.to_owned())),
-        }
+        crate::placeable(file)?;
     }
 
     let gap = nearest_frame(master_timing.start_offset_ns, rate);
@@ -130,7 +123,8 @@ pub(crate) fn write(
     };
 
     let (mut video, mut audio) = (Vec::new(), Vec::new());
-    for (i, file) in manifest.files.iter().enumerate() {
+    for i in crate::lane_order(manifest) {
+        let file = &manifest.files[i];
         if i == master_index {
             continue;
         }
@@ -149,7 +143,7 @@ pub(crate) fn write(
             at,
             frames,
         };
-        if file.role == "video" {
+        if file.role != "audio" {
             video.push(clip);
         } else {
             audio.push(clip);

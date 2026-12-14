@@ -30,8 +30,8 @@
 "crates/rbs-mux-matroska/tests/ffmpeg_interop.rs::run" = 216
 "crates/rbs-platform/examples/record.rs::run" = 243
 "crates/rbs-platform/examples/scene_sources.rs::run" = 321
-"crates/rbs-project/src/fcpxml.rs::write" = 241
-"crates/rbs-project/src/xmeml.rs::write" = 231
+"crates/rbs-project/src/fcpxml.rs::write" = 232
+"crates/rbs-project/src/xmeml.rs::write" = 225
 "crates/rbs-record/src/estimate.rs::rows_of" = 281
 "crates/rbs-record/src/studio/iso_video.rs::start_iso_video" = 278
 "crates/rbs-scene/tests/binder.rs::check_consistent" = 218

@@ -5906,6 +5906,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rbs-cursor-render"
+version = "0.1.0-beta.2"
+dependencies = [
+ "png",
+ "rbs-core",
+ "rbs-cursor",
+ "rbs-manifest",
+ "rbs-mux",
+]
+
+[[package]]
 name = "rbs-denoise"
 version = "0.1.0-beta.2"
 dependencies = [
