@@ -75,7 +75,7 @@ So the cursor-free screen file already exists (Show the cursor off + Record sepa
 - The cursor-free screen plus a cursor that can be changed afterwards becomes possible with features that already exist plus one cold thread. OBS cannot do this without plugins and no plugin records the shape.
 - macOS shape capture depends on a deprecated API; if the spike fails, macOS records positions and clicks only and exporters draw a standard arrow.
 - A scene format bump (`record_separately.cursor`) and one control API field.
-- Tests: the writer against a fake input backend and a fake mapping on `TestClock` (positions at 1000 Hz thinned to 250 Hz, a still pointer writes nothing, clicks keep order, `v` false when covered, shapes deduplicated, times from `t0`); a golden cursor file; the host test that a take with `cursor = true` writes the file and the manifest entry and that a take without it starts no subscription and no thread; phase 2 golden renders.
+- Tests: the writer against a fake input backend and a fake mapping on `TestClock` (positions at 1000 Hz thinned to 250 Hz, a still pointer writes nothing, clicks keep order, `v` false when covered, shapes deduplicated, times from `t0`); a golden cursor file; the host test that a take with `cursor = true` writes the file and the manifest entry and that a take without it starts no subscription and no thread; golden renders of the cursor layer.
 
 ## Alternatives considered
 
