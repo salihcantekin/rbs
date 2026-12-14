@@ -136,6 +136,7 @@ pub use api_convert::{
 pub use command::*;
 pub use command_path::{CommandPath, WindowReason};
 use control_api::*;
+pub use cursor_layer::CursorLayerUpdate;
 use recording_markers::*;
 pub use refusal::Refusal;
 pub use rows::*;
@@ -151,6 +152,7 @@ mod command;
 mod command_path;
 mod control_loop;
 mod cues;
+mod cursor_layer;
 #[cfg(test)]
 mod generation_tests;
 #[allow(dead_code)] // Group Scroll runtime routing is not implemented.
@@ -400,6 +402,8 @@ enum Msg {
     ReplayWritten(Result<std::path::PathBuf, String>),
     /// A screenshot writer finished.
     ScreenshotWritten(Result<std::path::PathBuf, String>),
+    /// The cursor layer worker finished (ADR-0247 decision 9).
+    CursorLayerDone(Result<std::path::PathBuf, String>),
     /// A thumbnail worker finished one target.
     Thumbnail {
         generation: u64,
@@ -758,6 +762,8 @@ struct Host {
     replay: replay::ReplayHost,
     /// The screenshot in flight, if any (protocol 1.120).
     screenshot: screenshot::ScreenshotHost,
+    /// The cursor layer being made after a stop (ADR-0247 decision 9).
+    cursor_layers: cursor_layer::CursorLayers,
     /// Guest shares (ADR-0139).
     guests: guest_host::GuestHost,
     /// Recording protection while an output runs (ADR-0090).
@@ -1098,6 +1104,10 @@ impl Host {
     /// here; the writer thread keeps only the latest snapshot, so a drag costs one
     /// write behind it, never a wait here).
     fn publish(&mut self, notify: &dyn Fn(Update)) {
+        // A cursor layer being made waits while an output is live (ADR-0247 d9).
+        if self.cursor_layers.progress().is_some() {
+            self.cursor_layers.set_live(self.outputs_live());
+        }
         self.sync_projectors(notify);
         self.sync_interacts(notify);
         self.publish_save();

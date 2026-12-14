@@ -189,6 +189,23 @@ impl RecordAdapters {
         self.video_encoders.probe_all();
         self.audio_encoders.probe_all();
     }
+
+    /// The best muxer that writes `container` and lists `codec` (a `mux.codecs`
+    /// pair such as `mov.png`), for a file the studio writes outside a recording
+    /// (the cursor layer, ADR-0247 decision 9).
+    pub fn muxer_with(&self, container: ContainerId, codec: &str) -> Option<Arc<dyn MuxerFactory>> {
+        use rbs_core::capability::{Constraint, Requirement};
+        let requirement = Requirement::new()
+            .with(
+                rbs_mux::caps::CONTAINER,
+                Constraint::Includes(container.as_str().to_owned()),
+            )
+            .with(
+                rbs_mux::caps::CODECS,
+                Constraint::Includes(codec.to_owned()),
+            );
+        self.muxers.select(&requirement).best().map(Arc::clone)
+    }
 }
 
 impl Default for RecordAdapters {

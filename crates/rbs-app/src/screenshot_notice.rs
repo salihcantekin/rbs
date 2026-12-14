@@ -1,5 +1,6 @@
 //! The screenshot command's window side (protocol 1.120): it runs `screenshot.take`
-//! and shows the short notice when the file is written or why it was not. Every
+//! and shows the short notice when the file is written or why it was not. The
+//! cursor layer made after a stop shows its notices here too (ADR-0247). Every
 //! trigger shows it (menu, shortcut, control API, Stream Deck, MCP): the host tells
 //! the window when the file is done, whoever asked.
 
@@ -21,6 +22,17 @@ pub fn saved(app: &mut App, result: &Result<std::path::PathBuf, String>) {
     app.show_error(UiError::Notice(match result {
         Ok(path) => format!("Screenshot saved: {}", file_name(path)),
         Err(why) => why.clone(),
+    }));
+}
+
+/// The cursor layer after a stop (ADR-0247 decision 9): a notice when it starts and
+/// when it is done or why not.
+pub fn cursor_layer(app: &mut App, u: &rbs_app::studio_host::CursorLayerUpdate) {
+    use rbs_app::studio_host::CursorLayerUpdate as L;
+    app.show_error(UiError::Notice(match u {
+        L::Started { file } => format!("Making the cursor layer of {file}"),
+        L::Done(Ok(path)) => format!("Cursor layer saved: {}", file_name(path)),
+        L::Done(Err(why)) => why.clone(),
     }));
 }
 

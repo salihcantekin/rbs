@@ -255,6 +255,21 @@ impl RecordingMarkers {
         }
     }
 
+    /// What the cursor layer of this stopped recording needs, when its master names
+    /// a cursor file (ADR-0247 decision 9). After [`Self::write`].
+    pub(super) fn layer_order(&self) -> Option<super::cursor_layer::LayerOrder> {
+        self.has_cursor().then(|| super::cursor_layer::LayerOrder {
+            dir: self.dir.clone(),
+            manifest_name: self.name.clone(),
+            manifest: self.manifest.clone(),
+            project: self.project.map(|p| match p {
+                crate::record_profile::EditorProject::Fcpxml => rbs_project::Format::Fcpxml,
+                crate::record_profile::EditorProject::Xmeml => rbs_project::Format::Xmeml,
+            }),
+            pause_markers: self.settings.pause_markers,
+        })
+    }
+
     /// The master names a cursor file.
     fn has_cursor(&self) -> bool {
         self.manifest

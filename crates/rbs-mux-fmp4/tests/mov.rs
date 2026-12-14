@@ -114,11 +114,12 @@ fn the_probe_lists_mov_and_its_codecs() {
     let Some(CapabilityValue::Set(codecs)) = probed.get(&caps::CODECS) else {
         panic!("no codec set");
     };
-    for pair in ["mov.h264", "mov.hevc", "mov.aac", "mov.pcm"] {
+    for pair in ["mov.h264", "mov.hevc", "mov.aac", "mov.pcm", "mov.png"] {
         assert!(codecs.iter().any(|c| c == pair), "{pair}");
     }
     assert!(!codecs.iter().any(|c| c == "mov.av1"));
     assert!(!codecs.iter().any(|c| c == "mp4.fragmented.pcm"));
+    assert!(!codecs.iter().any(|c| c == "mp4.fragmented.png"));
 }
 
 #[test]

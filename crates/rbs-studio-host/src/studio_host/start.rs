@@ -179,6 +179,7 @@ pub(super) fn start(
         loudness_state: loudness::LoudnessState::new(config.loudness),
         replay: replay::ReplayHost::new(),
         screenshot: Default::default(),
+        cursor_layers: Default::default(),
         guests,
         protection: protection::ProtectionHost::new(config.system_probe),
         streaming: stream::StreamState::new(keys, config.key_account),

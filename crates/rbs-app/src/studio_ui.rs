@@ -4443,8 +4443,7 @@ impl StudioUi {
         self.send_vertical_profiles();
     }
 
-    /// Hands the vertical canvas's saved recording and stream settings to the studio
-    /// (ADR-0093 decision 6). A section that does not load counts as not saved; one
+    /// Hands the saved output sections to the studio (vertical ones: ADR-0093 d6). One
     /// that loads with a problem is sent as it is, so a start says it cannot be used.
     fn send_vertical_profiles(&self) {
         self.send(Command::SetSeparateFiles(self.separate_files.clone()));
@@ -4878,6 +4877,7 @@ impl StudioUi {
             | Update::Automation(_)
             | Update::ReplaySaved(_)
             | Update::ScreenshotSaved(_)
+            | Update::CursorLayer(_)
             | Update::ReplaySetup(_)
             | Update::SwapAfterTransition(_) => out.shell.push(u),
             Update::Stats(stats) => self.show_stats(stats),

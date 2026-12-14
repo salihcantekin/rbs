@@ -55,6 +55,7 @@ pub(super) fn run(
                     | Msg::Picked { .. }
                     | Msg::ReplayWritten(_)
                     | Msg::ScreenshotWritten(_)
+                    | Msg::CursorLayerDone(_)
                     | Msg::Thumbnail { .. }
                     | Msg::RegionPreview { .. }
                     | Msg::WindowAreas { .. }
@@ -340,6 +341,7 @@ pub(super) fn take_msg(
         Some(Msg::PermissionAnswered(kind)) => host.permission_answered(kind, notify),
         Some(Msg::ReplayWritten(result)) => host.replay_written(result, notify),
         Some(Msg::ScreenshotWritten(result)) => host.screenshot_written(result, notify),
+        Some(Msg::CursorLayerDone(result)) => host.cursor_layer_done(result, notify),
         Some(Msg::Thumbnail {
             generation,
             adapter,

@@ -314,6 +314,9 @@ pub enum Update {
     /// A control API client changed Cursor as a separate track (protocol 1.150); the
     /// UI saves the `recording.cursor` section and locks or frees *Show the cursor*.
     CursorTrack(crate::record_profile::CursorTrack),
+    /// A cursor layer started or finished after a recording stopped (ADR-0247
+    /// decision 9); the window shows a notice.
+    CursorLayer(super::cursor_layer::CursorLayerUpdate),
     /// A control API client changed the replay buffer's settings; the UI saves them.
     ReplaySetup(crate::replay_settings::ReplaySetup),
     /// A control API client changed the vertical recording's own settings (`None`:

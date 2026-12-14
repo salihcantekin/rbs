@@ -1322,12 +1322,21 @@ impl Host {
         if let Some(mut markers) = self.outs[slot(c)].markers.take() {
             let why = match markers.write() {
                 Err(e) => Some(Message::recording_markers_saved(e.into_message())),
-                // The project only after the manifest is on disk (ADR-0089 decision 10).
+                // The project only after the manifest is on disk (ADR-0089 decision 10);
+                // with a cursor layer to make, its worker writes it after the layer, so
+                // the layer has its lane (ADR-0247 decision 9).
                 Ok(()) => {
-                    let project = markers
-                        .write_project()
-                        .err()
-                        .map(|e| Message::recording_editor_project_was_written(e.into_message()));
+                    let left_to_layer = c == OutputCanvas::Main
+                        && markers
+                            .layer_order()
+                            .is_some_and(|order| self.start_cursor_layer(order, notify).is_none());
+                    let project = if left_to_layer {
+                        None
+                    } else {
+                        markers.write_project().err().map(|e| {
+                            Message::recording_editor_project_was_written(e.into_message())
+                        })
+                    };
                     // Inside the media only after a clean stop (ADR-0089 decision 14).
                     let chapters = if failure.is_none() {
                         markers.write_chapters().err().map(|e| {

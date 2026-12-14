@@ -6572,6 +6572,7 @@ dependencies = [
  "rbs-codec-pcm",
  "rbs-core",
  "rbs-crash",
+ "rbs-cursor-render",
  "rbs-engine",
  "rbs-filters",
  "rbs-gpu",
