@@ -844,7 +844,7 @@ impl SourceTypes {
     }
 
     /// The capture endpoints (audio inputs and output loopbacks) that name the
-    /// physical device they belong to, as `(adapter, target, device_key)`: a host
+    /// device they belong to (`device_key`, ADR-0248 for virtual cables on Windows), as `(adapter, target, device_key)`: a host
     /// compares the key with a device send's to leave a source that captures the
     /// send's own device out of it (ADR-0246 decision 8). Enumerates: call it only
     /// when a send opens its device.

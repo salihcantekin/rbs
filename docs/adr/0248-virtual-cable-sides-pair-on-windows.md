@@ -16,7 +16,7 @@ Read-only checks on SC-PC (2026-12-14) showed what the two sides share:
 
 ## Decision
 
-1. The WASAPI adapter reads, for every device endpoint it lists, the device id of the kernel-streaming filter that the endpoint's connector 0 connects to (`IDeviceTopology`, `IConnector::GetDeviceIdConnectedTo`). When the device instance in that id starts with `root#`, the endpoint's `device_key` is `swdevice:<instance>` (lower-case), on `Input`, `OutputLoopback` and `Output` endpoints alike. Otherwise nothing changes: render endpoints keep the `IMMDevice` id, capture endpoints keep none.
+1. The WASAPI adapter reads, for every device endpoint it lists, the device id of the kernel-streaming filter that the endpoint's connector 0 connects to (`IDeviceTopology`, `IConnector::GetDeviceIdConnectedTo`). When the device instance in that id starts with `root#`, the endpoint's `device_key` is `rootdevice:<instance>` (lower-case), on `Input`, `OutputLoopback` and `Output` endpoints alike. Otherwise nothing changes: render endpoints keep the `IMMDevice` id, capture endpoints keep none.
 2. So every endpoint of one software device shares a key. A loopback and its playback endpoint still compare equal (ADR-0097 decision 8), and a send to a cable's playback side now leaves out an audio input that records the cable's other side, with the "Left out on its own" status of ADR-0246 decision 8.
 3. Hardware devices never pair across directions, so a built-in or USB microphone is never left out of a send to the speakers of the same device. The rule tests how the OS enumerates a device, not a vendor or a name (P3).
 
@@ -25,6 +25,9 @@ Read-only checks on SC-PC (2026-12-14) showed what the two sides share:
 - One more COM activation per listed endpoint when the adapter enumerates (the Settings picker and a send opening its device), none on a hot path.
 - A software device with several endpoints (Voicemeeter's inputs and outputs) pairs all of them: a send to one of its inputs leaves out a recording of any of its outputs. Inside Voicemeeter those are normally routed to each other, so the guard errs toward no feedback; the user can still see why in the status.
 - If the topology cannot be read, the endpoint keeps today's key, as before this change.
+- There is no per-send override: a source the guard pairs is left out until the send's device or the source changes, and the status line is the only sign. A driver that puts several independent lines under one root instance (Voicemeeter, Virtual Audio Cable's "Line N" cables) pairs them all, so a microphone recorded through one line is left out of a send to another line of the same driver. The owner accepted this cost on the decision card; a "keep anyway" switch would change ADR-0246 and is not part of this decision.
+- Virtual audio devices created with `SwDeviceCreate` (listed under `SWD\`) are not matched and keep today's keys; only `root#` instances pair.
+- ADR-0097 decision 8 is unchanged (a render endpoint and its loopback share a key); only its WASAPI example ("the IMMDevice id", "virtual devices will not compare equal") no longer holds for root-enumerated devices.
 - Specs: audio I/O port (WASAPI endpoints, `device_key`). The owner check row of ADR-0246 gains the Windows case.
 
 ## Alternatives considered
@@ -35,3 +38,15 @@ Read-only checks on SC-PC (2026-12-14) showed what the two sides share:
 - Keep ADR-0246 as it was and rely on Leave out: the common Windows set-up then feeds back until the user notices.
 
 ## Review
+
+Reviewer: independent AI session (fresh Claude session, given only the proposal, specs and code), 2026-12-14. Verdict: accept with changes.
+
+1. (blocking) The connected-to ids the code parses were not recorded on a real machine and the Windows code was not compiled -> open: SC-PC build and the real ids for CABLE Input, CABLE Output, one HDAudio and one USB endpoint go into Context and the parser fixtures.
+2. (blocking) The code named ADR-0247 -> fixed (ADR-0248).
+3. False positives have no override; Virtual Audio Cable lines pair like Voicemeeter -> Consequences now says so; the owner chose this scope on the decision card.
+4. `swdevice:` suggested `SWD\` devices, which the rule does not match -> key renamed `rootdevice:`; Consequences and the port spec say `SWD\` devices are not matched.
+5. No consumer breaks: keys are compared only within one enumeration pass, never stored; device sync keys on (type, adapter, target); nothing reads the key for the ADR-0097 monitor warning yet -> no change.
+6. Rule 9: on acceptance ADR-0246's status line names the partial supersession; ADR-0097's WASAPI example no longer holds for root devices -> Consequences says so.
+7. Stale wording in `SourceTypes::capture_device_keys` ("physical device") -> fixed. `implementation.toml` stays "not started" while Proposed (check-docs); the code merges only after acceptance.
+8. P3, P13 and the failure path are met -> no change.
+9. Only the parser is tested -> the host layer is covered by `captures_device`'s unit test (an audio input whose target is in the send's capture list counts) and `capture_device_keys` lists `Input` endpoints by key; no reference-adapter endpoint was added, since the reference endpoint list is shared by the conformance suite.

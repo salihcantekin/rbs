@@ -97,7 +97,7 @@ impl Drop for Owned {
     }
 }
 
-/// The `device_key` of software devices (ADR-0247).
+/// The `device_key` of root-enumerated devices (ADR-0248).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) mod device_key {
     /// The key of the software device an endpoint belongs to, from the device id of
@@ -114,7 +114,7 @@ pub(crate) mod device_key {
         let instance = instance.to_ascii_lowercase();
         instance
             .starts_with("root#")
-            .then(|| format!("swdevice:{instance}"))
+            .then(|| format!("rootdevice:{instance}"))
     }
 
     #[cfg(test)]
@@ -127,7 +127,7 @@ pub(crate) mod device_key {
             let capture = r"{2}.\\?\root#media#0000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\wavein";
             assert_eq!(
                 software_device(render).as_deref(),
-                Some("swdevice:root#media#0000")
+                Some("rootdevice:root#media#0000")
             );
             assert_eq!(software_device(render), software_device(capture));
         }
