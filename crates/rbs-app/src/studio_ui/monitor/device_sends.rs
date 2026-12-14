@@ -462,7 +462,8 @@ mod tests {
         assert_eq!(v[0].sources[2].1, "Source 9");
         assert_eq!(v[0].tone, 1);
         assert!(
-            v[0].status.starts_with("Playing · 20 ms. Left out on its own"),
+            v[0].status
+                .starts_with("Playing · 20 ms. Left out on its own"),
             "{}",
             v[0].status
         );
