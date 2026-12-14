@@ -378,7 +378,9 @@ fn parse(id: &TargetId) -> Option<Parsed> {
 
 /// A target found in the shareable content.
 enum Resolved {
-    Display(Retained<SCDisplay>),
+    /// The display, and RBS's own application where the display filter must exclude
+    /// something to deliver frames (macOS 12, see [`own_application`]).
+    Display(Retained<SCDisplay>, Option<Retained<SCRunningApplication>>),
     Window(Retained<SCWindow>),
     /// The display and every running process with the bundle id.
     Application(Retained<SCDisplay>, Vec<Retained<SCRunningApplication>>),
@@ -405,7 +407,12 @@ fn resolve(content: &SCShareableContent, parsed: &Parsed) -> Option<(Resolved, (
             }
             Parsed::Display(id) => {
                 let display = content.displays().iter().find(|d| d.displayID() == id)?;
-                Some((Resolved::Display(display), display_pixel_size(id)))
+                let own = if os_at_least(13, 0) {
+                    None
+                } else {
+                    own_application(content)
+                };
+                Some((Resolved::Display(display, own), display_pixel_size(id)))
             }
             Parsed::Window(id) => {
                 let window = content.windows().iter().find(|w| w.windowID() == id)?;
@@ -416,6 +423,25 @@ fn resolve(content: &SCShareableContent, parsed: &Parsed) -> Option<(Resolved, (
     }
 }
 
+/// RBS's own process in the shareable content, if it is listed (it is not when RBS
+/// has no window, as in a headless run or a test).
+///
+/// On macOS 12 a display filter with empty exclusion lists starts but delivers no
+/// sample at all; the same filter with any application excluded streams normally
+/// (found by Samet Çelikbıçak on macOS 12.7.6, Intel, #13/#14; OBS also avoids
+/// ScreenCaptureKit display capture below macOS 13). Excluding RBS itself is the
+/// content-neutral choice: it also keeps RBS's own windows out of the picture there.
+fn own_application(content: &SCShareableContent) -> Option<Retained<SCRunningApplication>> {
+    let own = std::process::id();
+    // SAFETY: plain property reads of immutable shareable-content objects.
+    unsafe {
+        content
+            .applications()
+            .iter()
+            .find(|app| u32::try_from(app.processID()).ok() == Some(own))
+    }
+}
+
 /// The content filter of a resolved target. `menu_bar` is the application option,
 /// applied where the OS has it (macOS 14.2).
 fn content_filter(resolved: &Resolved, menu_bar: Option<bool>) -> Retained<SCContentFilter> {
@@ -423,7 +449,15 @@ fn content_filter(resolved: &Resolved, menu_bar: Option<bool>) -> Retained<SCCon
     // `setIncludeMenuBar` only on systems that have it.
     unsafe {
         match resolved {
-            Resolved::Display(display) => SCContentFilter::initWithDisplay_excludingWindows(
+            Resolved::Display(display, Some(own)) => {
+                SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
+                    SCContentFilter::alloc(),
+                    display,
+                    &NSArray::from_retained_slice(std::slice::from_ref(own)),
+                    &NSArray::new(),
+                )
+            }
+            Resolved::Display(display, None) => SCContentFilter::initWithDisplay_excludingWindows(
                 SCContentFilter::alloc(),
                 display,
                 &NSArray::new(),
@@ -1153,12 +1187,27 @@ fn frame_info(sample: &CMSampleBuffer) -> Option<FrameInfo> {
     })
 }
 
-/// Logs the samples the handler skipped (cold path, at stop). Idle samples are normal
-/// on a still screen, so only a run that delivered nothing, or skipped samples for a
-/// reason other than their status, is a warning.
+/// Logs the samples the handler skipped (cold path, at stop). See [`skipped_line`].
 fn log_skipped(skipped: &Skipped, delivered: u64) {
+    match skipped_line(skipped, delivered) {
+        Some((true, line)) => rbs_core::warn!(rbs_core::log::Area::Capture, "{line}"),
+        Some((false, line)) => rbs_core::debug!(rbs_core::log::Area::Capture, "{line}"),
+        None => {}
+    }
+}
+
+/// The stop summary of the skipped samples, and whether it is a warning. Idle samples
+/// are normal on a still screen, so only a run that delivered nothing (also when no
+/// sample reached the handler at all, as with the macOS 12 display filter), or skipped
+/// samples for a reason other than their status, is a warning. `None`: nothing to say.
+fn skipped_line(skipped: &Skipped, delivered: u64) -> Option<(bool, String)> {
     if skipped.total() == 0 {
-        return;
+        return (delivered == 0).then(|| {
+            (
+                true,
+                format!("{ADAPTER_ID} received no sample from ScreenCaptureKit; 0 delivered"),
+            )
+        });
     }
     let unusual = skipped.no_info + skipped.no_image + skipped.other_format + skipped.no_surface;
     let line = format!(
@@ -1172,11 +1221,7 @@ fn log_skipped(skipped: &Skipped, delivered: u64) {
         fourcc_text(skipped.last_format),
         skipped.no_surface,
     );
-    if delivered == 0 || unusual > 0 {
-        rbs_core::warn!(rbs_core::log::Area::Capture, "{line}");
-    } else {
-        rbs_core::debug!(rbs_core::log::Area::Capture, "{line}");
-    }
+    Some((delivered == 0 || unusual > 0, line))
 }
 
 impl Producer {
@@ -1830,6 +1875,34 @@ mod skipped_tests {
         assert_eq!(fourcc_text(PIXEL_FORMAT_BGRA), "BGRA");
         assert_eq!(fourcc_text(u32::from_be_bytes(*b"420v")), "420v");
         assert_eq!(fourcc_text(0x0000_0020), "0x00000020");
+    }
+
+    /// Regression (macOS 12.7.6, #14): when no sample reached the handler, every
+    /// counter was zero and the summary was suppressed, so a black preview left no
+    /// line in the log.
+    #[test]
+    fn a_run_without_any_sample_is_a_warning() {
+        let (warn, line) = skipped_line(&Skipped::default(), 0).expect("a line");
+        assert!(warn);
+        assert!(line.contains("no sample"), "{line}");
+        // Frames delivered and nothing skipped: nothing to say.
+        assert!(skipped_line(&Skipped::default(), 10).is_none());
+        // Only idle samples while frames arrive: a debug line.
+        let idle = Skipped {
+            not_complete: 3,
+            ..Skipped::default()
+        };
+        assert_eq!(skipped_line(&idle, 10).map(|l| l.0), Some(false));
+        assert_eq!(skipped_line(&idle, 0).map(|l| l.0), Some(true));
+        // Another pixel format is always a warning, with its FourCC.
+        let other = Skipped {
+            other_format: 1,
+            last_format: u32::from_be_bytes(*b"420v"),
+            ..Skipped::default()
+        };
+        let (warn, line) = skipped_line(&other, 10).expect("a line");
+        assert!(warn);
+        assert!(line.contains("420v"), "{line}");
     }
 
     #[test]
