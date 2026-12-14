@@ -1010,6 +1010,44 @@ struct Producer {
     watch: Arc<Watch>,
     /// The last geometry read from `watch`, used when the watcher holds its lock.
     geometry: Option<Geometry>,
+    /// Samples the handler skipped, by reason; logged once when the stream stops.
+    skipped: Skipped,
+}
+
+/// Samples the sample handler skipped, by reason. Only skip paths add to it (one
+/// integer add, no lock beyond the producer's own); `stop` logs it on its cold path, so
+/// a black preview on a system that sends something unexpected (macOS 12) shows in
+/// the diagnostics log why no frame arrived.
+#[derive(Default, Clone, Copy)]
+struct Skipped {
+    /// No frame-info attachment (status) on the sample.
+    no_info: u64,
+    /// A status other than `Complete` (idle, blank, suspended, started).
+    not_complete: u64,
+    /// No image buffer.
+    no_image: u64,
+    /// A pixel format other than the BGRA the stream asked for.
+    other_format: u64,
+    /// The last such pixel format, as a FourCC.
+    last_format: u32,
+    /// An image buffer without an IOSurface.
+    no_surface: u64,
+}
+
+impl Skipped {
+    fn total(&self) -> u64 {
+        self.no_info + self.not_complete + self.no_image + self.other_format + self.no_surface
+    }
+}
+
+/// A FourCC as text (`'BGRA'`), or its hex value when it is not printable.
+fn fourcc_text(code: u32) -> String {
+    let bytes = code.to_be_bytes();
+    if bytes.iter().all(|b| b.is_ascii_graphic() || *b == b' ') {
+        bytes.iter().map(|&b| char::from(b)).collect()
+    } else {
+        format!("{code:#010x}")
+    }
 }
 
 /// Nanoseconds on the host clock (`mach_absolute_time`), the clock of the sample
@@ -1115,12 +1153,39 @@ fn frame_info(sample: &CMSampleBuffer) -> Option<FrameInfo> {
     })
 }
 
+/// Logs the samples the handler skipped (cold path, at stop). Idle samples are normal
+/// on a still screen, so only a run that delivered nothing, or skipped samples for a
+/// reason other than their status, is a warning.
+fn log_skipped(skipped: &Skipped, delivered: u64) {
+    if skipped.total() == 0 {
+        return;
+    }
+    let unusual = skipped.no_info + skipped.no_image + skipped.other_format + skipped.no_surface;
+    let line = format!(
+        "{ADAPTER_ID} skipped samples: {} without frame info, {} not complete, {} without \
+         image, {} in another pixel format (last {}), {} without IOSurface; {delivered} \
+         delivered",
+        skipped.no_info,
+        skipped.not_complete,
+        skipped.no_image,
+        skipped.other_format,
+        fourcc_text(skipped.last_format),
+        skipped.no_surface,
+    );
+    if delivered == 0 || unusual > 0 {
+        rbs_core::warn!(rbs_core::log::Area::Capture, "{line}");
+    } else {
+        rbs_core::debug!(rbs_core::log::Area::Capture, "{line}");
+    }
+}
+
 impl Producer {
     fn on_sample(&mut self, sample: &CMSampleBuffer) {
         if self.stopped {
             return;
         }
         let Some(info) = frame_info(sample) else {
+            self.skipped.no_info += 1;
             return;
         };
         if info.status == SCFrameStatus::Stopped {
@@ -1130,6 +1195,7 @@ impl Producer {
             return;
         }
         if info.status != SCFrameStatus::Complete {
+            self.skipped.not_complete += 1;
             return;
         }
         if let Some(native) = info.native_size {
@@ -1139,12 +1205,17 @@ impl Producer {
         let host = host_nanos();
         // SAFETY: the image buffer of a complete screen sample is a CVPixelBuffer.
         let Some(buffer) = (unsafe { sample.image_buffer() }) else {
+            self.skipped.no_image += 1;
             return;
         };
-        if CVPixelBufferGetPixelFormatType(&buffer) != PIXEL_FORMAT_BGRA {
+        let format = CVPixelBufferGetPixelFormatType(&buffer);
+        if format != PIXEL_FORMAT_BGRA {
+            self.skipped.other_format += 1;
+            self.skipped.last_format = format;
             return;
         }
         let Some(surface) = CVPixelBufferGetIOSurface(Some(&buffer)) else {
+            self.skipped.no_surface += 1;
             return;
         };
         let width = clamp_u32(CVPixelBufferGetWidth(&buffer));
@@ -1443,6 +1514,7 @@ impl SckSession {
             stopped: false,
             watch: Arc::clone(&self.watch),
             geometry: None,
+            skipped: Skipped::default(),
         }));
         let output = Output::new(OutputIvars {
             producer: Arc::clone(&producer),
@@ -1593,19 +1665,20 @@ impl CaptureSession for SckSession {
         let sink = ProtocolObject::<dyn SCStreamOutput>::from_ref(&*active.output.0);
         // SAFETY: removing the output added in `activate`.
         let _ = unsafe { stream.removeStreamOutput_type_error(sink, SCStreamOutputType::Screen) };
-        let seen = {
+        let (seen, skipped) = {
             // Waits for a handler that is still running, then makes later ones no-ops.
             let mut producer = lock(&active.producer);
             producer.stopped = true;
             producer.stream = None;
             self.next_sequence = producer.sequence;
             self.last_timestamp = producer.edge.last();
-            std::mem::replace(
+            let seen = std::mem::replace(
                 &mut producer.seen,
                 Seen {
                     entries: Vec::new(),
                 },
-            )
+            );
+            (seen, std::mem::take(&mut producer.skipped))
         };
         let ring = &active.shared.ring;
         let waiting = ring.clear();
@@ -1620,6 +1693,7 @@ impl CaptureSession for SckSession {
             ring.len(),
             ring.dropped()
         );
+        log_skipped(&skipped, active.consumer.delivered());
         self.format = active.consumer.format();
         // Pixel buffers nobody took a frame of never left the adapter: give them back
         // now. The rest stay in the graveyard while frames reference them and for the
@@ -1744,6 +1818,32 @@ mod main_display_tests {
         assert!(missing_points.2.is_none());
         let zero_points = main_display_reading(Some((1920, 1080)), Some(0)).expect("pixel size");
         assert!(zero_points.2.is_none());
+    }
+}
+
+#[cfg(test)]
+mod skipped_tests {
+    use super::*;
+
+    #[test]
+    fn fourcc_prints_as_text_or_hex() {
+        assert_eq!(fourcc_text(PIXEL_FORMAT_BGRA), "BGRA");
+        assert_eq!(fourcc_text(u32::from_be_bytes(*b"420v")), "420v");
+        assert_eq!(fourcc_text(0x0000_0020), "0x00000020");
+    }
+
+    #[test]
+    fn skipped_total_counts_every_reason() {
+        let skipped = Skipped {
+            no_info: 1,
+            not_complete: 2,
+            no_image: 3,
+            other_format: 4,
+            last_format: PIXEL_FORMAT_BGRA,
+            no_surface: 5,
+        };
+        assert_eq!(skipped.total(), 15);
+        assert_eq!(Skipped::default().total(), 0);
     }
 }
 

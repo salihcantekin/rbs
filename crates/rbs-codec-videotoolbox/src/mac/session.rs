@@ -33,8 +33,8 @@ use objc2_io_surface::IOSurfaceRef;
 use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, kVTCompressionPropertyKey_AllowFrameReordering,
     kVTCompressionPropertyKey_AverageBitRate, kVTCompressionPropertyKey_ColorPrimaries,
-    kVTCompressionPropertyKey_ConstantBitRate, kVTCompressionPropertyKey_DataRateLimits,
-    kVTCompressionPropertyKey_ExpectedFrameRate, kVTCompressionPropertyKey_MaxKeyFrameInterval,
+    kVTCompressionPropertyKey_DataRateLimits, kVTCompressionPropertyKey_ExpectedFrameRate,
+    kVTCompressionPropertyKey_MaxKeyFrameInterval,
     kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
     kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_Quality,
     kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_TransferFunction,
@@ -1228,7 +1228,8 @@ unsafe fn set_color(
 }
 
 /// Applies a rate-control mode. `native_cbr` is the previous choice for CBR (`None`
-/// at creation: try `ConstantBitRate`, fall back to an average plus a 1 s cap).
+/// at creation: try `ConstantBitRate` where the system has the key (macOS 13+), fall
+/// back to an average plus a 1 s cap).
 /// Returns the CBR choice.
 fn apply_rate_control(
     session: &VTCompressionSession,
@@ -1248,12 +1249,10 @@ fn apply_rate_control(
         };
         match *rc {
             RateControl::Cbr { bitrate_bps } => {
-                if native_cbr != Some(false) {
-                    match cf::set_i64(
-                        session,
-                        kVTCompressionPropertyKey_ConstantBitRate,
-                        clamp_i64(bitrate_bps),
-                    ) {
+                // macOS 12 has no `ConstantBitRate` key at all: fall back as below.
+                let key = cf::constant_bit_rate_key().filter(|_| native_cbr != Some(false));
+                if let Some(key) = key {
+                    match cf::set_i64(session, key, clamp_i64(bitrate_bps)) {
                         Ok(()) => return Ok(true),
                         // Older encoders do not know `ConstantBitRate`: fall back.
                         Err(s) if native_cbr.is_none() && s == kVTPropertyNotSupportedErr => {}
@@ -1516,6 +1515,41 @@ mod tests {
         for ns in [0, 1, 33_366_666, 86_400_000_000_000] {
             assert_eq!(master_time(vt_time(ns), 0), Some(Timestamp::from_nanos(ns)));
         }
+    }
+
+    /// The macOS major version, from `kern.osproductversion` ("13.6.1" -> 13).
+    fn macos_major() -> Option<u32> {
+        let mut buffer = [0u8; 32];
+        let mut len = buffer.len();
+        // SAFETY: a NUL-terminated name, a buffer of `len` bytes, no new value.
+        let status = unsafe {
+            libc::sysctlbyname(
+                c"kern.osproductversion".as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if status != 0 {
+            return None;
+        }
+        let text = std::str::from_utf8(&buffer[..len]).ok()?;
+        text.trim_end_matches('\0').split('.').next()?.parse().ok()
+    }
+
+    #[test]
+    fn constant_bit_rate_key_is_looked_up_where_the_system_has_it() {
+        // The key is resolved at run time so the binary loads on macOS 12.3; on 13 and
+        // later it must still be found, or CBR silently falls back to a capped average.
+        let major = macos_major().expect("macOS version");
+        let key = cf::constant_bit_rate_key();
+        assert_eq!(key.is_some(), major >= 13, "macOS {major}");
+        // A second call returns the cached answer.
+        assert_eq!(
+            cf::constant_bit_rate_key().map(|k| k as *const CFString),
+            key.map(|k| k as *const CFString)
+        );
     }
 
     #[test]
