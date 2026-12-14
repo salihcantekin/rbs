@@ -5873,6 +5873,7 @@ name = "rbs-codec-videotoolbox"
 version = "0.1.0-beta.2"
 dependencies = [
  "criterion",
+ "libc",
  "objc2-core-foundation",
  "objc2-core-media",
  "objc2-core-video",

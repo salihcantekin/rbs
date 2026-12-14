@@ -6,6 +6,14 @@ A section is written when a release is made; the release workflow copies it into
 
 ## [Unreleased]
 
+### Changed
+
+- RBS runs on macOS 12.3 (Monterey) and later; it needed macOS 13 before. Reported and first tried on an Intel Mac with macOS 12.7 by @sametcelikbicak (#13). Features that need a newer macOS stay off there as before: source thumbnails need macOS 14, application sound needs macOS 14.4, and the video encoder uses an average bit rate with a 1 s cap instead of true constant bit rate on macOS 12.
+
+### Fixed
+
+- Display capture shows a live picture on macOS 12 instead of staying black. RBS's own windows are left out of a display capture there. Cause found and fix measured on macOS 12.7.6 by @sametcelikbicak (#14).
+
 ## [0.1.0-beta.2] - 2026-12
 
 Fixes for the first beta. Same systems and downloads as 0.1.0-beta.1.

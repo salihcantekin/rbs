@@ -378,7 +378,9 @@ fn parse(id: &TargetId) -> Option<Parsed> {
 
 /// A target found in the shareable content.
 enum Resolved {
-    Display(Retained<SCDisplay>),
+    /// The display, and RBS's own application where the display filter must exclude
+    /// something to deliver frames (macOS 12, see [`own_application`]).
+    Display(Retained<SCDisplay>, Option<Retained<SCRunningApplication>>),
     Window(Retained<SCWindow>),
     /// The display and every running process with the bundle id.
     Application(Retained<SCDisplay>, Vec<Retained<SCRunningApplication>>),
@@ -405,7 +407,12 @@ fn resolve(content: &SCShareableContent, parsed: &Parsed) -> Option<(Resolved, (
             }
             Parsed::Display(id) => {
                 let display = content.displays().iter().find(|d| d.displayID() == id)?;
-                Some((Resolved::Display(display), display_pixel_size(id)))
+                let own = if os_at_least(13, 0) {
+                    None
+                } else {
+                    own_application(content)
+                };
+                Some((Resolved::Display(display, own), display_pixel_size(id)))
             }
             Parsed::Window(id) => {
                 let window = content.windows().iter().find(|w| w.windowID() == id)?;
@@ -416,6 +423,25 @@ fn resolve(content: &SCShareableContent, parsed: &Parsed) -> Option<(Resolved, (
     }
 }
 
+/// RBS's own process in the shareable content, if it is listed (it is not when RBS
+/// has no window, as in a headless run or a test).
+///
+/// On macOS 12 a display filter with empty exclusion lists starts but delivers no
+/// sample at all; the same filter with any application excluded streams normally
+/// (found by Samet Çelikbıçak on macOS 12.7.6, Intel, #13/#14; OBS also avoids
+/// ScreenCaptureKit display capture below macOS 13). Excluding RBS itself is the
+/// content-neutral choice: it also keeps RBS's own windows out of the picture there.
+fn own_application(content: &SCShareableContent) -> Option<Retained<SCRunningApplication>> {
+    let own = std::process::id();
+    // SAFETY: plain property reads of immutable shareable-content objects.
+    unsafe {
+        content
+            .applications()
+            .iter()
+            .find(|app| u32::try_from(app.processID()).ok() == Some(own))
+    }
+}
+
 /// The content filter of a resolved target. `menu_bar` is the application option,
 /// applied where the OS has it (macOS 14.2).
 fn content_filter(resolved: &Resolved, menu_bar: Option<bool>) -> Retained<SCContentFilter> {
@@ -423,7 +449,15 @@ fn content_filter(resolved: &Resolved, menu_bar: Option<bool>) -> Retained<SCCon
     // `setIncludeMenuBar` only on systems that have it.
     unsafe {
         match resolved {
-            Resolved::Display(display) => SCContentFilter::initWithDisplay_excludingWindows(
+            Resolved::Display(display, Some(own)) => {
+                SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
+                    SCContentFilter::alloc(),
+                    display,
+                    &NSArray::from_retained_slice(std::slice::from_ref(own)),
+                    &NSArray::new(),
+                )
+            }
+            Resolved::Display(display, None) => SCContentFilter::initWithDisplay_excludingWindows(
                 SCContentFilter::alloc(),
                 display,
                 &NSArray::new(),
@@ -1010,6 +1044,44 @@ struct Producer {
     watch: Arc<Watch>,
     /// The last geometry read from `watch`, used when the watcher holds its lock.
     geometry: Option<Geometry>,
+    /// Samples the handler skipped, by reason; logged once when the stream stops.
+    skipped: Skipped,
+}
+
+/// Samples the sample handler skipped, by reason. Only skip paths add to it (one
+/// integer add, no lock beyond the producer's own); `stop` logs it on its cold path, so
+/// a black preview on a system that sends something unexpected (macOS 12) shows in
+/// the diagnostics log why no frame arrived.
+#[derive(Default, Clone, Copy)]
+struct Skipped {
+    /// No frame-info attachment (status) on the sample.
+    no_info: u64,
+    /// A status other than `Complete` (idle, blank, suspended, started).
+    not_complete: u64,
+    /// No image buffer.
+    no_image: u64,
+    /// A pixel format other than the BGRA the stream asked for.
+    other_format: u64,
+    /// The last such pixel format, as a FourCC.
+    last_format: u32,
+    /// An image buffer without an IOSurface.
+    no_surface: u64,
+}
+
+impl Skipped {
+    fn total(&self) -> u64 {
+        self.no_info + self.not_complete + self.no_image + self.other_format + self.no_surface
+    }
+}
+
+/// A FourCC as text (`'BGRA'`), or its hex value when it is not printable.
+fn fourcc_text(code: u32) -> String {
+    let bytes = code.to_be_bytes();
+    if bytes.iter().all(|b| b.is_ascii_graphic() || *b == b' ') {
+        bytes.iter().map(|&b| char::from(b)).collect()
+    } else {
+        format!("{code:#010x}")
+    }
 }
 
 /// Nanoseconds on the host clock (`mach_absolute_time`), the clock of the sample
@@ -1115,12 +1187,50 @@ fn frame_info(sample: &CMSampleBuffer) -> Option<FrameInfo> {
     })
 }
 
+/// Logs the samples the handler skipped (cold path, at stop). See [`skipped_line`].
+fn log_skipped(skipped: &Skipped, delivered: u64) {
+    match skipped_line(skipped, delivered) {
+        Some((true, line)) => rbs_core::warn!(rbs_core::log::Area::Capture, "{line}"),
+        Some((false, line)) => rbs_core::debug!(rbs_core::log::Area::Capture, "{line}"),
+        None => {}
+    }
+}
+
+/// The stop summary of the skipped samples, and whether it is a warning. Idle samples
+/// are normal on a still screen, so only a run that delivered nothing (also when no
+/// sample reached the handler at all, as with the macOS 12 display filter), or skipped
+/// samples for a reason other than their status, is a warning. `None`: nothing to say.
+fn skipped_line(skipped: &Skipped, delivered: u64) -> Option<(bool, String)> {
+    if skipped.total() == 0 {
+        return (delivered == 0).then(|| {
+            (
+                true,
+                format!("{ADAPTER_ID} received no sample from ScreenCaptureKit; 0 delivered"),
+            )
+        });
+    }
+    let unusual = skipped.no_info + skipped.no_image + skipped.other_format + skipped.no_surface;
+    let line = format!(
+        "{ADAPTER_ID} skipped samples: {} without frame info, {} not complete, {} without \
+         image, {} in another pixel format (last {}), {} without IOSurface; {delivered} \
+         delivered",
+        skipped.no_info,
+        skipped.not_complete,
+        skipped.no_image,
+        skipped.other_format,
+        fourcc_text(skipped.last_format),
+        skipped.no_surface,
+    );
+    Some((delivered == 0 || unusual > 0, line))
+}
+
 impl Producer {
     fn on_sample(&mut self, sample: &CMSampleBuffer) {
         if self.stopped {
             return;
         }
         let Some(info) = frame_info(sample) else {
+            self.skipped.no_info += 1;
             return;
         };
         if info.status == SCFrameStatus::Stopped {
@@ -1130,6 +1240,7 @@ impl Producer {
             return;
         }
         if info.status != SCFrameStatus::Complete {
+            self.skipped.not_complete += 1;
             return;
         }
         if let Some(native) = info.native_size {
@@ -1139,12 +1250,17 @@ impl Producer {
         let host = host_nanos();
         // SAFETY: the image buffer of a complete screen sample is a CVPixelBuffer.
         let Some(buffer) = (unsafe { sample.image_buffer() }) else {
+            self.skipped.no_image += 1;
             return;
         };
-        if CVPixelBufferGetPixelFormatType(&buffer) != PIXEL_FORMAT_BGRA {
+        let format = CVPixelBufferGetPixelFormatType(&buffer);
+        if format != PIXEL_FORMAT_BGRA {
+            self.skipped.other_format += 1;
+            self.skipped.last_format = format;
             return;
         }
         let Some(surface) = CVPixelBufferGetIOSurface(Some(&buffer)) else {
+            self.skipped.no_surface += 1;
             return;
         };
         let width = clamp_u32(CVPixelBufferGetWidth(&buffer));
@@ -1443,6 +1559,7 @@ impl SckSession {
             stopped: false,
             watch: Arc::clone(&self.watch),
             geometry: None,
+            skipped: Skipped::default(),
         }));
         let output = Output::new(OutputIvars {
             producer: Arc::clone(&producer),
@@ -1593,19 +1710,20 @@ impl CaptureSession for SckSession {
         let sink = ProtocolObject::<dyn SCStreamOutput>::from_ref(&*active.output.0);
         // SAFETY: removing the output added in `activate`.
         let _ = unsafe { stream.removeStreamOutput_type_error(sink, SCStreamOutputType::Screen) };
-        let seen = {
+        let (seen, skipped) = {
             // Waits for a handler that is still running, then makes later ones no-ops.
             let mut producer = lock(&active.producer);
             producer.stopped = true;
             producer.stream = None;
             self.next_sequence = producer.sequence;
             self.last_timestamp = producer.edge.last();
-            std::mem::replace(
+            let seen = std::mem::replace(
                 &mut producer.seen,
                 Seen {
                     entries: Vec::new(),
                 },
-            )
+            );
+            (seen, std::mem::take(&mut producer.skipped))
         };
         let ring = &active.shared.ring;
         let waiting = ring.clear();
@@ -1620,6 +1738,7 @@ impl CaptureSession for SckSession {
             ring.len(),
             ring.dropped()
         );
+        log_skipped(&skipped, active.consumer.delivered());
         self.format = active.consumer.format();
         // Pixel buffers nobody took a frame of never left the adapter: give them back
         // now. The rest stay in the graveyard while frames reference them and for the
@@ -1744,6 +1863,60 @@ mod main_display_tests {
         assert!(missing_points.2.is_none());
         let zero_points = main_display_reading(Some((1920, 1080)), Some(0)).expect("pixel size");
         assert!(zero_points.2.is_none());
+    }
+}
+
+#[cfg(test)]
+mod skipped_tests {
+    use super::*;
+
+    #[test]
+    fn fourcc_prints_as_text_or_hex() {
+        assert_eq!(fourcc_text(PIXEL_FORMAT_BGRA), "BGRA");
+        assert_eq!(fourcc_text(u32::from_be_bytes(*b"420v")), "420v");
+        assert_eq!(fourcc_text(0x0000_0020), "0x00000020");
+    }
+
+    /// Regression (macOS 12.7.6, #14): when no sample reached the handler, every
+    /// counter was zero and the summary was suppressed, so a black preview left no
+    /// line in the log.
+    #[test]
+    fn a_run_without_any_sample_is_a_warning() {
+        let (warn, line) = skipped_line(&Skipped::default(), 0).expect("a line");
+        assert!(warn);
+        assert!(line.contains("no sample"), "{line}");
+        // Frames delivered and nothing skipped: nothing to say.
+        assert!(skipped_line(&Skipped::default(), 10).is_none());
+        // Only idle samples while frames arrive: a debug line.
+        let idle = Skipped {
+            not_complete: 3,
+            ..Skipped::default()
+        };
+        assert_eq!(skipped_line(&idle, 10).map(|l| l.0), Some(false));
+        assert_eq!(skipped_line(&idle, 0).map(|l| l.0), Some(true));
+        // Another pixel format is always a warning, with its FourCC.
+        let other = Skipped {
+            other_format: 1,
+            last_format: u32::from_be_bytes(*b"420v"),
+            ..Skipped::default()
+        };
+        let (warn, line) = skipped_line(&other, 10).expect("a line");
+        assert!(warn);
+        assert!(line.contains("420v"), "{line}");
+    }
+
+    #[test]
+    fn skipped_total_counts_every_reason() {
+        let skipped = Skipped {
+            no_info: 1,
+            not_complete: 2,
+            no_image: 3,
+            other_format: 4,
+            last_format: PIXEL_FORMAT_BGRA,
+            no_surface: 5,
+        };
+        assert_eq!(skipped.total(), 15);
+        assert_eq!(Skipped::default().total(), 0);
     }
 }
 

@@ -27,7 +27,7 @@ fn owners(parsed: &Parsed) -> Result<Vec<libc::pid_t>, CaptureError> {
                 .map(|app| vec![app.processID()])
                 .unwrap_or_default(),
             Resolved::Application(_, apps) => apps.iter().map(|app| app.processID()).collect(),
-            Resolved::Display(_) => Vec::new(),
+            Resolved::Display(..) => Vec::new(),
         }
     };
     if pids.is_empty() {
