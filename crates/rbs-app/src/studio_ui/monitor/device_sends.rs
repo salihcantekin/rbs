@@ -95,7 +95,14 @@ fn status_of(s: &DeviceSendStatus, name: &dyn Fn(u32) -> String) -> (String, i32
     } else {
         ("Starting…".to_owned(), 0)
     };
+    // Each sentence after the first starts after a full stop.
+    let end = |w: &mut String| {
+        if !w.ends_with(['.', '…']) {
+            w.push('.');
+        }
+    };
     if s.enabled && !s.feedback.is_empty() {
+        end(&mut words.0);
         let names: Vec<String> = s.feedback.iter().map(|id| name(*id)).collect();
         words.0.push_str(&format!(
             " Left out on its own, because it records this device: {}.",
@@ -103,6 +110,7 @@ fn status_of(s: &DeviceSendStatus, name: &dyn Fn(u32) -> String) -> (String, i32
         ));
     }
     if s.enabled && s.same_as_monitor {
+        end(&mut words.0);
         words.0.push_str(" The monitor plays on this device too.");
     }
     words
@@ -453,7 +461,11 @@ mod tests {
         );
         assert_eq!(v[0].sources[2].1, "Source 9");
         assert_eq!(v[0].tone, 1);
-        assert!(v[0].status.starts_with("Playing · 20 ms"));
+        assert!(
+            v[0].status.starts_with("Playing · 20 ms. Left out on its own"),
+            "{}",
+            v[0].status
+        );
         assert!(v[0].status.contains("records this device: Discord"));
     }
 
