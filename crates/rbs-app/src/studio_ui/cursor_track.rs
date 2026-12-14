@@ -34,6 +34,26 @@ impl StudioUi {
         self.call(rbs_api::Command::SettingsSet(patch(&self.cursor_track)));
     }
 
+    /// Settings › Recording's switch: asks the studio, which checks it (a running
+    /// take, Input monitoring, asked first when it can be) and sends back what it
+    /// accepted; a refusal shows in the error bar.
+    pub fn set_cursor_track(&self, on: bool) {
+        let track = CursorTrack {
+            enabled: on,
+            ..self.cursor_track.clone()
+        };
+        self.call(rbs_api::Command::SettingsSet(patch(&track)));
+    }
+
+    /// Settings › Recording's Make the cursor layer when the recording stops.
+    pub fn set_cursor_render(&self, on: bool) {
+        let track = CursorTrack {
+            render_at_stop: on,
+            ..self.cursor_track.clone()
+        };
+        self.call(rbs_api::Command::SettingsSet(patch(&track)));
+    }
+
     /// Saves what the studio accepted (a Mirror update, ADR-0163).
     pub(super) fn cursor_track_changed(&mut self, track: &CursorTrack) {
         self.cursor_track = track.clone();

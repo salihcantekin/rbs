@@ -338,6 +338,67 @@ component SettingsCanvasPicker inherits HorizontalLayout {
     }
 }
 
+// Settings, Recording: Cursor as a separate track (ADR-0247 decision 2, ADR-0249).
+// Turning it on asks first, because the pointer then leaves every picture; the
+// switch cannot change while the main canvas records (ADR-0249 decision 3).
+component CursorTrackCard inherits SettingsCard {
+    property <bool> asking;
+    property <bool> recording: Outputs.rec-state != 0;
+    title: @tr("Cursor as a separate track");
+    id: "settings.recording.cursor";
+    description: @tr("Records the mouse pointer beside the recording, so your editor can hide, resize or replace it.");
+    SettingRow {
+        find: "recording.cursor";
+        label: @tr("Record the cursor separately");
+        help: root.recording ? @tr("Stop the recording to change this.")
+            : Outputs.rec-cursor-on ? @tr("The pointer is hidden in the picture, the preview, streams and the virtual camera.")
+            : @tr("Off: the pointer is part of the picture as usual.");
+        hint: @tr("Only the main canvas's recording has a cursor track.");
+        Toggle {
+            label: @tr("Record the cursor separately");
+            checked: Outputs.rec-cursor-on;
+            enabled: !root.recording && !root.asking;
+            toggled(on) => {
+                if on {
+                    root.asking = true;
+                } else {
+                    Outputs.set-cursor-track(false);
+                }
+            }
+        }
+    }
+    if root.asking: SettingsCallout {
+        label: @tr("Record the cursor separately?");
+        Text {
+            text: @tr("While this is on, the mouse pointer is not shown in the picture, in the preview, a stream or the virtual camera; its movements are recorded with each recording.");
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            wrap: word-wrap;
+        }
+        DialogActions {
+            dense: true;
+            confirm-text: @tr("Turn on");
+            cancelled => { root.asking = false; }
+            confirmed => {
+                root.asking = false;
+                Outputs.set-cursor-track(true);
+            }
+        }
+    }
+    SettingRow {
+        find: "recording.cursor-layer";
+        divider: false;
+        label: @tr("Make the cursor layer when the recording stops");
+        help: @tr("A video of the pointer alone, with transparency, for a track above the recording.");
+        Toggle {
+            label: @tr("Make the cursor layer when the recording stops");
+            checked: Outputs.rec-cursor-render;
+            enabled: Outputs.rec-cursor-on;
+            toggled(on) => { Outputs.set-cursor-render(on); }
+        }
+    }
+}
+
 // The recording's settings (glossary: output profile): the Recording section of the
 // Settings window (U17). They apply to the next recording and are saved at once.
 export component RecordingSettings inherits Rectangle {
@@ -471,6 +532,7 @@ export component RecordingSettings inherits Rectangle {
                 }
             }
         }
+        if !Outputs.out-audio-only: CursorTrackCard { }
         // Markers and project (ADR-0089 decisions 3, 4 and 10): the editor project
         // first; the marker rows only while one is chosen. A sound-only recording has
         // no editor project.
