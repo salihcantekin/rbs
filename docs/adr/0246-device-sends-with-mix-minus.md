@@ -1,6 +1,6 @@
 # ADR-0246: Device sends: play a bus, minus chosen sources, on a playback device
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-13
 - Deciders: Salih (owner)
 
@@ -93,3 +93,5 @@ Concerns:
 7. `device-sends.toml` needed a format version and newer-file rule -> decision 6.
 8. Studio swap and per-send back-off -> decision 4.
 9. Shared numbers -> taken with `cargo xtask next` on 2026-12-13: ADR-0246, protocol 1.149, scene format 36, reported to the coordinator.
+
+Owner approval: Salih accepted ADR-0246 in the project thread, 2026-12-14 09:50 UTC.

@@ -480,4 +480,4 @@
 # Download builds compile the guest feature off
 "0245" = "done"
 # Device sends: play a bus, minus chosen sources, on a playback device
-"0246" = "not started"
+"0246" = "partial: send taps, device-sends.toml, mix-minus with own-device guard, Mono switch, protocol 1.149 API and the Settings > Audio card built; Mixer menu entry not built; device checks owed (docs/ui/owner-checks.md)"
