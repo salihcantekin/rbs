@@ -78,6 +78,8 @@ Owner answers (Salih, 2026-12-13): a send runs whenever RBS runs, not only on ai
 
 No send read is equal to `main` within noise, which decision 2 requires; a read send costs one more add-only pass per strip, as a return tap does. The return tap row moved in one noisy round only; it is to be measured again on the owner's machines with the release profile before merge.
 
+
+Hot-path approval (P15): Salih approved these numbers in the project thread, 2026-12-14 09:53 UTC.
 ## Review
 
 Reviewer: independent AI session (given only the ADR, principles, specs, cited ADRs and code)
