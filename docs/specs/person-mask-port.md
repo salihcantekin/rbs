@@ -131,7 +131,7 @@ The ONNX backend needs two kinds of data the app does not bundle (ADR-0179 decis
 
 ### Half-precision RVM (2026-12-15)
 
-High prefers a half-precision copy of the same RVM network on the GPU: `rvm-mobilenetv3-fp16`, the official `rvm_mobilenetv3_fp16.onnx` of the RVM v1.0.0 release (7,503,483 bytes, SHA-256 `6a0d5ce6cc17702613be548559879b4521ed424cfe14ddc48d1acaa44d616f64`), saved under that name. Its picture, recurrent states and alpha are 16-bit floats; `downsample_ratio` stays a 32-bit float. It moves about half the bytes of the fp32 model through the GPU, so it is expected to cut the RTX 4090 time of High from about 11 ms to 6 to 8 ms (an estimate: the before/after numbers on SC-PC and the AMD iGPU are still owed, hot-paths sign-off). Rules:
+High prefers a half-precision copy of the same RVM network on the GPU: `rvm-mobilenetv3-fp16`, the official `rvm_mobilenetv3_fp16.onnx` of the RVM v1.0.0 release (7,503,483 bytes, SHA-256 `6a0d5ce6cc17702613be548559879b4521ed424cfe14ddc48d1acaa44d616f64`), saved under that name. Its picture, recurrent states and alpha are 16-bit floats; `downsample_ratio` stays a 32-bit float. It moves about half the bytes of the fp32 model through the GPU. Measured on SC-PC (RTX 4090, driver 621.40, 512x288, 100 runs, picture in to matte out, 2026-12-15): fp32 7.32 ms mean (p95 7.90), fp16 6.92 ms (p95 7.52), about 5 percent faster; the RTX 4090 is not limited by memory traffic here. The AMD iGPU is not measured: the backend always takes DirectML device 0. Rules:
 
 1. The fp16 file is optional. A level is listed when either file is present; the fp32 file stays the one every machine can run.
 2. The GPU (DirectML, Windows) tries fp16 first; the processor never does (it runs half precision slower).
