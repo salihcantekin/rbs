@@ -1,6 +1,6 @@
 # ADR-0251: Scenes panel grid view with scene thumbnails
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-15
 - Deciders: Salih (owner)
 - Builds on: [ADR-0059](0059-scenes-lock-and-source-audio-in-the-studio.md), [ADR-0061](0061-studio-mode-in-the-desktop-app.md), [ADR-0152](0152-source-activity-when-a-source-runs-and-what-it-does-on-return.md), [ADR-0195](0195-inactive-scenes-and-list-filters.md), [ADR-0223](0223-the-picture-rests-while-no-window-shows-it.md)
@@ -83,9 +83,10 @@ Decision A only: the grid, the layout sketch, remembered pictures in memory, and
 
 ## Review
 
-Pending: independent review per ADR-0014 (a human maintainer or a fresh AI session given only this ADR, the specs and the code).
+Independent review per ADR-0014: three passes by fresh AI sessions given only this ADR, the specs and the code; the third approved.
 
 - 2026-12-15, independent AI session, first pass: changes requested (5 blocking, 6 non-blocking). Addressed in this text: the view is stored in `panel_options` with no workspace format bump (decision 2); a grab is never the only reader, so a resting picture is not woken (decision 6); "Grid open" defined by the panel-model and ADR-0223 visibility rules and sent on `SetPictures` (decision 6); show and edit triggers defined by source delivery, a tick bound and the injected clock, not by composed frames (decision 6); marks now equal the row's, with the accent on the preview in studio mode, the neutral Program badge, the audio-only wordings, own levels and the transition card (decision 4); the shrink happens by area averaging off the render thread (decision 6); a P15-style cost note, the held program, canvas changes and restarts, the memory cap, Linux and platform parity, the sketch's icons and groups, the client-scoped API method and the missing tests (decisions 2, 5 to 10, Consequences). The vertical canvas is out of scope (decision 3). A second pass is needed.
 - 2026-12-15, independent AI session, second pass: first-pass concerns confirmed resolved; changes requested (1 blocking, 7 non-blocking). Addressed: the shrink and the image store move to `rbs-app`, the host sends the raw grab (decisions 6 and 7, Consequences); the show wait is a deadline on the injected clock, not ticks; the two `rbs-record` queries are named; the live pill replaces the Program pill as on the row; two picker commands and optional fields on `ui.scenes.set_view`; the picture's longer side is capped at 480 px and the worst case stated; the multiview limits are stated in Consequences; source-level edits re-arm the edit grab. A third pass is needed before the owner's approval.
 - 2026-12-15, independent AI session, third pass: approve, with 6 non-blocking notes, all taken into the text: `ui.scenes.set_view` handled in `rbs-app` and only routed by the host; the grab node is added after the transition and the sources' first frames; per-window occlusion for a floating Grid is new work, with the Windows fallback; the Grid bool never counts toward `main`; the raw frame in flight is moved and counted; the 480 px cap is on the longer side for any aspect.
 - 2026-12-15, owner answers to the open questions, taken into decisions 1 to 3 and 8: the view switch lives in the panel's `more` and right-click menus (no title-row button); tile size is a slider; pictures only in Grid; frames and marks on tiles; an opt-in "Double-click puts on air" switch, as in vMix; a later live mode would default to 5 fps.
+- 2026-12-15, owner: accepted ("adr'ı kabul et").
