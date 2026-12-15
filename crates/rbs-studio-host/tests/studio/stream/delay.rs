@@ -60,8 +60,14 @@ pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
             &rx,
             || {},
             |u| match u {
-                Update::Stream(StreamUpdate::Started { .. }) => Some(began = true),
-                Update::StreamDelay([Some(v), None]) => Some(window = Some(v)),
+                Update::Stream(StreamUpdate::Started { .. }) => {
+                    began = true;
+                    Some(())
+                }
+                Update::StreamDelay([Some(v), None]) => {
+                    window = Some(v);
+                    Some(())
+                }
                 _ => None,
             },
         );
