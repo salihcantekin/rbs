@@ -864,6 +864,27 @@ impl Host {
         changed
     }
 
+    /// Starts the watch for a new picture shape when a camera's settings differ from
+    /// those last applied (a new mode, another device), whoever changed them. Other
+    /// changes never start it.
+    pub(super) fn watch_camera_settings(&mut self) {
+        let now: BTreeMap<SourceId, &Settings> = self
+            .collection
+            .sources()
+            .filter(|s| SourceKind::of(&s.type_id) == Some(SourceKind::Camera))
+            .map(|s| (s.id, &s.settings))
+            .collect();
+        let same = now.len() == self.camera_settings.len()
+            && now
+                .iter()
+                .all(|(id, settings)| self.camera_settings.get(id) == Some(*settings));
+        if same {
+            return;
+        }
+        self.camera_settings = now.into_iter().map(|(id, s)| (id, s.clone())).collect();
+        self.camera_watch = Some(self.clock.now() + CAMERA_WATCH);
+    }
+
     /// Re-fits every item of camera `id` to its new picture shape, in its own box
     /// (ADR-0178), as one undo step. `true` when a box changed.
     fn refit_reshaped(&mut self, id: SourceId) -> bool {

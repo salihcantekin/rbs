@@ -167,6 +167,7 @@ pub(super) fn start(
         recording: recording::RecordingState::new(encoders, cannot_record),
         master_sent: None,
         sizes: BTreeMap::new(),
+        camera_settings: BTreeMap::new(),
         camera_watch: None,
         attribute_clipboard: None,
         edits: history::EditHistory::new(),
