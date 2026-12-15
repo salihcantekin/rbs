@@ -89,6 +89,15 @@ pub const SWIPE_DIRECTIONS: OptionList<SwipeDirection> = OptionList::new(&[
     (SwipeDirection::Down, "Down"),
 ]);
 
+/// How an item appears or disappears (ADR-0252), by the motion's type id. A type
+/// id the list does not hold shows as the first (Cut).
+pub const SHOW_MOTIONS: OptionList<&'static str> = OptionList::new(&[
+    (rbs_scene::SHOW_MOTION_CUT, "Cut"),
+    (rbs_scene::SHOW_MOTION_FADE, "Fade"),
+    (rbs_scene::SHOW_MOTION_SLIDE, "Slide"),
+    (rbs_scene::SHOW_MOTION_ZOOM, "Zoom"),
+]);
+
 /// The way a scrolling source moves (ADR-0150).
 pub const SCROLL_DIRECTIONS: OptionList<ScrollDirection> = OptionList::new(&[
     (ScrollDirection::Left, "Left"),

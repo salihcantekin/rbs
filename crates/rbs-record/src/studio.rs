@@ -40,6 +40,7 @@ use rbs_nodes::encode::KeyframeAt;
 use rbs_nodes::export::{ExportEnd, ExportHold, ExportNodeStats, LeaseOwners, NativeExport};
 use rbs_nodes::output::OutputNodeStats;
 use rbs_nodes::output_cut::OutputCut;
+use rbs_nodes::output_delay::{DelayHandle, PacketDelay};
 use rbs_nodes::{
     MediaStats, OutputNode, PreviewNode, PreviewNodeStats, TextNodeStats, VideoEncoderNode,
     VideoExportNode,
@@ -119,10 +120,13 @@ mod meters;
 mod monitor;
 mod node_pictures;
 mod pause;
+mod stream_delay;
+pub use stream_delay::DelayRefused;
 mod picture_views;
 mod pictures;
 mod pointer;
 mod reconcile;
+mod show_motion;
 use pointer::FilterInstance;
 mod rehearse;
 mod replay;
@@ -151,7 +155,8 @@ pub use latency::{AudioLatency, compensate as compensate_filter_latency};
 pub use monitor::MonitorState;
 pub use pause::{PauseRefused, PauseState, SharedPause};
 pub use replay::ReplaySettings;
-pub use settings::{ExtraCanvas, OutputSettings, StudioSettings};
+pub use settings::{ExtraCanvas, OutputSettings, StreamDelay, StudioSettings};
+use show_motion::with_show_motions;
 pub use stinger::{STINGER_WAIT, StingerFacts};
 pub use sync_measure::{
     MEASURE_CLAPS, MEASURE_WINDOW, SyncMeasureFailure, SyncMeasureRefused, SyncMeasureResult,
@@ -469,8 +474,12 @@ struct OutputNodePlan {
 }
 
 impl OutputNodePlan {
-    fn of<S: rbs_nodes::output::SpanPolicy, G: rbs_nodes::output_cut::PacketGate>(
-        node: OutputNode<S, G>,
+    fn of<
+        S: rbs_nodes::output::SpanPolicy,
+        G: rbs_nodes::output_cut::PacketGate,
+        D: rbs_nodes::output_delay::DelayPolicy,
+    >(
+        node: OutputNode<S, G, D>,
     ) -> Self {
         Self {
             stats: node.stats(),
@@ -513,6 +522,8 @@ pub(crate) struct Prepared {
     cut: Option<Arc<OutputCut>>,
     /// A stream that can be held (ADR-0124 decision 12).
     holdable: bool,
+    /// Its delay stage's handle, for a delayed stream (ADR-0250).
+    delay: Option<Arc<DelayHandle>>,
     /// This output's container wants the filtered length-prefixed sample (fMP4, MOV,
     /// Matroska). A second such output of one encoder turns packet sharing on.
     filtered_share: bool,
@@ -578,11 +589,21 @@ impl Prepared {
         };
         // A pausable recording cuts at its output the streams it shares (ADR-0124).
         let cut = out.pausable.then(|| Arc::new(OutputCut::default()));
-        let output = match (out.track_span, &cut) {
-            (true, Some(c)) => OutputNodePlan::of(output.track_span().with_cut(Arc::clone(c))),
-            (true, None) => OutputNodePlan::of(output.track_span()),
-            (false, Some(c)) => OutputNodePlan::of(output.with_cut(Arc::clone(c))),
-            (false, None) => OutputNodePlan::of(output),
+        // A delayed stream (ADR-0250): never a recording, never with a span or a cut.
+        let delay = out
+            .delay
+            .filter(|_| !out.pausable && !out.track_span && out.video.is_some());
+        let mut delay_handle = None;
+        let output = match (out.track_span, &cut, delay) {
+            (true, Some(c), _) => OutputNodePlan::of(output.track_span().with_cut(Arc::clone(c))),
+            (true, None, _) => OutputNodePlan::of(output.track_span()),
+            (false, Some(c), _) => OutputNodePlan::of(output.with_cut(Arc::clone(c))),
+            (false, None, Some(d)) => {
+                let stage = PacketDelay::new(stream_delay::limits(&d, fps, output.streams().len()));
+                delay_handle = Some(stage.handle());
+                OutputNodePlan::of(output.with_delay(stage))
+            }
+            (false, None, None) => OutputNodePlan::of(output),
         };
         Ok(Self {
             canvas,
@@ -594,6 +615,7 @@ impl Prepared {
             pause,
             cut,
             holdable: out.holdable,
+            delay: delay_handle,
             filtered_share: matches!(
                 out.container(),
                 Some(ContainerId::Mp4Fragmented | ContainerId::Mov | ContainerId::Matroska)
@@ -773,6 +795,8 @@ struct Attached {
     hold: hold::Holds,
     /// Counted in its video chain's filtered-sample users.
     filtered_share: bool,
+    /// Its delay stage, for a delayed stream (ADR-0250).
+    delay: Option<Arc<DelayHandle>>,
 }
 
 /// The cross-partition queues feeding an output's encoders.
@@ -866,6 +890,8 @@ pub struct Studio {
     /// Boxes on screen before the latest program-scene change, so a source that is in
     /// both scenes moves instead of jumping. Empty once `max_duration` has passed.
     glide: Option<Glide>,
+    /// Running Appear and Disappear motions (ADR-0252). Empty while nothing moves.
+    motions: show_motion::ShowMotions,
     /// The update now running shows the same picture under another program scene id
     /// ([`Studio::update_same_picture`]): no program change is noted.
     same_picture: bool,
@@ -1303,16 +1329,24 @@ impl Studio {
     fn send_program_layers(&mut self, plan: &rbs_graph::description::SchedulePlan) {
         self.keep_scroll_runs();
         let now = self.engine.clock().now();
+        self.retire_show_motions(now);
         let program = self.bound.clone();
+        let main_size = self.motion_canvas(self.settings.canvas);
         let main = match self.transition_layers(self.settings.canvas, plan, &program) {
             Some(layers) => layers,
-            None => paint_layers(
+            None => with_show_motions(
+                paint_layers(
+                    &self.bound,
+                    plan,
+                    self.glide.as_ref(),
+                    now,
+                    self.settings.canvas,
+                    (&self.scroll_runs, &self.group_runs),
+                ),
                 &self.bound,
-                plan,
-                self.glide.as_ref(),
+                &self.motions,
+                main_size,
                 now,
-                self.settings.canvas,
-                (&self.scroll_runs, &self.group_runs),
             ),
         };
         let views: Vec<(CanvasId, BoundCompositor)> = self
@@ -1325,20 +1359,30 @@ impl Studio {
         for (canvas, bound) in views {
             let layers = match self.transition_layers(canvas, plan, &bound) {
                 Some(layers) => layers,
-                None => paint_layers(
+                None => with_show_motions(
+                    paint_layers(
+                        &bound,
+                        plan,
+                        self.glide.as_ref(),
+                        now,
+                        canvas,
+                        (&self.scroll_runs, &self.group_runs),
+                    ),
                     &bound,
-                    plan,
-                    self.glide.as_ref(),
+                    &self.motions,
+                    self.motion_canvas(canvas),
                     now,
-                    canvas,
-                    (&self.scroll_runs, &self.group_runs),
                 ),
             };
             extras.push((canvas, layers));
         }
         self.layers.send_list(main, &self.gpu);
         let runs = (&self.scroll_runs, &self.group_runs);
-        let list = |b: &BoundCompositor| group_scroll::node_list(b, plan, runs.0, runs.1);
+        let motions = &self.motions;
+        let list = |b: &BoundCompositor| {
+            let list = group_scroll::node_list(b, plan, runs.0, runs.1);
+            with_show_motions(list, b, motions, main_size, now)
+        };
         if let Some(preview) = &mut self.scene_preview {
             preview.layers.send_list(list(&preview.bound), &self.gpu);
         }
@@ -1369,7 +1413,7 @@ impl Studio {
         let followed = with_followers(collection, &mut next_follow);
         let collection = &followed;
         // A new program or preview scene ends a rehearsal at once (ADR-0135 decision 13).
-        let old_layers = self.layer_snapshot();
+        let mut old_layers = self.layer_snapshot();
         // The same picture under another id: the "old" program is the new one, so no
         // change is noted (`update_same_picture`).
         let was = if self.same_picture {
@@ -1404,10 +1448,12 @@ impl Studio {
         self.canvases.last_follow = next_follow;
         self.end_rehearsal_for(collection);
         self.check_hold_scenes_in(collection);
+        self.end_show_motions_on_scene_change(collection, old_main, &old_extra, &mut old_layers);
         let effective = self.effective_transition(collection);
         self.note_transitions(collection, &effective, old_main, &old_extra, &old_layers);
         self.drop_gone_stinger(collection);
         self.manual_take = false;
+        self.note_eye_changes(collection);
         let report = self.sync_cued(collection).map_err(RecordError::Bind)?;
         // A canvas that cannot be attached leaves the studio as it was, but the sync
         // already ran: the update goes on so the sources it created get their entries,
@@ -1860,6 +1906,7 @@ impl Studio {
     ) -> Result<BindReport, rbs_scene::binder::BindError> {
         self.cues
             .retain(|id| collection.item(id).is_some_and(|(_, item)| !item.visible));
+        self.sync_show_motions();
         let hold = self.hold_requests();
         let outgoing = self.outgoing_scenes();
         if self.cues.is_empty()

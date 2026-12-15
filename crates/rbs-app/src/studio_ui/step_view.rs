@@ -17,7 +17,8 @@ use rbs_app::edit_history::{EditKind, StepInfo};
 /// the scene's name), 30 the scroll (ADR-0150), 31 grouped, 32 ungrouped, 33 group
 /// renamed (ADR-0182; the group's name), 34 scene made active or inactive (ADR-0195; the
 /// scene's name), 35 bus added, 36 bus removed, 37 bus renamed (ADR-0170 decision 9;
-/// the bus's name, or the old one), 38 the visible area (ADR-0204; the source's name).
+/// the bus's name, or the old one), 38 the visible area (ADR-0204; the source's name),
+/// 39 how the item appears and disappears (ADR-0252).
 pub(super) fn step_view(step: Option<&StepInfo>) -> (i32, &str) {
     match step {
         None => (0, ""),
@@ -61,6 +62,7 @@ pub(super) fn step_view(step: Option<&StepInfo>) -> (i32, &str) {
                 EditKind::RemoveBus => 36,
                 EditKind::RenameBus => 37,
                 EditKind::VisibleArea => 38,
+                EditKind::ShowStyle => 39,
             },
             s.name.as_str(),
         ),

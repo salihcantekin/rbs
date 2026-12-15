@@ -118,6 +118,8 @@ pub mod replay;
 mod scene_cache;
 mod screenshot;
 mod stinger;
+mod stream_delay;
+use stream_delay::DelayAsk;
 pub mod sync_measure;
 mod text_live;
 mod text_measure;
@@ -131,8 +133,8 @@ use api_answers::*;
 use api_convert::*;
 /// The API forms of a style and a scroll, for the window's calls (ADR-0164).
 pub use api_convert::{
-    api_kind as kind_for_api, api_scroll as scroll_for_api, api_style as style_for_api,
-    app_kind as kind_from_api,
+    api_kind as kind_for_api, api_scroll as scroll_for_api, api_show_style as show_style_for_api,
+    api_style as style_for_api, app_kind as kind_from_api,
 };
 pub use command::*;
 pub use command_path::{CommandPath, WindowReason};
@@ -175,6 +177,10 @@ mod refusal;
 mod region_grab;
 mod return_watch;
 mod rows;
+mod scene_grabs;
+pub use scene_grabs::{EDIT_GRAB_SETTLE, SHOW_GRAB_WAIT};
+mod scene_sketch;
+pub use scene_sketch::{SKETCH_SCALE, SketchBox};
 mod scenes;
 mod slideshow;
 mod source_settings;
@@ -617,6 +623,8 @@ struct Host {
     slides_follow: u8,
     /// The Show cues sent last ([`Update::Cues`]).
     cues_sent: Vec<(ItemId, u32)>,
+    /// The stream delays sent last ([`Update::StreamDelay`]).
+    delay_sent: [Option<StreamDelayView>; 2],
     /// What the group topics last published (protocol 1.111).
     group_events: group_properties::GroupEvents,
     /// The source pickers' state: thumbnail and region grabs, and the permission prompts.
@@ -761,6 +769,8 @@ struct Host {
     replay: replay::ReplayHost,
     /// The screenshot in flight, if any (protocol 1.120).
     screenshot: screenshot::ScreenshotHost,
+    /// The Scenes grid's remembered pictures (ADR-0251).
+    scene_grabs: scene_grabs::SceneGrabs,
     /// Guest shares (ADR-0139).
     guests: guest_host::GuestHost,
     /// Recording protection while an output runs (ADR-0090).
@@ -1103,6 +1113,7 @@ impl Host {
     fn publish(&mut self, notify: &dyn Fn(Update)) {
         self.sync_projectors(notify);
         self.sync_interacts(notify);
+        self.publish_stream_delay(notify);
         self.publish_save();
         self.refresh_sizes();
         if self.verticals.vertical_sent != Some(self.verticals.vertical) {
@@ -1246,6 +1257,7 @@ impl Host {
                 item.visible.hash(&mut hasher);
                 item.locked.hash(&mut hasher);
                 item.show_for_ms.hash(&mut hasher);
+                item.show_style.hash(&mut hasher);
                 item.group.hash(&mut hasher);
                 self.scroll_paused_of(item).hash(&mut hasher);
             }
@@ -1425,6 +1437,7 @@ impl Host {
                     chrome_fill,
                     has_work_rect,
                     show_for_ms,
+                    show_style: item.show_style.clone(),
                     scroll_paused: self.scroll_paused_of(item),
                 }
             })

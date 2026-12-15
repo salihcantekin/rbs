@@ -8,7 +8,7 @@ use rbs_ui::text::Message;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub use rbs_api::request::{HoldPicture, HoldSound};
+pub use rbs_api::request::{HoldPicture, HoldSound, SafeCutTarget};
 use rbs_core::media::ContainerId;
 use rbs_scene::model::MAIN_BUS_NAME;
 use rbs_transport::{ReconnectPolicy, TransportInput};
@@ -268,6 +268,29 @@ pub struct StreamProfile {
     /// their own encoding send it too. Omitted when `main`, the default.
     #[serde(default = "main_bus", skip_serializing_if = "is_main_bus")]
     pub audio_bus: String,
+    /// Stream delay in whole seconds, 1 to [`MAX_STREAM_DELAY_S`] (ADR-0250 decision
+    /// 2). Omitted while off, the default; the next Go live uses a change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_delay: Option<u16>,
+    /// What Cut to safe goes to (decision 8). Omitted when `scene`, the default.
+    #[serde(default, skip_serializing_if = "is_scene_target")]
+    pub safe_cut_target: SafeCutTarget,
+    /// The safe scene, by its id in the collection. Omitted while none is chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safe_scene: Option<u32>,
+}
+
+/// The longest stream delay the settings take, in seconds (ADR-0250 decision 2).
+pub const MAX_STREAM_DELAY_S: u16 = 120;
+
+/// The stream delay offered when the user turns it on, in seconds (decision 2).
+pub const DEFAULT_STREAM_DELAY_S: u16 = 10;
+
+/// Most payload bytes a stream's delay queue holds (ADR-0250 decision 4): 512 MiB.
+pub const STREAM_DELAY_MEMORY_LIMIT: usize = 512 * 1024 * 1024;
+
+fn is_scene_target(t: &SafeCutTarget) -> bool {
+    *t == SafeCutTarget::Scene
 }
 
 fn main_bus() -> String {
@@ -303,7 +326,18 @@ impl StreamProfile {
             hold_scene: None,
             hold_sound: HoldSound::Silence,
             audio_bus: main_bus(),
+            stream_delay: None,
+            safe_cut_target: SafeCutTarget::Scene,
+            safe_scene: None,
         }
+    }
+
+    /// The delay a Go live with these settings builds (ADR-0250), `None` while off.
+    pub fn delay(&self) -> Option<rbs_record::StreamDelay> {
+        self.stream_delay.map(|s| rbs_record::StreamDelay {
+            delay: Duration::from_secs(u64::from(s)),
+            memory_limit: STREAM_DELAY_MEMORY_LIMIT,
+        })
     }
 
     /// The server taken apart, `None` when it is empty or not valid.
@@ -347,6 +381,12 @@ impl StreamProfile {
         if let Some(why) = crate::record_profile::bus_name_problem(&self.audio_bus) {
             return Some(why);
         }
+        if self
+            .stream_delay
+            .is_some_and(|s| s == 0 || s > MAX_STREAM_DELAY_S)
+        {
+            return Some(Message::stream_delay_range(MAX_STREAM_DELAY_S));
+        }
         self.encoding
             .problem()
             .or_else(|| output_size_problem(self.output_size))
@@ -389,6 +429,9 @@ impl StreamProfile {
             hold_scene: self.hold_scene,
             hold_sound: self.hold_sound,
             audio_bus: (!is_main_bus(&self.audio_bus)).then(|| self.audio_bus.clone()),
+            stream_delay: self.stream_delay,
+            safe_cut_target: self.safe_cut_target,
+            safe_scene: self.safe_scene,
         }
     }
 
@@ -414,6 +457,15 @@ impl StreamProfile {
         }
         if let Some(bus) = &patch.audio_bus {
             p.audio_bus.clone_from(bus);
+        }
+        if let Some(delay) = patch.stream_delay {
+            p.stream_delay = delay;
+        }
+        if let Some(target) = patch.safe_cut_target {
+            p.safe_cut_target = target;
+        }
+        if let Some(scene) = patch.safe_scene {
+            p.safe_scene = scene;
         }
         // Omitted or null stores the same as this stream's canvas (protocol 1.39).
         p.output_size = patch.output_size.map(|s| OutputSize {
@@ -659,6 +711,9 @@ mod tests {
             hold_scene: None,
             hold_sound: None,
             audio_bus: None,
+            stream_delay: None,
+            safe_cut_target: None,
+            safe_scene: None,
         };
         assert_eq!(p.with_api(&patch).unwrap().hold_picture, HoldPicture::Black);
         patch.hold_picture = Some(HoldPicture::Freeze);
@@ -806,6 +861,9 @@ mod tests {
             hold_scene: None,
             hold_sound: None,
             audio_bus: None,
+            stream_delay: None,
+            safe_cut_target: None,
+            safe_scene: None,
         };
         patch.encoding.video_kbps = 9_000;
         let changed = p.with_api(&patch).unwrap();

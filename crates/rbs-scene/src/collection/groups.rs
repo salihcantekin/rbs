@@ -86,6 +86,18 @@ pub(super) fn validate_scene(scene: &Scene) -> Result<(), SceneError> {
         if at.len() < 2 {
             return Err(SceneError::GroupTooSmall(g.id));
         }
+        // A Scroll group draws its members into one clipped span, which would cut off
+        // a slide or zoom (ADR-0252 decision 2).
+        if !g.scrolls.is_empty()
+            && at.iter().any(|&n| {
+                scene.items[n]
+                    .show_style
+                    .as_ref()
+                    .is_some_and(|st| st.moves_box())
+            })
+        {
+            return Err(SceneError::InvalidShowStyle);
+        }
         if at[at.len() - 1] - at[0] + 1 != at.len() {
             return Err(SceneError::GroupNotContiguous(g.id));
         }
@@ -135,6 +147,7 @@ impl SceneCollection {
         let mut new = old.clone();
         for item in &mut new {
             if item.group == Some(group) {
+                super::first_show_for_style(item, show_for_ms);
                 item.show_for_ms = show_for_ms;
             }
         }

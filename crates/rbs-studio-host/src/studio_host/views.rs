@@ -18,6 +18,8 @@ pub struct SceneRow {
     pub transition_in_missing: Option<String>,
     /// Next, previous and slot navigation reach it (ADR-0195).
     pub active: bool,
+    /// Its layout sketch for the Scenes grid (ADR-0251 decision 5), bottom first.
+    pub sketch: Vec<SketchBox>,
 }
 
 /// A source of the collection, for "Add existing source".
@@ -195,6 +197,21 @@ pub struct StreamHold {
     pub held: bool,
     /// A hold scene fell back (ADR-0124 phase 2b), while it does.
     pub note: Option<HoldNote>,
+}
+
+/// A delayed live stream's delay for the window (ADR-0250), as of the moment it was
+/// sent: Live controls, the status bar and the Output menu follow it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamDelayView {
+    /// The delay the stream was started with.
+    pub delay_ms: u64,
+    /// Where the delay stands (filling, full, safe, undelayed, rebuilding, ending).
+    pub state: api::DelayState,
+    /// How much the queue held when this was sent: while filling, the time viewers
+    /// still wait is `delay_ms - held_ms`; while ending, the time left is `held_ms`.
+    pub held_ms: u64,
+    /// Why Cut to safe used the still picture instead of the safe scene, while it does.
+    pub reason: Option<String>,
 }
 
 /// How a scene hold fell back, for the Stream card's notice (ADR-0124 phase 2b).

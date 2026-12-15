@@ -62,6 +62,7 @@ fn row(id: u32, group: Option<u32>, x: f32) -> SourceRow {
         chrome_fill: 0,
         has_work_rect: false,
         show_for_ms: 0,
+        show_style: None,
         scroll_paused: [false; 2],
         record_separately: Default::default(),
         device_peers: Vec::new(),

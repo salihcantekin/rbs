@@ -98,6 +98,7 @@ impl StudioUi {
             filters: rbs_user_data::PanelFilters::default(),
             filters_for: None,
             scenes: Rc::new(VecModel::default()),
+            scene_pictures: super::scene_pictures::ScenePictures::default(),
             existing: Vec::new(),
             add_picker: None,
             picker_dirty: false,
@@ -193,6 +194,7 @@ impl StudioUi {
             rec_markers_shown: false,
             rec_pause: [None, None],
             st_hold: [None, None],
+            st_delay: [None, None],
             view: view_state::ViewState::default(),
             hold_scenes: [Vec::new(), Vec::new()],
             marker_note: String::new(),
@@ -274,10 +276,15 @@ impl StudioUi {
             wait: SwitchWait::default(),
             global_models: target_calls::GlobalSourceModels::default(),
         };
-        ui.load_canvas_sections();
-        ui.note_destinations();
-        ui.refresh_tokens();
-        ui.refresh_library();
+        ui.first_refresh();
         ui
+    }
+
+    /// The loads every new window state runs once, after the struct is built.
+    fn first_refresh(&mut self) {
+        self.load_canvas_sections();
+        self.note_destinations();
+        self.refresh_tokens();
+        self.refresh_library();
     }
 }

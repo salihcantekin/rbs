@@ -35,6 +35,7 @@ pub(crate) fn covered() -> bool {
 pub(crate) struct Sent {
     main: bool,
     vertical: bool,
+    grid: bool,
 }
 
 impl Default for Sent {
@@ -42,17 +43,28 @@ impl Default for Sent {
         Self {
             main: true,
             vertical: false,
+            grid: false,
         }
     }
 }
 
-/// Tells the control thread which pictures the window shows, when that changed.
-pub(crate) fn send(app: &mut App, main: bool, vertical: bool) {
-    let now = Sent { main, vertical };
+/// Tells the control thread which pictures the window shows, when that changed; `grid`:
+/// a shown Scenes panel is in Grid view (ADR-0251 decision 6). A floating window's
+/// cover is not tracked yet: a Grid there counts while the app is not hidden.
+pub(crate) fn send(app: &mut App, main: bool, vertical: bool, grid: bool) {
+    let now = Sent {
+        main,
+        vertical,
+        grid,
+    };
     #[cfg(any(target_os = "macos", windows))]
     crate::preview::set_resting(!main);
     if now != app.vertical_picture_sent {
-        app.studio.send(Command::SetPictures { main, vertical });
+        app.studio.send(Command::SetPictures {
+            main,
+            vertical,
+            grid,
+        });
         app.vertical_picture_sent = now;
     }
 }

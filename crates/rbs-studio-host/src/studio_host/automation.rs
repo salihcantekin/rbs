@@ -197,6 +197,7 @@ fn skip_name(skip: &Skip) -> &'static str {
         Skip::Cooldown => "cooldown",
         Skip::Live => "live",
         Skip::ManualHold => "manual_hold",
+        Skip::SafeScene => "safe_scene",
         Skip::Conditions => "conditions",
         Skip::Priority => "priority",
         Skip::Chain => "chain",

@@ -378,12 +378,20 @@ impl Host {
     }
 
     /// Show (ADR-0193): every hidden member needs a duration, else nothing starts;
-    /// then all their cues start or restart at one clock instant.
+    /// then each member follows the press rule at one clock instant, with its own
+    /// style (ADR-0252 decisions 1 and 13).
     fn group_show(&mut self, items: &[ItemId]) -> Result<bool, Refusal> {
         let mut cues = Vec::with_capacity(items.len());
-        for item in self.member_items(items).filter(|i| !i.visible) {
+        // The document, not `member_items`, so the studio stays free to borrow.
+        let members = items
+            .iter()
+            .filter_map(|&id| self.collection.item(id).map(|(_, item)| item))
+            .filter(|i| !i.visible);
+        for item in members {
             match item.show_for_ms {
-                Some(ms) if show_for_is_valid(Some(ms)) => cues.push((item.id, ms)),
+                Some(ms) if show_for_is_valid(Some(ms)) => {
+                    cues.push((item.id, ms, item.show_style.as_ref()));
+                }
                 _ => {
                     return Err(Refusal::Conflict(
                         Message::group_every_hidden_member_needs_show(),

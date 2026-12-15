@@ -146,7 +146,7 @@ ADR-0131 decision 7 is the first mapping table. Each mapper keeps its own row in
 | `DuplicateId`, `DuplicateFilter`, `IdsExhausted` | cannot arise: the importer issues ids from one counter per kind |
 | `BadTypeId` | cannot arise: mapper type ids are checked by the catalogue test in `rbs-cli` (`obs_import::tests`) |
 | `InvalidFollow`, `SharedLevels` | cannot arise: one canvas, no follow, no scene levels imported |
-| `InvalidGlide`, `InvalidTransition`, `InvalidShowFor`, `InvalidActivity` | cannot arise: default glide and transition (ADR-0128), no timed show imported, no activity policy imported yet (ADR-0152) |
+| `InvalidGlide`, `InvalidTransition`, `InvalidShowFor`, `InvalidShowStyle`, `InvalidActivity` | cannot arise: default glide and transition (ADR-0128), no timed show or show motion imported (ADR-0252), no activity policy imported yet (ADR-0152) |
 | `ChromeNotDisplay` | cannot arise: chrome is never imported |
 | `StingerPlaced` | cannot arise: no stinger is imported, so the transition never names a source (ADR-0140 decision 1) |
 | `UnknownGroup`, `GroupTooSmall`, `GroupNotContiguous`, `GroupScope` | cannot arise: a group is made only from two or more items of one scene that sit next to each other; a group with fewer than two imported items becomes separate items and is reported (ADR-0182 decision 13) |

@@ -269,6 +269,14 @@ format = 4
 # Width of one Mixer column strip (columns): padding + meter + VSlider + control column.
 # Must stay tight; the VSlider must not horizontal-stretch (its track is centred in its width).
 "size.mixer.strip" = 104
+# Scenes panel grid (ADR-0251): the tile's smallest, largest and default width (the
+# tile size slider's range), the mark border of the shown or preview tile, and the
+# line of a layout sketch's boxes. Must equal rbs_ui::workspace::SCENE_TILE_*.
+"size.scene-tile.min" = 112
+"size.scene-tile.max" = 400
+"size.scene-tile.default" = 168
+"size.scene-tile.mark" = 2
+"size.scene-tile.sketch-line" = 1
 # Drag handle between This scene and Global panes in the Mixer columns layout (reserved).
 "size.mixer.splitter" = 6
 # Width of the columns strip's control column (level readout above the icon buttons).

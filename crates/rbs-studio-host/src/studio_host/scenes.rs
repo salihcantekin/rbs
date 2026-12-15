@@ -1023,6 +1023,13 @@ impl Host {
         self.scene = scene;
     }
 
+    /// A source's kind for a sketch box: `None` for a sound-only source or a type this
+    /// build does not know, which draw no box (as [`Self::has_picture`]).
+    fn sketch_kind(&self, id: SourceId) -> Option<Option<SourceKind>> {
+        let kind = SourceKind::of(&self.collection.source(id)?.type_id)?;
+        (!kind.is_audio()).then_some(Some(kind))
+    }
+
     /// The scenes and sources as the UI and `scene.list` show them.
     pub(super) fn scene_list(&self) -> SceneList {
         let mut sources: Vec<SourceEntry> = self
@@ -1043,10 +1050,14 @@ impl Host {
         let rows = |canvas: Option<CanvasId>| -> Vec<SceneRow> {
             canvas
                 .map(|c| {
+                    let space = self.collection.canvas(c).map(|c| c.layout_size);
                     self.collection
                         .showable_scenes(c)
                         .into_iter()
                         .map(|s| SceneRow {
+                            sketch: space.map_or_else(Vec::new, |space| {
+                                super::scene_sketch::sketch(s, c, space, |id| self.sketch_kind(id))
+                            }),
                             id: s.id,
                             name: s.name.clone(),
                             own_audio: s.own_levels(),

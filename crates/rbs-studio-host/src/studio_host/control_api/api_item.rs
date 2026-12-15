@@ -82,6 +82,18 @@ impl ApiTarget<'_> {
                 }
                 Ok(Response::Done(Empty {}))
             }
+            C::ItemSetShowStyle(p) => {
+                let changed = host
+                    .set_item_show_style(
+                        ItemId::from_raw(p.item),
+                        p.show_style.as_ref().map(scene_show_style),
+                    )
+                    .map_err(|e| refused(&e))?;
+                if changed {
+                    host.apply(notify);
+                }
+                Ok(Response::Done(Empty {}))
+            }
             C::ItemShow(p) => {
                 let started = host
                     .show_item(ItemId::from_raw(p.item))

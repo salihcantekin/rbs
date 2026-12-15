@@ -25,9 +25,10 @@ use rbs_core::media::Size;
 use rbs_core::timing::FrameRate;
 use rbs_graph::node::NodeTypeId;
 use rbs_scene::model::{
-    Border, BorderGradient, BusId, Crop, DisplayChrome, Fallback, GradientMotion, ItemContent,
-    ItemStyle, Layout, LeftOut, MotionKind, SceneScope, SettingValue, Settings, Shadow, Shape,
-    SourceMonitor, SourceRegion,
+    Border, BorderGradient, BusId, Crop, DisplayChrome, Fallback, GlideEasing, GradientMotion,
+    ItemContent, ItemStyle, Layout, LeftOut, MotionKind, SHOW_MOTION_SLIDE, SceneScope,
+    SettingValue, Settings, Shadow, Shape, ShowMotion, ShowStyle, SourceMonitor, SourceRegion,
+    SwipeDirection,
 };
 use rbs_scene::{SceneCollection, SceneError, Undo};
 use rbs_ui::shortcut::ShortcutsDoc;
@@ -629,6 +630,16 @@ fn show() -> SceneCollection {
         .unwrap();
     col.set_item_visible(pip, false).unwrap();
     col.set_item_locked(pip, true).unwrap();
+    // The first Show for also sets the default fade (ADR-0252 decision 14).
+    col.set_item_show_for(pip, Some(5000)).unwrap();
+    let mut exit = ShowMotion::new(SHOW_MOTION_SLIDE, 500);
+    exit.easing = GlideEasing::Linear;
+    exit.direction = SwipeDirection::Right;
+    let style = ShowStyle {
+        exit,
+        ..ShowStyle::default_fade()
+    };
+    col.set_item_show_style(pip, Some(style)).unwrap();
     col.set_program(wide, Some(game)).unwrap();
     col.set_preview(wide, Some(talk)).unwrap();
     col.set_program(tall, Some(talk)).unwrap();

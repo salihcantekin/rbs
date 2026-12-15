@@ -723,7 +723,11 @@ fn span(first: u32, count: u32, window: [f32; 4], scroll: LayerScroll) -> GroupS
 
 impl Scene {
     fn send_spans(&mut self, layers: Vec<NodeLayer>, spans: Vec<GroupSpan>) {
-        let _ = self.sender.send_list(LayerList { layers, spans });
+        let _ = self.sender.send_list(LayerList {
+            layers,
+            spans,
+            generation: 0,
+        });
     }
 
     /// Span passes, acquires and failures so far.

@@ -129,6 +129,16 @@ impl CompositorPort {
         self.layers.pending()
     }
 
+    /// The generation of the last list sent (ADR-0250 decision 8).
+    pub(crate) fn generation(&self) -> u64 {
+        self.layers.generation()
+    }
+
+    /// When the node took its newest list: generation, tick time, all linked.
+    pub(crate) fn taken(&self) -> (u64, Timestamp, bool) {
+        self.layers.taken()
+    }
+
     /// The node is gone.
     pub(crate) fn is_closed(&self) -> bool {
         self.layers.is_closed()

@@ -775,8 +775,13 @@ impl Host {
                 self.recording.limit_policy = files.limit_policy();
                 self.settings_changed();
             }
-            Command::SetPictures { main, vertical } => {
+            Command::SetPictures {
+                main,
+                vertical,
+                grid,
+            } => {
                 self.set_main_pictures(main);
+                self.set_scene_grid(grid);
                 // Turning the picture off cannot leave anything to report: the node
                 // goes with the next update at the latest.
                 if let Err(why) = self.set_vertical_picture(vertical)

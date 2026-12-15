@@ -161,6 +161,9 @@ impl StudioUi {
             alpha_unsupported: list.stinger_alpha_unsupported,
         };
         self.load_filters_once();
+        // A removed scene's remembered picture goes with it (ADR-0251 decision 7).
+        self.scene_pictures
+            .retain(|id| list.scenes.iter().any(|s| s.id.get() == id));
         let data = self.scene_rows(&list);
         set_rows(&self.scenes, data);
         self.hold_scenes = list

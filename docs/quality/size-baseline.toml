@@ -4,15 +4,15 @@
 # increase the owner approved goes to size-exceptions.toml with `--except`.
 
 [files]
-"crates/rbs-api/tests/json.rs" = 2380
-"crates/rbs-app/src/main.rs" = 4052
-"crates/rbs-app/src/studio_ui.rs" = 5321
+"crates/rbs-api/tests/json.rs" = 2181
+"crates/rbs-app/src/main.rs" = 3998
+"crates/rbs-app/src/studio_ui.rs" = 5265
 "crates/rbs-record/tests/all/studio.rs" = 3091
 "crates/rbs-scene/tests/binder.rs" = 2473
 "crates/rbs-scene/tests/collection.rs" = 2577
 
 [functions]
-"crates/rbs-api/tests/json.rs::every_result_and_event_type_round_trips" = 326
+"crates/rbs-api/tests/json.rs::every_result_and_event_type_round_trips" = 286
 "crates/rbs-app/examples/audio_graph.rs::main" = 248
 "crates/rbs-app/examples/remote_preview.rs::run" = 313
 "crates/rbs-app/examples/transition_cost.rs::main" = 203

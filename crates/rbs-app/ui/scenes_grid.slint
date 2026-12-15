@@ -1,0 +1,504 @@
+// The Scenes panel's grid view (ADR-0251): every scene as a large tile with its last
+// picture, or its layout sketch until it has been shown once, and the same marks and
+// buttons as its row in the list. The panel's `more` and right-click menus switch
+// between List and Grid; the tile size is a slider (Tile size…) or Ctrl/Cmd+wheel.
+import { Theme, Tokens } from "tokens.slint";
+import { FocusRing, Icon, IconButton, MenuArea, PopoverCard, PopoverLayer, RingFocus, ScrollArea, Slider, TextField } from "components.slint";
+import { CommandMenu } from "context_menu.slint";
+import { SceneData, Studio, Sections, IconName, Icons, Overlays } from "base/types.slint";
+import { Outputs } from "base/outputs.slint";
+
+// A small mark on the picture: the neutral Program pill in studio mode, or the live
+// wording with its dot (the row's words, U7: never colour alone).
+component TileMark inherits Rectangle {
+    in property <string> text;
+    in property <bool> live-dot;
+    height: Tokens.type-caption-line;
+    width: lay.preferred-width;
+    border-radius: self.height / 2;
+    background: Theme.surface-overlay;
+    lay := HorizontalLayout {
+        padding-left: Tokens.space-2;
+        padding-right: Tokens.space-2;
+        spacing: Tokens.space-1 / 2;
+        if root.live-dot: VerticalLayout {
+            alignment: center;
+            Icon { name: IconName.dot; ink: Theme.state-live; }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text-secondary;
+            font-size: Tokens.type-caption-size;
+            font-weight: Tokens.type-label-weight;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+// The row's three buttons (Make inactive, Actions, Remove), shown on hover; an inactive
+// scene keeps its power button shown, as the row does.
+component TileButtons inherits HorizontalLayout {
+    in property <SceneData> data;
+    in property <bool> hovered;
+    in property <bool> can-remove;
+    // Actions: where its button is, in window coordinates, and its size.
+    callback more-asked(Point, length, length);
+    callback remove-asked();
+    IconButton {
+        icon: IconName.power;
+        name: root.data.active ? @tr("Make {} inactive", root.data.name) : @tr("Make {} active", root.data.name);
+        tooltip: root.data.active ? @tr("Make inactive: Next, Previous and the number keys skip it") : @tr("Make active");
+        clicked => { Studio.set-scene-active(root.data.id, !root.data.active); }
+    }
+    if root.hovered: IconButton {
+        icon: IconName.more;
+        name: @tr("Actions for {}", root.data.name);
+        clicked => { root.more-asked({ x: self.absolute-position.x, y: self.absolute-position.y }, self.width, self.height); }
+    }
+    if root.hovered && root.can-remove: IconButton {
+        icon: IconName.close;
+        name: @tr("Remove scene {}", root.data.name);
+        clicked => { root.remove-asked(); }
+    }
+}
+
+// One scene as a tile: its picture (or sketch) in the canvas's shape, then its number
+// and name. A click does what a row click does; a double-click renames, or puts the
+// scene on air when "Double-click puts on air" is on. Arrow keys move in two directions.
+component SceneTileView inherits Rectangle {
+    in property <SceneData> data;
+    in property <int> index;
+    in property <int> cols;
+    in property <int> count;
+    in property <bool> can-remove;
+    in property <int> live-state;
+    // The picture's height for its width (the canvas's shape).
+    in property <float> aspect;
+    // Focus handed to the tile at `focus-to`; `focus-serial` changes on each hand-over.
+    in property <int> focus-to: -1;
+    in property <int> focus-serial;
+    callback focus-asked(int /* index */);
+    // Remove was confirmed: the grid is made again, so the tile's focus is about to go.
+    callback leaving();
+    // Ctrl/Cmd+wheel over a tile: the grid changes the tile size.
+    callback zoom(float /* delta-y */);
+    property <bool> studio: Studio.studio-mode;
+    property <bool> marked: studio ? data.preview : data.live;
+    property <bool> editing;
+    property <bool> confirm;
+    property <length> pic-w: root.width - 2 * Tokens.space-1;
+    property <length> pic-h: root.pic-w * root.aspect;
+    // The buttons sit on the picture where it is at least twice as wide as the group,
+    // otherwise on the name line (ADR-0251 decision 8).
+    property <bool> on-picture: root.pic-w >= 2 * 3 * Tokens.size-control-sm;
+    property <bool> buttons: (touch.has-hover || !data.active) && !root.editing && !root.confirm;
+    property <color> ink: data.active ? Theme.text-primary : Theme.text-disabled;
+    changed focus-serial => { if root.focus-to == root.index { focus.focus(); } }
+    property <int> confirm-asked: Studio.confirm-scene-asked;
+    changed confirm-asked => { root.take-scene-confirm(); }
+    property <int> rename-asked: Studio.rename-scene-asked;
+    changed rename-asked => { root.take-rename(); }
+    property <int> transition-asked: Studio.transition-scene-asked;
+    changed transition-asked => { root.take-transition(); }
+    init => { root.take-scene-confirm(); root.take-rename(); root.take-transition(); }
+    function take-scene-confirm() {
+        if Studio.confirming-scene == data.id {
+            root.confirm = true;
+            Studio.confirming-scene = -1;
+            focus.focus();
+        }
+    }
+    function take-rename() {
+        if Studio.renaming-scene == data.id { root.editing = true; Studio.renaming-scene = -1; }
+    }
+    // Opens the scene's transition card under the tile (ADR-0135), as the row does.
+    function take-transition() {
+        if Studio.transition-scene == data.id {
+            Studio.transition-scene = -1;
+            Overlays.scene-transition-id = data.id;
+            Overlays.scene-transition-name = data.name;
+            Overlays.scene-transition-kind = data.transition-kind;
+            Overlays.scene-transition-ms = data.transition-ms;
+            Overlays.scene-transition-x = root.absolute-position.x;
+            Overlays.scene-transition-y = root.absolute-position.y;
+            Overlays.scene-transition-w = root.width;
+            Overlays.scene-transition-h = root.height;
+            Overlays.scene-transition-open = true;
+        }
+    }
+    // What a click does: the row's (an inactive scene cannot go on air, ADR-0195).
+    function activate() {
+        if data.active || root.studio { Studio.switch-scene(data.id); }
+    }
+    function open-more(at: Point, w: length, h: length) {
+        menu.open-from({
+            x: at.x - menu.absolute-position.x,
+            y: at.y - menu.absolute-position.y + h,
+        }, w, h);
+    }
+    height: root.pic-h + Tokens.size-control-md + 2 * Tokens.space-1;
+    clip: true;
+    border-radius: Tokens.radius-md;
+    background: root.marked ? Theme.accent-subtle : touch.has-hover ? Theme.surface-overlay : transparent;
+    border-width: root.marked ? Tokens.size-scene-tile-mark : Tokens.size-border;
+    border-color: root.marked ? Theme.accent : Theme.border-subtle;
+    accessible-role: list-item;
+    accessible-label: @tr("{}{}{}{}{}{}", data.name,
+        !data.active ? @tr(", inactive") : "",
+        data.own-levels ? @tr(", own levels") : "",
+        root.studio && data.preview ? @tr(", in preview") : "",
+        !data.live ? ""
+        : root.live-state == 0 ? (root.studio ? @tr(", program") : @tr(", shown"))
+        : root.live-state == 2 ? @tr(", on air and recording")
+        : @tr(", on air"),
+        data.has-picture ? "" : @tr(", not shown yet"));
+    accessible-description: root.studio
+        ? @tr("Return puts it in preview, F2 renames it, Delete asks before removing it, the Menu key or Shift+F10 opens its menu")
+        : @tr("Return puts it on air, F2 renames it, Delete asks before removing it, the Menu key or Shift+F10 opens its menu");
+    accessible-item-selectable: true;
+    accessible-item-selected: root.marked;
+    accessible-action-default => { root.activate(); }
+    forward-focus: focus;
+    menu := CommandMenu {
+        context: "scene";
+        target: "scene=" + data.id;
+    }
+    focus := RingFocus {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if root.confirm && e.text == Key.Escape { root.confirm = false; return accept; }
+            if root.confirm && (e.text == Key.Return || e.text == Key.Delete || e.text == Key.Backspace) {
+                root.leaving();
+                Studio.remove-scene(data.id);
+                return accept;
+            }
+            if root.confirm { return reject; }
+            if e.text == Key.Return || e.text == " " { root.activate(); return accept; }
+            if e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift) {
+                menu.open({ x: Tokens.space-2, y: root.height });
+                return accept;
+            }
+            if e.text == Key.F2 { root.editing = true; return accept; }
+            if (e.text == Key.Delete || e.text == Key.Backspace) && root.can-remove { root.confirm = true; return accept; }
+            if e.text == Key.LeftArrow && root.index > 0 { root.focus-asked(root.index - 1); return accept; }
+            if e.text == Key.RightArrow && root.index + 1 < root.count { root.focus-asked(root.index + 1); return accept; }
+            if e.text == Key.UpArrow && root.index >= root.cols { root.focus-asked(root.index - root.cols); return accept; }
+            if e.text == Key.DownArrow && root.index + root.cols < root.count { root.focus-asked(root.index + root.cols); return accept; }
+            reject
+        }
+    }
+    touch := MenuArea {
+        enabled: !root.confirm;
+        clicked => { focus.focus-pointer(); root.activate(); }
+        double-clicked => {
+            // Off: rename, the list's double-click. On: on air at once (vMix's way),
+            // in studio mode by the transition from the preview the click just set.
+            if Sections.scenes-double-click-air && (data.active || root.studio) {
+                if root.studio { Studio.transition(); }
+            } else {
+                root.editing = true;
+            }
+        }
+        menu-at(x, y) => {
+            focus.focus-pointer();
+            menu.open({ x: x, y: y });
+        }
+        scroll-event(e) => {
+            if e.modifiers.control {
+                root.zoom(e.delta-y / 1px);
+                return accept;
+            }
+            reject
+        }
+    }
+    pic := Rectangle {
+        x: Tokens.space-1;
+        y: Tokens.space-1;
+        width: root.pic-w;
+        height: root.pic-h;
+        border-radius: Tokens.radius-sm;
+        clip: true;
+        background: Theme.preview-ground;
+        if data.has-picture: Image {
+            width: parent.width;
+            height: parent.height;
+            source: data.picture;
+            image-fit: contain;
+            accessible-role: none;
+        }
+        // Never shown yet: the layout sketch, each picture item's box with its icon.
+        if !data.has-picture: Rectangle {
+            for b in data.sketch: Rectangle {
+                x: parent.width * b.x;
+                y: parent.height * b.y;
+                width: parent.width * b.w;
+                height: parent.height * b.h;
+                border-width: Tokens.size-scene-tile-sketch-line;
+                border-color: Theme.preview-frame;
+                border-radius: Tokens.radius-sm;
+                if self.width > Tokens.size-icon-box && self.height > Tokens.size-icon-box: Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: Icons.named(b.icon);
+                    ink: Theme.text-disabled;
+                }
+            }
+        }
+        // The marks, top left: Program (studio mode, idle), or the live wording.
+        HorizontalLayout {
+            x: Tokens.space-1;
+            y: Tokens.space-1;
+            height: Tokens.type-caption-line;
+            spacing: Tokens.space-1;
+            alignment: start;
+            if root.studio && data.live && root.live-state == 0: TileMark { text: @tr("Program"); }
+            if data.live && root.live-state != 0: TileMark {
+                live-dot: true;
+                text: root.live-state == 1 ? @tr("Live")
+                    : root.live-state == 2 ? (Outputs.rec-button-audio ? @tr("REC audio") : @tr("REC"))
+                    : Outputs.rec-button-audio ? @tr("Live · REC audio") : @tr("Live · REC");
+            }
+        }
+        // The buttons on a plate, so they read over any picture.
+        if root.buttons && root.on-picture: Rectangle {
+            x: parent.width - self.width - Tokens.space-1;
+            y: Tokens.space-1;
+            width: plate-buttons.preferred-width;
+            height: plate-buttons.preferred-height;
+            border-radius: Tokens.radius-sm;
+            background: Theme.surface-raised;
+            plate-buttons := TileButtons {
+                data: root.data;
+                hovered: touch.has-hover;
+                can-remove: root.can-remove;
+                more-asked(at, w, h) => { root.open-more(at, w, h); }
+                remove-asked => { focus.focus-pointer(); root.confirm = true; }
+            }
+        }
+    }
+    // The name line: number, name, own levels, and the buttons on a small tile.
+    HorizontalLayout {
+        x: 2 * Tokens.space-1;
+        y: pic.y + pic.height;
+        width: parent.width - 4 * Tokens.space-1;
+        height: Tokens.size-control-md;
+        spacing: Tokens.space-2;
+        Text {
+            text: data.number;
+            color: Theme.text-secondary;
+            font-size: Tokens.type-caption-size;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.editing: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            TextField {
+                label: @tr("Name of the scene {}", data.name);
+                text: data.name;
+                init => { self.focus(); self.select-all-to-end(); }
+                accepted(t) => {
+                    root.editing = false;
+                    if t != data.name { Studio.rename-scene(data.id, t); }
+                }
+            }
+        }
+        if !root.editing: Text {
+            horizontal-stretch: 1;
+            text: data.name;
+            color: root.ink;
+            font-size: Tokens.type-body-size;
+            font-weight: root.marked ? Tokens.type-title-weight : Tokens.type-body-weight;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if !root.editing && data.own-levels: VerticalLayout {
+            alignment: center;
+            Icon { name: IconName.sliders; ink: Theme.text-secondary; }
+        }
+        // Where it fits: a small tile keeps the name (the words stay in the accessible name).
+        if !root.editing && !data.has-picture && root.on-picture && !root.buttons: Text {
+            text: @tr("Not shown yet");
+            color: Theme.text-secondary;
+            font-size: Tokens.type-caption-size;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if root.buttons && !root.on-picture: VerticalLayout {
+            alignment: center;
+            TileButtons {
+                data: root.data;
+                hovered: touch.has-hover;
+                can-remove: root.can-remove;
+                more-asked(at, w, h) => { root.open-more(at, w, h); }
+                remove-asked => { focus.focus-pointer(); root.confirm = true; }
+            }
+        }
+    }
+    // Remove asked in place, as the row asks it: the question, a danger button, Cancel.
+    if root.confirm: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: Tokens.radius-md;
+        border-width: Tokens.size-border;
+        border-color: Theme.accent;
+        background: Theme.surface-overlay;
+        VerticalLayout {
+            padding: Tokens.space-2;
+            spacing: Tokens.space-1;
+            alignment: center;
+            Text {
+                text: @tr("Remove {}?", data.name);
+                color: Theme.text-primary;
+                font-size: Tokens.type-caption-size;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: Tokens.space-1;
+                IconButton {
+                    kind: "danger";
+                    name: @tr("Remove scene {}", data.name);
+                    clicked => {
+                        root.leaving();
+                        Studio.remove-scene(data.id);
+                    }
+                }
+                IconButton {
+                    icon: IconName.close;
+                    name: @tr("Cancel");
+                    clicked => { root.confirm = false; }
+                }
+            }
+        }
+    }
+    FocusRing { show: focus.ring; radius: Tokens.radius-md; }
+}
+
+// The grid of tiles: as many columns of at least the tile size as fit, each tile
+// stretched to share the row; the order and filter are the list's.
+export component ScenesGrid inherits Rectangle {
+    in property <int> live-state;
+    // The panel's menu, for a right-click on the empty space.
+    callback menu-at(length, length);
+    // Takes the focus from a tile that is made again.
+    callback leaving();
+    property <length> pad: Tokens.space-2;
+    property <length> gap: Tokens.space-2;
+    property <length> tile: clamp(Sections.scenes-tile, Tokens.size-scene-tile-min, Tokens.size-scene-tile-max);
+    // The scroll bar sits in the trailing padding, as in the list.
+    property <length> room: self.width - flick.bar-room - root.pad - max(0px, root.pad - flick.bar-room);
+    property <int> cols: max(1, floor((root.room + root.gap) / (root.tile + root.gap)));
+    property <length> tw: (root.room - (root.cols - 1) * root.gap) / root.cols;
+    property <float> canvas-w: Studio.canvas-sizes.length < 4 ? 0 : Studio.canvas-sizes[0];
+    property <float> canvas-h: Studio.canvas-sizes.length < 4 ? 0 : Studio.canvas-sizes[1];
+    // The canvas's shape; 16:9 until the canvas is known.
+    property <float> aspect: root.canvas-w > 0 && root.canvas-h > 0 ? root.canvas-h / root.canvas-w : 9 / 16;
+    property <length> th: (root.tw - 2 * Tokens.space-1) * root.aspect + Tokens.size-control-md + 2 * Tokens.space-1;
+    property <int> rows: ceil(Studio.scenes.length / root.cols);
+    property <int> focus-to: -1;
+    property <int> focus-serial;
+    // One wheel notch is `space.4`, clamped to the tokens (ADR-0251 decision 1).
+    function zoom(dy: float) {
+        if dy == 0 { return; }
+        Sections.set-scenes-tile(round(clamp(root.tile + (dy > 0 ? 1 : -1) * Tokens.space-4,
+            Tokens.size-scene-tile-min, Tokens.size-scene-tile-max) / 1px));
+    }
+    flick := ScrollArea {
+        width: parent.width;
+        height: parent.height;
+        content-height: max(root.rows * (root.th + root.gap) - root.gap + 2 * root.pad, self.height);
+        drag-pan: false;
+        // Under the tiles: the empty space opens the panel's menu; Ctrl+wheel resizes.
+        MenuArea {
+            width: parent.width;
+            height: max(flick.content-height, flick.view-height);
+            menu-at(x, y) => {
+                root.menu-at(self.absolute-position.x - root.absolute-position.x + x,
+                    self.absolute-position.y - root.absolute-position.y + y);
+            }
+            scroll-event(e) => {
+                if e.modifiers.control { root.zoom(e.delta-y / 1px); return accept; }
+                reject
+            }
+        }
+        for sc[i] in Studio.scenes: SceneTileView {
+            x: root.pad + mod(i, root.cols) * (root.tw + root.gap);
+            y: root.pad + floor(i / root.cols) * (root.th + root.gap);
+            width: root.tw;
+            data: sc;
+            index: i;
+            cols: root.cols;
+            count: Studio.scenes.length;
+            aspect: root.aspect;
+            can-remove: Studio.scenes.length > 1;
+            live-state: root.live-state;
+            focus-to: root.focus-to;
+            focus-serial: root.focus-serial;
+            focus-asked(to) => { root.focus-to = to; root.focus-serial += 1; }
+            leaving => { root.leaving(); }
+            zoom(dy) => { root.zoom(dy); }
+        }
+    }
+}
+
+// The Tile size popover (`ui.scenes.tile_size`): a slider over the grid, at its top
+// right. Escape or a click outside closes it.
+export component TileSizePopover inherits PopoverLayer {
+    callback closed();
+    dismissed => { root.closed(); }
+    property <length> span: Tokens.size-scene-tile-max - Tokens.size-scene-tile-min;
+    property <length> tile: clamp(Sections.scenes-tile, Tokens.size-scene-tile-min, Tokens.size-scene-tile-max);
+    card := PopoverCard {
+        width: min(Tokens.size-menu-sm + Tokens.space-8, root.width - 2 * Tokens.space-1);
+        height: body.preferred-height;
+        x: root.width - self.width - Tokens.space-1;
+        y: Tokens.space-1;
+        accessible-role: groupbox;
+        accessible-label: @tr("Tile size");
+        init => { size-slider.focus(); }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape { root.closed(); return accept; }
+                reject
+            }
+        }
+        body := VerticalLayout {
+            padding: Tokens.space-3;
+            spacing: Tokens.space-2;
+            HorizontalLayout {
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Tile size");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-label-size;
+                    font-weight: Tokens.type-label-weight;
+                }
+                Text {
+                    text: @tr("{} px", round(root.tile / 1px));
+                    color: Theme.text-secondary;
+                    font-size: Tokens.type-label-size;
+                }
+            }
+            Text {
+                text: @tr("Ctrl+wheel (Cmd+wheel on a Mac) over the grid also changes it.");
+                color: Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                wrap: word-wrap;
+            }
+            size-slider := Slider {
+                label: @tr("Tile size");
+                value: (root.tile - Tokens.size-scene-tile-min) / root.span;
+                value-text: @tr("{} px", round(root.tile / 1px));
+                step: Tokens.space-4 / root.span;
+                moved(v) => {
+                    Sections.set-scenes-tile(round((Tokens.size-scene-tile-min + clamp(v, 0, 1) * root.span) / 1px));
+                }
+            }
+        }
+    }
+}

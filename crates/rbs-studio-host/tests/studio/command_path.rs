@@ -283,10 +283,12 @@ fn window_only_views_and_previews_change_no_studio_state() {
         Command::SetPictures {
             main: true,
             vertical: true,
+            grid: true,
         },
         Command::SetPictures {
             main: false,
             vertical: false,
+            grid: false,
         },
         Command::PreviewFilter { filter, values },
         Command::RestoreFilter(filter),

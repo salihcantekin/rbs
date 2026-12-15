@@ -151,6 +151,22 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
             app.studio.set_item_show_for(item, show_for_ms);
         }
     );
+    on!(
+        sources.on_set_item_show_style,
+        |app,
+         item: i32,
+         ik: i32,
+         ims: i32,
+         idir: i32,
+         iease: i32,
+         ok: i32,
+         oms: i32,
+         odir: i32,
+         oease: i32| {
+            app.studio
+                .set_item_show_style(item, [ik, ims, idir, iease], [ok, oms, odir, oease]);
+        }
+    );
     on!(sources.on_show_item, |app, item: i32| {
         app.studio.show_item(item);
     });

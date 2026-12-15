@@ -176,6 +176,21 @@ fn install_outputs(g: &Outputs<'_>, ctx: &Ctx) {
     on!(on_set_hold_sound, |app, i: i32| {
         app.studio.set_hold_sound(i);
     });
+    on!(on_set_stream_delay, |app, on: bool| {
+        app.studio.set_stream_delay(on);
+    });
+    on!(on_set_stream_delay_secs, |app, secs: f32| {
+        app.studio.set_stream_delay_secs(secs);
+    });
+    on!(on_set_safe_target, |app, i: i32| {
+        app.studio.set_safe_target(i);
+    });
+    on!(on_set_safe_scene, |app, i: i32| {
+        app.studio.set_safe_scene(i);
+    });
+    on!(on_safe_step, |app| {
+        app.studio.safe_step();
+    });
     on!(on_set_reconnect, |app, on: bool| {
         app.studio.set_reconnect(on);
     });

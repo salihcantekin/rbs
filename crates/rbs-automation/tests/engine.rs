@@ -813,3 +813,42 @@ fn a_rule_refuses_a_cooldown_or_priority_out_of_range() {
     r.priority = MIN_PRIORITY - 1;
     assert_eq!(r.check_shape(), Err(RuleError::PriorityOutOfRange));
 }
+
+/// The main stream's state with a delay in `delay_state` (protocol 1.152).
+fn delayed_stream(delay_state: &str) -> Event {
+    ev(json!({"topic": "stream.state", "seq": 1, "data": {
+        "state": "live", "protocol": "rtmp", "connected": true, "connects": 1,
+        "reconnect_attempts": 0, "video_encoder": "VT", "audio_encoder": null,
+        "delay_ms": 10_000, "delay_state": delay_state,
+    }}))
+}
+
+#[test]
+fn a_cut_to_the_live_safe_scene_holds_scene_switching_rules() {
+    let mut on_record = on_stream_start(1, 2);
+    on_record.trigger = trigger("state", json!({"event": "recording_started"}));
+    let mut rig = Rig::new(vec![on_record]);
+    rig.event(delayed_stream("full"));
+    // Undelayed after a scene cut (ADR-0250 decision 8): the rule waits.
+    rig.event(delayed_stream("undelayed"));
+    assert_eq!(
+        rig.event(record(true)),
+        vec![Output::Skipped(1, Skip::SafeScene)]
+    );
+    rig.event(record(false));
+    // Restore delay ends the hold.
+    rig.event(delayed_stream("rebuilding"));
+    let out = rig.event(record(true));
+    assert_eq!(requests(&out).len(), 1);
+    rig.input(Input::Done {
+        run: run_of(&out),
+        result: Ok(()),
+    });
+    rig.event(record(false));
+
+    // A scene switch by the user ends it too (then the manual hold runs its time).
+    rig.event(delayed_stream("undelayed"));
+    rig.event(scenes(3));
+    rig.advance(Duration::from_secs(10));
+    assert_eq!(requests(&rig.event(record(true))).len(), 1);
+}

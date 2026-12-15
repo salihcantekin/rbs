@@ -18,7 +18,10 @@ use crate::layout::{Axis, Edge, MAX_DEPTH, Node, RailAt, Rect, ShapeError, Tabs}
 use crate::panel::PanelId;
 
 mod full_height;
+mod scenes_view;
 mod spots;
+
+pub use scenes_view::{SCENE_TILE_DEFAULT, SCENE_TILE_MAX, SCENE_TILE_MIN, ScenesView};
 
 /// The workspace file format this crate writes. Format 1 files are read and
 /// migrated in memory ([`Workspace::from_toml`]).
