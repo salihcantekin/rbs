@@ -395,3 +395,34 @@ fn a_failed_open_takes_the_turned_on_flag() {
     // A retry after the back-off must not find the old edge.
     assert!(!rig.turned_on.load(Ordering::Acquire));
 }
+
+/// Composite cost at 1080p: the settings change every tick, so every tick draws the
+/// whole picture again with the same picture and matte (no upload). Run on main and on
+/// a change to compare (hot path, rule 12); the number includes the tick overhead, which
+/// is the same on both.
+#[test]
+#[ignore = "slow: a 1080p GPU timing for hot-path measurements, run by hand"]
+fn slow_composite_1080p_tick_time() {
+    let Some(ctx) = gpu() else { return };
+    let mut rig = Rig::new(ctx, [512, 288]);
+    rig.set_input(Picture::solid(1920, 1080, [0.25, 0.5, 0.125, 1.0]));
+    assert!(rig.until_output());
+    let mut times = Vec::new();
+    for n in 0..240 {
+        let threshold = if n % 2 == 0 { 0.35 } else { 0.36 };
+        rig.set_values(&[("threshold", rbs_params::Value::Number(threshold))]);
+        let start = std::time::Instant::now();
+        rig.tick();
+        rig.ctx.wait_idle().unwrap();
+        if n >= 40 {
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+    times.sort_by(f64::total_cmp);
+    let mean = times.iter().sum::<f64>() / times.len() as f64;
+    println!(
+        "composite 1080p tick: mean {mean:.3} ms, median {:.3}, p95 {:.3}",
+        times[times.len() / 2],
+        times[times.len() * 95 / 100]
+    );
+}
