@@ -1962,9 +1962,17 @@ mod configuration_tests {
             let churn: Vec<_> = (0..64)
                 .map(|i| CGColor::new_generic_gray(f64::from(i) / 64.0, 1.0))
                 .collect();
-            // SAFETY: `SCStreamConfiguration` conforms to NSCopying; `copy` returns
-            // an owned object (the `copy` method family).
-            let copy: Retained<SCStreamConfiguration> = unsafe { msg_send![&*stream_config, copy] };
+            // `SCStreamConfiguration` conforms to NSCopying from macOS 13; on macOS 12
+            // `copy` aborts with an unrecognized `copyWithZone:` (macOS 12.7.6, #16), so
+            // there the configuration itself must keep the colour.
+            let copy: Retained<SCStreamConfiguration> =
+                if stream_config.respondsToSelector(objc2::sel!(copyWithZone:)) {
+                    // SAFETY: the object implements `copyWithZone:`; `copy` returns an
+                    // owned object (the `copy` method family).
+                    unsafe { msg_send![&*stream_config, copy] }
+                } else {
+                    stream_config.clone()
+                };
             // SAFETY: the copy keeps its colour, as `SCStream` init relies on.
             let background = unsafe { copy.backgroundColor() };
             assert_eq!(CGColor::alpha(Some(&*background)), 0.0);
