@@ -90,4 +90,23 @@ mod tests {
             rbs_api::request::SettingsPatch::default()
         );
     }
+
+    /// The Source settings window has its own globals: its Show the cursor row locks
+    /// only if that window is told too (owner's Mac test, 2026-12-15).
+    #[test]
+    fn the_source_settings_window_learns_that_the_track_is_on() {
+        use crate::ui::{GlobalsOf, Outputs, SourceSettingsWindow};
+        use slint::ComponentHandle;
+
+        i_slint_backend_testing::init_no_event_loop();
+        let (mut ui, d) = crate::studio_ui::tests::ui("cursor-lock");
+        let w = SourceSettingsWindow::new().unwrap();
+        ui.cursor_track.enabled = true;
+        ui.push_source_settings(&w.globals());
+        assert!(w.global::<Outputs>().get_rec_cursor_on());
+        ui.cursor_track.enabled = false;
+        ui.push_source_settings(&w.globals());
+        assert!(!w.global::<Outputs>().get_rec_cursor_on());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

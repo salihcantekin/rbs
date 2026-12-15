@@ -3864,19 +3864,19 @@ impl StudioUi {
         data
     }
 
-    /// The Page fields of the Source settings window's source (a browser source),
-    /// for that window's `Studio` global.
+    /// The Source settings window's own globals: its source's Page fields, and the
+    /// cursor track that locks Show the cursor (ADR-0249).
     pub fn push_source_settings(&self, g: &Globals<'_>) {
         let id = self.source_settings.row_data(0).map_or(-1, |s| s.id);
         g.sources.set_browser_props(self.browser_data(id));
+        g.outputs.set_rec_cursor_on(self.cursor_track.enabled);
     }
 
     fn patch_browser(&mut self, id: i32, patch: text_props::Patch) {
-        if patch.is_empty() || !self.browser_rows.contains_key(&id) {
-            return;
+        if !patch.is_empty() && self.browser_rows.contains_key(&id) {
+            self.deleted.clear();
+            self.send_settings(id, patch, ui_gesture(0));
         }
-        self.deleted.clear();
-        self.send_settings(id, patch, ui_gesture(0));
     }
 
     /// A text setting of the Page tab (`url`, `css`, `script`).
