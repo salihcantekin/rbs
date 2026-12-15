@@ -15,7 +15,7 @@ Forces:
 - **Static pictures are almost free.** The program (and in studio mode the preview) is already composed. One small picture of it, taken once when a scene is shown, costs one GPU scale pass and one small readback, the same mechanism `screenshot.take` uses (`Studio::add_program_grab`, protocol 1.120). A Slint `Image` shows it, so no native layer is needed.
 - **A scene never shown has no picture.** Its layout is known without rendering: every item's box and kind are in the scene model.
 - **Existing UI rules.** This changes existing UI (rule 16): proposal and dark screenshots first, owner approval before merge. Native-layer drawing must follow the Slint host's visibility (rule 13).
-- **Lean and beyond parity (rule 17).** OBS has no scene grid; its multiview is a separate fixed projector that composes every scene live, all the time it is open. RBS can do better with remembered pictures that cost nothing per frame, plus an opt-in live mode.
+- **Lean and beyond parity (rule 17).** OBS has no scene grid; its multiview is a separate fixed projector that composes every scene live, all the time it is open. RBS can do better with remembered pictures that cost nothing per frame.
 
 ## Decision
 
@@ -32,38 +32,41 @@ Forces:
    - when a scene becomes the program (in studio mode: the program or the preview), after its transition has ended and a fixed number of composed frames has passed (counted in ticks, so a source that starts slowly is in the picture; no wall-clock wait, rule 14),
    - after an edit to a shown scene's items (box, visibility, filters, order), at most once per settle period after the last edit, never per frame.
    The grab is the `screenshot.take` grab behind the program or preview compositor, with a GPU scale pass to the stored size (480 px wide at the canvas aspect) before its one readback, removed again when taken. While no Grid view is open, nothing is grabbed, scaled or kept in GPU memory; switching scenes does no extra work.
-7. **Where pictures are kept.** In memory as Slint images for the open collection, and on disk as a cache: one PNG per scene in a per-collection folder under the user data cache (exact path in the user-data spec), written on a worker thread, deleted with the scene or the collection. A cache file is disposable: missing, unreadable or of another size means the sketch is shown until the scene is shown again. It is not part of the scene document, has no format version and is never synced or exported.
-8. **Interaction (same as a row).** Click, Return or Space does what clicking the row does (puts the scene on air; in studio mode, into preview). Double-click and F2 rename in place on the name line. Delete and Backspace ask first, on the name line, with the same trash and close icons. Hover or focus shows the row's buttons (power for active/inactive, more) on a `surface.raised` plate at the picture's top right; an inactive tile keeps its power button shown and is dimmed with a new scrim token over the picture plus `text.disabled` for the name. Arrow keys move the focus between tiles in two dimensions; the Menu key and Shift+F10 open the scene menu. A tile can be dragged onto another and takes its place, with an `accent` bar along the target tile's leading edge.
+7. **Where pictures are kept.** In memory only, as Slint images for the open collection; dropped with the scene, on a collection switch and at quit. After a restart every tile shows its sketch until its scene is shown once. Pictures are not part of the scene document and are never written to disk in this ADR (a disk cache is a possible later step, see Alternatives).
+8. **Interaction (same as a row).** Click, Return or Space does what clicking the row does (puts the scene on air; in studio mode, into preview). Double-click and F2 rename in place on the name line. Delete and Backspace ask first, on the name line, with the same trash and close icons. Arrow keys move the focus between tiles in two dimensions; the Menu key, Shift+F10 and a right-click open the scene menu, which holds every command of the row menu (Move up and Move down included). Drag to reorder is not offered in the grid in this ADR; it stays in List view.
+   **The row's buttons stay usable in every tile size (owner, 2026-12-15).** On hover or focus a tile shows the same buttons the row shows on hover (power for active/inactive, more, remove), and an inactive tile keeps its power button shown, as the row does. Where they go depends on the room:
+   - **Large enough** (the picture is at least twice as wide as the button group): on a `surface.raised` plate at the picture's top right, so they read over any picture.
+   - **Too small** for that: on the name line, where they take the place of the caption ("Not shown yet", "Inactive") and the name elides, exactly as on a row; nothing covers the picture.
+   The choice is made from the tile's own width, not from the S/M/L setting, so a narrow docked panel and a wide floating one both work. An inactive tile is dimmed with a new scrim token over the picture plus `text.disabled` for the name.
 9. **No control API change.** The view is window state; a remembered picture is not offered to API clients in this ADR (a later `scene.thumbnail` for control surfaces such as Stream Deck may build on decision 7).
 
-### B. Live pictures (a Settings option, off by default)
+### B. Live pictures: parked
 
-10. **The option.** Settings gets **Live scene pictures** (Toggle, off) with a frame rate (1, 5 or 10 fps, default 5) and a hint that names the cost in words: "Every scene in the grid is drawn all the time. Cameras and captures used only in other scenes start running." While off, decision A applies alone and decision B creates nothing (no node, no texture, no layer, no thread).
-11. **How live tiles are drawn.** While the option is on and a Grid view is visible, one multiview compositor draws each visible tile's scene at tile size into one atlas texture at the chosen rate; the program and preview tiles copy the existing compositors' output instead of composing the scene again. The atlas is shown as one native layer (Core Animation on macOS, DirectComposition on Windows, ADR-0034/0036) over the grid, clipped to the grid's visible area. Tiles scrolled out of view are not drawn. At most 16 tiles are live; the rest stay static.
-12. **Visibility and activity.** The layer follows its Slint host's visibility, not only its position and clip: a closed or collapsed panel, another tab in the stack, a minimised window or a scrolled-away tile removes it, and the multiview compositor leaves the graph (ADR-0223), with a test that folds the panel around it (rule 13). The scenes a live grid shows count as shown for source activity (ADR-0152), so their sources open; when the grid closes they return to standby by the existing rule.
-13. **Hot path.** The multiview compositor runs on the render thread (a [hot path](../architecture/hot-paths.md)): its change needs before/after measurements (idle with the option off must equal main), the `hot-path-review` checklist and a human maintainer's approval (rule 12). Linux has no preview layer, so the option is not offered there; static pictures work on every platform ([platform parity](../platform-parity.md)).
+The need check with the owner (2026-12-15) moved live pictures out of this ADR. Only one note is kept for a later ADR: a live tile mode must cost nothing while off (P13), must open the devices of other scenes only with a warning, would be drawn through one native layer that follows its Slint host's visibility (rule 13), and is a hot-path change (rule 12).
 
-### C. Order of work
+### C. Scope of this ADR
 
-Phase 1 is decision A (grid, sketch, remembered pictures, cache). Phase 2 is decision B and starts only after phase 1 is approved on a device.
+Decision A only: the grid, the layout sketch, remembered pictures in memory, and the row's buttons on tiles.
 
 ## Consequences
 
-- The Scenes panel becomes a usable multiview at no per-frame cost: the operator sees every scene's last picture; only the opt-in live mode spends GPU and opens devices.
+- The Scenes panel becomes a usable multiview at no per-frame cost: the operator sees every scene's last picture, large. Pictures are lost at quit; the sketch covers the gap until each scene is shown once.
 - A remembered picture can be stale (a camera framed differently since); it is refreshed whenever the scene is shown or edited. This is stated in the glossary entry.
-- Code: `rbs-app` (`studio.slint` Scenes panel, `ScenesGrid` and `SceneTile` built from library components; command registry entry), `rbs-studio-host` (a `scene_pictures` module next to `screenshot.rs`: grab, scale, cache, an `Update` carrying the picture), `rbs-record` (a scaled grab variant of `add_program_grab`, and one for the preview compositor), the workspace layout format (view per panel). Phase 2 adds a multiview node in `rbs-nodes` and the native layer in the shell adapters.
+- Code: `rbs-app` (`studio.slint` Scenes panel, `ScenesGrid` and `SceneTile` built from library components; command registry entry), `rbs-studio-host` (a `scene_pictures` module next to `screenshot.rs`: grab, scale, an `Update` carrying the picture), `rbs-record` (a scaled grab variant of `add_program_grab`, and one for the preview compositor), the workspace layout format (view per panel).
 - New tokens: `size.scene-tile.sm`, `.md`, `.lg`, `size.scene-tile.mark`, `size.scene-tile.sketch-line`, and a dim scrim colour for inactive tiles, in `tokens.toml` and every built-in theme (rule 15).
-- Specs updated with the implementation: studio-panels (Grid view), panel-model (view per panel), user-data (cache folder), settings (phase 2 option), glossary (Grid view, remembered picture, layout sketch), hot-paths (phase 2).
-- Tests: columns from width; tile order and filter equal the list; marks for shown, program, preview and live states; sketch boxes from a scene's items; no grab while no Grid view is open and none when switching scenes in List view; one grab per show and a settled grab after edits (tick-driven, `TestClock`); cache round trip and a bad cache file falling back to the sketch; scene and collection deletion removing files; keyboard navigation in two dimensions. Phase 2: no node or layer while off; layer hidden when the panel folds, tabs away or minimises.
+- Specs updated with the implementation: studio-panels (Grid view), panel-model (view per panel), glossary (Grid view, remembered picture, layout sketch).
+- Tests: columns from width; tile order and filter equal the list; marks for shown, program, preview and live states; sketch boxes from a scene's items; no grab while no Grid view is open and none when switching scenes in List view; one grab per show and a settled grab after edits (tick-driven, `TestClock`); pictures dropped on scene removal and collection switch; the button group on the picture or on the name line by tile width (both sides of the threshold); every row-menu command reachable from a tile; keyboard navigation in two dimensions.
 - Dark-theme screenshots for the owner before merge (rule 16); the proposal shots are in the PR.
 
 ## Alternatives considered
 
 - **A separate Multiview window or projector (as OBS).** A second place to manage scenes, and OBS's version composes every scene live the whole time; the owner asked for a view of the existing panel instead.
-- **Live pictures by default.** Opens every device of every scene and composes them all; breaks P13.
+- **Live pictures by default.** Opens every device of every scene and composes them all; breaks P13. Parked as an opt-in for later (part B).
+- **A disk cache of pictures (first draft).** Tiles would have pictures right after a restart, but it adds files, a deletion lifecycle and a user-data entry before anyone has asked for it; cut in the need check (owner, 2026-12-15) and can be added later without changing this design.
+- **Drag to reorder in the grid (first draft).** Cut from v1 to keep it small; reordering stays in List view and in the tile menu.
 - **Rendering a hidden scene once, off screen, to make its picture.** Would open its sources (cameras switch on, captures prompt) just for a thumbnail; the sketch gives the layout without that.
-- **Grabbing pictures in List view too, so the grid is ready.** A small cost, but work for a feature the user is not using (P13); the disk cache covers most of the gap.
-- **Pictures in the scene document.** Large binary data in a text document, in undo and in every export; they are a cache.
+- **Grabbing pictures in List view too, so the grid is ready.** A small cost, but work for a feature the user is not using (P13); the sketch covers the gap until each scene is shown.
+- **Pictures in the scene document.** Large binary data in a text document, in undo and in every export; they are disposable view data.
 - **Red and green program and preview frames, as hardware switchers.** Clear at a glance, but the studio panels decided against a screen full of the live colour (U12, studio-panels "Scenes"); kept calm, same as the rows.
 
 ## Review
