@@ -1,6 +1,6 @@
 # ADR-0256: Blur decodes its input once and works at quarter size for a large radius
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-15
 - Deciders: Salih (owner)
 - Supersedes: [ADR-0224](0224-three-filter-passes-and-a-half-size-blur.md) in part: decision 1's "`MAX_PASSES` is 3" (now 4; its other rules stand), decision 2 (the blur's passes) and decision 3's memory figures for the blur. Decision 4 (hot-path sign-off) applies to this change too
@@ -58,4 +58,4 @@ The review suggested sampling through an `Rgba8UnormSrgb` view so the sampler de
 ## Review
 
 - Independent AI session, 2026-12-15, on this ADR and the code: accept with changes. (1) A working-size change gave back the full-size output ring too (16.6 MB re-allocated per crossing at 1080p): now only changed intermediates are given back, decision 4 reworded. (2) The test's sizes were all multiples of 4: 102x62 added. (3) The spec shows `FilterType::target` with its default body and notes the exhaustive-match break of `Scale::Quarter`. (4) A misleading `StaleTexture` error for a pass without a target replaced. The maths (sigma compensation, tap counts, premultiplied alpha) checked. All applied.
-- Owner, 2026-12-15, on the decision card in the project thread: the RTX 4090 small-radius cost (+10 %, about 33 µs) is accepted ("Kabul, böyle kalsın"). ADR approval: pending.
+- Owner, 2026-12-15, on the decision card in the project thread: the RTX 4090 small-radius cost (+10 %, about 33 µs) is accepted ("Kabul, böyle kalsın"). ADR approval: Salih, 2026-12-15, on the decision card in the project thread ("Evet, kabul ve merge").

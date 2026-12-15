@@ -240,7 +240,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0221](0221-source-type-registry-and-type-ids-in-the-control-api.md) | Source type registry, type ids in the control API, and transitions that survive a missing kind | Accepted |
 | [0222](0222-platform-shell-adapters.md) | Platform shell adapters, so `rbs-app` has no unsafe code | Accepted |
 | [0223](0223-the-picture-rests-while-no-window-shows-it.md) | The picture rests while no window shows it | Accepted |
-| [0224](0224-three-filter-passes-and-a-half-size-blur.md) | Three filter passes and a half-size blur | Accepted |
+| [0224](0224-three-filter-passes-and-a-half-size-blur.md) | Three filter passes and a half-size blur | Accepted; superseded in part by ADR-0256 |
 | [0225](0225-tinted-default-look.md) | The tinted default look | Accepted |
 | [0226](0226-small-view-touches.md) | Small view touches: projector window sizes, preview view guides and a clearer status bar | Proposed |
 | [0227](0227-sample-scenes-and-profiles-in-the-package.md) | Sample scene collections and output profiles in the package | Proposed |
@@ -268,4 +268,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted |
 | [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
-| [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Proposed |
+| [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Accepted |
