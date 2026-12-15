@@ -32,7 +32,16 @@ The review suggested sampling through an `Rgba8UnormSrgb` view so the sampler de
   | 32 (half) | 40.4 M, 25.4 M | 28.5 M, 0.52 M |
   | 64 (quarter) | 51.8 M, 32.7 M (cut kernel) | 9.1 M, 0.52 M (full kernel) |
 
-  Device numbers (`cargo bench -p rbs-filters --bench filters`, `blur/frame` and the new `blur/frame_large_srgb`, main against the branch, Mac and SC-PC) come before the merge (decision 4 of ADR-0224, P15).
+  Device numbers (`cargo bench -p rbs-filters --bench filters -- 'blur/'`, main 1dede006 with the branch's bench file against the branch, 2026-12-15):
+
+  | Bench | Mac M4 Pro | RTX 4090 | AMD iGPU |
+  | --- | --- | --- | --- |
+  | blur/frame (radius 8 and 32) | 621 to 437 µs, -31 % | 216 to 249 µs, +10 % | 3.49 to 1.78 ms, -49 % |
+  | blur/frame_large_srgb (56 and 64, sRGB) | 1.044 ms to 333 µs, -68 % | 272 to 260 µs, -5 % | 8.49 to 1.02 ms, -88 % |
+  | blur/record_submit | not significant | not significant | 87 to 114 µs, +30 % |
+  | blur/unchanged_input | 119 to 132 ns, +11 % | +2.5 % | +5.4 % |
+
+  On the RTX 4090 the shaders are not the bottleneck at a small radius, so the fourth pass costs about 33 µs a frame; the owner accepted that for the gains on slower GPUs. unchanged_input lost a per-tick plan comparison after the Mac run; one more pool touch for the fourth target stays.
 - **Memory.** At half size the node holds three half-size `Rgba16Float` intermediates instead of two: +4.1 MB at 1080p, +16.6 MB at 4K (a 1080p blur node about 45.6 MB instead of 41.5 MB). At quarter size it holds three quarter-size ones (3.1 MB at 1080p) instead of two half-size ones (8.3 MB). Every other filter node pays one more fixed per-pass slot (about 300 bytes).
 - **Look.** Half size: the same as ADR-0224 inside the picture, up to filter precision. Quarter size: within 1.5 % of the ADR-0224 blur at radius 40 in the pixel comparison test when the picture is a multiple of 4 on both sides; otherwise within 3 % (mean 0.8 %), because the working texels then sit about 3.9 input pixels apart. A model of both against a true linear-light Gaussian puts the new blur closer to it in that case (mean difference 0.007 against the reference's 0.011). No longer cut above 41.
 - **Tests.** Golden `blur_looks_the_same_as_the_reference_blur` keeps the ADR-0224 blur as a test-only filter type (`tests/reference/blur_taps.wgsl`) and compares both on an 8-bit sRGB picture with hard edges, a disc and half-transparent pixels, at radii 0 to 40 and three sizes (96x64, 100x60, and 102x62, which is not a multiple of 4, so the working sizes round up). `blur_switching_working_size_keeps_the_output_and_its_memory` crosses the threshold 20 times. Unit tests: the working size per radius, no cut kernel over the whole range, continuous spread at the switch, steps along x then y. The conformance, allocation and memory suites run blur as a four-pass type.
@@ -49,4 +58,4 @@ The review suggested sampling through an `Rgba8UnormSrgb` view so the sampler de
 ## Review
 
 - Independent AI session, 2026-12-15, on this ADR and the code: accept with changes. (1) A working-size change gave back the full-size output ring too (16.6 MB re-allocated per crossing at 1080p): now only changed intermediates are given back, decision 4 reworded. (2) The test's sizes were all multiples of 4: 102x62 added. (3) The spec shows `FilterType::target` with its default body and notes the exhaustive-match break of `Scale::Quarter`. (4) A misleading `StaleTexture` error for a pass without a target replaced. The maths (sigma compensation, tap counts, premultiplied alpha) checked. All applied.
-- Owner approval: pending, with the device numbers.
+- Owner, 2026-12-15, on the decision card in the project thread: the RTX 4090 small-radius cost (+10 %, about 33 µs) is accepted ("Kabul, böyle kalsın"). ADR approval: pending.
