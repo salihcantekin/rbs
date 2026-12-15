@@ -137,6 +137,20 @@ fn size_of_target(desc: Option<TextureDesc>) -> [u32; 2] {
     desc.map_or([0, 0], |d| [d.width, d.height])
 }
 
+/// Gives back the intermediates of `old` that `new` does not use (a type's working size
+/// changed, the input size did not): one free texture per changed pass. The outputs
+/// and unchanged intermediates stay. Does not allocate.
+fn give_back_changed(pool: &mut TexturePool, old: &Plan, new: &Plan) {
+    let last = old.iter().flatten().count().saturating_sub(1);
+    for (i, (was, now)) in old.iter().zip(new).enumerate().take(last) {
+        if let Some(desc) = was
+            && was != now
+        {
+            pool.forget(desc, 1);
+        }
+    }
+}
+
 /// Gives back the textures this node kept for `plan`: the output it published last
 /// (dropped when its readers let go), its free spare outputs and its intermediates
 /// (ADR-0062 decisions 5 and 7). Does not allocate.
@@ -412,13 +426,17 @@ impl Node<GpuRuntime> for FilterNode {
             _ => targets_of(&*self.ty, &values, size),
         };
         if self.warmed != Some(plan) {
-            // A new size or working size: `render` acquires textures of it below,
-            // which the pool creates on this frame only (ADR-0062 decision 5). The old
-            // ones are given back now, so a window being resized costs one size's
-            // worth of memory, not one per size it passed through.
+            // A new size: `render` acquires textures of it below, which the pool
+            // creates on this frame only (ADR-0062 decision 5). The old size's
+            // textures are given back now, so a window being resized costs one size's
+            // worth of memory, not one per size it passed through. A new working size
+            // alone (the same input size) gives back only the intermediates that
+            // changed; the outputs stay.
             let resized = self.warmed.map(|p| size_of_target(p[last])) != Some(size);
-            if let Some(old) = self.warmed {
-                give_back(&mut local.pool, &old, self.last_output.take());
+            match self.warmed {
+                Some(old) if !resized => give_back_changed(&mut local.pool, &old, &plan),
+                Some(old) => give_back(&mut local.pool, &old, self.last_output.take()),
+                None => {}
             }
             self.warmed = Some(plan);
             if resized {
@@ -596,7 +614,9 @@ fn render(
     targets: &mut [Option<TextureId>; MAX_PASSES],
 ) -> Result<(), GpuError> {
     for (slot, desc) in targets.iter_mut().zip(plan).take(passes.len()) {
-        let desc = desc.as_ref().ok_or(GpuError::StaleTexture(input))?;
+        let desc = desc.as_ref().ok_or(GpuError::Unsupported(
+            "filter pass without a planned target",
+        ))?;
         *slot = Some(pool.acquire(gpu, desc)?);
     }
     let mut encoder = gpu

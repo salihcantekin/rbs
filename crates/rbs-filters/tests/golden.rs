@@ -293,7 +293,8 @@ fn blur_looks_the_same_as_the_reference_blur() {
     // averaging and the coarser upsample add a little.
     let Some(ctx) = common::gpu() else { return };
     let reference: Arc<dyn FilterType> = Arc::new(ReferenceBlur);
-    for (w, h) in [(96, 64), (100, 60)] {
+    // 102x62 is not a multiple of 4 (nor of 2 at half size): rounded-up working sizes.
+    for (w, h) in [(96, 64), (100, 60), (102, 62)] {
         for (radius, max_tol, mean_tol) in [
             (0.0, 4e-3, 1e-3),
             (2.0, 4e-3, 1e-3),
@@ -324,8 +325,8 @@ fn blur_looks_the_same_as_the_reference_blur() {
 
 #[test]
 fn blur_switching_working_size_keeps_the_output_and_its_memory() {
-    // Moving the radius across 40 changes the working size: the node gives the old
-    // intermediates back like a resize and keeps drawing (ADR-0256 decision 4).
+    // Moving the radius across 40 changes the working size: the node gives back only
+    // the old intermediates, keeps its outputs and keeps drawing (ADR-0256 decision 4).
     let Some(ctx) = common::gpu() else { return };
     let size = [96, 64];
     let small = values(BLUR, &[("radius", Value::Number(8.0))]);
@@ -348,8 +349,8 @@ fn blur_switching_working_size_keeps_the_output_and_its_memory() {
     }
     // The node's own size never changed, so no resize is counted.
     assert_eq!(rig.chain[0].1.resizes(), resizes);
-    // At most the old output still held by a reader and one working size's textures.
-    assert!(most <= steady + 4, "steady {steady}, most {most}");
+    // The outputs stay; at most one working size's intermediates are new.
+    assert!(most <= steady + 3, "steady {steady}, most {most}");
 }
 
 #[test]
