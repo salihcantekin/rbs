@@ -33,6 +33,7 @@ mod replay;
 mod return_tap;
 mod scroll;
 mod scroll_live;
+mod show_motion;
 mod slideshow_source;
 mod studio;
 mod sync_measure;

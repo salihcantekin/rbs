@@ -138,15 +138,21 @@ impl Host {
         Ok(true)
     }
 
-    /// Shows a hidden item until `now + show_for_ms` (ADR-0105). Live: no undo, and
-    /// `visible` is not written. `Ok(false)` when the item is already visible or has
-    /// no duration. Unknown items are `Err`.
+    /// Shows a hidden item until `now + show_for_ms` with its Appear (ADR-0105,
+    /// ADR-0252); a second press on a shown cue plays its Disappear now (decision 13).
+    /// Live: no undo, and `visible` is not written. `Ok(false)` when the item is
+    /// already visible or has no duration. Unknown items are `Err`.
     pub(super) fn show_item(&mut self, item: ItemId) -> Result<bool, Refusal> {
         let (_, found) = self
             .collection
             .item(item)
             .ok_or_else(|| Refusal::NotFound(Message::attribute_there_item(item.get())))?;
-        Ok(self.studio.show_cue(item, found.visible, found.show_for_ms))
+        Ok(self.studio.show_cue_styled(
+            item,
+            found.visible,
+            found.show_for_ms,
+            found.show_style.as_ref(),
+        ))
     }
 
     /// The name of what an item places.

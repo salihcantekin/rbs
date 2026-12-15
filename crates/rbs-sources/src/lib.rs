@@ -36,6 +36,7 @@ pub mod permissions;
 mod registry;
 pub mod schema;
 pub mod scroll;
+pub mod show_motion;
 pub mod slideshow;
 pub mod slideshow_files;
 pub mod still;

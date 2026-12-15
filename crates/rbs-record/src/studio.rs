@@ -123,6 +123,7 @@ mod picture_views;
 mod pictures;
 mod pointer;
 mod reconcile;
+mod show_motion;
 use pointer::FilterInstance;
 mod rehearse;
 mod replay;
@@ -152,6 +153,7 @@ pub use monitor::MonitorState;
 pub use pause::{PauseRefused, PauseState, SharedPause};
 pub use replay::ReplaySettings;
 pub use settings::{ExtraCanvas, OutputSettings, StudioSettings};
+use show_motion::with_show_motions;
 pub use stinger::{STINGER_WAIT, StingerFacts};
 pub use sync_measure::{
     MEASURE_CLAPS, MEASURE_WINDOW, SyncMeasureFailure, SyncMeasureRefused, SyncMeasureResult,
@@ -866,6 +868,8 @@ pub struct Studio {
     /// Boxes on screen before the latest program-scene change, so a source that is in
     /// both scenes moves instead of jumping. Empty once `max_duration` has passed.
     glide: Option<Glide>,
+    /// Running Appear and Disappear motions (ADR-0252). Empty while nothing moves.
+    motions: show_motion::ShowMotions,
     /// The update now running shows the same picture under another program scene id
     /// ([`Studio::update_same_picture`]): no program change is noted.
     same_picture: bool,
@@ -1303,16 +1307,24 @@ impl Studio {
     fn send_program_layers(&mut self, plan: &rbs_graph::description::SchedulePlan) {
         self.keep_scroll_runs();
         let now = self.engine.clock().now();
+        self.retire_show_motions(now);
         let program = self.bound.clone();
+        let main_size = self.motion_canvas(self.settings.canvas);
         let main = match self.transition_layers(self.settings.canvas, plan, &program) {
             Some(layers) => layers,
-            None => paint_layers(
+            None => with_show_motions(
+                paint_layers(
+                    &self.bound,
+                    plan,
+                    self.glide.as_ref(),
+                    now,
+                    self.settings.canvas,
+                    (&self.scroll_runs, &self.group_runs),
+                ),
                 &self.bound,
-                plan,
-                self.glide.as_ref(),
+                &self.motions,
+                main_size,
                 now,
-                self.settings.canvas,
-                (&self.scroll_runs, &self.group_runs),
             ),
         };
         let views: Vec<(CanvasId, BoundCompositor)> = self
@@ -1325,20 +1337,30 @@ impl Studio {
         for (canvas, bound) in views {
             let layers = match self.transition_layers(canvas, plan, &bound) {
                 Some(layers) => layers,
-                None => paint_layers(
+                None => with_show_motions(
+                    paint_layers(
+                        &bound,
+                        plan,
+                        self.glide.as_ref(),
+                        now,
+                        canvas,
+                        (&self.scroll_runs, &self.group_runs),
+                    ),
                     &bound,
-                    plan,
-                    self.glide.as_ref(),
+                    &self.motions,
+                    self.motion_canvas(canvas),
                     now,
-                    canvas,
-                    (&self.scroll_runs, &self.group_runs),
                 ),
             };
             extras.push((canvas, layers));
         }
         self.layers.send_list(main, &self.gpu);
         let runs = (&self.scroll_runs, &self.group_runs);
-        let list = |b: &BoundCompositor| group_scroll::node_list(b, plan, runs.0, runs.1);
+        let motions = &self.motions;
+        let list = |b: &BoundCompositor| {
+            let list = group_scroll::node_list(b, plan, runs.0, runs.1);
+            with_show_motions(list, b, motions, main_size, now)
+        };
         if let Some(preview) = &mut self.scene_preview {
             preview.layers.send_list(list(&preview.bound), &self.gpu);
         }
@@ -1369,7 +1391,7 @@ impl Studio {
         let followed = with_followers(collection, &mut next_follow);
         let collection = &followed;
         // A new program or preview scene ends a rehearsal at once (ADR-0135 decision 13).
-        let old_layers = self.layer_snapshot();
+        let mut old_layers = self.layer_snapshot();
         // The same picture under another id: the "old" program is the new one, so no
         // change is noted (`update_same_picture`).
         let was = if self.same_picture {
@@ -1404,10 +1426,12 @@ impl Studio {
         self.canvases.last_follow = next_follow;
         self.end_rehearsal_for(collection);
         self.check_hold_scenes_in(collection);
+        self.end_show_motions_on_scene_change(collection, old_main, &old_extra, &mut old_layers);
         let effective = self.effective_transition(collection);
         self.note_transitions(collection, &effective, old_main, &old_extra, &old_layers);
         self.drop_gone_stinger(collection);
         self.manual_take = false;
+        self.note_eye_changes(collection);
         let report = self.sync_cued(collection).map_err(RecordError::Bind)?;
         // A canvas that cannot be attached leaves the studio as it was, but the sync
         // already ran: the update goes on so the sources it created get their entries,
@@ -1860,6 +1884,7 @@ impl Studio {
     ) -> Result<BindReport, rbs_scene::binder::BindError> {
         self.cues
             .retain(|id| collection.item(id).is_some_and(|(_, item)| !item.visible));
+        self.sync_show_motions();
         let hold = self.hold_requests();
         let outgoing = self.outgoing_scenes();
         if self.cues.is_empty()

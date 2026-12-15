@@ -129,8 +129,6 @@ pub(super) fn family(command: &C) -> Family {
         | C::ItemSetVisible(..)
         | C::ItemSetLocked(..)
         | C::ItemSetShowFor(..)
-        | C::ItemSetShowStyle(..)
-        | C::ItemShow(..)
         | C::ItemFlip(..)
         | C::ItemRotate(..)
         | C::ItemFit(..)
@@ -140,6 +138,7 @@ pub(super) fn family(command: &C) -> Family {
         | C::ItemAlignItems(..)
         | C::ItemDistribute(..)
         | C::ItemSetCrop(..) => Family::Item,
+        C::ItemSetShowStyle(..) | C::ItemShow(..) => Family::Item,
         C::ItemSetStyle(..)
         | C::ItemSetScroll(..)
         | C::ItemScrollPause(..)
