@@ -200,7 +200,14 @@ impl State {
             let Some(bound) = self.sources.get_mut(&source.id) else {
                 continue;
             };
-            let present: BTreeSet<FilterId> = source.filters.iter().map(|f| f.id).collect();
+            // A resting filter is bound like a removed one (ADR-0207 decision 2).
+            let resting = &self.resting_types;
+            let present: BTreeSet<FilterId> = source
+                .filters
+                .iter()
+                .filter(|f| !resting.contains(&f.type_id))
+                .map(|f| f.id)
+                .collect();
             let removed: Vec<FilterId> = bound
                 .filters
                 .keys()
@@ -218,6 +225,9 @@ impl State {
             // enabled): its chain is an audio chain in the source's partition.
             let is_audio = bound.source.pins.output.is_none();
             for filter in &source.filters {
+                if !present.contains(&filter.id) {
+                    continue;
+                }
                 if let Some(b) = bound.filters.get(&filter.id) {
                     let now = filter.effective_settings();
                     if bound.filter_settings.get(&filter.id) != Some(&*now) {

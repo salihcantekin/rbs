@@ -392,6 +392,7 @@ impl Host {
             .ok_or_else(|| Refusal::Failed(Message::canvas_canvas_gone()))?;
         let mut settings = StudioSettings::new(self.canvas);
         settings.group_ids = self.group_ids.clone();
+        settings.resting_filter_types = self.studio_resting_types();
         let preview = self
             .preview_surfaces
             .map(|_| preview_desc(canvas.size, canvas.frame_rate));

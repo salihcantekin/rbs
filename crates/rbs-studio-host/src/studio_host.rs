@@ -155,6 +155,8 @@ mod command_path;
 mod control_loop;
 mod cues;
 #[cfg(test)]
+mod echo_rest_tests;
+#[cfg(test)]
 mod generation_tests;
 #[allow(dead_code)] // Group Scroll runtime routing is not implemented.
 mod group_properties;
@@ -1055,6 +1057,9 @@ impl Host {
                 .map(|s| s.id)
                 .collect(),
         );
+        // Echo cancellation runs only while a guest return plays here (ADR-0207).
+        let resting = self.studio_resting_types();
+        self.studio.set_resting_filter_types(resting);
         let same = same_picture(self.program.ran_program, program);
         let updated = if same {
             self.studio

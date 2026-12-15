@@ -296,6 +296,8 @@ pub(super) fn studio_settings(
     settings.media_pause_release = media_pause_release;
     // The branch rests until the window or a client reads levels (ADR-0169 decision 8).
     settings.audio_awake = false;
+    // No guest return plays before the host exists: echo cancellation rests (ADR-0207).
+    settings.resting_filter_types = super::guest_return::resting_filter_types(false);
     settings
 }
 

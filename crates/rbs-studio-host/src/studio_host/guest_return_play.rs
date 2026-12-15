@@ -339,6 +339,19 @@ impl Playback {
     }
 }
 
+#[cfg(test)]
+impl Playback {
+    /// A playback with no thread, for host tests that only need one to exist.
+    pub(super) fn idle_for_test() -> Self {
+        Self {
+            stop: Arc::new(AtomicBool::new(false)),
+            thread: None,
+            stats: Arc::new(PlayStats::default()),
+            pictures: PictureTee::new(),
+        }
+    }
+}
+
 impl Drop for Playback {
     fn drop(&mut self) {
         self.stop();

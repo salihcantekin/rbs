@@ -1,6 +1,6 @@
 # Echo canceller port
 
-- Status: Accepted with ADR-0207 (2026-11-29); port and one adapter implemented (stage 0). The filter (`rbs-audio-filters` `echo`) is written but not yet in the catalogue or the graph.
+- Status: Accepted with ADR-0207 (2026-11-29); port, one adapter and the filter implemented. The filter is registered hidden (found by id, not listed) and is added to the microphones when the guest says it is not on headphones; it is bound only while a return plays (see "When it runs").
 - Owner crates: `rbs-aec` (port, no dependencies), `rbs-aec-sonora` (adapter).
 - Decisions: [ADR-0207](../adr/0207-echo-cancellation-for-the-guest-return.md), [ADR-0206](../adr/0206-guest-return-feed.md) decision 8.
 
@@ -29,8 +29,16 @@ An echo canceller takes the microphone signal and the signal that was played (th
 
 ## The filter (`rbs-audio-filters::echo`)
 
-- Type `org.rbs.audio-filter.echo-cancel`, one setting `reference` (a number naming a registered reference). Not in the built-in catalogue until the return playback exists (ADR-0206 stage 3), so nothing in the graph changes today.
+- Type `org.rbs.audio-filter.echo-cancel`, one setting `reference` (a number naming a registered reference). Registered hidden: found by id, not listed in the filter menu.
 - The reference is a lock-free ring of mono samples: the playback calls `register_reference(id)` and pushes what it gave the output device with `ReferenceProducer::push` (no allocation, no lock); the filter reads one 10 ms block per microphone block, silence when none is queued, and skips reference older than 8 blocks. The registry and the canceller factory (`install_canceller_factory`, set by the composition root) are touched only in `make`.
 - The channels of the graph are mixed to mono, cancelled, and written to every channel: it is for a microphone. 48 kHz graphs with a block that is a multiple of 480 frames only; other setups are refused by `make`.
 - Latency: the canceller's (`EchoCanceller::latency_samples`, 436 frames for the sonora adapter), reported through `AudioDsp::latency_frames`.
 - Measured (cloud Xeon 2.1 GHz, release, `cargo bench -p rbs-audio-filters --bench echo`): about 64 µs per 480-frame stereo block including the reference push, 0.64 % of one core. `process` allocates nothing (test). The existing filters and the node are untouched, so their numbers do not change.
+
+### When it runs (ADR-0207 decision 2)
+
+- `guest.host_feed.set` with `headphones: false` saves the filter on every audio input source that has none, one undo step (owner, 2026-12-01). It stays saved, enabled, between calls.
+- It is bound only while it has something to do: a return plays on this RBS (a playback exists for a live share) and nobody said headphones. Otherwise the studio host gives the studio the type in `Studio::set_resting_filter_types` (scene model spec, `SceneBinder::set_resting_filter_types`): the filter gets no node, is not in its source's chain and is never scheduled, so no canceller is made and nothing runs on silence (P13, rule 10).
+- The control thread decides (`Host::sync_echo_rest`, a bool compare per round; one studio update when the answer changes). The audio path checks nothing. A studio start or restart begins resting.
+- A change wakes or rests the filter by changing the microphone's chain tail: a 10 to 20 ms dip in that strip at call start and end (ADR-0082 decision 6).
+- Tests: `rbs-scene` `resting_filters.rs` (no node, not scheduled, rebound and retired again, still saved), `rbs-studio-host` `echo_rest_tests.rs` (a finished call, headphones and a restart leave no canceller node).

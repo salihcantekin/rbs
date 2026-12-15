@@ -514,6 +514,8 @@ pub(super) fn drive_timed(
         }
         host.sync_host_view(notify);
     }
+    // A return that started or stopped wakes or rests echo cancellation (ADR-0207).
+    host.sync_echo_rest(notify);
     // One wake for the soonest timed-show deadline. An empty cue map adds nothing (ADR-0105, P13).
     if host.studio.expire_cues(now) {
         host.apply(notify);

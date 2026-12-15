@@ -130,6 +130,7 @@ mod show_motion;
 use pointer::FilterInstance;
 mod rehearse;
 mod replay;
+mod resting;
 mod scroll;
 mod service;
 mod settings;

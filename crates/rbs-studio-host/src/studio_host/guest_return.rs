@@ -5,10 +5,11 @@
 //!
 //! Nothing exists while no return is on (P13): no tap, output or encoder.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rbs_core::media::CodecId;
+use rbs_graph::node::NodeTypeId;
 pub use rbs_peer::{MediaHandle, PeerReceiver, SessionId};
 use rbs_record::{
     AudioSettings, OutputId, OutputSettings, OwnChain, RecordError, ReturnSound, ReturnTap,
@@ -41,6 +42,16 @@ pub(super) fn return_picture_size(w: u32, h: u32) -> (u32, u32) {
         .min(1.0);
     let even = |v: u32| ((f64::from(v) * scale) as u32 / 2 * 2).max(2);
     (even(w), even(h))
+}
+
+/// The filter types the studio rests (ADR-0207 decision 2): the echo cancellation
+/// filter while it has nothing to do. Its filters stay saved on the microphones (owner,
+/// 2026-12-01) but get no node, so no canceller runs on silence between calls.
+pub(super) fn resting_filter_types(echo_wanted: bool) -> BTreeSet<NodeTypeId> {
+    if echo_wanted {
+        return BTreeSet::new();
+    }
+    BTreeSet::from([NodeTypeId::new(rbs_audio_filters::echo::ECHO_CANCEL)])
 }
 
 /// What the guest's RBS said it can do with a return (the check channel message).
@@ -236,9 +247,31 @@ pub(super) struct HostFeed {
     failed: std::collections::BTreeSet<u32>,
     /// The Host view window (ADR-0206 decision 9).
     pub(super) view: super::guest_return_view::HostView,
+    /// Whether the studio was last told to run echo cancellation
+    /// ([`Host::sync_echo_rest`]).
+    echo_applied: bool,
+}
+
+#[cfg(test)]
+impl HostFeed {
+    /// Host tests: a return of share `id` plays here (or stops, with `false`).
+    pub(super) fn set_playing_for_test(&mut self, id: u32, on: bool) {
+        if on {
+            self.playing
+                .insert(id, super::guest_return_play::Playback::idle_for_test());
+        } else {
+            self.playing.remove(&id);
+        }
+    }
 }
 
 impl HostFeed {
+    /// Whether echo cancellation has anything to do (ADR-0207 decision 2): a return
+    /// plays here and nobody said it plays on headphones. No return, no echo.
+    pub(super) fn echo_wanted(&self) -> bool {
+        !self.playing.is_empty() && self.headphones != Some(true)
+    }
+
     /// The first share whose return plays, and where its picture frames go.
     pub(super) fn playing_pictures(
         &self,
@@ -259,6 +292,7 @@ impl Default for HostFeed {
             playing: BTreeMap::new(),
             failed: std::collections::BTreeSet::new(),
             view: Default::default(),
+            echo_applied: false,
         }
     }
 }
@@ -811,6 +845,23 @@ impl Host {
         }
     }
 
+    /// The resting filter types for the next studio update or start, noted as given
+    /// (ADR-0207 decision 2).
+    pub(super) fn studio_resting_types(&mut self) -> BTreeSet<NodeTypeId> {
+        let wanted = self.guests.feed.echo_wanted();
+        self.guests.feed.echo_applied = wanted;
+        resting_filter_types(wanted)
+    }
+
+    /// Wakes or rests echo cancellation when a return starts or stops playing here, or
+    /// headphones are said: the control thread decides, once per change, never the audio
+    /// path (ADR-0207 decision 2, rule 10). A bool compare while nothing changes.
+    pub(super) fn sync_echo_rest(&mut self, notify: &dyn Fn(super::Update)) {
+        if self.guests.feed.echo_wanted() != self.guests.feed.echo_applied {
+            self.apply(notify);
+        }
+    }
+
     /// Ends every return (the studio restarts or ends).
     pub(super) fn end_returns(&mut self) {
         self.stop_host_view();
@@ -860,6 +911,26 @@ mod tests {
         f.headphones = Some(false);
         let c = f.caps();
         assert!(!c.headphones && c.echo_cancel);
+    }
+
+    #[test]
+    fn echo_cancellation_rests_unless_a_return_plays_on_speakers() {
+        let mut f = HostFeed::default();
+        let echo = NodeTypeId::new(rbs_audio_filters::echo::ECHO_CANCEL);
+        assert!(!f.echo_wanted(), "no return, no echo");
+        assert_eq!(
+            resting_filter_types(f.echo_wanted()),
+            BTreeSet::from([echo.clone()])
+        );
+        f.set_playing_for_test(1, true);
+        assert!(f.echo_wanted(), "a return plays, headphones not said");
+        assert!(resting_filter_types(f.echo_wanted()).is_empty());
+        f.headphones = Some(true);
+        assert!(!f.echo_wanted(), "on headphones nothing echoes");
+        f.headphones = Some(false);
+        assert!(f.echo_wanted());
+        f.set_playing_for_test(1, false);
+        assert!(!f.echo_wanted(), "the call ended");
     }
 
     #[test]
