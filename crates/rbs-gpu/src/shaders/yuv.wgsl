@@ -175,11 +175,19 @@ override box_n: i32 = 2;
 // taps clamp to the canvas edge; each axis's weights are divided by their sum, so a flat
 // field stays flat. A ratio of 1 or less on an axis (a letterbox whose picture is not
 // scaled) uses `r = 1`, plain Catmull-Rom, which returns a texel centre unchanged.
-// Outside the fitted picture the result is black. `r` comes from the pipeline's fit
-// constants and the canvas size, so every pixel of a frame runs the same loop bounds.
+// The footprint stops growing at `r = CUBIC_MAX_R`: at most 12 taps per axis for luma
+// (144 loads) and 15 for chroma (225 loads) at any ratio. Below the cap the loads per
+// frame are about 16 per canvas texel for luma plus about 6 for chroma, whatever the
+// ratio. The kernel's positive lobe (`2 * CUBIC_MAX_R` canvas texels wide) still spans
+// the pixel spacing up to a ratio of 6, so no texel is lost below that; larger
+// non-integer ratios filter less. Outside the fitted picture the result is black. `r` is
+// the same for every pixel of a frame (fit constants and canvas size); the tap range's
+// ends move by one tap between pixels.
+const CUBIC_MAX_R: f32 = 3.0;
+
 fn cubic_ratio() -> vec2<f32> {
     let dims = vec2<f32>(textureDimensions(canvas));
-    return max(dims / vec2<f32>(fit_w, fit_h), vec2<f32>(1.0));
+    return clamp(dims / vec2<f32>(fit_w, fit_h), vec2<f32>(1.0), vec2<f32>(CUBIC_MAX_R));
 }
 
 fn cubic_inside(p: vec2<f32>) -> bool {

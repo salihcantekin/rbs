@@ -610,17 +610,20 @@ fn catmull_at(src: &[[f32; 3]], sw: i32, sh: i32, fit: [f32; 4], p: [f32; 2]) ->
     acc
 }
 
+/// `CUBIC_MAX_R` in `yuv.wgsl`: the widened cubic's footprint stops growing here.
+const CUBIC_MAX_R: f32 = 3.0;
+
 /// Keys cubic widened by the downscale ratio (ADR-0257) in linear light at an output
 /// point, matching `fs_luma_cubic`: footprint `2r` on each side, taps clamped to the
-/// canvas edge, each axis's weights divided by their sum.
+/// canvas edge, each axis's weights divided by their sum, `r` capped at `CUBIC_MAX_R`.
 fn cubic_at(src: &[[f32; 3]], sw: i32, sh: i32, fit: [f32; 4], p: [f32; 2]) -> [f32; 3] {
     let uvx = (p[0] - fit[0]) / fit[2];
     let uvy = (p[1] - fit[1]) / fit[3];
     if uvx < 0.0 || uvy < 0.0 || uvx > 1.0 || uvy > 1.0 {
         return [0.0, 0.0, 0.0];
     }
-    let rx = (sw as f32 / fit[2]).max(1.0);
-    let ry = (sh as f32 / fit[3]).max(1.0);
+    let rx = (sw as f32 / fit[2]).clamp(1.0, CUBIC_MAX_R);
+    let ry = (sh as f32 / fit[3]).clamp(1.0, CUBIC_MAX_R);
     let cx = uvx * sw as f32 - 0.5;
     let cy = uvy * sh as f32 - 0.5;
     let taps = |c: f32, r: f32| (c - 2.0 * r).floor() as i32 + 1..=(c + 2.0 * r).ceil() as i32 - 1;
@@ -980,6 +983,20 @@ fn non_integer_downscale_keeps_every_thin_line() {
         spread(&bilinear_light) > 0.2,
         "bilinear reference should drop texels: {bilinear_light:?}"
     );
+
+    // Above the footprint cap (r = 4.5, a 4K canvas to 480p) the positive lobe still
+    // spans the pixel spacing, so a line at any position still reaches the output
+    // (at least about 0.13 of its light; bilinear loses some lines entirely here).
+    let (sw, dw) = (36i32, 8u32);
+    let fit = fit32(36, 8, 8, 2);
+    for line in 0..36 {
+        let mut src = vec![[0.0_f32; 3]; sw as usize];
+        src[line] = [1.0, 1.0, 1.0];
+        let light: f32 = (0..dw)
+            .map(|x| cubic_at(&src, sw, 1, fit, [x as f32 + 0.5, 0.5])[0])
+            .sum();
+        assert!(light > 0.1, "line {line} faded at r = 4.5: {light}");
+    }
 }
 
 #[test]
@@ -987,7 +1004,7 @@ fn widened_cubic_keeps_flat_fields_and_unscaled_texels() {
     // Each axis's weights sum to one, so a flat field stays exactly that colour at any
     // ratio, including ones whose taps reach past the canvas edge.
     let flat = vec![[0.25_f32, 0.5, 0.75]; 30 * 30];
-    for (dw, dh) in [(20u32, 20u32), (22, 22), (16, 16), (28, 28)] {
+    for (dw, dh) in [(20u32, 20u32), (22, 22), (16, 16), (28, 28), (7, 7), (4, 4)] {
         let fit = fit32(30, 30, dw, dh);
         for y in 0..dh {
             for x in 0..dw {
