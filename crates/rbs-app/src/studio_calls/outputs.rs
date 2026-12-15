@@ -75,13 +75,15 @@ fn install_outputs(g: &Outputs<'_>, ctx: &Ctx) {
     on!(on_bar_tick, |app,
                       elapsed: i32,
                       expire: i32,
-                      visible: i32,
+                      crowded: bool,
+                      stream_hidden: bool,
                       held: bool| {
         // The views update after every change (`Ctx::update`).
         app.studio.status_tick(
             elapsed.max(0) as u32,
             expire.max(0) as u32,
-            visible.max(0) as usize,
+            crowded,
+            stream_hidden,
             held,
         );
     });

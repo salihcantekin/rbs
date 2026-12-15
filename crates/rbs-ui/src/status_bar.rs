@@ -95,29 +95,30 @@ impl StatusItems {
         v
     }
 
-    /// Advances the expiry clocks by `elapsed_ms`. `visible` is how many of
-    /// [`ordered`](Self::ordered)'s first items the bar shows; with room for all of
-    /// them nothing expires, and a hidden item's clock does not run. `held` (hover,
-    /// focus or the popover open) stops all clocks. Returns the ids that expired.
+    /// Advances the expiry clocks by `elapsed_ms`. With `crowded` false (the bar has
+    /// room for everything) nothing expires. A hidden item (`hidden`: ids under the
+    /// "+N" pill) has no clock running, and `held` (hover, focus or the popover open)
+    /// stops all clocks. Returns the ids that expired.
     pub fn tick(
         &mut self,
         elapsed_ms: u32,
-        visible: usize,
+        crowded: bool,
+        hidden: &[&str],
         held: bool,
         expire_after_ms: u32,
     ) -> Vec<String> {
-        if held || visible >= self.entries.len() {
+        if held || !crowded {
             return Vec::new();
         }
-        let order: Vec<String> = self.ordered().iter().map(|i| i.id.clone()).collect();
         let mut expired = Vec::new();
-        for id in order.iter().take(visible) {
-            if let Some(e) = self.entries.iter_mut().find(|e| &e.item.id == id) {
-                if e.item.transient && e.item.class != Class::Error {
-                    e.seen_ms = e.seen_ms.saturating_add(elapsed_ms);
-                    if e.seen_ms >= expire_after_ms {
-                        expired.push(id.clone());
-                    }
+        for e in &mut self.entries {
+            if e.item.transient
+                && e.item.class != Class::Error
+                && !hidden.contains(&e.item.id.as_str())
+            {
+                e.seen_ms = e.seen_ms.saturating_add(elapsed_ms);
+                if e.seen_ms >= expire_after_ms {
+                    expired.push(e.item.id.clone());
                 }
             }
         }
@@ -185,31 +186,28 @@ mod tests {
     fn publishing_the_same_item_again_keeps_the_clock() {
         let mut s = StatusItems::new();
         s.publish(item("saved", Class::Info, true));
-        s.publish(item("x", Class::Control, false));
-        assert!(s.tick(9_000, 1, false, 10_000).is_empty());
+        assert!(s.tick(9_000, true, &[], false, 10_000).is_empty());
         s.publish(item("saved", Class::Info, true));
-        assert_eq!(s.tick(1_000, 1, false, 10_000), ["saved"]);
+        assert_eq!(s.tick(1_000, true, &[], false, 10_000), ["saved"]);
     }
 
     #[test]
     fn nothing_expires_while_all_fit_or_held() {
         let mut s = StatusItems::new();
         s.publish(item("saved", Class::Info, true));
-        assert!(s.tick(60_000, 1, false, 10_000).is_empty());
-        s.publish(item("x", Class::Control, false));
-        assert!(s.tick(60_000, 1, true, 10_000).is_empty());
+        assert!(s.tick(60_000, false, &[], false, 10_000).is_empty());
+        assert!(s.tick(60_000, true, &[], true, 10_000).is_empty());
     }
 
     #[test]
     fn expires_after_ten_seconds_visible_only() {
         let mut s = StatusItems::new();
-        s.publish(item("hidden", Class::Control, true));
+        s.publish(item("hidden", Class::Info, true));
         s.publish(item("saved", Class::Info, true));
-        // Order: saved (Info), hidden (Control); one visible.
-        assert!(s.tick(9_000, 1, false, 10_000).is_empty());
-        assert_eq!(s.tick(1_000, 1, false, 10_000), ["saved"]);
+        assert!(s.tick(9_000, true, &["hidden"], false, 10_000).is_empty());
+        assert_eq!(s.tick(1_000, true, &["hidden"], false, 10_000), ["saved"]);
         // The hidden one had no clock running.
-        assert!(s.tick(9_000, 1, false, 10_000).is_empty());
+        assert!(s.tick(9_000, true, &["hidden"], false, 10_000).is_empty());
     }
 
     #[test]

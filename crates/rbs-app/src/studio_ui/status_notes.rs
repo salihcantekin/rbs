@@ -75,14 +75,16 @@ impl StudioUi {
         &mut self,
         elapsed_ms: u32,
         expire_ms: u32,
-        visible: usize,
+        crowded: bool,
+        stream_hidden: bool,
         held: bool,
     ) -> bool {
         self.sync_status_notes();
+        let hidden: &[&str] = if stream_hidden { &[ST] } else { &[] };
         let gone = self
             .status
             .borrow_mut()
-            .tick(elapsed_ms, visible, held, expire_ms);
+            .tick(elapsed_ms, crowded, hidden, held, expire_ms);
         for id in &gone {
             match id.as_str() {
                 REC => self.set_note(String::new(), false),
@@ -112,20 +114,17 @@ fn item(id: &str, text: String, error: bool) -> Option<StatusItem> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
     fn saved_note_expires_only_while_the_bar_is_crowded() {
         let (mut ui, d) = super::super::tests::ui("status-note");
         ui.set_note("Saved a.mp4".into(), false);
-        // Room for every note: it stays.
-        assert!(!ui.status_tick(60_000, 10_000, 1, false));
+        // Room for everything: it stays.
+        assert!(!ui.status_tick(60_000, 10_000, false, false, false));
         assert_eq!(ui.rec_note, "Saved a.mp4");
-        // Crowded (one of two shown): after ten seconds seen it goes, at its source.
-        ui.set_note("Saved a.mp4".into(), false);
-        ui.st_note = "The stream ended before it reached the server.".into();
-        assert!(!ui.status_tick(9_000, 10_000, 1, false));
-        assert!(ui.status_tick(1_000, 10_000, 1, false));
+        // Crowded: after ten seconds seen it goes, at its source.
+        assert!(!ui.status_tick(9_000, 10_000, true, false, false));
+        assert!(ui.status_tick(1_000, 10_000, true, false, false));
         assert_eq!(ui.rec_note, "");
         let _ = std::fs::remove_dir_all(d);
     }
@@ -134,8 +133,7 @@ mod tests {
     fn an_error_note_never_expires() {
         let (mut ui, d) = super::super::tests::ui("status-error");
         ui.set_note("The recording did not start: disk full".into(), true);
-        ui.st_note = "x".into();
-        assert!(!ui.status_tick(600_000, 10_000, 1, false));
+        assert!(!ui.status_tick(600_000, 10_000, true, false, false));
         assert!(!ui.rec_note.is_empty());
         let _ = std::fs::remove_dir_all(d);
     }
