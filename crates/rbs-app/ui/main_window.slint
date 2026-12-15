@@ -2140,8 +2140,8 @@ component FrameBar inherits Rectangle {
     // the three window buttons at the row's right end). Sent when one moves.
     property <length> lead-end: lead.absolute-position.x + lead.width;
     property <length> end-start: end.absolute-position.x;
-    property <length> center-start: root.width >= Tokens.size-window-min-w ? center-bar.absolute-position.x : 0px;
-    property <length> center-end: root.width >= Tokens.size-window-min-w ? center-bar.absolute-position.x + center-bar.width : 0px;
+    property <length> center-start: root.pill-shown ? center-bar.absolute-position.x : 0px;
+    property <length> center-end: root.pill-shown ? center-bar.absolute-position.x + center-bar.width : 0px;
     property <length> max-x: root.absolute-position.x + root.width - 2 * Tokens.size-caption-w;
     function publish-regions() {
         if Shell.custom-caption {
@@ -2230,39 +2230,9 @@ component FrameBar inherits Rectangle {
                 accessible-label: @tr("Running as a second copy of RBS with its own settings folder");
             }
         }
-        // Left flexible drag space (moves the window; ADR-0071, ADR-0180).
-        Rectangle {
-            horizontal-stretch: 1;
-            min-width: Tokens.space-2;
-        }
-        // Centered VS Code-style command input pill: sits right above the floating
-        // Command Palette while leaving generous draggable space on both sides.
-        center-bar := VerticalLayout {
-            horizontal-stretch: 0;
-            alignment: center;
-            visible: root.width >= Tokens.size-window-min-w;
-            width: root.width >= Tokens.size-window-min-w ? Tokens.size-menu-md : 0px;
-            Rectangle {
-                width: parent.width;
-                height: Tokens.size-control-sm;
-                border-radius: Tokens.radius-md;
-                background: Theme.surface-sunken;
-                border-width: Tokens.size-border;
-                border-color: Theme.border-subtle;
-                Button {
-                    width: parent.width;
-                    height: parent.height;
-                    kind: "ghost";
-                    dense: true;
-                    lead: IconName.search;
-                    text: @tr("Search commands…");
-                    hint: AppMenus.search-shortcut;
-                    accessible-name: @tr("Open command palette");
-                    clicked => { root.open-command-palette(); }
-                }
-            }
-        }
-        // Right flexible drag space.
+        // The flexible drag space (moves the window; ADR-0071, ADR-0180). The search
+        // pill is not part of this layout: it is placed after the row, centred on the
+        // window.
         Rectangle {
             horizontal-stretch: 1;
             min-width: Tokens.space-2;
@@ -2334,6 +2304,41 @@ component FrameBar inherits Rectangle {
                 name: Shell.window-full-screen && Platform.os == OperatingSystemType.macos ? @tr("Exit full screen") : @tr("Close");
                 close: true;
                 clicked => { Shell.caption(2); }
+            }
+        }
+    }
+    // The command search pill sits on the window's exact centre, whatever the groups at
+    // either side hold. It takes the room left by the wider side group, less a drag zone
+    // on both sides, up to its full width; below its smallest width it hides
+    // (owner, 2026-12-15). Outside the row's layout, so the side groups cannot push it.
+    property <length> pill-room: min(root.width / 2 - (root.lead-end - root.absolute-position.x),
+        (root.end-start - root.absolute-position.x) - root.width / 2) - Tokens.space-6;
+    property <length> pill-width: min(Tokens.size-menu-md, 2 * root.pill-room);
+    property <bool> pill-shown: root.width >= Tokens.size-window-min-w && root.pill-width >= Tokens.size-menu-sm;
+    center-bar := VerticalLayout {
+        x: (root.width - self.width) / 2;
+        y: 0;
+        height: root.height - Tokens.size-border;
+        alignment: center;
+        visible: root.pill-shown;
+        width: root.pill-shown ? root.pill-width : 0px;
+        Rectangle {
+            width: parent.width;
+            height: Tokens.size-control-sm;
+            border-radius: Tokens.radius-md;
+            background: Theme.surface-sunken;
+            border-width: Tokens.size-border;
+            border-color: Theme.border-subtle;
+            Button {
+                width: parent.width;
+                height: parent.height;
+                kind: "ghost";
+                dense: true;
+                lead: IconName.search;
+                text: @tr("Search commands…");
+                hint: AppMenus.search-shortcut;
+                accessible-name: @tr("Open command palette");
+                clicked => { root.open-command-palette(); }
             }
         }
     }
