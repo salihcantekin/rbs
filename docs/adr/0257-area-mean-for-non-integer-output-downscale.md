@@ -1,6 +1,6 @@
 # ADR-0257: Area mean for a non-integer output downscale
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-15
 - Deciders: Salih (owner)
 - Supersedes: [ADR-0102](0102-output-size-distinct-from-canvas.md) in part: decision 5's table row "Any other downscale | Existing bilinear in linear light, unchanged | `fs_luma_scaled`, `fs_chroma_scaled`", the alternative "Non-integer downscale keeps bilinear", and, for this kernel only, decision 5's chroma rule (the mean of the four luma-pixel values after the luma kernel): area chroma is the mean of its whole 2×2 block in linear light, then the curve (decision 3). The rest of ADR-0102 (when a converter scales, the box and Catmull-Rom rows, the fit, chroma siting, one kernel per converter, no Lanczos entry point) is unchanged
@@ -45,3 +45,5 @@ Forces: ADR-0102 decision 3 (one pass, no intermediate scaled canvas), the colou
 ## Review
 
 Independent AI session, 2026-12-15, on the widened-cubic version: accepted with changes. (1) Unbounded cost with the ratio: the area mean's loads per frame are bounded by the canvas size (decision 4). (2) Bench only the cheapest case: 1440p to 1080p, 4K to 1440p and 4K to 480p added (decision 6). (3) Loop-bounds wording: the footprint's texel range moves by one texel between pixels; the ratio is per frame. (4) Mitchell considered: listed under Alternatives. The kernel then changed to the area mean on the Mac measurements. Second look (same reviewer, 2026-12-15): accepted with two text fixes: the cost formula in decision 4 and the shader comment (loads per canvas texel depend on the ratio; time grows with it), now corrected; SC-PC numbers still owed before merge. Optional: `keys` back inside the Catmull-Rom part, done.
+
+Owner (Salih), 2026-12-15: approved the paired-fetch area version and its hot-path numbers (M4 Pro, RTX 4090 and the SC-PC's AMD iGPU, in PR #31) after the review above. Status: Accepted.

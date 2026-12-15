@@ -939,6 +939,44 @@ fn non_integer_downscale_matches_the_area_mean() {
 }
 
 #[test]
+fn non_integer_downscale_thin_white_line_on_black() {
+    // One white canvas column on black, 12 → 8: the worst case for the paired fetches'
+    // sub-texel precision (a full-range step inside one fetch). Every output luma code
+    // stays within one code of the exact area mean, at each line position.
+    let (sw, sh) = (12i32, 12i32);
+    let fit = fit32(12, 12, 8, 8);
+    let Some(ctx) = common::gpu() else { return };
+    let mut pool = TexturePool::new();
+    let white = solid(ctx, &mut pool, 2, 2, [1.0, 1.0, 1.0, 1.0]);
+    for line in 0..12usize {
+        let mut src = vec![[0.0_f32; 3]; (sw * sh) as usize];
+        for y in 0..sh as usize {
+            src[y * sw as usize + line] = [1.0, 1.0, 1.0];
+        }
+        let canvas = paint(
+            ctx,
+            &mut pool,
+            12,
+            12,
+            &[Layer::new(white, line as f32, 0.0, 1.0, 12.0)],
+        );
+        let (kernel, y, _) = scaled_nv12(ctx, &mut pool, canvas, 12, 12, 8, 8);
+        assert_eq!(kernel, ScaleKernel::Area);
+        for row in 0..8u32 {
+            for x in 0..8u32 {
+                let linear = area_at(&src, sw, sh, fit, [x as f32 + 0.5, row as f32 + 0.5]);
+                let want = reference(YuvFormat::Nv12, linear.map(f64::from))[0];
+                near(
+                    luma_at(&y, 8, x, row),
+                    want,
+                    &format!("line {line}, pixel {x},{row}"),
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn non_integer_downscale_keeps_every_thin_line() {
     // A one-texel line at each position of a 12-wide canvas, downscaled to 8 (3/2).
     // Bilinear skips texels at this ratio, so some lines keep three quarters of their

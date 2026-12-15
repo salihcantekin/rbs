@@ -19,7 +19,8 @@ override c_range: f32 = 224.0;
 override code_scale: f32 = 0.00392156862745098;
 
 @group(0) @binding(0) var canvas: texture_2d<f32>;
-@group(0) @binding(1) var unused_sampler: sampler;
+// The context's linear clamp sampler; only the area kernel samples through it.
+@group(0) @binding(1) var linear_clamp: sampler;
 
 @vertex
 fn vs_fullscreen(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
@@ -216,7 +217,7 @@ fn area_mean(a: vec2<f32>, b: vec2<f32>) -> vec3<f32> {
             let wx1 = area_overlap(x + 1, a.x, b.x);
             let wx = wx0 + wx1;
             let tx = f32(x) + 0.5 + wx1 / wx;
-            let t = textureSampleLevel(canvas, unused_sampler, vec2<f32>(tx, ty) / dims, 0.0);
+            let t = textureSampleLevel(canvas, linear_clamp, vec2<f32>(tx, ty) / dims, 0.0);
             acc += t.rgb * (wx * wy);
         }
     }
