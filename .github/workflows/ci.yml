@@ -158,6 +158,23 @@ jobs:
         name: which tests
         shell: bash
         run: bash .github/scripts/test-filter.sh
+      # The macOS runner (3 cores, 7 GB) builds the test binaries in 25 to 40 minutes
+      # where Linux takes 6 (2026-12-15), while no cargo unit starts for 10 to 27 minutes
+      # as the Slint UI crates compile. This samples swap and free memory every 15 s
+      # until the job ends, so the log shows whether the build runs out of memory.
+      - if: runner.os == 'macOS' && env.RBS_CODE == 'true'
+        name: watch memory (macOS)
+        shell: bash
+        run: |
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          log="$RUNNER_TEMP/memory.log"
+          nohup bash -c "while :; do echo \"\$(date +%T) \$(sysctl -n vm.swapusage) \$(memory_pressure -Q 2>/dev/null | tail -1)\"; sleep 15; done" > "$log" 2>&1 &
+      # Built apart from the run so the step times show build and test time apart; the
+      # cargo timings page says which crates held the build up.
+      - if: env.RBS_CODE == 'true'
+        name: build tests
+        shell: bash
+        run: cargo nextest run --workspace --profile ci --no-run --timings
       - if: env.RBS_CODE == 'true'
         name: fast tests
         shell: bash
@@ -196,6 +213,18 @@ jobs:
         run: >-
           python3 .github/scripts/slowest-tests.py "Slowest tests (${{ runner.os }})"
           fast-junit.xml target/nextest/ci/junit.xml
+      - name: memory during the build (macOS)
+        if: always() && runner.os == 'macOS' && env.RBS_CODE == 'true'
+        shell: bash
+        run: cat "$RUNNER_TEMP/memory.log" || true
+      - name: build timings
+        if: always() && env.RBS_CODE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-timings-${{ runner.os }}
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
+          retention-days: 7
       # macOS lints run here, after the tests, instead of in their own job: GitHub runs at
       # most 5 macOS jobs at a time, so with two per run, a few pull requests updated
       # together queued their macOS jobs for 10 to 16 minutes. Only nightly (owner,
