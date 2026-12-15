@@ -1,6 +1,6 @@
 # ADR-0252: Timed show and the eye with enter and exit motion
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-15
 - Deciders: Salih (owner)
 - Builds on: [ADR-0105](0105-timed-show.md), [ADR-0100](0100-configurable-glide-duration-and-easing.md), [ADR-0065](0065-global-sources-and-safe-source-removal.md), [ADR-0107](0107-temporal-sources-sleep-when-hidden.md), [ADR-0193](0193-simple-group-show-and-scroll-resources.md), [ADR-0013](0013-zero-cost-when-unused.md)
@@ -91,3 +91,5 @@ Concerns:
 11. Alternatives (per-item transition settings, eye-only first step) and semver impact missing. -> resolved: both under Alternatives; decision 8 and Consequences state the additive protocol change, the refused older file and the cost of undoing.
 
 Owner answers: Salih, 2026-12-15, "önerilerini uygulayalım" ("let's apply your recommendations"): Q2, Q4 and Q5 as recommended, written as decisions 13 to 15.
+
+Owner acceptance: Salih, 2026-12-15: "Accepted yap ve ayrı bir branchte çalışmaya başla" ("mark it Accepted and start work on a separate branch").
