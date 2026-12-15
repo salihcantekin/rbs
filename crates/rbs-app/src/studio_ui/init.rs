@@ -193,6 +193,7 @@ impl StudioUi {
             rec_markers_shown: false,
             rec_pause: [None, None],
             st_hold: [None, None],
+            st_delay: [None, None],
             view: view_state::ViewState::default(),
             hold_scenes: [Vec::new(), Vec::new()],
             marker_note: String::new(),

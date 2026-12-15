@@ -2508,6 +2508,21 @@ export component LiveControlsPanel inherits Rectangle {
                     if live { confirming = true; } else { Outputs.go-live(); }
                 }
             }
+            // A delayed stream (ADR-0250): Cut to safe while the delay runs, Back to
+            // program on the still, Restore delay after a cut to the live safe scene.
+            // Hidden while no delayed stream runs and while one ends.
+            if live && Outputs.st-delay != 0 && Outputs.st-delay != 6: Button {
+                lead: IconName.shield;
+                lead-ink: Theme.state-warning;
+                text: "";
+                accessible-name: Outputs.st-delay == 3 ? @tr("Back to program")
+                    : Outputs.st-delay == 4 ? @tr("Restore delay") : @tr("Cut to safe");
+                tooltip: Outputs.st-delay == 3 ? @tr("Back to program: viewers see the program again, one delay late")
+                    : Outputs.st-delay == 4 ? @tr("Restore delay: viewers see a still while the delay is rebuilt")
+                    : @tr("Cut to safe: viewers never see what the delay still holds");
+                enabled: Studio.state == 1 && !confirming;
+                clicked => { Outputs.safe-step(); }
+            }
             Button {
                 // Stopping: the button says so (disabled) until the file is closed;
                 // Record comes back only then.
@@ -2564,6 +2579,12 @@ export component LiveControlsPanel inherits Rectangle {
                     }
                 }
             }
+        }
+        if live && Outputs.st-delay-reason != "": Text {
+            text: Outputs.st-delay-reason;
+            color: Theme.state-warning;
+            font-size: Tokens.type-body-size;
+            wrap: word-wrap;
         }
         if Outputs.st-text != "": Text {
             // The stream's state in words (U4, U9); the live indicator shows it too.

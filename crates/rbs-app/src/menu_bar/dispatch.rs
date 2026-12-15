@@ -7,6 +7,7 @@ use rbs_ui::command::CommandId;
 use rbs_ui::panel::PanelId;
 use rbs_ui::workspace::MixerOrientation;
 
+use crate::studio_ui::stream_delay::DelayStep;
 use crate::title_bar::WindowCommand;
 
 use super::{
@@ -229,6 +230,10 @@ pub(super) fn run_outputs(id: &CommandId, state: &Shown<'_>, on: bool) -> Option
         "screenshot.take" => Run::TakeScreenshot,
         "record.pause_toggle" => Run::PauseRecording,
         "stream.hold_toggle" => Run::HoldStream,
+        "stream.safe_cut" => Run::StreamDelay(DelayStep::Cut),
+        "stream.safe_return" => Run::StreamDelay(DelayStep::Return),
+        "stream.restore_delay" => Run::StreamDelay(DelayStep::Restore),
+        "stream.end_now" => Run::StreamDelay(DelayStep::EndNow),
         "output.break_toggle" => Run::Break,
         "canvas.add_vertical" => Run::AddVertical,
         "canvas.vertical_size" => {

@@ -485,6 +485,31 @@ impl Host {
             self.set_stream_state(c, state);
         }
     }
+
+    /// Sends [`Update::StreamDelay`] when a delayed stream's delay changed since the
+    /// last one sent (called from every publish; a compare when nothing streams).
+    pub(super) fn publish_stream_delay(&mut self, notify: &dyn Fn(Update)) {
+        let view = |c: OutputCanvas| match &self.outs[slot(c)].stream_state {
+            api::StreamState::Live {
+                delay_ms: Some(delay_ms),
+                delay_state: Some(state),
+                delay_held_ms,
+                delay_reason,
+                ..
+            } => Some(StreamDelayView {
+                delay_ms: *delay_ms,
+                state: *state,
+                held_ms: *delay_held_ms,
+                reason: delay_reason.clone(),
+            }),
+            _ => None,
+        };
+        let now = [view(OutputCanvas::Main), view(OutputCanvas::Vertical)];
+        if now != self.delay_sent {
+            self.delay_sent = now.clone();
+            notify(Update::StreamDelay(now));
+        }
+    }
 }
 
 /// One of the stream delay's commands (protocol 1.152).

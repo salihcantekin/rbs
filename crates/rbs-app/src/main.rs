@@ -983,6 +983,7 @@ impl App {
             Run::AddMarker => self.studio.add_marker(),
             Run::PauseRecording => self.studio.pause_recording(),
             Run::HoldStream => self.studio.hold_stream(),
+            Run::StreamDelay(step) => self.studio.delay_step(step),
             Run::Break => self.studio.take_break(),
             // These need the look or the Appearance page, which the next sync has.
             Run::ReloadThemes => self.reload_themes = true,
@@ -1663,19 +1664,9 @@ impl Ctx {
             Self::sync_tray_text(&mut app);
         }
         // How long the recording's pause has lasted (ADR-0124), ticking with the rest.
-        let paused: slint::SharedString = app
-            .studio
-            .paused_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
+        let paused = app.studio.paused_for_text();
         // And the stream's hold.
-        let held: slint::SharedString = app
-            .studio
-            .held_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
+        let held = app.studio.held_for_text();
         app.main.global::<Shell>().set_live_duration(text.clone());
         // The live chip's list: each destination's time on air ticks too.
         if !app.studio.live_destination_count().is_empty() {
@@ -1686,7 +1677,9 @@ impl Ctx {
             .global::<Shell>()
             .set_rec_paused_for(paused.clone());
         app.main.global::<Shell>().set_st_held_for(held.clone());
+        app.studio.push_delay_shell(&app.main.global::<Shell>());
         for f in &app.floats {
+            app.studio.push_delay_shell(&f.window.global::<Shell>());
             f.window.global::<Shell>().set_live_duration(text.clone());
             f.window
                 .global::<Shell>()
@@ -2797,18 +2790,8 @@ impl Ctx {
             Some(UiError::Notice(e)) => (3, e.clone()),
             None => (0, String::new()),
         };
-        let paused_for: slint::SharedString = app
-            .studio
-            .paused_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
-        let held_for: slint::SharedString = app
-            .studio
-            .held_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
+        let paused_for = app.studio.paused_for_text();
+        let held_for = app.studio.held_for_text();
         let dest_count: slint::SharedString = app.studio.live_destination_count().into();
         set_rows(
             &app.live_dests_model,
@@ -2821,6 +2804,7 @@ impl Ctx {
             g.set_live_dest_count(dest_count.clone());
             g.set_rec_paused_for(paused_for.clone());
             g.set_st_held_for(held_for.clone());
+            app.studio.push_delay_shell(&g);
             g.set_live_outputs(live.outputs_text().into());
             g.set_audio_only(app.studio.record_button_audio());
             g.set_live_camera(live.camera);
@@ -4045,8 +4029,3 @@ mod menu_rows_tests {
 
 #[cfg(test)]
 mod fold_tests;
-
-/// A pause's length as the live time shows it: "0:01:05".
-fn clock_text(secs: u64) -> String {
-    format!("{}:{:02}:{:02}", secs / 3600, (secs / 60) % 60, secs % 60)
-}

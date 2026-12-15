@@ -364,6 +364,9 @@ pub enum Update {
     /// not stream), after a hold or resume through the window or the control API
     /// (ADR-0124).
     StreamHold([Option<StreamHold>; 2]),
+    /// The delayed streams' delays (main, vertical; `None` while that canvas has no
+    /// delayed stream), sent when one changes (ADR-0250).
+    StreamDelay([Option<StreamDelayView>; 2]),
     /// How long the disk of the running recordings lasts at the measured rate, in
     /// whole minutes (the fewest of the volumes); `None` while no recording runs or the
     /// rate is not known. Sent when the value changes, at most once a minute

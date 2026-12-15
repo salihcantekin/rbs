@@ -52,7 +52,23 @@ pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
     delayed.stream_delay = Some(1);
     host.send(Command::SetStreamProfile(delayed));
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
-    started(&rx);
+    // The stream starts, and the window hears its delay (Live controls, the live
+    // indicator), in either order.
+    let (mut began, mut window) = (false, None);
+    while !began || window.is_none() {
+        next_while(
+            &rx,
+            || {},
+            |u| match u {
+                Update::Stream(StreamUpdate::Started { .. }) => Some(began = true),
+                Update::StreamDelay([Some(v), None]) => Some(window = Some(v)),
+                _ => None,
+            },
+        );
+    }
+    let window = window.expect("the delay");
+    assert_eq!(window.delay_ms, 1000);
+    assert_eq!(window.state, rbs_api::types::DelayState::Filling);
     let live = c.event("stream.state", |d| {
         d["state"] == "live" && d["delay_ms"] == 1000
     });

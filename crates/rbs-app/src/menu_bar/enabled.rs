@@ -377,6 +377,12 @@ impl Shown<'_> {
                     Err("Hold works while a stream is live.".into())
                 }
             }),
+            "stream.safe_cut"
+            | "stream.safe_return"
+            | "stream.restore_delay"
+            | "stream.end_now" => self
+                .running()
+                .and_then(|()| delay_enabled(id.base(), s.delay_code())),
             "output.break_toggle" => self.running().and_then(|()| {
                 let live = s.st_state == st_state::LIVE || matches!(s.vertical_st, VerticalOut::On);
                 let recording = s.rec_state == rec_state::RECORDING
@@ -464,4 +470,31 @@ impl Shown<'_> {
             _ => return None,
         })
     }
+}
+
+/// Whether a delayed stream's command can run in its state (ADR-0250): Cut to safe
+/// while the delay runs or is rebuilt, Back to program on the still, Restore delay
+/// after a cut to the safe scene, End stream now while any delayed stream runs.
+fn delay_enabled(id: &str, code: i32) -> Result<(), Disabled> {
+    use crate::studio_ui::stream_delay::{DelayStep, delay_code, safe_action};
+    let step = match id {
+        "stream.safe_cut" => DelayStep::Cut,
+        "stream.safe_return" => DelayStep::Return,
+        "stream.restore_delay" => DelayStep::Restore,
+        _ => DelayStep::EndNow,
+    };
+    let ok = match step {
+        DelayStep::EndNow => code != delay_code::NONE,
+        step => safe_action(code) == Some(step),
+    };
+    if ok {
+        return Ok(());
+    }
+    Err(match step {
+        _ if code == delay_code::NONE => "This works while a delayed stream is live.".into(),
+        DelayStep::Cut => "The stream is already cut to safe.".into(),
+        DelayStep::Return => "Back to program follows Cut to safe with a still picture.".into(),
+        DelayStep::Restore => "Restore delay follows Cut to safe with the safe scene.".into(),
+        DelayStep::EndNow => "This works while a delayed stream is live.".into(),
+    })
 }
