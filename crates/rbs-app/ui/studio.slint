@@ -2532,6 +2532,7 @@ export component LiveControlsPanel inherits Rectangle {
             if live && Outputs.st-delay != 0 && Outputs.st-delay != 6: Button {
                 lead: IconName.shield;
                 lead-ink: Theme.state-warning;
+                lead-signal: true;
                 text: "";
                 accessible-name: Outputs.st-delay == 3 ? @tr("Back to program")
                     : Outputs.st-delay == 4 ? @tr("Restore delay") : @tr("Cut to safe");

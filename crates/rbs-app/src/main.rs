@@ -3267,12 +3267,11 @@ fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
     if any { 2 } else { 0 }
 }
 
-/// The AI tools section of Settings (ADR-0134) is shown: its server side (the API thread
-/// with optional transports, the token slot flags, `rbs-mcp`'s IPC session) is in.
+/// The AI tools section of Settings (ADR-0134) is shown: its server side is in.
 pub(crate) const AI_TOOLS_READY: bool = true;
 
 /// Every folding Settings card (ADR-0078), for "Collapse all"; a test checks it with `ui/*.slint`.
-const SETTINGS_SECTIONS: [&str; 48] = [
+const SETTINGS_SECTIONS: [&str; 49] = [
     "settings.add-ons.list",
     "settings.advanced.logging",
     "settings.advanced.ndi",
@@ -3313,6 +3312,7 @@ const SETTINGS_SECTIONS: [&str; 48] = [
     "settings.sources.add-global",
     "settings.sources.global-sources",
     "settings.stream.connection",
+    "settings.stream.delay",
     "settings.stream.destinations",
     "settings.stream.encoding",
     "settings.stream.while-live",
