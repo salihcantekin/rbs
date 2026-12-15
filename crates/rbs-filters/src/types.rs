@@ -17,7 +17,7 @@ pub use rbs_params::{
 /// [`rbs_params::MAX_FIELDS`]).
 pub const MAX_FIELDS: usize = 8;
 /// Most passes a filter type may have.
-pub const MAX_PASSES: usize = 3;
+pub const MAX_PASSES: usize = 4;
 /// `vec4<f32>` entries in one pass's uniform block; the last one is the node's.
 pub const UNIFORM_VECS: usize = 16;
 
@@ -37,6 +37,15 @@ pub trait FilterType: Send + Sync + 'static {
     /// The passes, in order: 1 to [`MAX_PASSES`]. The first samples
     /// [`PassSource::Input`]; the last targets [`Scale::Full`].
     fn passes(&self) -> &[Pass];
+    /// The target of pass `pass` for `values`, for a type whose working size depends on
+    /// its settings (blur works at quarter size for a large radius). The node ignores it
+    /// for the last pass, which always targets the input's size. Pure: no I/O, no
+    /// allocation; called on the render thread when the values or the size change.
+    /// Default: the pass's own [`Pass::target`].
+    fn target(&self, values: &Values, pass: usize) -> Scale {
+        let _ = values;
+        self.passes().get(pass).map_or(Scale::Full, |p| p.target)
+    }
     /// Fills one uniform block per pass (`out.len() == passes().len()`) from validated
     /// `values` and the input's size in pixels. Entries `0..15` are the type's; the
     /// node writes entry 15. Pure: no I/O, no allocation; called on the render thread
@@ -133,6 +142,9 @@ impl FilterType for &'static dyn FilterType {
     fn passes(&self) -> &[Pass] {
         (**self).passes()
     }
+    fn target(&self, values: &Values, pass: usize) -> Scale {
+        (**self).target(values, pass)
+    }
     fn uniforms(&self, values: &Values, input: [u32; 2], out: &mut [Uniforms]) {
         (**self).uniforms(values, input, out);
     }
@@ -166,6 +178,8 @@ pub enum Scale {
     Full,
     /// Half the input's size, each side rounded up.
     Half,
+    /// A quarter of the input's size, each side rounded up.
+    Quarter,
 }
 
 impl Scale {
@@ -174,6 +188,7 @@ impl Scale {
         match self {
             Scale::Full => input,
             Scale::Half => [input[0].div_ceil(2).max(1), input[1].div_ceil(2).max(1)],
+            Scale::Quarter => [input[0].div_ceil(4).max(1), input[1].div_ceil(4).max(1)],
         }
     }
 }
@@ -227,5 +242,7 @@ mod tests {
         assert_eq!(Scale::Half.of([1921, 1081]), [961, 541]);
         assert_eq!(Scale::Half.of([1, 1]), [1, 1]);
         assert_eq!(Scale::Full.of([7, 3]), [7, 3]);
+        assert_eq!(Scale::Quarter.of([1921, 1080]), [481, 270]);
+        assert_eq!(Scale::Quarter.of([3, 1]), [1, 1]);
     }
 }

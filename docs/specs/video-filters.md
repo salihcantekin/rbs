@@ -27,8 +27,14 @@ pub trait FilterType: Send + Sync + 'static {
     fn name(&self) -> &str;
     /// The settings schema, in display order. At most `MAX_FIELDS` (8).
     fn fields(&self) -> &[Field];
-    /// The passes, in order: 1 to `MAX_PASSES` (3; 2 before 2026-12-04, raised for the blur's upsample pass, perf audit R-14).
+    /// The passes, in order: 1 to `MAX_PASSES` (4 since ADR-0256, for the blur's decode
+    /// pass; 3 since ADR-0224, for its upsample pass; 2 before 2026-12-04).
     fn passes(&self) -> &[Pass];
+    /// The target scale of pass `pass` for `values`, for a type whose working size
+    /// follows its settings (blur: quarter size from radius 40). Ignored for the last
+    /// pass. Pure; the node calls it only when the values or the input size change.
+    /// Default: the pass's own `target` (ADR-0256 decision 4).
+    fn target(&self, values: &Values, pass: usize) -> Scale;
     /// Fills one uniform block per pass from validated `values` and the input's size
     /// in pixels. Pure: no I/O, no allocation; called on the render thread when the
     /// values or the size change.
@@ -48,8 +54,9 @@ pub struct Pass {
     /// the prelude's bindings (below). `Text` is `Cow<'static, str>`: borrowed for a
     /// compiled-in type, owned for one read at run time (ADR-0162 step 1).
     pub shader: Text,
-    /// Size of the pass's target: `Full` (the input's size) or `Half` (each side
-    /// rounded up). The last pass is always `Full`: it writes the published texture.
+    /// Size of the pass's target: `Full` (the input's size), `Half` or `Quarter` (each
+    /// side rounded up). The last pass is always `Full`: it writes the published
+    /// texture. `FilterType::target` may give another scale for the current values.
     pub target: Scale,
     /// What the pass samples: `Input` (the node's input) or `Previous` (the previous
     /// pass's target).
@@ -59,7 +66,7 @@ pub struct Pass {
 pub struct Uniforms(pub [[f32; 4]; 16]);
 ```
 
-Invariants (conformance tests): the type id is well-formed and starts with `org.rbs.filter.`; field keys are unique, lowercase ASCII with `_`; for numbers `min < max`, `default` and `step > 0` are finite and `default` is in range; there are 1 to `MAX_PASSES` (3) passes, the first samples `Input`, the last targets `Full`; `uniforms` of the default values returns finite numbers.
+Invariants (conformance tests): the type id is well-formed and starts with `org.rbs.filter.`; field keys are unique, lowercase ASCII with `_`; for numbers `min < max`, `default` and `step > 0` are finite and `default` is in range; there are 1 to `MAX_PASSES` (4) passes, the first samples `Input`, the last targets `Full`; `uniforms` of the default values returns finite numbers.
 
 ### Values (`rbs_params::Values`, re-exported as `rbs_filters::Values`)
 
@@ -210,7 +217,7 @@ Every filter type is registered in a `rbs_filters::FilterRegistry` and found by 
 | --- | --- | --- | --- |
 | `org.rbs.filter.color-correction` | Colour correction | `brightness` −1..1, 0; `contrast` −1..1, 0; `saturation` 0..3, 1; `gamma` 0.1..4, 1; `hue` −180..180 °, 0 | 1 |
 | `org.rbs.filter.chroma-key` | Chroma key | `key_color` color, `#00ff00`; `similarity` 0..1, 0.4; `smoothness` 0..1, 0.08; `spill` 0..1, 0.1 | 1 |
-| `org.rbs.filter.blur` | Blur | `radius` 0..64 px, 8 | 3: horizontal at half size, vertical at half size (taps paired), bilinear upsample to full size |
+| `org.rbs.filter.blur` | Blur | `radius` 0..64 px, 8 | 4: decode once at the working size (half; a quarter from radius 40), horizontal and vertical there (taps paired), bilinear upsample to full size |
 | `org.rbs.filter.sharpen` | Sharpen | `amount` 0..2, 0.3 | 1 |
 
 Pointer types (`rbs_filters::pointer_types`, "Host service: pointer"; ADR-0165 decision 3). They are registered after the four above. Every list that offers filter types to a user (the app's Add filter, `filter.types`) offers only the types whose `needs()` the host serves: `rbs_filters::registry().offered(serves: Needs)` yields the registered types with `serves.contains(ty.needs())`, and `SourceTypes::serves()` is `Needs::POINTER` when an input monitor is set whose backend has `input.pointer` and `input.buttons`, else `Needs::NONE`. So the lists never offer a filter that cannot draw; a collection that already holds one, or a `filter.add` or look that names one, is accepted and bound as usual, and the filter passes its input through. `filter.add` (and the app's Add filter, which sends it) refuses a pointer type on a source that does not publish a picture mapping (`SourceTypes::publishes_mapping(type_id)`: a capture type one of whose adapters declares `capture.mapping` for its target kind), with "<name> needs a Screen capture or Window capture that can follow the pointer."; a paste or a stored collection is not checked, and the filter then passes its input through. Open until the platform input adapters land: the app's Add filter menu lists the served types for every picture source, and the refusal is what a user sees on the others.
@@ -229,7 +236,7 @@ Maths, on un-premultiplied colour `c` (alpha `a`), premultiplied again at the en
 
 - **Colour correction**, in sRGB-encoded values `e = linear_to_srgb(c)`: `e = (e - 0.5) * (1 + contrast) + 0.5 + brightness` (contrast below 0 flattens, at −1 grey), saturation mixes with the Rec. 709 luma (`luma + (e - luma) * saturation`), hue rotates around the grey axis by `hue` degrees, gamma: `e = pow(max(e, 0), 1 / gamma)`; clamped to 0..1 and decoded. The defaults give the input back (within 1/1000 per channel).
 - **Chroma key**, in sRGB-encoded values: distance `d` between the pixel's and the key's chroma (BT.709 Cb, Cr). Alpha is multiplied by `smoothstep(similarity, similarity + smoothness, d)` (`smoothness` is floored at 0.0001, because `smoothstep` with equal edges is undefined in WGSL; at 0 the edge is hard). Spill: the key's dominant channel is limited towards the average of the other two by `spill` times how close the pixel is to the key. A pixel of exactly the key colour becomes transparent at `similarity > 0`.
-- **Blur**: Gaussian with `sigma = radius / 2` source pixels. Pass 1 samples the input at half-size texel centres along x with up to 31 taps on each side (`MAX_BLUR_TAPS`; a radius above about 40 px is cut at the 31st tap, about 1.9 sigma at radius 64, and the weights renormalised) at half-size spacing. Pass 2 runs along y at half size on pass 1's texels, with the taps merged in pairs (`2j-1`, `2j`) into one bilinear fetch at the offset that splits the pair in its weights' ratio: exact up to bilinear filter precision, because the fetches land on a texture of the taps' own spacing, and at most 16 fetches on each side instead of 31. Pass 3 is the bilinear upsample to full size (the normalise shader). Perf audit R-14 (2026-12-04): before, pass 2 ran all taps at full size; at radius 64 and 1080p that is about 163 million fetches per frame, now about 52 million (cloud bench `blur/frame`, llvmpipe: 145 ms to 51 ms). The node holds one more half-size intermediate: about 4.1 MB at 1080p, 16.6 MB at 4K ([ADR-0224](../adr/0224-three-filter-passes-and-a-half-size-blur.md)). `radius` 0 uses one tap per pass; the half-size intermediate still softens the picture by about one source pixel, so the smallest blur is not the identity (remove the filter or turn it off for none). Weights are normalised to 1; premultiplied colours are blurred, so transparent edges do not darken. Golden test `blur_spreads_the_same_along_x_and_y`: a square dot spreads the same along x (every tap) and y (paired taps).
+- **Blur**: Gaussian with `sigma = radius / 2` source pixels, run at a working size: half below radius 40, a quarter from 40 (`BLUR_QUARTER_FROM`, [ADR-0256](../adr/0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md)). Pass 1 samples the input once per working-size texel and decodes it to linear light: at half size one bilinear fetch (the 2x2 input pixels under the texel), at quarter size four fetches one input pixel off its centre (the 4x4 under it). So an sRGB input is decoded once per fetch here, not once per tap. Passes 2 and 3 run along x and then y on pass 1's texels, with the taps merged in pairs (`2j-1`, `2j`) into one bilinear fetch at the offset that splits the pair in its weights' ratio: exact up to bilinear filter precision, because the fetches land on a texture of the taps' own spacing. Pass 4 is the bilinear upsample to full size (the normalise shader). At half size sigma is `radius / 4` texels (at most 30 taps on each side); at quarter size `sqrt((radius / 2)^2 - 3) / 4` texels (at most 24), which gives back the extra spread of the 4x4 averaging and the coarser upsample so the look is continuous at 40; neither is cut by the 31-tap limit (`MAX_BLUR_TAPS`). Taps beyond the picture repeat the working-size edge texel. Work per 1080p frame: radius 8, 9.8 million fetches and 0.52 million decodes (ADR-0224: 12.4 and 6.7 million); radius 64, 9.1 and 0.52 million (51.8 and 32.7 million, with a cut kernel). The node holds three intermediates at the working size: about 12.4 MB at 1080p at half size (ADR-0224: two, 8.3 MB), 3.1 MB at quarter size (perf audit R-14, ADR-0224, ADR-0256). A changed working size gives the old intermediates back like a resize. `radius` 0 uses one tap per pass; the half-size intermediate still softens the picture by about one source pixel, so the smallest blur is not the identity (remove the filter or turn it off for none). Weights are normalised to 1; premultiplied colours are blurred, so transparent edges do not darken. Golden tests: `blur_spreads_the_same_along_x_and_y` (a square dot spreads the same both ways), `blur_looks_the_same_as_the_reference_blur` (the ADR-0224 blur, kept as a test-only type, against this one on an 8-bit sRGB picture: within 0.4 % at half size and 1.5 % at radius 40), `blur_switching_working_size_keeps_the_output_and_its_memory`.
 - **Sharpen**: `c + amount * (4c - n - s - e - w)` on the four neighbours one source pixel away, clamped to 0..1 per channel and to `a`.
 
 ### Binding and the studio

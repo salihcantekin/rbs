@@ -1,4 +1,5 @@
-// Blur (org.rbs.filter.blur): one direction of a separable Gaussian.
+// Reference blur for tests (ADR-0224 pass 1, replaced by ADR-0256): one direction of a
+// separable Gaussian, every tap fetching and decoding the input.
 // u[0..8]: weights 0..31 (four per vector); u[8]: taps on each side, step in uv (x, y).
 fn weight(i: i32) -> f32 {
     let k = u32(abs(i));

@@ -490,3 +490,5 @@
 # Stream delay with a safe cut
 "0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) control API 1.152, the live safe scene target, Restore delay, the automation hold and the UI (Settings › Stream › Stream delay card, Live controls safe button, live indicator and status bar delay and countdowns, Output › Stream delay commands) are built (branch); the mixer's apply time, the hold scene as the still and the Go live refusal of a keyframe-less encoder are not"
 "0254" = "not started"
+# Blur decodes its input once and works at quarter size for a large radius
+"0256" = "not started"

@@ -268,3 +268,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted |
 | [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
+| [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Proposed |

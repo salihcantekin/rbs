@@ -94,8 +94,8 @@ pub struct FilterNode {
     values: ParamReceiver<Values>,
     stats: Arc<FilterStats>,
     gpu: Option<Prepared>,
-    /// The size `warm` acquired textures for.
-    warmed: Option<[u32; 2]>,
+    /// The pass targets `warm` or `process` acquired textures for.
+    warmed: Option<Plan>,
     /// What the uniform buffers hold: values, input size, source transfer.
     written: Option<(Values, [u32; 2], Transfer)>,
     /// The input frame (texture, time) behind the frame published last.
@@ -112,33 +112,40 @@ pub struct FilterNode {
     pointer: Option<Box<PointerState>>,
 }
 
-/// The description of each pass's target for an input of `size`.
-fn targets_of(passes: &[crate::types::Pass], size: [u32; 2]) -> [Option<TextureDesc>; MAX_PASSES] {
+/// Each pass's target for one input size and one set of values; `None` past the last
+/// pass. The last is always the input's size.
+type Plan = [Option<TextureDesc>; MAX_PASSES];
+
+/// The description of each pass's target for an input of `size` under `values` (a
+/// type's working size may depend on its settings, `FilterType::target`).
+fn targets_of(ty: &dyn FilterType, values: &Values, size: [u32; 2]) -> Plan {
+    let passes = ty.passes().len().min(MAX_PASSES);
     let mut out = [None; MAX_PASSES];
-    for (i, (slot, pass)) in out.iter_mut().zip(passes).enumerate() {
-        let s = if i + 1 == passes.len() {
+    for (i, slot) in out.iter_mut().enumerate().take(passes) {
+        let s = if i + 1 == passes {
             size
         } else {
-            pass.target.of(size)
+            ty.target(values, i).of(size)
         };
         *slot = Some(TextureDesc::canvas(s[0], s[1]));
     }
     out
 }
 
-/// Gives back the textures this node kept for `size`: the output it published last
+/// The size of a planned target (`[0, 0]` past the last pass).
+fn size_of_target(desc: Option<TextureDesc>) -> [u32; 2] {
+    desc.map_or([0, 0], |d| [d.width, d.height])
+}
+
+/// Gives back the textures this node kept for `plan`: the output it published last
 /// (dropped when its readers let go), its free spare outputs and its intermediates
 /// (ADR-0062 decisions 5 and 7). Does not allocate.
-fn give_back(
-    pool: &mut TexturePool,
-    passes: &[crate::types::Pass],
-    size: [u32; 2],
-    last_output: Option<TextureId>,
-) {
-    let last = passes.len().saturating_sub(1);
-    for (i, desc) in targets_of(passes, size).iter().enumerate() {
+fn give_back(pool: &mut TexturePool, plan: &Plan, last_output: Option<TextureId>) {
+    let passes = plan.iter().flatten().count();
+    let last = passes.saturating_sub(1);
+    for (i, desc) in plan.iter().enumerate() {
         let Some(desc) = desc else { continue };
-        let mut count = kept(i, passes.len());
+        let mut count = kept(i, passes);
         if i == last {
             if let Some(id) = last_output {
                 pool.forget_texture(id);
@@ -334,6 +341,7 @@ impl Node<GpuRuntime> for FilterNode {
         let Some(size) = self.stats.warm_size() else {
             return Ok(());
         };
+        let plan = targets_of(&*self.ty, self.values.get(), size);
         let pool = &mut ctx.local.pool;
         let mut held: [Option<TextureId>; OUTPUT_RING + MAX_PASSES] =
             [None; OUTPUT_RING + MAX_PASSES];
@@ -341,12 +349,11 @@ impl Node<GpuRuntime> for FilterNode {
             for slot in held.iter_mut().take(OUTPUT_RING) {
                 *slot = Some(pool.acquire(ctx.shared, &TextureDesc::canvas(size[0], size[1]))?);
             }
-            let passes = self.ty.passes();
-            let last = passes.len().saturating_sub(1);
-            for (i, pass) in passes.iter().enumerate().take(last) {
-                let s = pass.target.of(size);
-                held[OUTPUT_RING + i] =
-                    Some(pool.acquire(ctx.shared, &TextureDesc::canvas(s[0], s[1]))?);
+            let last = plan.iter().flatten().count().saturating_sub(1);
+            for (i, desc) in plan.iter().take(last).enumerate() {
+                if let Some(desc) = desc {
+                    held[OUTPUT_RING + i] = Some(pool.acquire(ctx.shared, desc)?);
+                }
             }
             Ok::<(), GpuError>(())
         })();
@@ -354,20 +361,15 @@ impl Node<GpuRuntime> for FilterNode {
             pool.release(id).map_err(backend)?;
         }
         result.map_err(backend)?;
-        self.warmed = Some(size);
+        self.warmed = Some(plan);
         Ok(())
     }
 
     fn cool(&mut self, ctx: &mut WarmCtx<'_, GpuRuntime>) {
         // Leaving the schedule (disabled, removed, or a failed warm): give back what
         // this node kept, so a size the compositor also uses does not keep it alive.
-        if let Some(size) = self.warmed.take() {
-            give_back(
-                &mut ctx.local.pool,
-                self.ty.passes(),
-                size,
-                self.last_output.take(),
-            );
+        if let Some(plan) = self.warmed.take() {
+            give_back(&mut ctx.local.pool, &plan, self.last_output.take());
         }
         self.last_output = None;
         self.published = None;
@@ -401,20 +403,30 @@ impl Node<GpuRuntime> for FilterNode {
             return Ok(());
         };
         let passes = self.ty.passes();
-        if self.warmed != Some(size) {
-            // A new size: `render` acquires textures of it below, which the pool
-            // creates on this frame only (ADR-0062 decision 5). The old size's
-            // textures are given back now, so a window being resized costs one size's
+        let values = *self.values.get();
+        let last = passes.len().saturating_sub(1);
+        // The targets: kept while the size and the values stay, worked out again only
+        // when either changed (a type's working size may follow its settings).
+        let plan = match self.warmed {
+            Some(p) if !changed && size_of_target(p[last]) == size => p,
+            _ => targets_of(&*self.ty, &values, size),
+        };
+        if self.warmed != Some(plan) {
+            // A new size or working size: `render` acquires textures of it below,
+            // which the pool creates on this frame only (ADR-0062 decision 5). The old
+            // ones are given back now, so a window being resized costs one size's
             // worth of memory, not one per size it passed through.
+            let resized = self.warmed.map(|p| size_of_target(p[last])) != Some(size);
             if let Some(old) = self.warmed {
-                give_back(&mut local.pool, passes, old, self.last_output.take());
+                give_back(&mut local.pool, &old, self.last_output.take());
             }
-            self.warmed = Some(size);
-            self.stats.size.store(pack(size), Ordering::Release);
-            self.stats.resizes.fetch_add(1, Ordering::Relaxed);
+            self.warmed = Some(plan);
+            if resized {
+                self.stats.size.store(pack(size), Ordering::Release);
+                self.stats.resizes.fetch_add(1, Ordering::Relaxed);
+            }
         }
 
-        let values = *self.values.get();
         let state = (values, size, decode);
         // The same input frame and settings: the output slot still holds the frame
         // published for them (video slots keep their frame), so skip the passes and
@@ -433,7 +445,7 @@ impl Node<GpuRuntime> for FilterNode {
                         && self.published == Some((input_id, time))
                         && p.last_drawn.as_ref() == Some(p.packed())
                     {
-                        touch_all(&mut local.pool, passes, size);
+                        touch_all(&mut local.pool, &plan);
                         return Ok(());
                     }
                     if let Some((buffer, _)) = &prepared.effects {
@@ -450,7 +462,7 @@ impl Node<GpuRuntime> for FilterNode {
                     let rgb = &mut self.rgb;
                     let shared =
                         again.then(|| share_input(gpu, &mut local.pool, rgb, src, decoded));
-                    touch_all(&mut local.pool, passes, size);
+                    touch_all(&mut local.pool, &plan);
                     if let Some(frame) = shared.flatten() {
                         p.drew = false;
                         self.stats.frames.fetch_add(1, Ordering::Relaxed);
@@ -466,7 +478,7 @@ impl Node<GpuRuntime> for FilterNode {
             && self.written == Some(state)
             && self.published == Some((input_id, time))
         {
-            touch_all(&mut local.pool, passes, size);
+            touch_all(&mut local.pool, &plan);
             return Ok(());
         }
         if changed || self.written != Some(state) {
@@ -475,7 +487,7 @@ impl Node<GpuRuntime> for FilterNode {
                 &*self.ty,
                 &mut self.uniforms[..count],
                 &values,
-                size,
+                &plan,
                 decode,
             );
             // Identity colour correction on linear canvas pixels is a no-op, including
@@ -492,7 +504,7 @@ impl Node<GpuRuntime> for FilterNode {
                     self.written = Some(state);
                     self.stats.frames.fetch_add(1, Ordering::Relaxed);
                     self.published = Some((input_id, time));
-                    touch_all(&mut local.pool, passes, size);
+                    touch_all(&mut local.pool, &plan);
                     drop(outputs.set_video(OUT_PIN, Some(frame))?);
                     return Ok(());
                 }
@@ -511,7 +523,7 @@ impl Node<GpuRuntime> for FilterNode {
             &mut local.pool,
             prepared,
             passes,
-            size,
+            &plan,
             input_id,
             &mut targets,
         );
@@ -579,17 +591,13 @@ fn render(
     pool: &mut TexturePool,
     prepared: &Prepared,
     passes: &[crate::types::Pass],
-    size: [u32; 2],
+    plan: &Plan,
     input: TextureId,
     targets: &mut [Option<TextureId>; MAX_PASSES],
 ) -> Result<(), GpuError> {
-    for (i, pass) in passes.iter().enumerate() {
-        let s = if i + 1 == passes.len() {
-            size
-        } else {
-            pass.target.of(size)
-        };
-        targets[i] = Some(pool.acquire(gpu, &TextureDesc::canvas(s[0], s[1]))?);
+    for (slot, desc) in targets.iter_mut().zip(plan).take(passes.len()) {
+        let desc = desc.as_ref().ok_or(GpuError::StaleTexture(input))?;
+        *slot = Some(pool.acquire(gpu, desc)?);
     }
     let mut encoder = gpu
         .device()
@@ -712,18 +720,19 @@ fn fill_uniforms(
     ty: &dyn FilterType,
     out: &mut [Uniforms],
     values: &Values,
-    size: [u32; 2],
+    plan: &Plan,
     decode: Transfer,
 ) {
     let passes = ty.passes();
     for u in out.iter_mut() {
         *u = Uniforms::default();
     }
+    let size = size_of_target(plan[passes.len().saturating_sub(1)]);
     ty.uniforms(values, size, out);
     let mut source = size;
     for (i, pass) in passes.iter().enumerate() {
         if pass.source == PassSource::Previous && i > 0 {
-            source = passes[i - 1].target.of(size);
+            source = size_of_target(plan[i - 1]);
         }
         let first = pass.source == PassSource::Input;
         out[i].0[UNIFORM_VECS - 1] = [
@@ -736,8 +745,8 @@ fn fill_uniforms(
 }
 
 /// Keeps each pass target's description from turning idle (`TexturePool::trim_idle`).
-fn touch_all(pool: &mut TexturePool, passes: &[crate::types::Pass], size: [u32; 2]) {
-    for desc in targets_of(passes, size).iter().flatten() {
+fn touch_all(pool: &mut TexturePool, plan: &Plan) {
+    for desc in plan.iter().flatten() {
         pool.touch(desc);
     }
 }

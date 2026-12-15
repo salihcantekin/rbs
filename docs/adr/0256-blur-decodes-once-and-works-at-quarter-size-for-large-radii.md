@@ -1,0 +1,51 @@
+# ADR-0256: Blur decodes its input once and works at quarter size for a large radius
+
+- Status: Proposed
+- Date: 2026-12-15
+- Deciders: Salih (owner)
+- Supersedes: [ADR-0224](0224-three-filter-passes-and-a-half-size-blur.md) in part: decision 1's "`MAX_PASSES` is 3" (now 4; its other rules stand), decision 2 (the blur's passes) and decision 3's memory figures for the blur. Decision 4 (hot-path sign-off) applies to this change too
+
+## Context
+
+The 2026-12-15 filter algorithm review ([report](https://claude.ai/artifact/DngGN66n417Ym46Vj7ShJ7)) found two costs left in the ADR-0224 blur:
+
+1. **A decode per tap.** Pass 1 fetches the input once per tap, up to 63 taps along x per half-size texel. When the input is sRGB-encoded in a non-sRGB texture (`Transfer::Srgb` or `SrgbStraight`: screen and window captures, stills, text, browser pages, media), each fetch runs the prelude's `srgb_to_linear`, three `pow` calls and a divide. At 1080p and radius 32 that is about 25 million decodes per frame, for about 0.5 million distinct half-size texels.
+2. **A cut kernel at a large radius.** The kernel stops at 31 taps on each side of half-size texels, so above a radius of about 41 the Gaussian is cut (about 1.9 sigma at radius 64) and renormalised, and the cost still grows with the radius.
+
+The review suggested sampling through an `Rgba8UnormSrgb` view so the sampler decodes. That needs the texture to be created with that view format: pooled uploads could, but imported capture textures (WGC's typed `B8G8R8A8_UNORM` on Windows, IOSurface on macOS) cannot be reinterpreted without relaxed format casting, and premultiplied sRGB (`Transfer::Srgb`) would decode the premultiplied value, not the colour. Decoding once in a pass of our own works for every input.
+
+## Decision
+
+1. **`MAX_PASSES` is 4.** ADR-0224 decision 1's other rules stand (first pass samples `Input`, last targets `Full`, N - 1 intermediates, the limit only grows, a host refuses more passes than it allows).
+2. **Blur has four passes, decoding once.** Pass 1 (`blur_reduce.wgsl`) samples the input at the working size and decodes it: at half size one bilinear fetch per texel (the 2x2 input pixels under it, the same fetch and decode each tap of the old pass 1 made); at quarter size four fetches one input pixel off the texel's centre (the 4x4 input pixels under it). Passes 2 and 3 (`blur_paired.wgsl`) run the Gaussian along x and then y on pass 1's linear texels, taps `2j-1` and `2j` merged into one bilinear fetch (ADR-0224 decision 2's pairing, now on both axes, exact because both run on a texture of the taps' own spacing). Pass 4 is the bilinear upsample (the normalise shader). An sRGB input is decoded once per pass-1 fetch instead of once per tap.
+3. **Quarter size from radius 40.** Below 40 the working size is half and the kernel is ADR-0224's (sigma = radius / 4 half-size texels, at most 30 taps on each side, so the 31-tap cut never trims it). From 40 on it is a quarter, with sigma = sqrt((radius / 2)^2 - 3) / 4 quarter-size texels (at most 24 taps on each side): the 4x4 averaging and the coarser upsample spread about 3 square source pixels more than their half-size pair, and the kernel gives that back, so the spread is continuous across the switch. 40 is above the slider's midpoint (32), so a radius moved around the default range keeps one working size. The threshold is `rbs_filters::catalogue::BLUR_QUARTER_FROM`.
+4. **A filter type may choose its working size from its values.** `FilterType::target(&self, values, pass) -> Scale` (default: the pass's own `target`) gives each pass's scale for the current values; the node ignores it for the last pass. `Scale` gains `Quarter`. The node works out the targets only when the values or the input size change (no per-frame call), and a changed working size is handled like a resize: the old targets are given back at once (ADR-0062 decision 5), and `FilterStats::resizes` counts only changes of the input size. A plugin type that does not override `target` behaves as before.
+5. **Edges.** Taps beyond the picture now repeat the working-size edge texel (the average of the last 2 or 4 input pixels) instead of the last input pixel. Inside the picture the half-size output is the ADR-0224 output up to filter precision.
+
+## Consequences
+
+- Work per 1080p frame, worked out from the passes (fetches, then sRGB decodes; decodes only for an sRGB input):
+
+  | Radius | ADR-0224 | This ADR |
+  | --- | --- | --- |
+  | 8 (half) | 12.4 M, 6.7 M | 9.8 M, 0.52 M |
+  | 32 (half) | 40.4 M, 25.4 M | 28.5 M, 0.52 M |
+  | 64 (quarter) | 51.8 M, 32.7 M (cut kernel) | 9.1 M, 0.52 M (full kernel) |
+
+  Device numbers (`cargo bench -p rbs-filters --bench filters`, `blur/frame` and the new `blur/frame_large_srgb`, main against the branch, Mac and SC-PC) come before the merge (decision 4 of ADR-0224, P15).
+- **Memory.** At half size the node holds three half-size `Rgba16Float` intermediates instead of two: +4.1 MB at 1080p, +16.6 MB at 4K (a 1080p blur node about 45.6 MB instead of 41.5 MB). At quarter size it holds three quarter-size ones (3.1 MB at 1080p) instead of two half-size ones (8.3 MB). Every other filter node pays one more fixed per-pass slot (about 300 bytes).
+- **Look.** Half size: the same as ADR-0224 inside the picture, up to filter precision. Quarter size: within 1.5 % of the ADR-0224 blur at radius 40 in the pixel comparison test, and no longer cut above 41.
+- **Tests.** Golden `blur_looks_the_same_as_the_reference_blur` keeps the ADR-0224 blur as a test-only filter type (`tests/reference/blur_taps.wgsl`) and compares both on an 8-bit sRGB picture with hard edges, a disc and half-transparent pixels, at radii 0 to 40 and two sizes (one not a multiple of 4). `blur_switching_working_size_keeps_the_output_and_its_memory` crosses the threshold 20 times. Unit tests: the working size per radius, no cut kernel over the whole range, continuous spread at the switch, steps along x then y. The conformance, allocation and memory suites run blur as a four-pass type.
+- The filter spec (`docs/specs/video-filters.md`) states the new limit, `FilterType::target`, `Scale::Quarter` and the blur passes (same change).
+
+## Alternatives considered
+
+- **An `Rgba8UnormSrgb` view so the sampler decodes.** Free decoding, but only for textures RBS creates with that view format; imported capture textures (the most common blurred input) and premultiplied sRGB cannot use it (see Context).
+- **A cheaper `pow` (a polynomial fit).** Still once per tap and not exact; decoding once removes the cost instead.
+- **Quarter size always.** Half the work again at small radii, but a radius of 2 to 16 visibly loses detail through the 4x4 average and the coarser upsample.
+- **A pyramid (eighth size and below) or a dual-filter blur.** More passes or a pass count that depends on the radius; quarter size already keeps the kernel uncut over the slider's range.
+- **Keep three passes by fusing the decode into the first blur pass.** That is the ADR-0224 pass 1 and its per-tap decode.
+
+## Review
+
+Independent review per ADR-0014: pending (the trait method `FilterType::target` and `MAX_PASSES` are part of the filter type contract, rule 11). Owner approval: pending, with the device numbers.
