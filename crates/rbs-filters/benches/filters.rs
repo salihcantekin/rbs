@@ -5,7 +5,8 @@
 //! two sets every tick so the filter renders each time; `unchanged_input` is a tick on
 //! the same input and values (the skip path: one `touch` per target). Skips without
 //! an adapter. `blur/frame_large_srgb`: blur at radius 56 and 64 (quarter size, ADR-0256)
-//! on an 8-bit sRGB input, the decode-heavy case.
+//! on an 8-bit sRGB input, the decode-heavy case. `RBS_BENCH_POWER=low` prefers the
+//! integrated adapter.
 //!
 //! `pointer/idle` and `pointer/drawing`: a type with `Needs::POINTER` (spec "Host
 //! service: pointer") on an unchanged input, with no live effect (pass-through) and
@@ -294,9 +295,14 @@ fn built_in_pointer_types(c: &mut Criterion, ctx: &Arc<GpuContext>, (w, h): (u32
 }
 
 fn bench(c: &mut Criterion) {
+    // `RBS_BENCH_POWER=low` measures on the integrated GPU of a hybrid machine.
+    let power = match std::env::var("RBS_BENCH_POWER").as_deref() {
+        Ok("low") => rbs_gpu::context::PowerPreference::LowPower,
+        _ => rbs_gpu::context::PowerPreference::HighPerformance,
+    };
     let ctx = match GpuContext::new(&GpuRequest {
         allow_software: true,
-        ..GpuRequest::default()
+        power,
     }) {
         Ok(ctx) => Arc::new(ctx),
         Err(GpuError::NoAdapter) => {
