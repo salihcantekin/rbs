@@ -1165,6 +1165,7 @@ mod active;
 mod area;
 mod arrange;
 mod buses;
+mod grid_pictures;
 mod groups;
 mod item_edits;
 mod missing_transitions;
