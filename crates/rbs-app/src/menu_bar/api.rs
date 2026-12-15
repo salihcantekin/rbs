@@ -4,6 +4,8 @@ use super::*;
 use rbs_api::{ApiError, Command, ErrorKind, Request};
 use serde_json::{Value, json};
 
+use crate::studio_ui::stream_delay::DelayStep;
+
 #[cfg(test)]
 mod tests;
 
@@ -156,6 +158,15 @@ fn resolve_run(run: Run, state: &Shown<'_>) -> Result<Resolution, ApiError> {
         TakeScreenshot => ("screenshot.take", json!({})),
         PauseRecording => ("record.pause_toggle", json!({"canvas": "all"})),
         HoldStream => ("stream.hold_toggle", json!({"canvas": "all"})),
+        StreamDelay(step) => (
+            match step {
+                DelayStep::Cut => "stream.safe_cut",
+                DelayStep::Return => "stream.safe_return",
+                DelayStep::Restore => "stream.restore_delay",
+                DelayStep::EndNow => "stream.end_now",
+            },
+            json!({"canvas": "all"}),
+        ),
         Break => ("output.break_toggle", json!({})),
         AddFilter(source, type_id) => ("filter.add", json!({"source": source, "type": type_id})),
         Transform(source, op, canvas) => return transform(state, source, op, canvas),

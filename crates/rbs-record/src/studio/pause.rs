@@ -325,7 +325,7 @@ impl Studio {
     }
 
     /// The render tick [`LEAD_TICKS`] after the one in progress.
-    fn next_pause_instant(&self) -> Timestamp {
+    pub(super) fn next_pause_instant(&self) -> Timestamp {
         let ticks = Cadence::frames(Timestamp::ZERO, self.fps);
         let now = self.engine.clock().now();
         ticks.time_of(ticks.index_at_or_before(now).unwrap_or(0) + LEAD_TICKS)

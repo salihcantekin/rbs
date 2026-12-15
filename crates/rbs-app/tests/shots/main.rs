@@ -45,6 +45,7 @@ mod slideshow_shots;
 mod sound_nest_shots;
 mod source_targets_shots;
 mod status_overflow_shots;
+mod stream_delay_shots;
 mod text_props_shots;
 mod theme_editor_shots;
 mod toast_shots;

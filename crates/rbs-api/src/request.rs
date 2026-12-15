@@ -1166,6 +1166,20 @@ pub enum HoldPicture {
     Scene,
 }
 
+/// What Cut to safe goes to (protocol 1.152, ADR-0250 decision 8).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SafeCutTarget {
+    /// The safe scene, live: the program switches to it and the stream runs with no
+    /// delay until `stream.restore_delay`.
+    #[default]
+    Scene,
+    /// A still picture (black, or the hold scene pinned as a still) and silence;
+    /// `stream.safe_return` takes the stream back to the program.
+    Still,
+}
+
 /// What a stream held with a scene sends for sound (protocol 1.67, ADR-0124 phase
 /// 2b).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1416,6 +1430,8 @@ pub enum Command {
     ItemSetLocked(SetItemLocked),
     /// `item.set_show_for` (ADR-0105). Undoable. No protocol minor.
     ItemSetShowFor(SetItemShowFor),
+    /// `item.set_show_style` (protocol 1.151, ADR-0252). Undoable.
+    ItemSetShowStyle(SetItemShowStyle),
     /// `item.show` (ADR-0105). Live, not undoable. No protocol minor.
     ItemShow(ShowItem),
     /// `item.set_scroll` (protocol 1.94, ADR-0150). Undoable.
@@ -1494,6 +1510,14 @@ pub enum Command {
     StreamResume(OnCanvases),
     /// `stream.hold_toggle` (protocol 1.64, ADR-0124).
     StreamHoldToggle(StreamHold),
+    /// `stream.safe_cut` (protocol 1.152, ADR-0250).
+    StreamSafeCut(OnCanvases),
+    /// `stream.safe_return` (protocol 1.152, ADR-0250).
+    StreamSafeReturn(OnCanvases),
+    /// `stream.restore_delay` (protocol 1.152, ADR-0250).
+    StreamRestoreDelay(OnCanvases),
+    /// `stream.end_now` (protocol 1.152, ADR-0250).
+    StreamEndNow(OnCanvases),
     /// `output.break_toggle` (protocol 1.64, ADR-0124 decision 15).
     OutputBreakToggle,
     /// `stream.status`.

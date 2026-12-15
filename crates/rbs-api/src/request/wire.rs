@@ -207,6 +207,8 @@ pub(crate) enum WireRequest {
     ItemSetLocked(SetItemLocked),
     #[serde(rename = "item.set_show_for")]
     ItemSetShowFor(SetItemShowFor),
+    #[serde(rename = "item.set_show_style")]
+    ItemSetShowStyle(SetItemShowStyle),
     #[serde(rename = "item.show")]
     ItemShow(ShowItem),
     #[serde(rename = "item.set_scroll")]
@@ -375,6 +377,14 @@ pub(crate) enum WireRequest {
     StreamResume(OnCanvases),
     #[serde(rename = "stream.hold_toggle")]
     StreamHoldToggle(StreamHold),
+    #[serde(rename = "stream.safe_cut")]
+    StreamSafeCut(OnCanvases),
+    #[serde(rename = "stream.safe_return")]
+    StreamSafeReturn(OnCanvases),
+    #[serde(rename = "stream.restore_delay")]
+    StreamRestoreDelay(OnCanvases),
+    #[serde(rename = "stream.end_now")]
+    StreamEndNow(OnCanvases),
     #[serde(rename = "output.break_toggle")]
     OutputBreakToggle(Empty),
     #[serde(rename = "stream.status")]
@@ -742,7 +752,7 @@ wire_conversions! {
     CanvasRemoveVertical, CanvasAutoLayout, CanvasSetVerticalSize, SettingsRecentTargets,
     SceneSources, CanvasSetPreview, CanvasTransition, ItemRemove, ItemMove, SceneMove,
     SourceSetActive, LookApply, SourceAddSample, ItemSetBox, GlobalAdd, GlobalRemove,
-    ItemSetVisible, ItemSetLocked, ItemSetShowFor, ItemShow, ItemSetScroll, ItemScrollPause,
+    ItemSetVisible, ItemSetLocked, ItemSetShowFor, ItemSetShowStyle, ItemShow, ItemSetScroll, ItemScrollPause,
     ItemScrollResume, ItemScrollRestart, ItemScrollSpeed, RecordStart, RecordEstimate,
     RecordStartToFile, RecordStop, RecordPause, RecordResume, RecordPauseToggle, RecordStatus,
     StreamStart, StreamStop, StreamHold, StreamResume, StreamHoldToggle, StreamStatus,
@@ -757,7 +767,8 @@ wire_conversions! {
     AddonRemove, FilterAddVoiceChain, CollectionSetStingerFile, SyncApplyToDeviceSources,
     SourceSetCompanionAudio, SettingsClearRecentTargets, CanvasTransitionProgress,
     StreamDestinationStart, StreamDestinationSetEnabled, CollectionSetTransition,
-    SourceSetRecordSeparately,
+    SourceSetRecordSeparately, StreamSafeCut, StreamSafeReturn, StreamRestoreDelay,
+    StreamEndNow,
     ItemSetRotation, ItemAlignItems, ItemDistribute,
     GroupCreate, GroupRemove, GroupRename, GroupList, GroupGet, GroupApply,
     CanvasRehearse,

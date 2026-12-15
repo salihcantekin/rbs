@@ -264,4 +264,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0245](0245-download-builds-compile-the-guest-feature-off.md) | Download builds compile the guest feature off | Accepted |
 | [0246](0246-device-sends-with-mix-minus.md) | Device sends: play a bus, minus chosen sources, on a playback device | Accepted; superseded in part by ADR-0248 |
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
+| [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
+| [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted |
+| [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |

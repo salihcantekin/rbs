@@ -396,6 +396,7 @@ pub(super) fn api_source(row: &SourceRow) -> api::SourceInfo {
         picture_size: row.picture.map(|(w, h)| [w, h]),
         visible: row.visible,
         locked: row.locked,
+        show_style: row.show_style.as_ref().map(api_show_style),
         volume: row.audio.volume,
         muted: row.audio.muted,
         mixer_hidden: row.audio.mixer_hidden,
@@ -516,6 +517,53 @@ pub(super) fn api_transition_kind(k: rbs_scene::TransitionKind) -> api::Transiti
     }
 }
 
+/// An item's show style as the API shows it (protocol 1.151, ADR-0252).
+pub fn api_show_style(s: &rbs_scene::ShowStyle) -> api::ShowStyle {
+    let motion = |m: &rbs_scene::ShowMotion| api::ShowMotion {
+        kind: m.kind.clone(),
+        duration_ms: m.duration_ms,
+        easing: api_easing(m.easing),
+        direction: api_direction(m.direction),
+    };
+    api::ShowStyle {
+        enter: motion(&s.enter),
+        exit: motion(&s.exit),
+    }
+}
+
+/// The model style from `item.set_show_style` (protocol 1.151). The collection checks
+/// the ranges.
+pub(super) fn scene_show_style(s: &api::ShowStyle) -> rbs_scene::ShowStyle {
+    let motion = |m: &api::ShowMotion| {
+        let mut out = rbs_scene::ShowMotion::new(&m.kind, m.duration_ms);
+        out.easing = scene_easing(m.easing);
+        out.direction = scene_direction(m.direction);
+        out
+    };
+    rbs_scene::ShowStyle {
+        enter: motion(&s.enter),
+        exit: motion(&s.exit),
+    }
+}
+
+fn scene_direction(d: api::SwipeDirection) -> rbs_scene::SwipeDirection {
+    match d {
+        api::SwipeDirection::Left => rbs_scene::SwipeDirection::Left,
+        api::SwipeDirection::Right => rbs_scene::SwipeDirection::Right,
+        api::SwipeDirection::Up => rbs_scene::SwipeDirection::Up,
+        api::SwipeDirection::Down => rbs_scene::SwipeDirection::Down,
+    }
+}
+
+fn api_direction(d: rbs_scene::SwipeDirection) -> api::SwipeDirection {
+    match d {
+        rbs_scene::SwipeDirection::Right => api::SwipeDirection::Right,
+        rbs_scene::SwipeDirection::Up => api::SwipeDirection::Up,
+        rbs_scene::SwipeDirection::Down => api::SwipeDirection::Down,
+        _ => api::SwipeDirection::Left,
+    }
+}
+
 pub(super) fn scene_easing(e: api::GlideEasing) -> rbs_scene::GlideEasing {
     match e {
         api::GlideEasing::Linear => rbs_scene::GlideEasing::Linear,
@@ -527,12 +575,7 @@ pub(super) fn scene_swipe(s: api::SwipeTransition) -> rbs_scene::SwipeSettings {
     rbs_scene::SwipeSettings {
         duration_ms: s.duration_ms,
         easing: scene_easing(s.easing),
-        direction: match s.direction {
-            api::SwipeDirection::Left => rbs_scene::SwipeDirection::Left,
-            api::SwipeDirection::Right => rbs_scene::SwipeDirection::Right,
-            api::SwipeDirection::Up => rbs_scene::SwipeDirection::Up,
-            api::SwipeDirection::Down => rbs_scene::SwipeDirection::Down,
-        },
+        direction: scene_direction(s.direction),
     }
 }
 
@@ -540,12 +583,7 @@ pub(super) fn api_swipe(s: rbs_scene::SwipeSettings) -> api::SwipeTransition {
     api::SwipeTransition {
         duration_ms: s.duration_ms,
         easing: api_easing(s.easing),
-        direction: match s.direction {
-            rbs_scene::SwipeDirection::Right => api::SwipeDirection::Right,
-            rbs_scene::SwipeDirection::Up => api::SwipeDirection::Up,
-            rbs_scene::SwipeDirection::Down => api::SwipeDirection::Down,
-            _ => api::SwipeDirection::Left,
-        },
+        direction: api_direction(s.direction),
     }
 }
 

@@ -36,6 +36,23 @@ impl Studio {
             .map(|e| self.health_of(e))
     }
 
+    /// Whether every scheduled capture source among `sources` has put a frame out since
+    /// its instance started (ADR-0251 decision 6): a scene just shown is ready for its
+    /// remembered picture. A source still opening is not; a failed one is never waited
+    /// for; sources of other kinds (pictures, text, pages) draw at once and count as ready.
+    pub fn sources_delivered(&self, sources: &[rbs_scene::model::SourceId]) -> bool {
+        self.entries
+            .iter()
+            .filter(|e| e.scheduled && sources.contains(&e.source))
+            .all(|e| match e.instance.as_ref().map(|i| &i.watch) {
+                Some(Watch::Video(stats)) => {
+                    stats.frames.load(std::sync::atomic::Ordering::Relaxed) > 0
+                }
+                Some(_) => true,
+                None => e.state.failed.is_some(),
+            })
+    }
+
     fn health_of<'a>(&'a self, e: &'a Entry) -> SourceHealth<'a> {
         let mut state = SourceHealth {
             source: e.source,

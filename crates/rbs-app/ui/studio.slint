@@ -8,8 +8,9 @@ import { SettingsCard, SettingBlock, SettingsStatus, SettingsNotice, SettingsCal
 import { CommandMenu } from "context_menu.slint";
 import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
-import { SourceOptions } from "source_options.slint";
+import { SourceOptions, TimedShowOptions } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
+import { ScenesGrid, TileSizePopover } from "scenes_grid.slint";
 import { FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
 import { Sources } from "base/sources.slint";
 import { Mixer } from "base/mixer.slint";
@@ -728,7 +729,15 @@ export component ScenesPanel inherits Rectangle {
         title: @tr("No scenes yet");
         message: Studio.state == 0 ? @tr("The studio is starting.") : @tr("The studio is not running.");
     }
-    if Studio.scenes.length > 0: flick := ScrollArea {
+    // The grid view (ADR-0251), chosen in the panel's menus.
+    if Studio.scenes.length > 0 && Sections.scenes-view == 1: ScenesGrid {
+        width: parent.width;
+        height: parent.height;
+        live-state: root.live-state;
+        menu-at(x, y) => { panel-menu.open({ x: x, y: y }); }
+        leaving => { list-focus.focus(); }
+    }
+    if Studio.scenes.length > 0 && Sections.scenes-view != 1: flick := ScrollArea {
         width: parent.width;
         height: parent.height;
         content-height: max(rows.preferred-height, self.height);
@@ -765,6 +774,15 @@ export component ScenesPanel inherits Rectangle {
         height: 0;
         focus-on-click: false;
         focus-on-tab-navigation: false;
+    }
+    // Tile size… in the menus opens the grid's slider (a new ask number opens it).
+    property <int> tile-ask: Sections.scenes-tile-ask;
+    property <bool> tile-open;
+    changed tile-ask => { root.tile-open = Sections.scenes-view == 1; }
+    if root.tile-open: TileSizePopover {
+        width: parent.width;
+        height: parent.height;
+        closed => { root.tile-open = false; }
     }
 }
 
@@ -2508,6 +2526,22 @@ export component LiveControlsPanel inherits Rectangle {
                     if live { confirming = true; } else { Outputs.go-live(); }
                 }
             }
+            // A delayed stream (ADR-0250): Cut to safe while the delay runs, Back to
+            // program on the still, Restore delay after a cut to the live safe scene.
+            // Hidden while no delayed stream runs and while one ends.
+            if live && Outputs.st-delay != 0 && Outputs.st-delay != 6: Button {
+                lead: IconName.shield;
+                lead-ink: Theme.state-warning;
+                lead-signal: true;
+                text: "";
+                accessible-name: Outputs.st-delay == 3 ? @tr("Back to program")
+                    : Outputs.st-delay == 4 ? @tr("Restore delay") : @tr("Cut to safe");
+                tooltip: Outputs.st-delay == 3 ? @tr("Back to program: viewers see the program again, one delay late")
+                    : Outputs.st-delay == 4 ? @tr("Restore delay: viewers see a still while the delay is rebuilt")
+                    : @tr("Cut to safe: viewers never see what the delay still holds");
+                enabled: Studio.state == 1 && !confirming;
+                clicked => { Outputs.safe-step(); }
+            }
             Button {
                 // Stopping: the button says so (disabled) until the file is closed;
                 // Record comes back only then.
@@ -2564,6 +2598,12 @@ export component LiveControlsPanel inherits Rectangle {
                     }
                 }
             }
+        }
+        if live && Outputs.st-delay-reason != "": Text {
+            text: Outputs.st-delay-reason;
+            color: Theme.state-warning;
+            font-size: Tokens.type-body-size;
+            wrap: word-wrap;
         }
         if Outputs.st-text != "": Text {
             // The stream's state in words (U4, U9); the live indicator shows it too.
@@ -5220,6 +5260,7 @@ component SourceProperties inherits VerticalLayout {
         + (tab == 2 && !data.picture ? "properties.recording,properties.audio-filters," + (root.filter-open ? "properties.filter-settings," : "") : "")
         + (tab == 4 ? "properties.text-outline,properties.text-shadow,properties.text-background," : "")
         + (tab == 5 ? "properties.browser-css,properties.browser-automation,properties.browser-behaviour," : "")
+        + (data.picture && Experience.advanced ? "properties.timed-show," : "")
         + "properties.options";
     init => { Sources.properties-folds = root.folds; Sources.gate-relayout(); }
     changed folds => { Sources.properties-folds = root.folds; }
@@ -5437,6 +5478,7 @@ component SourceProperties inherits VerticalLayout {
             if tab == 2: AudioFields { data: data; }
         }
     }
+    if data.picture && Experience.advanced: TimedShowOptions { data: data; options-max: root.height / 3; }
     SourceOptions { data: data; options-max: root.height / 3; }
 }
 

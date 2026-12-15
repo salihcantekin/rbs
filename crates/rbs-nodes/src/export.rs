@@ -434,10 +434,17 @@ impl Held {
         hold: Option<&ExportHold>,
         native_black: Option<&VideoFrame>,
     ) -> Option<VideoFrame> {
+        let black = || match native_black {
+            Some(black) => black.share(),
+            None => hold?.black(),
+        };
         match self.picture {
-            HoldPicture::Black => match native_black {
-                Some(black) => black.share(),
-                None => hold?.black(),
+            HoldPicture::Black | HoldPicture::SafeBlack => black(),
+            // A safe scene: its first frame once read back, black until then; never
+            // a program frame (ADR-0250 decision 8).
+            HoldPicture::SafeScene => match self.frozen.as_ref() {
+                Some(frame) => frame.share(),
+                None => black(),
             },
             // Freeze, and Scene: the newest scene frame, or the frozen program frame
             // until the first one is read back.
@@ -899,10 +906,14 @@ impl VideoExportNode {
         let (inputs, outputs, local) = ctx.parts();
         let download = self.download.as_mut().ok_or(NodeError::NotReady)?;
         let mut result = Ok(());
-        // Which pin a slot came from matters only while the scene is read back: the
-        // ring is counted then and only then, so a freeze or black hold pays nothing.
-        let scene = picture == HoldPicture::Scene;
-        let before = if scene { download.in_flight() } else { 0 };
+        // Which pin a slot came from matters only while the scene is read back or a
+        // safe cut must drop the program's readbacks: the ring is counted then and only
+        // then, so a freeze or black hold pays nothing.
+        let scene = matches!(picture, HoldPicture::Scene | HoldPicture::SafeScene);
+        // A safe still that pins the program (Restore delay) takes the freeze path.
+        let safe = picture.drops_program();
+        let counted = scene || safe;
+        let before = if counted { download.in_flight() } else { 0 };
         let ready = match download.take_ready(gpu) {
             Ok(frame) => frame,
             Err(_) => {
@@ -910,10 +921,17 @@ impl VideoExportNode {
                 None
             }
         };
-        let after = if scene { download.in_flight() } else { 0 };
+        let after = if counted { download.in_flight() } else { 0 };
         let send = match self.held.as_mut() {
             Some(held) => {
-                if scene && held.picture != HoldPicture::Scene {
+                if safe && !held.picture.drops_program() {
+                    // Into a safe cut from a user's hold: its frozen picture may be the
+                    // program, so it goes; every slot in flight is counted as program.
+                    held.frozen = None;
+                    held.ahead = before;
+                } else if scene
+                    && !matches!(held.picture, HoldPicture::Scene | HoldPicture::SafeScene)
+                {
                     // Into the scene from freeze or black: nothing was submitted since
                     // the hold began, so every slot in flight is the program's.
                     held.ahead = before;
@@ -924,8 +942,10 @@ impl VideoExportNode {
                 let taken = before.saturating_sub(after);
                 let program = taken <= held.ahead;
                 held.ahead -= taken.min(held.ahead);
+                // A safe scene is a still: its first frame stays.
+                let pinned = picture == HoldPicture::SafeScene && held.frozen.is_some();
                 match ready {
-                    Some(frame) if scene && !program => {
+                    Some(frame) if scene && !program && !pinned => {
                         // The newest scene frame; the previous picture's buffer goes back.
                         held.frozen = Some(frame);
                         if let Some(hold) = &self.hold {
@@ -939,6 +959,26 @@ impl VideoExportNode {
                 let at = held.last_tick;
                 held.last_tick = tick.time;
                 frame.map(|f| f.with_timestamp(at).with_sequence(next_generation()))
+            }
+            None if safe => {
+                // A safe cut never sends program: the newest readback is dropped, every
+                // slot still in flight is the program's, and black goes out at once with
+                // the time the program frame would have carried (the previous tick's),
+                // so timestamps run on; with no readback this tick, the next tick sends.
+                let at = ready.as_ref().map(VideoFrame::timestamp);
+                drop(ready);
+                let held = Held {
+                    picture,
+                    frozen: None,
+                    ahead: after,
+                    last_scene: None,
+                    last_tick: tick.time,
+                };
+                let frame = held.picture(self.hold.as_deref(), self.native_black.as_ref());
+                self.held = Some(held);
+                frame
+                    .zip(at)
+                    .map(|(f, at)| f.with_timestamp(at).with_sequence(next_generation()))
             }
             None => {
                 // The newest frame of the program, else the one sent last.
@@ -964,6 +1004,7 @@ impl VideoExportNode {
         // The hold scene's canvas, read back in place of the program's.
         if scene
             && let Some(held) = self.held.as_mut()
+            && !(picture == HoldPicture::SafeScene && held.frozen.is_some())
             && let Some(canvas) = inputs.video(HOLD_PIN, 0)
         {
             let key = (canvas.timestamp(), canvas.sequence());

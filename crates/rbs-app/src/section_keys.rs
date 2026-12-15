@@ -3,8 +3,9 @@
 
 /// Sections that start closed (ADR-0078): the workspace lists them when the user
 /// opens them, under the id with this suffix, so an old file keeps them closed.
-pub(crate) const CLOSED_BY_DEFAULT: [&str; 8] = [
+pub(crate) const CLOSED_BY_DEFAULT: [&str; 9] = [
     "properties.options",
+    "properties.timed-show",
     "sources.global",
     "mixer.hidden",
     "mixer.loudness",

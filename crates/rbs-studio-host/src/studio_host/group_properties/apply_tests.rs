@@ -87,7 +87,7 @@ fn refused_preflight_changes_nothing() {
 }
 
 #[test]
-fn show_starts_every_hidden_member_at_one_instant_and_leaves_held_cues() {
+fn show_starts_every_hidden_member_at_one_instant_a_second_show_leaves_and_held_cues_stay() {
     let Some((mut host, clock, group, items)) = grouped() else {
         return;
     };
@@ -112,6 +112,18 @@ fn show_starts_every_hidden_member_at_one_instant_and_leaves_held_cues() {
     assert_eq!(left(&host), [Some(2_000), Some(3_000)]);
     clock.advance(Duration::from_millis(500));
     assert_eq!(left(&host), [Some(1_500), Some(2_500)]);
+    // A second Show plays each member's Disappear (the default fade of a first Show
+    // for, ADR-0252 decisions 13 and 14): the shown time no longer counts.
+    assert!(host.group_apply(&show).unwrap());
+    assert_eq!(left(&host), [None, None]);
+    assert!(items.iter().all(|&i| matches!(
+        host.studio.cue_phase(i),
+        Some(rbs_record::CuePhase::Leaving {
+            from_eye: false,
+            ..
+        })
+    )));
+    // Show on a leaving member starts it again.
     assert!(host.group_apply(&show).unwrap());
     assert_eq!(left(&host), [Some(2_000), Some(3_000)]);
     assert_eq!(host.studio.held_cues().cloned(), held);

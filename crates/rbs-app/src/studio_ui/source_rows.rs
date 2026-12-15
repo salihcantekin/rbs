@@ -2,6 +2,8 @@
 
 use super::*;
 
+pub(super) mod show_style;
+
 impl StudioUi {
     pub(super) fn build_source_row(
         &mut self,
@@ -161,6 +163,7 @@ impl StudioUi {
             cue_remaining_ms: self.live.cue_left(r.item),
             ..source_look::base_data(r)
         };
+        let d = show_style::with_show_style(d, r.show_style.as_ref());
         slides::fill(d, r, &self.live.media, &mut self.filter_ui)
     }
 }

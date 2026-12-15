@@ -32,6 +32,7 @@ mod select;
 mod studio;
 pub mod sync_measure;
 mod timed_show;
+pub use timed_show::CuePhase;
 
 pub use clip::{CLIP_WRITE_TIMEOUT, ClipFile, ClipWriteError, ClipWriter, write_clip};
 pub use iso::{
@@ -43,6 +44,8 @@ pub use png_writer::{ImageFiles, PNG_WRITER_NODE_TYPE, PngWriterNode, write_png_
 /// The recording manifest model (ADR-0086, ADR-0089), owned by `rbs-manifest`.
 pub use rbs_manifest::{ManifestFile, RecordingManifest, SourceRef};
 pub use rbs_nodes::GrabSlot;
+pub use rbs_nodes::delay::DelayMode;
+pub use rbs_nodes::output_delay::DelaySnapshot;
 pub use rbs_nodes::replay::{Clip, ClipBounds, ClipError};
 pub use rbs_nodes::replay_node::{ReplayStatus, RequestError as ReplayRequestError};
 pub use rbs_nodes::{MEDIA_PAUSE_RELEASE, MediaControl, MediaNodeError, MediaPlayState};
@@ -60,16 +63,17 @@ pub use studio::buses::{
     DeviceSendTap, RETURN_BUS_PREFIX, ReturnSound, ReturnTap, return_bus_name,
 };
 pub use studio::{
-    AudioLatency, DEFAULT_GIVE_WAY_SHARE, END_TAIL_LIMIT, ExtraCanvas, FILTER_UNAVAILABLE,
-    FilterSettingsAdjusted, HOLD_SCENE_TIMEOUT, HeldShowCues, HoldFallback, HoldRefused, HoldSound,
-    HoldState, IsoAudioStart, IsoAudioStarted, IsoImageTrack, IsoSkip, IsoSkipped, IsoVideoStart,
-    IsoVideoStarted, IsoVideoTrack, Link, MAX_CANVASES, MAX_CHAINS, MAX_CHAINS_PER_CANVAS,
-    MAX_LAYERS, MAX_OUTPUTS, MAX_OUTPUTS_PER_CANVAS, ManualStep, MonitorState, OutputId,
-    OutputSettings, OwnChain, PauseRefused, PauseState, PictureId, PlannedOutput, READY_WAIT,
-    ReplaySettings, SharedPause, SlotReservation, SourceSettingsAdjusted, StartPlanRequest, Studio,
-    StudioSettings, TEXT_WAIT_TICKS, TextDue, TextFonts, TextTimer, TimerAction, TimerRefused,
-    TransitionEvent, TransitionOnce, TransitionPhase, TransitionState, Updated,
-    VirtualCameraSettings, VirtualCameraState, compensate_filter_latency,
+    AudioLatency, DEFAULT_GIVE_WAY_SHARE, DelayRefused, END_TAIL_LIMIT, ExtraCanvas,
+    FILTER_UNAVAILABLE, FilterSettingsAdjusted, HOLD_SCENE_TIMEOUT, HeldShowCues, HoldFallback,
+    HoldRefused, HoldSound, HoldState, IsoAudioStart, IsoAudioStarted, IsoImageTrack, IsoSkip,
+    IsoSkipped, IsoVideoStart, IsoVideoStarted, IsoVideoTrack, Link, MAX_CANVASES, MAX_CHAINS,
+    MAX_CHAINS_PER_CANVAS, MAX_LAYERS, MAX_OUTPUTS, MAX_OUTPUTS_PER_CANVAS, ManualStep,
+    MonitorState, OutputId, OutputSettings, OwnChain, PauseRefused, PauseState, PictureId,
+    PlannedOutput, READY_WAIT, ReplaySettings, SharedPause, SlotReservation,
+    SourceSettingsAdjusted, StartPlanRequest, StreamDelay, Studio, StudioSettings, TEXT_WAIT_TICKS,
+    TextDue, TextFonts, TextTimer, TimerAction, TimerRefused, TransitionEvent, TransitionOnce,
+    TransitionPhase, TransitionState, Updated, VirtualCameraSettings, VirtualCameraState,
+    compensate_filter_latency,
 };
 pub use studio::{
     GroupFailure, GroupFailureReason, GroupIds, GroupOccurrence, GroupRunKey, GroupRunState,

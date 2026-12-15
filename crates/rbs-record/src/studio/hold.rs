@@ -59,6 +59,9 @@ pub enum HoldRefused {
     NoScene,
     /// The hold scene's parts could not be bound or applied.
     NotBound,
+    /// A delayed stream on this chain is safe or rebuilding its delay: the safe cut
+    /// owns the chain's hold (ADR-0250 decision 10).
+    SafeCut,
 }
 
 impl fmt::Display for HoldRefused {
@@ -78,6 +81,7 @@ impl fmt::Display for HoldRefused {
             Self::OtherSceneHeld => "another stream of this canvas holds with another scene",
             Self::NoScene => "no hold scene was given",
             Self::NotBound => "the hold scene could not be started",
+            Self::SafeCut => "a safe cut is on air on this stream",
         })
     }
 }
@@ -744,7 +748,10 @@ impl Studio {
         }
         let now = self.engine.clock().now();
         if let Some((hold, format)) = video_hold
-            && picture == HoldPicture::Black
+            && matches!(
+                picture,
+                HoldPicture::Black | HoldPicture::SafeBlack | HoldPicture::SafeScene
+            )
             && !hold.has_black()
         {
             // Allocates once, here on the control thread, never on a tick.
@@ -775,6 +782,9 @@ impl Studio {
         let r = self.attached(id).ok_or(HoldRefused::NotRunning)?;
         if r.ended.is_some() {
             return Err(HoldRefused::Ending);
+        }
+        if !picture.is_safe() && self.chain_is_safe(r.video) {
+            return Err(HoldRefused::SafeCut);
         }
         if !r.hold.holdable {
             return Err(HoldRefused::NotHoldable);

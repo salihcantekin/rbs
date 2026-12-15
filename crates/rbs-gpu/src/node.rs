@@ -2,7 +2,7 @@
 //! (spec `docs/specs/gpu-compositor.md`, "Graph runtime and compositor node"; ADR-0020).
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
 use rbs_core::media::{
@@ -308,47 +308,104 @@ pub struct LayerList {
     pub layers: Vec<NodeLayer>,
     /// The group spans.
     pub spans: Vec<GroupSpan>,
+    /// Which list this is, counted by its [`LayerSender`] from 1; the sender sets it,
+    /// so a list built by hand leaves it 0. [`ListTaken`] reports it.
+    pub generation: u64,
+}
+
+/// When a compositor took its newest layer list (ADR-0250 decision 8): the list's
+/// generation, the render tick time it was first drawn at, and whether every layer
+/// was linked then (false when `HOLD_LIMIT` ran out). Written by the node only when
+/// it takes a list, never per tick; read by the control thread.
+#[derive(Debug, Default)]
+pub struct ListTaken {
+    generation: AtomicU64,
+    at_ns: AtomicU64,
+    linked: AtomicBool,
+}
+
+impl ListTaken {
+    /// Stores a take: the time and flag first, the generation last (Release).
+    #[inline]
+    fn record(&self, generation: u64, at: Timestamp, linked: bool) {
+        self.at_ns.store(at.as_nanos(), Ordering::Relaxed);
+        self.linked.store(linked, Ordering::Relaxed);
+        self.generation.store(generation, Ordering::Release);
+    }
+
+    /// The last list taken: its generation (0: none taken since the node was built),
+    /// the tick time it was taken at and whether it was linked. A read racing a newer
+    /// take may pair the older generation with the newer time and flag: the time is
+    /// then later, never earlier, than the list's own.
+    pub fn get(&self) -> (u64, Timestamp, bool) {
+        let generation = self.generation.load(Ordering::Acquire);
+        let at = Timestamp::from_nanos(self.at_ns.load(Ordering::Relaxed));
+        (generation, at, self.linked.load(Ordering::Relaxed))
+    }
 }
 
 /// The control-thread end of a compositor node's layer list.
-pub struct LayerSender(ParamSender<LayerList>);
+pub struct LayerSender {
+    sender: ParamSender<LayerList>,
+    taken: Arc<ListTaken>,
+    /// The generation of the last list sent.
+    sent: u64,
+}
 
 impl LayerSender {
     /// Sends `layers` without group spans; see [`ParamSender::send`].
     pub fn send(&mut self, layers: Vec<NodeLayer>) -> Option<Vec<NodeLayer>> {
         let spans = Vec::new();
-        self.0.send(LayerList { layers, spans }).map(|l| l.layers)
+        self.send_list(LayerList {
+            layers,
+            spans,
+            generation: 0,
+        })
+        .map(|l| l.layers)
     }
 
-    /// Sends a list with group spans; see [`ParamSender::send`].
-    pub fn send_list(&mut self, list: LayerList) -> Option<LayerList> {
-        self.0.send(list)
+    /// Sends a list with group spans, stamped with the next generation; see
+    /// [`ParamSender::send`].
+    pub fn send_list(&mut self, mut list: LayerList) -> Option<LayerList> {
+        self.sent += 1;
+        list.generation = self.sent;
+        self.sender.send(list)
+    }
+
+    /// The generation of the last list sent (0 before the first).
+    pub fn generation(&self) -> u64 {
+        self.sent
+    }
+
+    /// When the node took its newest list ([`ListTaken`]).
+    pub fn taken(&self) -> (u64, Timestamp, bool) {
+        self.taken.get()
     }
 
     /// The layers the node last replaced; see [`ParamSender::recycle`].
     pub fn recycle(&mut self) -> Option<Vec<NodeLayer>> {
-        self.0.recycle().map(|l| l.layers)
+        self.sender.recycle().map(|l| l.layers)
     }
 
     /// The list the node last replaced, with its spans.
     pub fn recycle_list(&mut self) -> Option<LayerList> {
-        self.0.recycle()
+        self.sender.recycle()
     }
 
     /// See [`ParamSender::pending`].
     pub fn pending(&self) -> bool {
-        self.0.pending()
+        self.sender.pending()
     }
 
     /// See [`ParamSender::is_closed`].
     pub fn is_closed(&self) -> bool {
-        self.0.is_closed()
+        self.sender.is_closed()
     }
 }
 
 impl std::fmt::Debug for LayerSender {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+        self.sender.fmt(f)
     }
 }
 
@@ -385,13 +442,20 @@ fn take_list(
     inputs: &Inputs<'_>,
     capacity: u32,
     now: Timestamp,
+    taken_at: &ListTaken,
 ) -> bool {
+    let mut all_linked = true;
     let taken = layers.update_when(|current, next| {
         let since = *held.get_or_insert(now);
-        now.saturating_since(since) >= HOLD_LIMIT || linked(inputs, current, next, capacity)
+        all_linked = linked(inputs, current, next, capacity);
+        all_linked || now.saturating_since(since) >= HOLD_LIMIT
     });
-    if taken && let Some(since) = held.take() {
-        delay(layers.get_mut(), now.saturating_since(since));
+    if taken {
+        if let Some(since) = held.take() {
+            delay(layers.get_mut(), now.saturating_since(since));
+        }
+        // Only when a list is taken (ADR-0250 decision 8): three stores.
+        taken_at.record(layers.get().generation, now, all_linked);
     }
     taken
 }
@@ -590,6 +654,8 @@ pub struct CompositorNode<R: ReadySignal = NoReady, D: Redraw = OnChange> {
     scroll: Option<ParamReceiver<Option<ScrollBinding>>>,
     /// Tick time since which a new list waits for its links ([`take_list`]).
     held: Option<Timestamp>,
+    /// When the newest list was taken, shared with the [`LayerSender`].
+    taken: Arc<ListTaken>,
     stats: Arc<CompositorStats>,
     redraw: std::marker::PhantomData<D>,
 }
@@ -599,7 +665,12 @@ impl CompositorNode {
     /// The sender replaces the list while the node runs (latest list wins).
     pub fn new(canvas: CanvasDesc, capacity: u32, layers: Vec<NodeLayer>) -> (Self, LayerSender) {
         let spans = Vec::new();
-        let (sender, receiver) = param::channel(LayerList { layers, spans });
+        let (sender, receiver) = param::channel(LayerList {
+            layers,
+            spans,
+            generation: 0,
+        });
+        let taken = Arc::new(ListTaken::default());
         let node = Self {
             descriptor: compositor_descriptor(),
             canvas,
@@ -616,10 +687,16 @@ impl CompositorNode {
             drawn_at: Timestamp::ZERO,
             scroll: None,
             held: None,
+            taken: Arc::clone(&taken),
             stats: Arc::default(),
             redraw: std::marker::PhantomData,
         };
-        (node, LayerSender(sender))
+        let sender = LayerSender {
+            sender,
+            taken,
+            sent: 0,
+        };
+        (node, sender)
     }
 
     /// This compositor with a ready counter (ADR-0128 decision 7): `process` stores the
@@ -667,6 +744,7 @@ impl<R: ReadySignal, D: Redraw> CompositorNode<R, D> {
             drawn_at: Timestamp::ZERO,
             scroll: self.scroll,
             held: None,
+            taken: self.taken,
             stats: self.stats,
             redraw: std::marker::PhantomData,
         }
@@ -826,6 +904,7 @@ impl<R: ReadySignal, D: Redraw> Node<GpuRuntime> for CompositorNode<R, D> {
             &inputs,
             self.capacity,
             now,
+            &self.taken,
         );
         // One emptiness check per tick: a list without group spans takes the path it
         // always had (ADR-0193 decision 2).
@@ -1409,6 +1488,25 @@ mod tests {
 
     fn ms(v: u64) -> Timestamp {
         Timestamp::from_nanos(v * 1_000_000)
+    }
+
+    #[test]
+    fn the_sender_stamps_each_list_and_the_take_reports_it() {
+        let canvas = CanvasDesc {
+            width: 64,
+            height: 36,
+        };
+        let (node, mut sender) = CompositorNode::new(canvas, 4, Vec::new());
+        assert_eq!(sender.generation(), 0);
+        assert_eq!(sender.taken(), (0, Timestamp::ZERO, false));
+        let _ = sender.send(Vec::new());
+        let _ = sender.send_list(LayerList::default());
+        assert_eq!(sender.generation(), 2);
+        // What the node stores when it takes a list (ADR-0250 decision 8).
+        node.taken.record(2, ms(40), true);
+        assert_eq!(sender.taken(), (2, ms(40), true));
+        node.taken.record(3, ms(1040), false);
+        assert_eq!(sender.taken(), (3, ms(1040), false));
     }
 
     /// A node id for a layer that is never linked.

@@ -129,7 +129,6 @@ pub(super) fn family(command: &C) -> Family {
         | C::ItemSetVisible(..)
         | C::ItemSetLocked(..)
         | C::ItemSetShowFor(..)
-        | C::ItemShow(..)
         | C::ItemFlip(..)
         | C::ItemRotate(..)
         | C::ItemFit(..)
@@ -139,6 +138,7 @@ pub(super) fn family(command: &C) -> Family {
         | C::ItemAlignItems(..)
         | C::ItemDistribute(..)
         | C::ItemSetCrop(..) => Family::Item,
+        C::ItemSetShowStyle(..) | C::ItemShow(..) => Family::Item,
         C::ItemSetStyle(..)
         | C::ItemSetScroll(..)
         | C::ItemScrollPause(..)
@@ -199,11 +199,8 @@ pub(super) fn family(command: &C) -> Family {
         | C::AddonRemove(..)
         | C::CollectionSetGlide(..)
         | C::SceneSetTransition(..) => Family::Settings,
-        C::FilterAddVoiceChain(..)
-        | C::CollectionSetStingerFile(..)
-        | C::EditUndoDelete
-        | C::CanvasRehearse(..)
-        | C::AddonUpdate(..) => Family::Add,
+        C::FilterAddVoiceChain(..) | C::CollectionSetStingerFile(..) => Family::Add,
+        C::EditUndoDelete | C::CanvasRehearse(..) | C::AddonUpdate(..) => Family::Add,
         C::CollectionSetTransition(..)
         | C::SourceSetGlide(..)
         | C::SourceSetRegion(..)
@@ -218,11 +215,9 @@ pub(super) fn family(command: &C) -> Family {
         C::TokensList | C::TokensCreate(..) | C::TokensRevoke(..) => Family::Source3,
         C::GroupCreate(..) | C::GroupRemove(..) | C::GroupRename(..) => Family::Group,
         C::GroupList(..) | C::GroupGet(..) | C::GroupApply(..) => Family::Group,
-        C::Bus(..)
-        | C::Guest(..)
-        | C::Automation(..)
-        | C::SourceSchema(..)
-        | C::VoiceCheck(..)
-        | C::DeviceSend(..) => Family::Nested,
+        C::Bus(..) | C::Guest(..) | C::Automation(..) => Family::Nested,
+        C::SourceSchema(..) | C::VoiceCheck(..) | C::DeviceSend(..) => Family::Nested,
+        C::StreamSafeCut(..) | C::StreamSafeReturn(..) => Family::Record,
+        C::StreamRestoreDelay(..) | C::StreamEndNow(..) => Family::Record,
     }
 }
