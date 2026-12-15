@@ -4,7 +4,7 @@
 - Date: 2026-12-15
 - Deciders: Salih (owner)
 - Builds on: [ADR-0105](0105-timed-show.md), [ADR-0100](0100-configurable-glide-duration-and-easing.md), [ADR-0065](0065-global-sources-and-safe-source-removal.md), [ADR-0107](0107-temporal-sources-sleep-when-hidden.md), [ADR-0193](0193-simple-group-show-and-scroll-resources.md), [ADR-0013](0013-zero-cost-when-unused.md)
-- Fulfils ADR-0105 decision 10, which left motion to a later change. Open question Q2 may supersede ADR-0105 decision 3 in part (what a second Show does).
+- Fulfils ADR-0105 decision 10, which left motion to a later change. Supersedes in part, on acceptance: ADR-0105 decision 3 (a second Show now ends the cue early, decision 13).
 
 ## Context
 
@@ -35,7 +35,7 @@ Constraints: the render tick is a hot path (P6, P15); unused features cost nothi
    - One hook detects it: a diff of `visible` on items reachable from the shown scenes, run after each edit and each undo or redo, and skipped on load, collection replace and collection switch. It covers every write path: `set_item_visible`, the group eye (`group_flags`) and history.
    - Eye on: an `Entering` record from the current opacity and box; an eye-on during a cue drops the cue as today (ADR-0105 decision 3).
    - Eye off: a `Leaving { from_eye: true }` cue entry for `exit.duration_ms` (a new `ShowCues` entry point, since `show` needs `show_for_ms`) and its record.
-   - Sound on eye-off follows Q5. A scene change, a scene not shown and a load draw no eye motion. Removing an item draws no exit.
+   - Sound on eye-off follows decision 15. A scene change, a scene not shown and a load draw no eye motion. Removing an item draws no exit.
 6. **Scene changes and other animations.** A layer has one `Fade` and one `Slide`, and glides, transitions and the stinger already write them. Rule: when a scene change, studio-mode Take or push Swipe starts while a show motion runs, the motion is frozen at its current value, that value becomes the `from` of the glide or transition, and the show record ends. A push Swipe composes its shift onto the item's current box instead of replacing its `slide`. Outgoing captures (`capture_outgoing_cues`), held captures and the restart handover carry the phase, start and from-state, not only the id and deadline (`HeldShowCues::rebased` and `snapshot_remapped` rebase and remap them too).
 7. **Layer hand-over.** `rbs-gpu`'s `take_list` holds a new list up to `HOLD_LIMIT` (1 s) while a producer is not linked and then delays every fade and slide in it. That must not replay or pop a running motion: the delay applies only to layers whose producer was waiting, and a leaving end removes its layer only after the compositor applied the list that started the exit (or at `end + HOLD_LIMIT` at the latest).
 8. **Document format and control API.** `show_style` is an optional item key, written only when set, under the next free scene format at implementation time (`cargo xtask next scene-format`, `bump-format` skill); older builds refuse the new file without touching it (P9). `item.set_show_style { item, show_style: null | {...} }`, `control` scope, undoable, `OFF_AIR` in the on-air check (it changes nothing on air by itself), under the next free protocol minor (`cargo xtask next protocol`, `add-api-method` skill). `source.list` carries `show_style` when set. Both changes are additive for clients. `item.show` and `item.set_visible` keep their effect classes (ADR-0052).
@@ -43,12 +43,9 @@ Constraints: the render tick is a hot path (P6, P15); unused features cost nothi
 10. **UI.** Properties › Timed show (existing UI, rule 16: proposal and dark screenshots before merge) gains **Appear** and **Disappear** rows rendered from the motion's `rbs-params` schema (kind, duration, direction for slide), with easing as an advanced row (U2). The summary says the motion also applies to the eye. Tokens only (rule 15). Glossary: "Appear", "Disappear".
 11. **Rule 19.** The kind is a type id with four built-in recipes in one host function, and the fields are an `rbs-params` schema. When the transition registry of ADR-0162 lands, show motions register there by the same ids, with no format change. Until then no other code may `match` on the kind.
 12. **Out of scope.** Keeping a scene-local cue through a scene change (use a global item, ADR-0065), repeating a cue on a timer (an ADR-0200 automation action can call `item.show` later), sound ramps, more easing curves, and keyframed item states (a separate, parked "sequence steps" proposal, which should reuse `ShowMotion` if it comes back).
-
-## Open questions for the owner
-
-- **Q2. What does a second Show do while the cue runs?** Today it restarts the time (ADR-0105 decision 3). Recommended: it ends the cue early with Disappear, so the operator has a way out on air. Restart would then need a new `restart` parameter on `item.show` (a protocol minor), or can be dropped. This supersedes ADR-0105 decision 3 in part.
-- **Q4. Default motion.** Recommended: an item with no style keeps the cut (no surprise in existing shows, eye included), and setting Show for on an item the first time also sets Fade 300 ms in and out.
-- **Q5. Sound on eye-off.** Today the eye silences a source at once. Recommended: keep that: sound follows `visible` at once, and an eye-off leaving entry counts for the picture only. A timed cue's exit keeps its sound until the exit ends (ADR-0105 decision 6).
+13. **A second Show ends the cue early (owner, Q2, 2026-12-15).** Show on an item whose cue is `Shown` turns it `Leaving` at once and plays Disappear (with no exit motion, it hides at once). Show on a `Leaving` item starts it again (decision 4). This supersedes ADR-0105 decision 3's "mid-cue Show restarts the deadline"; restart is dropped, `item.show` gains no parameter. Group Show (ADR-0193) follows the same rule per member.
+14. **Default motion (owner, Q4, 2026-12-15).** An item with no `show_style` keeps the cut, for timed show and the eye. When Show for is set on an item for the first time (from none to a value) and it has no style, the same undo step also sets Fade 300 ms in and out with Ease in-out.
+15. **Sound on eye-off stops at once (owner, Q5, 2026-12-15).** An eye-off `Leaving { from_eye: true }` entry counts for the picture only (`cued_drawn_sources` leaves it out), so the source is silenced as today when the eye closes. A timed cue's exit keeps its sound until the exit ends (ADR-0105 decision 6).
 
 ## Consequences
 
@@ -85,7 +82,7 @@ Concerns:
 2. `take_list` delays every fade and slide in a held list (ADR-0199), so a running exit can jump back and end with a pop. -> resolved: decision 7 (delay only layers whose producer waited; leaving end waits for the applied list, `HOLD_LIMIT` at most); test with an exit while another producer joins.
 3. One `Fade` and one `Slide` per layer, already written by glides, transitions, push Swipe and stinger; no precedence. -> resolved: decision 6 (a running motion freezes into the glide or transition `from`; push Swipe composes; captures carry the motion); tests for Move and push Swipe during a motion.
 4. Eye-off as a leaving cue mixes meanings in remaining-time reporting; no entry point; eye write paths unnamed. -> resolved: decision 4 (explicit phase, `Update::Cues` carries it, only `Shown` counts) and decision 5 (one visible-diff hook after edits and undo/redo, skipped on load and switch; `group_flags` included; new entry point).
-5. Eye-off would keep sound up to 5 s then cut: a change to the existing eye. -> open, put to the owner as Q5 (recommended: sound follows `visible` at once).
+5. Eye-off would keep sound up to 5 s then cut: a change to the existing eye. -> resolved by the owner (Q5): decision 15, sound stops at once on eye-off.
 6. Groups with Scroll spans and nested layers are not covered by "the item's box". -> resolved: decision 2 (offset from the item's canvas bounding box applied to every layer under its path; slide and zoom refused for Scroll-group members). Nested scenes are not in valid collections (ADR-0188), so only groups apply.
 7. Rule 19: new closed enum, `Edge` duplicating `SwipeDirection`, hand-built UI options. -> resolved: decision 1 (kind as a string type id, unknown loads as cut and is kept; `SwipeDirection` and `GlideEasing` reused; `rbs-params` schema) and decision 11; `TransitionKind` weighed under Alternatives.
 8. Wrong facts: `ShowCues` file, `item.show { restart }` does not exist, ADR-0253 cited by number, "exit is the enter backwards", show fades vs linear rule. -> resolved in Context, decisions 2 and 12, and Q2.
@@ -93,4 +90,4 @@ Concerns:
 10. Held and restart carry-over, on-air class of `item.set_show_style`, item removal. -> resolved: decision 6 (rebase and remap phase, start and from-state), decision 8 (`OFF_AIR`), decision 5 (removal draws no exit).
 11. Alternatives (per-item transition settings, eye-only first step) and semver impact missing. -> resolved: both under Alternatives; decision 8 and Consequences state the additive protocol change, the refused older file and the cost of undoing.
 
-Status: stays Proposed until a second look at the revised text (or the owner accepts it) and the owner answers Q2, Q4 and Q5.
+Owner answers: Salih, 2026-12-15, "önerilerini uygulayalım" ("let's apply your recommendations"): Q2, Q4 and Q5 as recommended, written as decisions 13 to 15.
