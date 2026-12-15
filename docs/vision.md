@@ -35,6 +35,19 @@ These are features OBS either lacks or provides only through fragile plugins. RB
 - **Beyond parity.** Do not copy how OBS (or any other tool) does a feature just because it does. Ask what that feature cannot do today, or does badly because of its technology or history, and design RBS to do it if it is technically possible. RBS is written from scratch, so it can pick designs older tools cannot change. Examples: scene transitions that move matching sources instead of cutting, a browser source that costs nothing while hidden.
 - **Say it in the proposal.** A spec or ADR for a user-facing feature states what the reference tools do, where they fall short, and what RBS does better (or why it does not).
 
+## Feature need check (owner, 2026-12-15)
+
+RBS is new. Features are added because many users need them, not to have more features. Every new feature idea, from the owner or from an AI session, gets an independent need check before any ADR decision or code. The reviewer has no stake in the idea (a human, or a fresh AI session given only the idea, the repository and the evidence) and answers:
+
+1. **Who needs it:** which users (streamers, recorders, people moving from OBS, a niche such as sports or churches) and how often (every stream, weekly, rarely)?
+2. **Evidence:** user requests, OBS forum threads, plugin ratings and downloads, how competitors use it. "A competitor has it" is not enough on its own.
+3. **Existing coverage:** which RBS feature, or combination of features, already does it? Check the repository and `docs/architecture/where-things-live.md` first.
+4. **Cost:** new crates, panels, API methods or file formats; hot-path work; UI clutter; tests and maintenance.
+5. **Smallest useful version:** what can be left out now and added later when users ask for it?
+6. **Verdict:** build, build smaller (say what), park or drop, with one line of reasons.
+
+The owner decides after seeing the verdict. When unsure, prefer the smaller version and learn from users first.
+
 ## Non-goals
 
 - Feature parity with OBS on day one. We target the 80 % of daily use first, with a better foundation.
