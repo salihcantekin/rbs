@@ -25,6 +25,7 @@
 //! descriptor is known before the output is built; construct it when the output starts.
 
 pub mod capture;
+pub mod delay;
 pub mod encode;
 pub mod export;
 pub mod feedback;
@@ -32,6 +33,7 @@ pub mod image_track;
 pub mod media;
 pub mod output;
 pub mod output_cut;
+pub mod output_delay;
 pub mod preview;
 pub mod replay;
 pub mod replay_node;
