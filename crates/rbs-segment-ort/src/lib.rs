@@ -13,6 +13,10 @@
 //! | Medium | MODNet (webcam) | the small picture, sides rounded to 32 | about 6.3 ms |
 //! | High | Robust Video Matting, MobileNetV3 | the small picture | about 11 ms, best edges |
 //!
+//! High prefers the half-precision RVM copy on the GPU when the user has put it in the
+//! model folder, and falls back to the full-precision one when it is missing, fails its
+//! check or its session cannot start (an older GPU or driver without 16-bit support).
+//!
 //! Models are data, not code: a [`ModelSource`] lends their checked bytes, so a path from
 //! a scene document is never a model (spec rule 10).
 
@@ -30,7 +34,11 @@ use rbs_segment::{
     QualityLevel, SegmentError, SegmentHost, SessionRequest,
 };
 
-pub use net::{Net, spec_of};
+pub use net::{Choice, Net, choices, spec_of};
+
+/// Whether sessions prefer a half-precision model: on the GPU (DirectML), where it halves
+/// the memory traffic; the processor runs half precision slower.
+const PREFER_HALF: bool = cfg!(windows);
 
 /// The type id of this backend in the registry (ADR-0162).
 pub const TYPE_ID: &str = "org.rbs.segment.onnx";
@@ -73,7 +81,7 @@ impl PersonMaskBackend for OrtBackend {
         let levels: Vec<QualityLevel> = [LevelId::Low, LevelId::Medium, LevelId::High]
             .into_iter()
             .filter_map(spec_of)
-            .filter(|spec| self.models.exists(spec.model))
+            .filter(|spec| !choices(spec, PREFER_HALF, |name| self.models.exists(name)).is_empty())
             .map(|spec| {
                 QualityLevel::new(
                     spec.level,
@@ -98,15 +106,28 @@ impl PersonMaskBackend for OrtBackend {
         let spec = spec_of(request.level).ok_or(SegmentError::Unsupported {
             level: request.level,
         })?;
-        let bytes = self
-            .models
-            .load(spec.model)
-            .ok_or(SegmentError::Unsupported {
-                level: request.level,
-            })?;
+        let unsupported = SegmentError::Unsupported {
+            level: request.level,
+        };
+        // The first model that loads and passes its check; the worker tries the rest
+        // only if this one's session cannot start.
+        let mut candidates = choices(&spec, PREFER_HALF, |name| self.models.exists(name));
+        let first = loop {
+            if candidates.is_empty() {
+                return Err(unsupported);
+            }
+            let choice = candidates.remove(0);
+            if let Some(bytes) = self.models.load(choice.name) {
+                break (choice, bytes);
+            }
+        };
         Ok(Box::new(session::OrtSession::new(
             spec,
-            bytes,
+            first,
+            session::Fallbacks {
+                models: Arc::clone(&self.models),
+                rest: candidates,
+            },
             self.runtime.clone(),
             request.input_size,
         )))

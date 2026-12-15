@@ -134,7 +134,15 @@ fn a_destination_started_later_joins_the_shared_encoder_at_a_keyframe() {
     assert!(run_until(&mut studio, &clock, |_| {
         r.stream_log.sent_to(B, 0).len() >= 4
     }));
-    let (to_a, to_b) = (r.stream_log.sent_to(A, 0), r.stream_log.sent_to(B, 0));
+    // Each destination sends on its own thread, so B can log a packet before A does: read
+    // B first, then wait until A has logged B's fourth packet too (CI failure 2026-12-15:
+    // reading both at once found A one packet short).
+    let to_b = r.stream_log.sent_to(B, 0);
+    let fourth = to_b[3].pts;
+    assert!(run_until(&mut studio, &clock, |_| {
+        r.stream_log.sent_to(A, 0).iter().any(|w| w.pts == fourth)
+    }));
+    let to_a = r.stream_log.sent_to(A, 0);
     assert!(to_b[0].keyframe, "{:?}", &to_b[..4]);
     assert!(to_b[0].pts > to_a[0].pts);
     // From there on it gets what the first destination gets.

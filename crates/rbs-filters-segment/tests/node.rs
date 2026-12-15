@@ -125,6 +125,60 @@ fn a_disabled_filter_holds_no_session() {
     let _ = &rig.values;
 }
 
+/// Vertical stripes two pixels wide of two colours, the second one light.
+fn stripes(width: u32, height: u32) -> Picture {
+    let (a, b) = ([0.25, 0.5, 0.125, 1.0], [0.9, 0.9, 0.9, 1.0]);
+    let pixels = (0..width * height)
+        .map(|i| {
+            if (i % width / 2).is_multiple_of(2) {
+                a
+            } else {
+                b
+            }
+        })
+        .collect();
+    Picture {
+        width,
+        height,
+        pixels,
+        srgb8: false,
+    }
+}
+
+#[test]
+fn the_guided_matte_does_not_copy_the_picture_texture() {
+    // The fast guided filter fits the matte to the picture's colours; with too small a
+    // regulariser it would copy texture (stripes, hair highlights) into the matte. A
+    // striped person stays whole and a striped room stays cut, with no stripes in alpha.
+    let Some(ctx) = gpu() else { return };
+    let mut rig = Rig::new(ctx, [8, 4]);
+    let input = stripes(64, 32);
+    rig.set_input(input.clone());
+    assert!(rig.until_output());
+    let out = rig.output().unwrap();
+    assert_eq!((out.width, out.height), (64, 32));
+    for x in 0..=16 {
+        let (px, want) = (out.at(x, 16), input.at(x, 16));
+        assert!((px[3] - 1.0).abs() < 0.02, "person opaque at {x}: {px:?}");
+        assert!(
+            (px[1] - want[1]).abs() < 0.02,
+            "person colour at {x}: {px:?}"
+        );
+    }
+    for x in 50..64 {
+        let px = out.at(x, 16);
+        assert!(px.iter().all(|c| c.abs() < 0.02), "room cut at {x}: {px:?}");
+    }
+    // Across the edge alpha only falls: no stripe shows in it.
+    for x in 17..50 {
+        let (left, right) = (out.at(x - 1, 16)[3], out.at(x, 16)[3]);
+        assert!(
+            right <= left + 0.02,
+            "alpha rises at {x}: {left} -> {right}"
+        );
+    }
+}
+
 #[test]
 fn a_size_change_of_the_same_aspect_keeps_the_matte() {
     let Some(ctx) = gpu() else { return };
@@ -214,6 +268,11 @@ fn exact_mode_works_on_a_4_2_0_camera_picture() {
     // A camera that delivers NV12 (the MacBook camera does): a different grey every
     // tick. The matte of an early tick arrives later; its own picture must be drawn.
     let grey = |n: u64| 60 + 20 * n as u8;
+    // Three polls per matte: a readback thread that lends each picture before its own
+    // tick's poll makes a matte one tick sooner, and with two polls the matte drawn
+    // after the last picture was then that picture's own (CI failure 2026-12-15, "tick
+    // 5"), so the test could not tell the two apart.
+    rig.log.latency.store(3, Ordering::Relaxed);
     let cadence = Cadence::frames(Timestamp::ZERO, FrameRate::FPS_60);
     for n in 0..6u64 {
         rig.set_nv12(16, 8, [grey(n), 128, 128]);
@@ -346,4 +405,41 @@ fn a_failed_open_takes_the_turned_on_flag() {
     rig.enable(true);
     // A retry after the back-off must not find the old edge.
     assert!(!rig.turned_on.load(Ordering::Acquire));
+}
+
+/// Composite cost at 1080p: the settings change every tick, so every tick draws the
+/// whole picture again with the same picture and matte (no upload). Run on main and on
+/// a change to compare (hot path, rule 12); the number includes the tick overhead, which
+/// is the same on both. CI's slow tier runs it on a software GPU, so by default it times
+/// only a few ticks; set `RBS_MEASURE_TICKS=200` for a measurement (SC-PC, 2026-12-15).
+#[test]
+#[ignore = "slow: a 1080p GPU timing for hot-path measurements, run by hand"]
+fn slow_composite_1080p_tick_time() {
+    let Some(ctx) = gpu() else { return };
+    let mut rig = Rig::new(ctx, [512, 288]);
+    rig.set_input(Picture::solid(1920, 1080, [0.25, 0.5, 0.125, 1.0]));
+    assert!(rig.until_output());
+    let timed: usize = std::env::var("RBS_MEASURE_TICKS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8);
+    let warm = (timed / 5).max(2);
+    let mut times = Vec::new();
+    for n in 0..warm + timed {
+        let threshold = if n.is_multiple_of(2) { 0.35 } else { 0.36 };
+        rig.set_values(&[("threshold", rbs_params::Value::Number(threshold))]);
+        let start = std::time::Instant::now();
+        rig.tick();
+        rig.ctx.wait_idle().unwrap();
+        if n >= warm {
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+    times.sort_by(f64::total_cmp);
+    let mean = times.iter().sum::<f64>() / times.len() as f64;
+    println!(
+        "composite 1080p tick: mean {mean:.3} ms, median {:.3}, p95 {:.3}",
+        times[times.len() / 2],
+        times[times.len() * 95 / 100]
+    );
 }

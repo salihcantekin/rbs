@@ -22,8 +22,11 @@ pub struct Known {
 
 /// The models this build accepts. MediaPipe selfie segmentation (Apache-2.0,
 /// onnx-community/mediapipe_selfie_segmentation), MODNet (Apache-2.0, Xenova/modnet) and
-/// Robust Video Matting MobileNetV3 fp32 (GPL-3.0, PeterL1n/RobustVideoMatting v1.0.0).
-pub const KNOWN: [Known; 3] = [
+/// Robust Video Matting MobileNetV3 fp32 and fp16 (GPL-3.0, PeterL1n/RobustVideoMatting
+/// v1.0.0 release assets `rvm_mobilenetv3_fp32.onnx` and `rvm_mobilenetv3_fp16.onnx`,
+/// saved under the names below). The fp16 file is optional: the GPU prefers it and falls
+/// back to fp32.
+pub const KNOWN: [Known; 4] = [
     Known {
         name: "mediapipe-selfie-256",
         size: 462_352,
@@ -38,6 +41,11 @@ pub const KNOWN: [Known; 3] = [
         name: "rvm-mobilenetv3-fp32",
         size: 14_975_696,
         sha256: "88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828",
+    },
+    Known {
+        name: "rvm-mobilenetv3-fp16",
+        size: 7_503_483,
+        sha256: "6a0d5ce6cc17702613be548559879b4521ed424cfe14ddc48d1acaa44d616f64",
     },
 ];
 
@@ -149,6 +157,26 @@ mod tests {
         assert!(!folder.exists("other") && folder.load("other").is_none());
         assert!(!folder.exists("../other") && folder.load("../other").is_none());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn every_backend_model_name_is_listed_once() {
+        use rbs_segment::LevelId;
+        let mut wanted = Vec::new();
+        for level in [LevelId::Low, LevelId::Medium, LevelId::High] {
+            let spec = rbs_segment_ort::spec_of(level).unwrap();
+            wanted.push(spec.model);
+            wanted.extend(spec.half_model);
+        }
+        for name in &wanted {
+            assert_eq!(
+                KNOWN.iter().filter(|k| k.name == *name).count(),
+                1,
+                "{name} must be listed once with its size and hash"
+            );
+        }
+        assert_eq!(KNOWN.len(), wanted.len(), "no unused entries");
+        assert!(KNOWN.iter().all(|k| k.sha256.len() == 64 && k.size > 0));
     }
 
     #[test]

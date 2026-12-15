@@ -12,12 +12,20 @@ use std::time::Duration;
 
 use ort::environment::Environment;
 use ort::session::Session;
-use ort::value::Tensor;
+use ort::value::{PrimitiveTensorElementType, Tensor};
 use rbs_core::media::{FramePayload, PixelFormat, Size, VideoFrame};
 use rbs_core::time::Timestamp;
 use rbs_segment::{Matte, MattePlane, PersonMaskSession, SegmentError, StrayFilter, SubmitOutcome};
 
-use crate::net::{self, Net, Spec};
+use crate::ModelSource;
+use crate::net::{self, Choice, Net, Spec};
+
+/// The models a session tries after its first one, in order, if that one's runtime
+/// session cannot start or fails its warm-up pictures. Loaded on the worker thread.
+pub(crate) struct Fallbacks {
+    pub(crate) models: Arc<dyn ModelSource>,
+    pub(crate) rest: Vec<Choice>,
+}
 
 /// A frame copied for the worker: the pixels as BGRA, tightly packed.
 struct Pending {
@@ -87,7 +95,9 @@ const BUFFERS: usize = 3;
 
 pub(crate) struct OrtSession {
     spec: Spec,
-    model: Arc<[u8]>,
+    /// The first model to try, already loaded and checked by `open`.
+    first: Option<(Choice, Arc<[u8]>)>,
+    fallbacks: Option<Fallbacks>,
     runtime: PathBuf,
     input_size: Size,
     shared: Arc<Shared>,
@@ -95,10 +105,17 @@ pub(crate) struct OrtSession {
 }
 
 impl OrtSession {
-    pub(crate) fn new(spec: Spec, model: Arc<[u8]>, runtime: PathBuf, input_size: Size) -> Self {
+    pub(crate) fn new(
+        spec: Spec,
+        first: (Choice, Arc<[u8]>),
+        fallbacks: Fallbacks,
+        runtime: PathBuf,
+        input_size: Size,
+    ) -> Self {
         Self {
             spec,
-            model,
+            first: Some(first),
+            fallbacks: Some(fallbacks),
             runtime,
             input_size,
             shared: Arc::new(Shared {
@@ -172,7 +189,10 @@ impl PersonMaskSession for OrtSession {
                 .collect();
         }
         let shared = Arc::clone(&self.shared);
-        let (spec, model, runtime) = (self.spec, Arc::clone(&self.model), self.runtime.clone());
+        let (Some(first), Some(fallbacks)) = (self.first.take(), self.fallbacks.take()) else {
+            return Err(SegmentError::Unavailable);
+        };
+        let (spec, runtime) = (self.spec, self.runtime.clone());
         // The worker makes the session itself and runs warm-up pictures (DirectML
         // compiles shaders on the first runs). `warm` runs on the control thread and
         // waits for that up to `READY_WAIT`; a slower start goes on in the background and
@@ -180,7 +200,7 @@ impl PersonMaskSession for OrtSession {
         let size = self.input_size;
         let handle = std::thread::Builder::new()
             .name("rbs-segment-onnx".into())
-            .spawn(move || worker_main(&shared, spec, &model, &runtime, size))
+            .spawn(move || worker_main(&shared, spec, first, fallbacks, &runtime, size))
             .map_err(|_| SegmentError::Unavailable)?;
         self.worker = Some(handle);
         let _ = wait_ready(&self.shared, READY_WAIT);
@@ -274,41 +294,81 @@ fn make_session(env: &Environment, model: &[u8]) -> Result<Session, SegmentError
         .map_err(|_| SegmentError::Unavailable)
 }
 
+/// RVM's four recurrent states, as (shape, data), in the model's precision; empty for
+/// the other networks.
+enum States {
+    Full(Vec<(Vec<usize>, Vec<f32>)>),
+    Half(Vec<(Vec<usize>, Vec<half::f16>)>),
+}
+
 /// Everything the worker owns.
 struct Engine {
     session: Session,
     spec: Spec,
+    /// The model takes and gives 16-bit floats.
+    half: bool,
     input: Vec<f32>,
+    input_half: Vec<half::f16>,
     bytes: Vec<u8>,
     strays: StrayFilter,
-    /// RVM's four recurrent states, as (shape, data); empty for the other networks.
-    states: Vec<(Vec<usize>, Vec<f32>)>,
+    states: States,
 }
 
 impl Engine {
-    fn new(session: Session, spec: Spec) -> Self {
+    fn new(session: Session, spec: Spec, half: bool) -> Self {
         let mut engine = Self {
             session,
             spec,
+            half,
             input: Vec::new(),
+            input_half: Vec::new(),
             bytes: Vec::new(),
             strays: StrayFilter::new(),
-            states: Vec::new(),
+            states: States::Full(Vec::new()),
         };
         engine.reset_states();
         engine
     }
 
     fn reset_states(&mut self) {
-        self.states.clear();
-        if self.spec.net == Net::Rvm {
-            self.states = (0..4).map(|_| (vec![1, 1, 1, 1], vec![0.0])).collect();
-        }
+        let rvm = self.spec.net == Net::Rvm;
+        let empty = || vec![1usize, 1, 1, 1];
+        self.states = if self.half {
+            States::Half(if rvm {
+                (0..4).map(|_| (empty(), vec![half::f16::ZERO])).collect()
+            } else {
+                Vec::new()
+            })
+        } else {
+            States::Full(if rvm {
+                (0..4).map(|_| (empty(), vec![0.0])).collect()
+            } else {
+                Vec::new()
+            })
+        };
     }
 
-    /// Runs one picture and returns the alpha plane the network made.
-    fn infer(&mut self, src: Tensor<f32>, ratio: f32) -> Result<Vec<f32>, SegmentError> {
+    /// Runs one picture (`self.input`, NCHW of `shape`) and returns the alpha plane the
+    /// network made.
+    fn infer(&mut self, shape: [usize; 4], ratio: f32) -> Result<Vec<f32>, SegmentError> {
         let lost = |_| SegmentError::DeviceLost;
+        if self.spec.net == Net::Rvm {
+            return match &mut self.states {
+                States::Full(states) => {
+                    let src = Tensor::from_array((shape, self.input.clone())).map_err(lost)?;
+                    run_rvm(&mut self.session, src, states, ratio)
+                }
+                States::Half(states) => {
+                    net::to_half(&self.input, &mut self.input_half);
+                    let src = Tensor::from_array((shape, self.input_half.clone())).map_err(lost)?;
+                    let pha = run_rvm(&mut self.session, src, states, ratio)?;
+                    let mut alpha = Vec::with_capacity(pha.len());
+                    net::from_half(&pha, &mut alpha);
+                    Ok(alpha)
+                }
+            };
+        }
+        let src = Tensor::from_array((shape, self.input.clone())).map_err(lost)?;
         match self.spec.net {
             Net::MediaPipe => {
                 let outputs = self
@@ -330,36 +390,7 @@ impl Engine {
                     .map_err(lost)?;
                 Ok(data.to_vec())
             }
-            Net::Rvm => {
-                let mut tensors = Vec::with_capacity(4);
-                for (shape, data) in &self.states {
-                    tensors.push(Tensor::from_array((shape.clone(), data.clone())).map_err(lost)?);
-                }
-                let [r1, r2, r3, r4]: [Tensor<f32>; 4] =
-                    tensors.try_into().map_err(|_| SegmentError::DeviceLost)?;
-                let ratio = Tensor::from_array(([1usize], vec![ratio])).map_err(lost)?;
-                let outputs = self
-                    .session
-                    .run(ort::inputs![
-                        "src" => src,
-                        "r1i" => r1,
-                        "r2i" => r2,
-                        "r3i" => r3,
-                        "r4i" => r4,
-                        "downsample_ratio" => ratio
-                    ])
-                    .map_err(lost)?;
-                let mut next = Vec::with_capacity(4);
-                for name in ["r1o", "r2o", "r3o", "r4o"] {
-                    let (shape, data) = outputs[name].try_extract_tensor::<f32>().map_err(lost)?;
-                    let dims = shape.iter().map(|d| *d as usize).collect::<Vec<_>>();
-                    next.push((dims, data.to_vec()));
-                }
-                let (_, pha) = outputs["pha"].try_extract_tensor::<f32>().map_err(lost)?;
-                let pha = pha.to_vec();
-                self.states = next;
-                Ok(pha)
-            }
+            Net::Rvm => Err(SegmentError::DeviceLost),
         }
     }
 
@@ -375,9 +406,7 @@ impl Engine {
             &mut self.input,
         );
         let shape = [1usize, 3, dh as usize, dw as usize];
-        let src = Tensor::from_array((shape, self.input.clone()))
-            .map_err(|_| SegmentError::DeviceLost)?;
-        let alpha = self.infer(src, net::rvm_ratio(dw, dh))?;
+        let alpha = self.infer(shape, net::rvm_ratio(dw, dh))?;
         if alpha.len() != dw as usize * dh as usize {
             return Err(SegmentError::DeviceLost);
         }
@@ -392,19 +421,62 @@ impl Engine {
     }
 }
 
-fn worker_main(shared: &Shared, spec: Spec, model: &[u8], runtime: &Path, size: Size) {
-    let engine = init_runtime(runtime)
-        .and_then(|env| make_session(env, model))
-        .map(|session| Engine::new(session, spec));
-    let mut engine = match engine {
-        Ok(engine) => engine,
-        Err(error) => {
-            set_ready(shared, Some(error));
-            return;
-        }
-    };
-    // Warm-up on a blank picture, so the first real picture does not pay for the
-    // runtime's first-run work. A failure here shows up on the first real picture.
+/// One RVM run in the model's precision `T`: the picture `src` and the recurrent
+/// `states` in, the new states kept, the alpha plane returned.
+fn run_rvm<T>(
+    session: &mut Session,
+    src: Tensor<T>,
+    states: &mut Vec<(Vec<usize>, Vec<T>)>,
+    ratio: f32,
+) -> Result<Vec<T>, SegmentError>
+where
+    T: PrimitiveTensorElementType + std::fmt::Debug + Clone + 'static,
+{
+    let lost = |_| SegmentError::DeviceLost;
+    let mut tensors = Vec::with_capacity(4);
+    for (shape, data) in states.iter() {
+        tensors.push(Tensor::from_array((shape.clone(), data.clone())).map_err(lost)?);
+    }
+    let [r1, r2, r3, r4]: [Tensor<T>; 4] =
+        tensors.try_into().map_err(|_| SegmentError::DeviceLost)?;
+    // `downsample_ratio` is a 32-bit float in both the full and the half export.
+    let ratio = Tensor::from_array(([1usize], vec![ratio])).map_err(lost)?;
+    let outputs = session
+        .run(ort::inputs![
+            "src" => src,
+            "r1i" => r1,
+            "r2i" => r2,
+            "r3i" => r3,
+            "r4i" => r4,
+            "downsample_ratio" => ratio
+        ])
+        .map_err(lost)?;
+    let mut next = Vec::with_capacity(4);
+    for name in ["r1o", "r2o", "r3o", "r4o"] {
+        let (shape, data) = outputs[name].try_extract_tensor::<T>().map_err(lost)?;
+        let dims = shape.iter().map(|d| *d as usize).collect::<Vec<_>>();
+        next.push((dims, data.to_vec()));
+    }
+    let (_, pha) = outputs["pha"].try_extract_tensor::<T>().map_err(lost)?;
+    let pha = pha.to_vec();
+    *states = next;
+    Ok(pha)
+}
+
+/// Makes the runtime session for `model` and runs the warm-up pictures on a blank
+/// picture of `size`, so the first real picture does not pay for the runtime's first-run
+/// work. An error when the session cannot start or a warm-up picture fails (a GPU or
+/// driver without 16-bit support fails here, not on the first real picture).
+fn start_engine(
+    shared: &Shared,
+    spec: Spec,
+    choice: Choice,
+    model: &[u8],
+    runtime: &Path,
+    size: Size,
+) -> Result<Engine, SegmentError> {
+    let session = init_runtime(runtime).and_then(|env| make_session(env, model))?;
+    let mut engine = Engine::new(session, spec, choice.half);
     let blank = Pending {
         timestamp: Timestamp::ZERO,
         size,
@@ -415,11 +487,78 @@ fn worker_main(shared: &Shared, spec: Spec, model: &[u8], runtime: &Path, size: 
             break;
         }
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.run(&blank)));
-        if !matches!(run, Ok(Ok(_))) {
-            break;
+        match run {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => return Err(error),
+            Err(_) => return Err(SegmentError::DeviceLost),
         }
     }
-    drop(blank);
+    Ok(engine)
+}
+
+/// The first model whose engine starts: `first`, then each of `rest` that `load` gives
+/// checked bytes for (on the worker thread). `fell_back` hears each switch. The error of
+/// the last one tried when none starts; nothing more is tried once `stopped` says so.
+fn first_that_starts<E>(
+    first: (Choice, Arc<[u8]>),
+    rest: Vec<Choice>,
+    load: impl Fn(&str) -> Option<Arc<[u8]>>,
+    mut start: impl FnMut(Choice, &[u8]) -> Result<E, SegmentError>,
+    stopped: impl Fn() -> bool,
+    mut fell_back: impl FnMut(Choice, Choice),
+) -> Result<E, SegmentError> {
+    let (choice, model) = first;
+    let mut outcome = start(choice, &model);
+    drop(model);
+    let mut tried = choice;
+    for next in rest {
+        if outcome.is_ok() || stopped() {
+            break;
+        }
+        let Some(model) = load(next.name) else {
+            continue;
+        };
+        fell_back(tried, next);
+        outcome = start(next, &model);
+        tried = next;
+    }
+    outcome
+}
+
+/// Cold, on the worker thread, once per session at most.
+fn report_fallback(failed: Choice, next: Choice) {
+    rbs_core::warn!(
+        rbs_core::log::Area::Engine,
+        "background removal model {} did not start; using {}",
+        failed.name,
+        next.name
+    );
+}
+
+fn worker_main(
+    shared: &Shared,
+    spec: Spec,
+    first: (Choice, Arc<[u8]>),
+    fallbacks: Fallbacks,
+    runtime: &Path,
+    size: Size,
+) {
+    let Fallbacks { models, rest } = fallbacks;
+    let started = first_that_starts(
+        first,
+        rest,
+        |name| models.load(name),
+        |choice, model| start_engine(shared, spec, choice, model, runtime, size),
+        || shared.stop.load(Ordering::Acquire),
+        report_fallback,
+    );
+    let mut engine = match started {
+        Ok(engine) => engine,
+        Err(error) => {
+            set_ready(shared, Some(error));
+            return;
+        }
+    };
     engine.reset_states();
     engine.strays = StrayFilter::new();
     set_ready(shared, None);
@@ -473,6 +612,87 @@ mod tests {
             readied: Condvar::new(),
             stop: AtomicBool::new(false),
         })
+    }
+
+    const HALF: Choice = Choice {
+        name: "rvm-mobilenetv3-fp16",
+        half: true,
+    };
+    const FULL: Choice = Choice {
+        name: "rvm-mobilenetv3-fp32",
+        half: false,
+    };
+
+    fn bytes() -> Arc<[u8]> {
+        Arc::from(&b"model"[..])
+    }
+
+    #[test]
+    fn a_half_model_that_does_not_start_falls_back_to_the_full_one() {
+        let mut started = Vec::new();
+        let mut switches = Vec::new();
+        let outcome = first_that_starts(
+            (HALF, bytes()),
+            vec![FULL],
+            |_| Some(bytes()),
+            |choice, _| {
+                started.push(choice.name);
+                if choice.half {
+                    Err(SegmentError::DeviceLost)
+                } else {
+                    Ok(choice)
+                }
+            },
+            || false,
+            |from, to| switches.push((from.name, to.name)),
+        );
+        assert_eq!(outcome, Ok(FULL));
+        assert_eq!(started, vec![HALF.name, FULL.name]);
+        assert_eq!(switches, vec![(HALF.name, FULL.name)]);
+    }
+
+    #[test]
+    fn a_model_that_starts_is_kept_and_nothing_else_is_loaded() {
+        let outcome = first_that_starts(
+            (HALF, bytes()),
+            vec![FULL],
+            |_| panic!("the fallback is not loaded when the first model starts"),
+            |choice, _| Ok(choice),
+            || false,
+            |_, _| panic!("no switch"),
+        );
+        assert_eq!(outcome, Ok(HALF));
+    }
+
+    #[test]
+    fn a_missing_fallback_is_skipped_and_the_last_error_is_reported() {
+        let outcome: Result<Choice, _> = first_that_starts(
+            (HALF, bytes()),
+            vec![FULL],
+            |_| None,
+            |_, _| Err(SegmentError::Unavailable),
+            || false,
+            |_, _| panic!("nothing to switch to"),
+        );
+        assert_eq!(outcome, Err(SegmentError::Unavailable));
+    }
+
+    #[test]
+    fn a_stopping_session_tries_no_fallback() {
+        let mut started = 0;
+        let outcome: Result<Choice, _> = first_that_starts(
+            (HALF, bytes()),
+            vec![FULL],
+            |_| Some(bytes()),
+            |_, _| {
+                started += 1;
+                Err(SegmentError::DeviceLost)
+            },
+            || true,
+            |_, _| {},
+        );
+        assert_eq!(outcome, Err(SegmentError::DeviceLost));
+        assert_eq!(started, 1);
     }
 
     #[test]

@@ -48,6 +48,8 @@ pub struct Log {
     pub fail_open: AtomicBool,
     /// While set, the session finishes no matte.
     pub hold: AtomicBool,
+    /// Polls a matte takes after its picture was lent; 0 means `MATTE_LATENCY`.
+    pub latency: AtomicU32,
 }
 
 struct Fake {
@@ -79,7 +81,11 @@ impl PersonMaskSession for Fake {
             frame.format().pixel_format,
             [bytes[0], bytes[1], bytes[2], bytes[3]],
         ));
-        self.pending.push_back((frame.timestamp(), MATTE_LATENCY));
+        let latency = match self.log.latency.load(Ordering::Relaxed) {
+            0 => MATTE_LATENCY,
+            polls => polls,
+        };
+        self.pending.push_back((frame.timestamp(), latency));
         SubmitOutcome::Accepted
     }
     fn latest(&mut self) -> Result<Option<Matte>, SegmentError> {

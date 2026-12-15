@@ -5,7 +5,8 @@
 //! it without waiting. A helper thread (`helper.rs`) waits for each copy, reads the bytes
 //! and lends them to the session as a small system frame at once, not at the next tick;
 //! the newest matte the session has finished is uploaded to a one-channel
-//! texture; the composite pass multiplies the full-size picture by the refined matte.
+//! texture; a fast guided filter at the matte's size (`guided.rs`) refines it, and the
+//! composite pass multiplies the full-size picture by the refined matte.
 //! Nothing waits: a ring that is full or a session that is busy drops the new picture,
 //! and the picture is drawn with the matte of an earlier one (ADR-0179 decision 4).
 //! Right after the node joins the schedule it keeps the plain picture (on screen before
@@ -65,10 +66,12 @@ const FAILED: u8 = 3;
 const DOWNSCALE: &str = include_str!("shaders/downscale.wgsl");
 use crate::COMPOSITE;
 mod blur;
+mod guided;
 mod helper;
 mod report;
 use crate::ring::{COPY, CopyPass, Ring, picture_to_draw};
 use blur::{BlurPass, render_output};
+use guided::GuidedPass;
 use helper::{Job, Readback, Setup, SharedSession, SlotView};
 /// The small picture's format: `Bgra8Unorm` is BGRA in memory, which is what a backend
 /// takes as `PixelFormat::Bgra8`.
@@ -152,6 +155,7 @@ struct Prepared {
     copy: CopyPass,
     comp: wgpu::RenderPipeline,
     blur: BlurPass,
+    guided: GuidedPass,
     down_buffer: wgpu::Buffer,
     down_group: wgpu::BindGroup,
     comp_buffer: wgpu::Buffer,
@@ -168,6 +172,8 @@ struct Prepared {
 struct Written {
     edges: [f32; 2],
     size: [u32; 2],
+    /// The matte's size: the guided filter's passes run at it.
+    matte: [u32; 2],
     decode: Transfer,
     look: Look,
     fade: Fade,
@@ -495,6 +501,7 @@ impl Node<GpuRuntime> for BackgroundRemovalNode {
         let down = pipeline(gpu, &down_layout, DOWNSCALE, SMALL_FORMAT)?;
         let comp = pipeline(gpu, &comp_layout, COMPOSITE, rbs_gpu::CANVAS_FORMAT)?;
         let blur = BlurPass::new(gpu, &uniforms, &pass_layout)?;
+        let guided = GuidedPass::new(gpu, &uniforms, (&down_layout, &pass_layout))?;
         let (down_buffer, down_group) = uniform(device, &uniforms);
         let (copy_buffer, copy_group) = uniform(device, &uniforms);
         let copy = CopyPass {
@@ -541,6 +548,7 @@ impl Node<GpuRuntime> for BackgroundRemovalNode {
             copy,
             comp,
             blur,
+            guided,
             down_buffer,
             down_group,
             comp_buffer,
@@ -727,7 +735,7 @@ impl Node<GpuRuntime> for BackgroundRemovalNode {
         }
 
         // 4. Nothing is published before the first matte (ADR-0179 decision 4).
-        let Some((matte_id, _)) = self.matte else {
+        let Some((matte_id, matte_size)) = self.matte else {
             self.drawn = None;
             self.start.fade_from = None;
             // Only right after the filter was turned on; else nothing (decision 4).
@@ -753,6 +761,7 @@ impl Node<GpuRuntime> for BackgroundRemovalNode {
         let state = Written {
             edges: edge,
             size,
+            matte: matte_size,
             decode,
             look,
             fade,
@@ -768,14 +777,14 @@ impl Node<GpuRuntime> for BackgroundRemovalNode {
             return Ok(());
         }
         if self.written != Some(state) {
-            write_composite(gpu, prepared, (edge, look, fade), size, decode);
+            write_composite(gpu, prepared, &state);
             self.written = Some(state);
         }
         let result = render_output(
             gpu,
             &mut local.pool,
             prepared,
-            (input_id, matte_id),
+            (input_id, matte_id, matte_size),
             size,
             time,
             look.mode > 0.5 && look.mode < 1.5,
@@ -931,14 +940,16 @@ fn take_matte(
 }
 
 /// Writes the composite pass's uniforms: the matte edges and the input's texel size and
-/// transfer.
-fn write_composite(
-    gpu: &GpuContext,
-    prepared: &Prepared,
-    (edge, look, fade): ([f32; 2], Look, Fade),
-    size: [u32; 2],
-    decode: Transfer,
-) {
+/// transfer (with the blur's and the guided filter's).
+fn write_composite(gpu: &GpuContext, prepared: &Prepared, state: &Written) {
+    let Written {
+        edges: edge,
+        size,
+        matte,
+        decode,
+        look,
+        fade,
+    } = *state;
     let mut u: UniformBlock = [[0.0; 4]; 16];
     u[0] = [edge[0], edge[1], f32::from(u8::from(fade.from_plain)), 0.0];
     u[1] = look.colour;
@@ -952,6 +963,7 @@ fn write_composite(
     gpu.queue()
         .write_buffer(&prepared.comp_buffer, 0, bytemuck::bytes_of(&u));
     blur::write(gpu, prepared, (edge, look), size, decode);
+    guided::write(gpu, prepared, matte, size, decode);
 }
 
 /// What the node does right after it joins the schedule (ADR-0199).
