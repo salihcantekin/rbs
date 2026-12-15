@@ -22,6 +22,20 @@ fn the_type_passes_the_conformance_checks() {
     assert!(BACKGROUND_REMOVAL.needs().contains(Needs::PERSON_MASK));
 }
 
+#[test]
+fn the_guided_matte_passes_compile() {
+    for (name, shader) in [
+        ("guide", include_str!("../src/shaders/guide.wgsl")),
+        ("guided_coef", include_str!("../src/shaders/guided_coef.wgsl")),
+        ("guided_mean", include_str!("../src/shaders/guided_mean.wgsl")),
+        ("composite", include_str!("../src/shaders/composite.wgsl")),
+    ] {
+        if let Err(e) = compile(shader) {
+            panic!("{name}: {e}");
+        }
+    }
+}
+
 struct Idle;
 impl PersonMaskSession for Idle {
     fn warm(&mut self) -> Result<(), SegmentError> {

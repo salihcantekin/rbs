@@ -125,6 +125,48 @@ fn a_disabled_filter_holds_no_session() {
     let _ = &rig.values;
 }
 
+/// Vertical stripes two pixels wide of two colours, the second one light.
+fn stripes(width: u32, height: u32) -> Picture {
+    let (a, b) = ([0.25, 0.5, 0.125, 1.0], [0.9, 0.9, 0.9, 1.0]);
+    let pixels = (0..width * height)
+        .map(|i| if (i % width / 2) % 2 == 0 { a } else { b })
+        .collect();
+    Picture {
+        width,
+        height,
+        pixels,
+        srgb8: false,
+    }
+}
+
+#[test]
+fn the_guided_matte_does_not_copy_the_picture_texture() {
+    // The fast guided filter fits the matte to the picture's colours; with too small a
+    // regulariser it would copy texture (stripes, hair highlights) into the matte. A
+    // striped person stays whole and a striped room stays cut, with no stripes in alpha.
+    let Some(ctx) = gpu() else { return };
+    let mut rig = Rig::new(ctx, [8, 4]);
+    let input = stripes(64, 32);
+    rig.set_input(input.clone());
+    assert!(rig.until_output());
+    let out = rig.output().unwrap();
+    assert_eq!((out.width, out.height), (64, 32));
+    for x in 0..=16 {
+        let (px, want) = (out.at(x, 16), input.at(x, 16));
+        assert!((px[3] - 1.0).abs() < 0.02, "person opaque at {x}: {px:?}");
+        assert!((px[1] - want[1]).abs() < 0.02, "person colour at {x}: {px:?}");
+    }
+    for x in 50..64 {
+        let px = out.at(x, 16);
+        assert!(px.iter().all(|c| c.abs() < 0.02), "room cut at {x}: {px:?}");
+    }
+    // Across the edge alpha only falls: no stripe shows in it.
+    for x in 17..50 {
+        let (left, right) = (out.at(x - 1, 16)[3], out.at(x, 16)[3]);
+        assert!(right <= left + 0.02, "alpha rises at {x}: {left} -> {right}");
+    }
+}
+
 #[test]
 fn a_size_change_of_the_same_aspect_keeps_the_matte() {
     let Some(ctx) = gpu() else { return };
