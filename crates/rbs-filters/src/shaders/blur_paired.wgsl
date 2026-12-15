@@ -1,5 +1,6 @@
-// Blur (org.rbs.filter.blur), pass 2: the vertical Gaussian on pass 1's half-size
-// texels, two taps per bilinear fetch (perf audit R-14).
+// Blur (org.rbs.filter.blur), passes 2 and 3: one direction of the Gaussian on pass 1's
+// linear texels, two taps per bilinear fetch (perf audit R-14, ADR-0256). Pass 2 runs it
+// along x, pass 3 along y, both at the working size.
 // u[0..4]: pair weights 1..16 (four per vector); u[4..8]: pair offsets in texels;
 // u[8]: pairs on each side, step in uv (x, y), centre weight.
 fn pair(k: i32) -> vec2<f32> {

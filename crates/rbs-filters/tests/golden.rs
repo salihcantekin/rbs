@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use rbs_filters::catalogue::{BLUR, CHROMA_KEY, COLOR_CORRECTION, SHARPEN};
 use rbs_filters::conformance::{Picture, Rig};
-use rbs_filters::{FilterType, Value, Values};
+use rbs_filters::{Field, FilterType, Pass, PassSource, Scale, Uniforms, Value, Values};
 use rbs_gpu::GpuContext;
 
 fn ty(id: &str) -> Arc<dyn FilterType> {
@@ -159,8 +159,8 @@ fn blur_keeps_a_uniform_colour_and_spreads_a_dot() {
 
 #[test]
 fn blur_spreads_the_same_along_x_and_y() {
-    // Pass 1 takes every tap along x, pass 2 merges taps in pairs along y (perf audit
-    // R-14): a square dot spreads the same both ways when the merge is exact.
+    // Passes 2 and 3 merge taps in pairs along x and along y (perf audit R-14, ADR-0256):
+    // a square dot spreads the same both ways. Radius 40 runs at quarter size.
     let Some(ctx) = common::gpu() else { return };
     for radius in [4.0, 12.0, 40.0] {
         let mut dot = Picture::solid(64, 64, [0.0; 4]);
@@ -177,6 +177,189 @@ fn blur_spreads_the_same_along_x_and_y() {
             );
         }
     }
+}
+
+/// The blur as ADR-0224 built it, kept as the picture the faster blur of ADR-0256 must
+/// match: every tap of pass 1 fetches the input and decodes it, along x at half size;
+/// pass 2 runs along y with paired taps; pass 3 upsamples. Its 31-tap cut trims radii
+/// above about 41, so it is compared up to 40.
+struct ReferenceBlur;
+
+const REF_TAPS: usize = 31;
+
+static REFERENCE_PASSES: [Pass; 3] = [
+    Pass {
+        shader: std::borrow::Cow::Borrowed(include_str!("reference/blur_taps.wgsl")),
+        target: Scale::Half,
+        source: PassSource::Input,
+    },
+    Pass {
+        shader: std::borrow::Cow::Borrowed(include_str!("../src/shaders/blur_paired.wgsl")),
+        target: Scale::Half,
+        source: PassSource::Previous,
+    },
+    Pass {
+        shader: std::borrow::Cow::Borrowed(include_str!("../src/shaders/normalise.wgsl")),
+        target: Scale::Full,
+        source: PassSource::Previous,
+    },
+];
+
+fn reference_gaussian(sigma: f32) -> ([f32; REF_TAPS + 1], usize) {
+    let mut w = [0.0; REF_TAPS + 1];
+    if sigma < 0.25 {
+        w[0] = 1.0;
+        return (w, 0);
+    }
+    let n = ((3.0 * sigma).ceil() as usize).min(REF_TAPS);
+    let mut sum = 0.0;
+    for (k, v) in w.iter_mut().enumerate().take(n + 1) {
+        let x = k as f32;
+        *v = (-(x * x) / (2.0 * sigma * sigma)).exp();
+        sum += if k == 0 { *v } else { 2.0 * *v };
+    }
+    for v in w.iter_mut().take(n + 1) {
+        *v /= sum;
+    }
+    (w, n)
+}
+
+impl FilterType for ReferenceBlur {
+    fn type_id(&self) -> rbs_graph::node::NodeTypeId {
+        rbs_graph::node::NodeTypeId::new_static("org.rbs.filter.test-reference-blur")
+    }
+    fn name(&self) -> &str {
+        "Reference blur"
+    }
+    fn fields(&self) -> &[Field] {
+        rbs_filters::registry().find(BLUR).unwrap().fields()
+    }
+    fn passes(&self) -> &[Pass] {
+        &REFERENCE_PASSES
+    }
+    fn uniforms(&self, values: &Values, input: [u32; 2], out: &mut [Uniforms]) {
+        let (w, n) = reference_gaussian(values.number(0) / 4.0);
+        let half = Scale::Half.of(input);
+        for (i, v) in w.iter().enumerate() {
+            out[0].0[i / 4][i % 4] = *v;
+        }
+        out[0].0[8] = [n as f32, 1.0 / half[0] as f32, 0.0, 0.0];
+        let pairs = n.div_ceil(2);
+        for j in 0..pairs {
+            let (a, b) = (2 * j + 1, 2 * j + 2);
+            let wb = if b <= n { w[b] } else { 0.0 };
+            let sum = w[a] + wb;
+            let offset = if sum > 0.0 {
+                (a as f32 * w[a] + b as f32 * wb) / sum
+            } else {
+                a as f32
+            };
+            out[1].0[j / 4][j % 4] = sum;
+            out[1].0[4 + j / 4][j % 4] = offset;
+        }
+        out[1].0[8] = [pairs as f32, 0.0, 1.0 / half[1] as f32, w[0]];
+    }
+}
+
+/// An 8-bit sRGB picture with hard edges, a gradient, a disc and a half-transparent
+/// block inside a plain 8-pixel frame (the frame keeps both blurs' edge handling out of
+/// the comparison: the reference clamps at input pixels, the new one at working-size
+/// texels).
+fn busy_srgb(w: u32, h: u32) -> Picture {
+    let mut p = Picture::solid(w, h, [0.3, 0.3, 0.3, 1.0]);
+    for y in 8..h - 8 {
+        for x in 8..w - 8 {
+            let checker = if (x / 7 + y / 5) % 2 == 0 { 0.95 } else { 0.05 };
+            let (dx, dy) = (x as f32 - w as f32 / 2.0, y as f32 - h as f32 / 2.0);
+            let disc = if dx * dx + dy * dy < (h as f32 / 4.0).powi(2) {
+                1.0
+            } else {
+                0.1
+            };
+            let alpha = if x > w / 2 && y > h / 2 { 0.5 } else { 1.0 };
+            let q = |c: f32| (c * 255.0).round() / 255.0;
+            p.pixels[(y * w + x) as usize] =
+                [q(checker), q(x as f32 / (w - 1) as f32), q(disc), q(alpha)];
+        }
+    }
+    p.encoded()
+}
+
+#[test]
+fn blur_looks_the_same_as_the_reference_blur() {
+    // ADR-0256: the input decoded once per working-size texel (not once per tap), the
+    // taps paired along x too, and quarter size from radius 40. At half size the maths
+    // is the reference's, so only filter precision differs; at quarter size the 4x4
+    // averaging and the coarser upsample add a little.
+    let Some(ctx) = common::gpu() else { return };
+    let reference: Arc<dyn FilterType> = Arc::new(ReferenceBlur);
+    // 102x62 is not a multiple of 4 (nor of 2 at half size): rounded-up working sizes.
+    for (w, h) in [(96, 64), (100, 60), (102, 62)] {
+        for (radius, max_tol, mean_tol) in [
+            (0.0, 4e-3, 1e-3),
+            (2.0, 4e-3, 1e-3),
+            (8.0, 4e-3, 1e-3),
+            (20.0, 4e-3, 1e-3),
+            (32.0, 4e-3, 1e-3),
+            (39.0, 4e-3, 1e-3),
+            (40.0, 1.5e-2, 2e-3),
+        ] {
+            // At quarter size on a size that is not a multiple of 4 the working texels
+            // sit 3.9 input pixels apart, not 4, and the two blurs part more. A model of
+            // both against a true linear-light Gaussian puts the new one closer to it
+            // there (mean 0.007 against the reference's 0.011), so the bound is looser.
+            let (max_tol, mean_tol) = if radius >= 40.0 && (w % 4 != 0 || h % 4 != 0) {
+                (3e-2, 8e-3)
+            } else {
+                (max_tol, mean_tol)
+            };
+            let v = values(BLUR, &[("radius", Value::Number(radius))]);
+            let want = run(ctx.clone(), vec![(reference.clone(), v)], busy_srgb(w, h));
+            let got = run(ctx.clone(), vec![(ty(BLUR), v)], busy_srgb(w, h));
+            let (mut most, mut sum) = (0.0_f32, 0.0_f32);
+            for (g, r) in got.pixels.iter().zip(&want.pixels) {
+                for (a, b) in g.iter().zip(r) {
+                    most = most.max((a - b).abs());
+                    sum += (a - b).abs();
+                }
+            }
+            let mean = sum / (got.pixels.len() * 4) as f32;
+            assert!(
+                most <= max_tol && mean <= mean_tol,
+                "{w}x{h} radius {radius}: largest difference {most}, mean {mean}"
+            );
+        }
+    }
+}
+
+#[test]
+fn blur_switching_working_size_keeps_the_output_and_its_memory() {
+    // Moving the radius across 40 changes the working size: the node gives back only
+    // the old intermediates, keeps its outputs and keeps drawing (ADR-0256 decision 4).
+    let Some(ctx) = common::gpu() else { return };
+    let size = [96, 64];
+    let small = values(BLUR, &[("radius", Value::Number(8.0))]);
+    let large = values(BLUR, &[("radius", Value::Number(48.0))]);
+    let mut rig = Rig::new(ctx, ty(BLUR), small, Some(size)).unwrap();
+    rig.set_input(busy_srgb(size[0], size[1]));
+    rig.tick();
+    rig.tick();
+    let steady = rig.allocated();
+    let resizes = rig.chain[0].1.resizes();
+    let mut most = steady;
+    for i in 0..20 {
+        rig.set_values(0, if i % 2 == 0 { large } else { small })
+            .unwrap();
+        rig.tick();
+        let (p, _, _) = rig.output().expect("an output on every switch");
+        assert_eq!([p.width, p.height], size);
+        most = most.max(rig.allocated());
+        assert!(rig.filter_health().is_some_and(|(e, b)| e == 0 && !b));
+    }
+    // The node's own size never changed, so no resize is counted.
+    assert_eq!(rig.chain[0].1.resizes(), resizes);
+    // The outputs stay; at most one working size's intermediates are new.
+    assert!(most <= steady + 3, "steady {steady}, most {most}");
 }
 
 #[test]
