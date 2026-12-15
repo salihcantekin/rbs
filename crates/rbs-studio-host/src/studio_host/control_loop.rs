@@ -208,9 +208,9 @@ pub(super) fn round(
     host.feed_text_live();
     host.studio.service();
     // A camera mode arrives some frames after the change: look a few seconds, then stop.
-    if let Some(until) = host.camera_watch {
+    if let Some(until) = host.camera_watch.until {
         if host.clock.now() >= until {
-            host.camera_watch = None;
+            host.camera_watch.until = None;
         } else if host.refresh_sizes() {
             host.publish(notify);
         }
@@ -229,7 +229,7 @@ pub(super) fn round(
     if let Some(left) = host.studio.control_extra() {
         arm(&mut wait, &mut armed, left);
     }
-    if host.camera_watch.is_some() {
+    if host.camera_watch.until.is_some() {
         arm(&mut wait, &mut armed, super::items::CAMERA_POLL);
     }
     if served_api {

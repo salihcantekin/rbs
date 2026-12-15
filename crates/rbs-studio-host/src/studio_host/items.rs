@@ -8,6 +8,14 @@ pub(super) const CAMERA_WATCH: Duration = Duration::from_secs(10);
 /// How often it looks while watching.
 pub(super) const CAMERA_POLL: Duration = Duration::from_millis(250);
 
+/// The camera settings last applied, per camera, and the end of the look for a new
+/// picture shape after they changed (a new mode arrives some frames later).
+#[derive(Default)]
+pub(super) struct CameraWatch {
+    settings: BTreeMap<SourceId, Settings>,
+    pub(super) until: Option<Timestamp>,
+}
+
 impl Host {
     /// The program scene's item that places `id`, and its index (0 is the bottom).
     pub(super) fn item_of(&self, id: SourceId) -> Result<(usize, &SceneItem), Refusal> {
@@ -874,15 +882,15 @@ impl Host {
             .filter(|s| SourceKind::of(&s.type_id) == Some(SourceKind::Camera))
             .map(|s| (s.id, &s.settings))
             .collect();
-        let same = now.len() == self.camera_settings.len()
+        let same = now.len() == self.camera_watch.settings.len()
             && now
                 .iter()
-                .all(|(id, settings)| self.camera_settings.get(id) == Some(*settings));
+                .all(|(id, settings)| self.camera_watch.settings.get(id) == Some(*settings));
         if same {
             return;
         }
-        self.camera_settings = now.into_iter().map(|(id, s)| (id, s.clone())).collect();
-        self.camera_watch = Some(self.clock.now() + CAMERA_WATCH);
+        self.camera_watch.settings = now.into_iter().map(|(id, s)| (id, s.clone())).collect();
+        self.camera_watch.until = Some(self.clock.now() + CAMERA_WATCH);
     }
 
     /// Re-fits every item of camera `id` to its new picture shape, in its own box

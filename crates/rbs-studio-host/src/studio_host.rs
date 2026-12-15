@@ -672,11 +672,9 @@ struct Host {
     levels: Arc<crate::levels::LevelFeed>,
     /// The last picture size seen per video source (ADR-0058).
     sizes: BTreeMap<SourceId, (u32, u32)>,
-    /// The camera settings last applied, per camera (see `watch_camera_settings`).
-    camera_settings: BTreeMap<SourceId, Settings>,
-    /// Until when the control loop looks for a camera that changed shape after its
-    /// settings changed (a new mode arrives some frames later); `None` costs nothing.
-    camera_watch: Option<Timestamp>,
+    /// Which camera settings were applied and until when the loop looks for a new picture
+    /// shape (`watch_camera_settings`); idle costs nothing.
+    camera_watch: items::CameraWatch,
     /// What Copy attributes took (ADR-0133 decision 6); `None` costs nothing.
     attribute_clipboard: Option<attributes::AttributeSnapshot>,
     /// The undo history and the steps the window shows.
