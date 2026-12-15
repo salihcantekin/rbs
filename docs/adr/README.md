@@ -268,4 +268,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted |
 | [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
-| [0257](0257-widened-cubic-for-non-integer-output-downscale.md) | Widened cubic for a non-integer output downscale | Proposed |
+| [0257](0257-area-mean-for-non-integer-output-downscale.md) | Area mean for a non-integer output downscale | Proposed |
