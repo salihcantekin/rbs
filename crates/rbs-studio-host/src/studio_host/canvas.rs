@@ -386,12 +386,14 @@ impl Host {
         self.end_guest_shares();
         // A collection switched in may be the first with a browser source.
         self.ensure_browser_engine();
+        let resting = self.studio_resting_types();
         let canvas = self
             .collection
             .canvas(self.canvas)
             .ok_or_else(|| Refusal::Failed(Message::canvas_canvas_gone()))?;
         let mut settings = StudioSettings::new(self.canvas);
         settings.group_ids = self.group_ids.clone();
+        settings.resting_filter_types = resting;
         let preview = self
             .preview_surfaces
             .map(|_| preview_desc(canvas.size, canvas.frame_rate));

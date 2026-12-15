@@ -408,7 +408,7 @@
 # A return feed to the guest: the host's sound without the guest's own, and optionally a picture
 "0206" = "done"
 # Echo cancellation on the guest's microphone
-"0207" = "partial: port, sonora adapter and filter built; `cargo deny check licenses bans` passes for sonora and str0m (2026-12-08); a Windows and Mac numbers table and a device test are open"
+"0207" = "partial: port, sonora adapter and filter built; decision 2 zero cost: the filter is bound only while a return plays on speakers (resting filter types, 2026-12-15); `cargo deny check licenses bans` passes for sonora and str0m (2026-12-08); a Windows and Mac numbers table and a device test are open"
 # Fixed rules for guest sessions (who mixes, who sees what, who hears whom)
 "0208" = "done"
 # The guest feature is off unless it is turned on

@@ -85,6 +85,7 @@ impl Studio {
         if settings.audio {
             binder = binder.with_audio(parts.audio);
         }
+        binder.set_resting_filter_types(settings.resting_filter_types.clone());
         let (held_cues, items, report) =
             cues::initial_bind(&mut binder, &mut graph, collection, settings, &engine)?;
         if strictness == Strictness::Strict {

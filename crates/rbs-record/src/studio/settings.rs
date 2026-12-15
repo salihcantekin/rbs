@@ -79,6 +79,9 @@ pub struct StudioSettings {
     pub scene_origins: BTreeMap<SceneId, SceneId>,
     /// The host's group generation and run-id allocators (ADR-0187); a new one by default.
     pub group_ids: GroupIds,
+    /// Filter types that rest from the first bind (ADR-0207 decision 2,
+    /// [`Studio::set_resting_filter_types`]). Empty by default: every filter runs.
+    pub resting_filter_types: BTreeSet<rbs_graph::node::NodeTypeId>,
 }
 
 impl StudioSettings {
@@ -100,6 +103,7 @@ impl StudioSettings {
             held_cues: None,
             scene_origins: BTreeMap::new(),
             group_ids: GroupIds::default(),
+            resting_filter_types: BTreeSet::new(),
         }
     }
 }
