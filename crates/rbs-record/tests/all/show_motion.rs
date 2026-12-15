@@ -10,9 +10,9 @@ use rbs_scene::{SceneCollection, ShowMotion, ShowStyle};
 
 use crate::support::{engine_at_start, gpu, rig, scene};
 
-fn first_item(col: &SceneCollection, canvas: rbs_scene::model::CanvasId) -> ItemId {
-    let program = col.canvas(canvas).unwrap().program.unwrap();
-    col.scene(program).unwrap().items[0].id
+fn first_item(col: &SceneCollection, canvas: rbs_scene::model::CanvasId) -> Option<ItemId> {
+    let program = col.canvas(canvas)?.program?;
+    Some(col.scene(program)?.items.first()?.id)
 }
 
 fn style() -> ShowStyle {
@@ -28,7 +28,7 @@ fn a_timed_cue_plays_its_disappear_after_the_deadline() {
     let rig = rig();
     let sources = &rig.adapters.sources;
     let (mut col, canvas) = scene();
-    let item = first_item(&col, canvas);
+    let item = first_item(&col, canvas).unwrap();
     col.set_item_visible(item, false).unwrap();
     col.set_item_show_style(item, Some(style())).unwrap();
     let (engine, clock) = engine_at_start();
@@ -73,7 +73,7 @@ fn a_second_show_leaves_at_once_and_a_cut_style_ends_the_cue() {
     let rig = rig();
     let sources = &rig.adapters.sources;
     let (mut col, canvas) = scene();
-    let item = first_item(&col, canvas);
+    let item = first_item(&col, canvas).unwrap();
     col.set_item_visible(item, false).unwrap();
     let (engine, clock) = engine_at_start();
     let mut studio =
@@ -107,7 +107,7 @@ fn closing_the_eye_plays_a_silent_disappear_and_opening_it_drops_the_cue() {
     let rig = rig();
     let sources = &rig.adapters.sources;
     let (mut col, canvas) = scene();
-    let item = first_item(&col, canvas);
+    let item = first_item(&col, canvas).unwrap();
     col.set_item_show_style(item, Some(style())).unwrap();
     let (engine, clock) = engine_at_start();
     let mut studio =
@@ -146,7 +146,7 @@ fn an_item_without_a_style_closes_its_eye_at_once() {
     let rig = rig();
     let sources = &rig.adapters.sources;
     let (mut col, canvas) = scene();
-    let item = first_item(&col, canvas);
+    let item = first_item(&col, canvas).unwrap();
     let (engine, clock) = engine_at_start();
     let mut studio =
         Studio::start(engine, gpu, &col, sources, &StudioSettings::new(canvas)).unwrap();
