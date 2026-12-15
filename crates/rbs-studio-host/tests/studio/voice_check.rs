@@ -9,8 +9,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
 
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use rbs_api::request::ClientInfo;
@@ -20,6 +21,9 @@ use rbs_api::transport::{CloseReason, ConnectionHandle, ConnectionSender, PeerIn
 use rbs_api::{ApiServer, TokenStore};
 use rbs_audio_io_test::TestAudioBackend;
 use rbs_capture_test::TestCaptureFactory;
+use rbs_core::thread::{
+    ThreadClass, ThreadGrant, ThreadGuard, ThreadPolicy, ThreadPolicyError, ThreadRequest,
+};
 use rbs_core::time::TestClock;
 use rbs_engine::{Engine, EngineConfig};
 use rbs_record::RecordAdapters;
@@ -31,12 +35,36 @@ const LIMIT: Duration = Duration::from_secs(30);
 /// The clock's step while a check records: four audio blocks, the audio worker's
 /// catch-up.
 const STEP: Duration = Duration::from_millis(40);
-/// Real time each step waits. The audio worker parks in real time until its next
-/// tick and nothing wakes it when the test clock moves; steps faster than one audio
-/// period left it more than its catch-up behind, so it dropped blocks and the 13.5 s
-/// check took about 4000 steps (30 s on macOS CI, 2026-12-15). Speed only: a dropped
-/// block costs steps, never the result.
+/// Real time each step waits for the woken workers to run its ticks. The audio worker
+/// parks in real time until its next tick and nothing in the engine wakes it when the
+/// test clock moves; on macOS CI a parked worker overslept by about 100 ms, fell more
+/// than its catch-up behind and dropped blocks, so the 13.5 s check took thousands of
+/// steps and hit the hang guard (2026-12-15). [`Wakes`] unparks the periodic workers
+/// after every step instead. Speed only: a dropped block costs steps, never the result.
 const SETTLE: Duration = Duration::from_millis(12);
+
+/// A thread policy that changes nothing and remembers the periodic workers (render
+/// and audio), so the test can wake them after it moves the clock. A worker treats an
+/// early wake like a spurious one: it checks the time and parks again.
+#[derive(Default)]
+struct Wakes(Mutex<Vec<Thread>>);
+
+impl ThreadPolicy for Wakes {
+    fn enter(&self, request: &ThreadRequest<'_>) -> Result<ThreadGuard, ThreadPolicyError> {
+        if matches!(request.class, ThreadClass::Periodic { .. }) {
+            self.0.lock().unwrap().push(std::thread::current());
+        }
+        Ok(ThreadGuard::new(ThreadGrant::Unchanged))
+    }
+}
+
+impl Wakes {
+    fn wake(&self) {
+        for t in self.0.lock().unwrap().iter() {
+            t.unpark();
+        }
+    }
+}
 
 struct ChannelSender(Sender<Value>);
 
@@ -128,13 +156,17 @@ fn voice(rate: u32, frames: usize) -> Vec<Vec<f32>> {
     vec![samples]
 }
 
-fn start(clock: &TestClock) -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
+fn start(
+    clock: &TestClock,
+    wakes: &Arc<Wakes>,
+) -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
     let gpu = crate::gpu()?;
     let (tx, updates) = mpsc::channel();
     let mut config = HostConfig::desktop();
     config.preview = None;
     config.voice_samples = Some(voice);
     let clock = clock.clone();
+    let wakes = Arc::clone(wakes);
     let host = StudioHost::spawn(
         config,
         || {
@@ -149,10 +181,12 @@ fn start(clock: &TestClock) -> Option<(StudioHost, Receiver<Update>, ApiServer, 
         },
         move || Ok(gpu),
         move || {
-            Engine::with_clock(
+            let mut engine = Engine::with_clock(
                 Arc::new(clock.clone()),
                 EngineConfig::default().swap_timeout(LIMIT),
-            )
+            );
+            engine.set_thread_policy(Some(Arc::clone(&wakes) as Arc<dyn ThreadPolicy>));
+            engine
         },
         crate::watch::forward(tx),
     )
@@ -209,12 +243,19 @@ fn add(c: &mut Client, kind: &str, name: &str) -> u64 {
 
 /// Moves the clock until check `check` leaves the recording states; every state seen,
 /// from the window's updates.
-fn run_check(updates: &Receiver<Update>, clock: &TestClock, check: &Value) -> Vec<Value> {
+fn run_check(
+    updates: &Receiver<Update>,
+    clock: &TestClock,
+    wakes: &Wakes,
+    check: &Value,
+) -> Vec<Value> {
     let deadline = Instant::now() + LIMIT;
     let mut seen: Vec<Value> = Vec::new();
+    assert!(!wakes.0.lock().unwrap().is_empty(), "no worker to wake");
     loop {
         assert!(Instant::now() < deadline, "the check ended: {seen:?}");
         clock.advance(STEP);
+        wakes.wake();
         let settle = Instant::now() + SETTLE;
         while let Ok(u) = updates.recv_timeout(settle.saturating_duration_since(Instant::now())) {
             if let Update::VoiceCheck(v) = u {
@@ -246,7 +287,8 @@ fn filters_of(c: &mut Client, source: u64) -> Vec<Value> {
 #[test]
 fn a_voice_check_is_refused_with_a_reason() {
     let clock = TestClock::new();
-    let Some((_host, _updates, _api, mut c)) = start(&clock) else {
+    let wakes = Arc::default();
+    let Some((_host, _updates, _api, mut c)) = start(&clock, &wakes) else {
         return;
     };
     let screen = add(&mut c, "screen", "Screen");
@@ -299,7 +341,8 @@ fn a_voice_check_is_refused_with_a_reason() {
 #[test]
 fn a_voice_check_suggests_filters_and_apply_is_one_undo_step() {
     let clock = TestClock::new();
-    let Some((_host, updates, _api, mut c)) = start(&clock) else {
+    let wakes = Arc::default();
+    let Some((_host, updates, _api, mut c)) = start(&clock, &wakes) else {
         return;
     };
     let mic = add(&mut c, "audio_input", "Mic");
@@ -308,7 +351,7 @@ fn a_voice_check_suggests_filters_and_apply_is_one_undo_step() {
         json!({"source": mic, "goals": {"target": -16.0, "noise": "auto"}}),
     );
     let check = ok(&started)["check"].clone();
-    let seen = run_check(&updates, &clock, &check);
+    let seen = run_check(&updates, &clock, &wakes, &check);
     let names: Vec<&str> = seen.iter().map(|s| s["state"].as_str().unwrap()).collect();
     assert_eq!(names.first(), Some(&"waiting"), "{names:?}");
     for want in ["quiet", "speak", "analysing", "done"] {
