@@ -120,6 +120,15 @@ impl Studio {
         self.glide.as_ref().map(|g| g.start + g.max_duration)
     }
 
+    /// A glide still moves `canvas`'s picture now. The latest glide stays set after
+    /// it ends, so its presence alone says nothing.
+    pub fn glide_running(&self, canvas: CanvasId) -> bool {
+        self.glide.as_ref().is_some_and(|g| {
+            g.from.contains_key(&canvas)
+                && self.engine.clock().now().saturating_since(g.start) < g.max_duration
+        })
+    }
+
     /// Sets the glide's length from the layers bound for the new program: the
     /// collection duration and every source that actually slides (ADR-0100 decision
     /// 5). Called after `reconcile`, which binds them; before, `self.bound` still held

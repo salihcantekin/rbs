@@ -1586,3 +1586,48 @@ pub(super) fn a_token_without_the_permission_cannot_point_a_source_at_another_co
     );
     assert_ne!(error_kind(&local), "not_permitted", "{local}");
 }
+
+/// ADR-0247 decision 9: a main take with the cursor track on keeps the master's
+/// timing, as the layer is placed by it, even without an editor project or separate
+/// files (owner's Mac take 2026-12-15: "the recording has no cursor track"). Here the
+/// input backend refuses to start, so the take records a skipped cursor entry.
+#[test]
+fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
+    let Some(gpu) = gpu() else { return };
+    let dir = std::env::temp_dir().join(format!("rbs-app-cursor-span-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let clock = TestClock::new();
+    let (host, rx) = spawn_host_input(
+        gpu,
+        &clock,
+        HostConfig::desktop(),
+        (false, false),
+        Arc::new(TestCaptureFactory::new()),
+        Some(crate::cursor_track::monitor(rbs_input::Permission::Granted)),
+    );
+    next(&rx, |u| match u {
+        Update::Started { .. } => Some(()),
+        Update::Failed(e) => panic!("{e}"),
+        _ => None,
+    });
+    let mut api = ApiClient::attach(&host);
+    let on = api.call(
+        "settings.set",
+        serde_json::json!({"cursor_track": {"enabled": true, "render_at_stop": true}}),
+    );
+    assert!(on.get("error").is_none(), "{on}");
+
+    let take = dir.join("take.mkv");
+    crate::record_into(&host, take, None);
+    assert!(matches!(recording(&rx), RecordingUpdate::Started { .. }));
+    clock.advance(Duration::from_secs(1));
+    let stopped = stop_recording(&host, &rx, &clock);
+    assert!(
+        matches!(stopped, RecordingUpdate::Stopped { .. }),
+        "{stopped:?}"
+    );
+    let text = std::fs::read_to_string(dir.join("take.rbs.toml")).unwrap();
+    let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
+    assert!(manifest.files[0].timing.is_some(), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

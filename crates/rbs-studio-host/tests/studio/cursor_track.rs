@@ -44,7 +44,7 @@ impl rbs_input::InputBackend for Fixed {
     }
 }
 
-fn monitor(p: rbs_input::Permission) -> rbs_input::InputMonitor {
+pub(crate) fn monitor(p: rbs_input::Permission) -> rbs_input::InputMonitor {
     rbs_input::InputMonitor::new(Box::new(Fixed(p)))
 }
 

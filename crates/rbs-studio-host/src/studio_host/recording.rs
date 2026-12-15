@@ -756,9 +756,12 @@ impl Host {
             return Err(Message::recording_file_exists(&path.display()).into());
         }
         let mut out = self.master_settings(canvas, r, path);
-        // The master keeps its timing only for a take that can become an editor
-        // project: one with separate files or with the project setting on (P13).
-        out.track_span = r.editor_project.is_some() || iso.is_some();
+        // The master keeps its timing only for a take that needs it (P13): one that
+        // can become an editor project (separate files or the project setting), or the
+        // main take with a cursor track, whose layer is placed by it (ADR-0247 d9).
+        out.track_span = r.editor_project.is_some()
+            || iso.is_some()
+            || (c == OutputCanvas::Main && self.recording.cursor_track);
         // Every recording can be paused (ADR-0124): its export and audio encoder
         // follow a window, and its separate files follow the same one.
         out.pausable = true;

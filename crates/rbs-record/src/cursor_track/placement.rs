@@ -10,6 +10,7 @@
 //! shape), the mapping is fresh, the window is not covered, no pixel-moving filter is
 //! on the source and the canvas is not animating.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -50,9 +51,39 @@ impl Geometry {
     }
 }
 
+/// When the layer's mapping cell last took a publish, as the cursor thread saw it: a
+/// source whose content stands still sends no frames, but its node republishes the
+/// mapping every tick while it is scheduled, so a changing generation means the
+/// capture runs even while `frame_time` stays old (ADR-0247 decision 6).
+#[derive(Debug, Default)]
+struct Alive {
+    generation: AtomicU64,
+    /// The sample time at which the generation was last seen to change.
+    changed_ns: AtomicU64,
+}
+
+impl Alive {
+    fn of(cell: &MappingCell) -> Self {
+        Self {
+            generation: AtomicU64::new(cell.generation()),
+            changed_ns: AtomicU64::new(0),
+        }
+    }
+
+    /// The newest of the mapping's frame time and the last publish seen by `time`.
+    fn last(&self, cell: &MappingCell, frame_ns: u64, time: u64) -> u64 {
+        let now = cell.generation();
+        if self.generation.swap(now, Ordering::Relaxed) != now {
+            self.changed_ns.store(time, Ordering::Relaxed);
+        }
+        frame_ns.max(self.changed_ns.load(Ordering::Relaxed))
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Layer {
     source: Option<LayerSource>,
+    alive: Arc<Alive>,
     transform: [f64; 6],
     inverse: Option<[f64; 6]>,
     crop: Crop,
@@ -108,6 +139,12 @@ impl Snapshot {
                 .map(|(g, source)| {
                     let transform = coefficients(&g.transform);
                     Layer {
+                        alive: Arc::new(
+                            source
+                                .as_ref()
+                                .map(|s| Alive::of(&s.cell))
+                                .unwrap_or_default(),
+                        ),
                         source,
                         transform,
                         inverse: invert(&transform),
@@ -139,7 +176,11 @@ impl Snapshot {
                 canvas[0] * self.output_scale + self.output_offset[0],
                 canvas[1] * self.output_scale + self.output_offset[1],
             ];
-            let fresh = time.as_nanos() <= (mapping.frame_time + stale).as_nanos();
+            let last = layer
+                .alive
+                .last(&src.cell, mapping.frame_time.as_nanos(), time.as_nanos());
+            let stale = u64::try_from(stale.as_nanos()).unwrap_or(u64::MAX);
+            let fresh = time.as_nanos() <= last.saturating_add(stale);
             let v = !self.animating
                 && !src.moves_pixels
                 && fresh

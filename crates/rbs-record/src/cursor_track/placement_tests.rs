@@ -287,3 +287,53 @@ fn shape_tests_match_the_compositor_outlines() {
     assert!(in_shape(Shape::Arrow, b, [0.1, 0.5]), "the shaft");
     assert!(!in_shape(Shape::Arrow, b, [0.1, 0.05]), "above the shaft");
 }
+
+/// A display whose content stands still sends no frames: its node republishes the
+/// last frame's mapping every tick, `frame_time` stays old, and the point is still
+/// drawn. A cell nobody publishes to any more stays stale (owner's Mac take
+/// 2026-12-15: every position of a still screen was written hidden).
+#[test]
+fn a_republished_mapping_of_a_still_screen_stays_fresh_and_a_stopped_one_goes_stale() {
+    let mapping = PictureMapping::new(
+        Timestamp::from_nanos(0),
+        [0.0, 0.0],
+        [1.0, 1.0],
+        Size::new(1920, 1080),
+    );
+    let cell = MappingCell::new();
+    cell.publish(Some(mapping));
+    let s = Snapshot::new(
+        [(
+            plain([0.0, 0.0], [1920.0, 1080.0]),
+            Some(LayerSource {
+                cell: cell.clone(),
+                moves_pixels: false,
+            }),
+        )],
+        CANVAS,
+        CANVAS,
+        false,
+    );
+    assert_eq!(
+        place(&s, 10.0, 10.0),
+        (Some([10.0, 10.0]), false),
+        "never republished"
+    );
+
+    // A frame-less tick: the same mapping, its frame time unchanged.
+    cell.publish(Some(mapping));
+    assert_eq!(place(&s, 10.0, 10.0), (Some([10.0, 10.0]), true));
+    let later = |s: &Snapshot, ms: u64| {
+        s.place(
+            DesktopPoint::new(10.0, 10.0),
+            NOW + Duration::from_millis(ms),
+            STALE,
+        )
+        .v
+    };
+    assert!(later(&s, 20), "within two frames of the last publish");
+    // The capture stopped: no more publishes.
+    assert!(!later(&s, 100), "stale two frames after the last publish");
+    cell.publish(Some(mapping));
+    assert!(later(&s, 120), "a publish again makes it fresh");
+}

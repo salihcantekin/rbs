@@ -154,7 +154,7 @@ impl Studio {
 
     /// A transition or glide of the main canvas runs.
     fn cursor_animating(&self) -> bool {
-        self.glide.is_some() || self.transition_running(self.settings.canvas)
+        self.glide_running(self.settings.canvas) || self.transition_running(self.settings.canvas)
     }
 
     /// Keeps the snapshot's animating flag in step with transitions and glides, from
