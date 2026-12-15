@@ -648,6 +648,9 @@ struct State {
     /// The sources a sound-level rule listens to (ADR-0231 decision 4): Active and warm
     /// whatever their `run` is, never drawn. Empty unless a rule needs it.
     listened: BTreeSet<SourceId>,
+    /// Cued items drawn but not heard: an eye-off exit motion (ADR-0252 decision 15).
+    /// Empty unless an exit runs.
+    silent_cues: BTreeSet<ItemId>,
     /// The sources a shown layer drew after the last sync (for `turned_on_filters`).
     drawn: BTreeSet<SourceId>,
 }
@@ -733,6 +736,13 @@ impl SceneBinder {
     /// Deactivate still wins.
     pub fn set_listened(&mut self, sources: BTreeSet<SourceId>) {
         self.state.listened = sources;
+    }
+
+    /// Sets the cued items that are drawn but not heard (ADR-0252 decision 15): an
+    /// item whose eye closed keeps its picture for the exit motion, while its sound
+    /// stops at once. Takes effect at the next sync.
+    pub fn set_silent_cues(&mut self, items: BTreeSet<ItemId>) {
+        self.state.silent_cues = items;
     }
 
     /// When the soonest linger ends; `None` while no source lingers, so the host arms
@@ -1215,11 +1225,19 @@ impl State {
             &mut report,
         )?;
         if let (Some((desc, pins)), Some(partition)) = (mixer_desc, audio) {
+            // An eye-off exit draws its item but is not heard (ADR-0252 decision 15).
+            let heard_cues: BTreeSet<ItemId>;
+            let mixer_cues = if self.silent_cues.is_empty() {
+                cued_items
+            } else {
+                heard_cues = cued_items.difference(&self.silent_cues).copied().collect();
+                &heard_cues
+            };
             self.reconcile_mixers(
                 collection,
                 graph,
                 (&desc, &pins, partition),
-                (cued_items, &hold, &outgoing),
+                (mixer_cues, &hold, &outgoing),
                 &mut report,
             )?;
         }

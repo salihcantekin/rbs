@@ -1,0 +1,248 @@
+//! Appear and Disappear motions on the studio (ADR-0252 decisions 3 to 6, 13 to 15).
+//!
+//! `Studio::motions` holds one run per moving item, next to the glide. Every layer
+//! build applies them; an enter is dropped at the first rebuild after it ends, an exit
+//! when its cue ends. The map is empty while nothing moves, so a layer build without a
+//! motion does no lookup (P13).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rbs_core::time::Timestamp;
+use rbs_gpu::node::LayerList;
+use rbs_scene::binder::{BoundCompositor, BoundLayer};
+use rbs_scene::model::{CanvasId, ItemContent, ItemId, SceneId};
+use rbs_scene::{SceneCollection, ShowStyle};
+use rbs_sources::show_motion::{ShowMotionRun, freeze_show_motions, show_motion_layers};
+
+use super::{Studio, program_scene};
+use crate::timed_show::{CuePhase, ShowPress};
+
+/// Running show motions by item.
+pub(super) type ShowMotions = BTreeMap<ItemId, ShowMotionRun>;
+
+/// A canvas's picture size in pixels; zero when it is gone.
+fn canvas_size(collection: &SceneCollection, canvas: CanvasId) -> [f32; 2] {
+    collection
+        .canvas(canvas)
+        .map_or([0.0, 0.0], |c| [c.size.width as f32, c.size.height as f32])
+}
+
+/// Applies `motions` to a built layer list of `bound`. Untouched when empty.
+pub(super) fn with_show_motions(
+    mut list: LayerList,
+    bound: &BoundCompositor,
+    motions: &ShowMotions,
+    canvas: [f32; 2],
+    now: Timestamp,
+) -> LayerList {
+    if motions.is_empty() {
+        return list;
+    }
+    list.layers = show_motion_layers(
+        std::mem::take(&mut list.layers),
+        &bound.layers,
+        motions,
+        canvas,
+        now,
+    );
+    list
+}
+
+/// Items reachable from the scenes drawn on a canvas's program and preview, globals
+/// included, with their eye.
+fn shown_items(collection: &SceneCollection) -> BTreeMap<ItemId, bool> {
+    let mut pending: Vec<SceneId> = Vec::new();
+    for canvas in collection.canvases() {
+        pending.extend(canvas.globals);
+        pending.extend(canvas.program);
+        pending.extend(canvas.preview);
+    }
+    let mut seen = BTreeSet::new();
+    let mut items = BTreeMap::new();
+    while let Some(scene) = pending.pop() {
+        if !seen.insert(scene) {
+            continue;
+        }
+        if let Some(scene) = collection.scene(scene) {
+            for item in &scene.items {
+                items.insert(item.id, item.visible);
+                if let ItemContent::Scene(nested) = item.content {
+                    pending.push(nested);
+                }
+            }
+        }
+    }
+    items
+}
+
+impl Studio {
+    /// The canvas size used for the motions of `canvas`.
+    pub(super) fn motion_canvas(&self, canvas: CanvasId) -> [f32; 2] {
+        canvas_size(&self.collection, canvas)
+    }
+
+    /// Starts `item`'s Appear at `now` from what it shows now. A cut drops any run.
+    fn start_enter(&mut self, item: ItemId, style: Option<&ShowStyle>, now: Timestamp) {
+        match style.map(|s| &s.enter).filter(|m| !m.is_cut()) {
+            Some(motion) => {
+                let run = ShowMotionRun::enter(motion, now, self.motions.get(&item));
+                self.motions.insert(item, run);
+            }
+            None => {
+                self.motions.remove(&item);
+            }
+        }
+    }
+
+    /// Starts `item`'s Disappear at `at` from what it shows then. A cut drops any run.
+    fn start_exit(&mut self, item: ItemId, style: Option<&ShowStyle>, at: Timestamp) {
+        match style.map(|s| &s.exit).filter(|m| !m.is_cut()) {
+            Some(motion) => {
+                let run = ShowMotionRun::exit(motion, at, self.motions.get(&item));
+                self.motions.insert(item, run);
+            }
+            None => {
+                self.motions.remove(&item);
+            }
+        }
+    }
+
+    /// A Show press with `item`'s style (ADR-0252 decisions 4 and 13): starts the cue
+    /// and its Appear, or on a shown cue plays the Disappear now.
+    pub(super) fn press_show(
+        &mut self,
+        item: ItemId,
+        visible: bool,
+        show_for_ms: Option<u32>,
+        style: Option<&ShowStyle>,
+        now: Timestamp,
+    ) -> ShowPress {
+        let exit_ms = style
+            .map(|s| &s.exit)
+            .filter(|m| !m.is_cut())
+            .map_or(0, |m| m.duration_ms);
+        let press = self.cues.press(item, visible, show_for_ms, exit_ms, now);
+        match press {
+            ShowPress::Started => self.start_enter(item, style, now),
+            ShowPress::Leaving => self.start_exit(item, style, now),
+            ShowPress::Ended => {
+                self.motions.remove(&item);
+            }
+            ShowPress::Ignored => {}
+        }
+        press
+    }
+
+    /// Ends shown cues past their deadline into their Disappear, and drops cues whose
+    /// Disappear ended. Returns whether any changed.
+    pub(super) fn expire_show_cues(&mut self, now: Timestamp) -> bool {
+        let mut left = Vec::new();
+        let changed = self.cues.expire_into(now, &mut left);
+        for (item, at) in left {
+            let style = self
+                .collection
+                .item(item)
+                .and_then(|(_, i)| i.show_style.clone());
+            if style.as_ref().is_some_and(|s| !s.exit.is_cut()) {
+                self.start_exit(item, style.as_ref(), at);
+            } else {
+                // The style lost its exit since the press: hide at once.
+                self.cues.drop_item(item);
+                self.motions.remove(&item);
+            }
+        }
+        changed
+    }
+
+    /// The phase of `item`'s timed-show cue, `None` when it has none.
+    pub fn cue_phase(&self, item: ItemId) -> Option<CuePhase> {
+        self.cues.phase(item)
+    }
+
+    /// The eye hook (ADR-0252 decision 5): an item drawn by a shown scene before and
+    /// after this update whose eye changed plays its Appear or Disappear. Called before
+    /// the bind, while `self.collection` is still the old document; not for an update
+    /// that shows the same picture under another id.
+    pub(super) fn note_eye_changes(&mut self, new: &SceneCollection) {
+        if self.same_picture {
+            return;
+        }
+        let has_style = |c: &SceneCollection| {
+            c.scenes()
+                .any(|s| s.items.iter().any(|i| i.show_style.is_some()))
+        };
+        if self.motions.is_empty() && !has_style(new) {
+            return;
+        }
+        let before = shown_items(&self.collection);
+        let now = self.engine.clock().now();
+        for (item, visible) in shown_items(new) {
+            if before.get(&item).is_none_or(|was| *was == visible) {
+                continue;
+            }
+            let style = new.item(item).and_then(|(_, i)| i.show_style.clone());
+            if visible {
+                self.start_enter(item, style.as_ref(), now);
+                continue;
+            }
+            match style.as_ref().map(|s| &s.exit).filter(|m| !m.is_cut()) {
+                Some(exit) => {
+                    self.cues.leave(item, exit.duration_ms, true, now);
+                    self.start_exit(item, style.as_ref(), now);
+                }
+                None => {
+                    self.motions.remove(&item);
+                }
+            }
+        }
+    }
+
+    /// A program scene change, Take or push Swipe ends every show motion (ADR-0252
+    /// decision 6): the outgoing layers take the value drawn now, so the glide or
+    /// transition starts from there, and leaving cues end.
+    pub(super) fn end_show_motions_on_scene_change(
+        &mut self,
+        collection: &SceneCollection,
+        old_main: Option<SceneId>,
+        old_extra: &BTreeMap<CanvasId, Option<SceneId>>,
+        old_layers: &mut BTreeMap<CanvasId, Vec<BoundLayer>>,
+    ) {
+        if self.motions.is_empty() {
+            return;
+        }
+        let main_changed = old_main != program_scene(collection, self.settings.canvas);
+        let extra_changed = old_extra
+            .iter()
+            .any(|(canvas, old)| *old != program_scene(collection, *canvas));
+        if !main_changed && !extra_changed {
+            return;
+        }
+        let now = self.engine.clock().now();
+        for (canvas, layers) in old_layers.iter_mut() {
+            let size = self.motion_canvas(*canvas);
+            freeze_show_motions(layers, &self.motions, size, now);
+        }
+        self.motions.clear();
+        self.cues.drop_leaving();
+    }
+
+    /// Drops enters that ended, before a layer build.
+    pub(super) fn retire_show_motions(&mut self, now: Timestamp) {
+        if self.motions.is_empty() {
+            return;
+        }
+        self.motions
+            .retain(|_, run| !(run.entering() && run.end() <= now));
+    }
+
+    /// After the cues were pruned for a bind: exits whose cue ended stop, and the
+    /// eye-off exits are passed to the binder as drawn but not heard (decision 15).
+    pub(super) fn sync_show_motions(&mut self) {
+        if !self.motions.is_empty() {
+            let cues = &self.cues;
+            self.motions
+                .retain(|item, run| run.entering() || cues.phase(*item).is_some());
+        }
+        self.binder.set_silent_cues(self.cues.silent_items());
+    }
+}

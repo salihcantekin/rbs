@@ -1416,6 +1416,8 @@ pub enum Command {
     ItemSetLocked(SetItemLocked),
     /// `item.set_show_for` (ADR-0105). Undoable. No protocol minor.
     ItemSetShowFor(SetItemShowFor),
+    /// `item.set_show_style` (protocol 1.151, ADR-0252). Undoable.
+    ItemSetShowStyle(SetItemShowStyle),
     /// `item.show` (ADR-0105). Live, not undoable. No protocol minor.
     ItemShow(ShowItem),
     /// `item.set_scroll` (protocol 1.94, ADR-0150). Undoable.

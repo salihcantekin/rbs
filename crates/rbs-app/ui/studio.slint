@@ -8,7 +8,7 @@ import { SettingsCard, SettingBlock, SettingsStatus, SettingsNotice, SettingsCal
 import { CommandMenu } from "context_menu.slint";
 import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
-import { SourceOptions } from "source_options.slint";
+import { SourceOptions, TimedShowOptions } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
 import { FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
 import { Sources } from "base/sources.slint";
@@ -5220,6 +5220,7 @@ component SourceProperties inherits VerticalLayout {
         + (tab == 2 && !data.picture ? "properties.recording,properties.audio-filters," + (root.filter-open ? "properties.filter-settings," : "") : "")
         + (tab == 4 ? "properties.text-outline,properties.text-shadow,properties.text-background," : "")
         + (tab == 5 ? "properties.browser-css,properties.browser-automation,properties.browser-behaviour," : "")
+        + (data.picture && Experience.advanced ? "properties.timed-show," : "")
         + "properties.options";
     init => { Sources.properties-folds = root.folds; Sources.gate-relayout(); }
     changed folds => { Sources.properties-folds = root.folds; }
@@ -5437,6 +5438,7 @@ component SourceProperties inherits VerticalLayout {
             if tab == 2: AudioFields { data: data; }
         }
     }
+    if data.picture && Experience.advanced: TimedShowOptions { data: data; options-max: root.height / 3; }
     SourceOptions { data: data; options-max: root.height / 3; }
 }
 

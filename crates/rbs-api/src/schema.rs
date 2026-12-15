@@ -548,6 +548,10 @@ fn first_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             pair::<SetItemShowFor, Empty>(WireRequest::ItemSetShowFor)?,
         ),
         (
+            "item.set_show_style".into(),
+            pair::<SetItemShowStyle, Empty>(WireRequest::ItemSetShowStyle)?,
+        ),
+        (
             "item.show".into(),
             pair::<ShowItem, Empty>(WireRequest::ItemShow)?,
         ),

@@ -209,7 +209,9 @@ use ui_routing::PendingUi;
 /// 1.148 adds `automation.set_manual_hold`.
 /// 1.149 adds device sends (ADR-0246): `device_send.list`, `.set`, `.remove`,
 /// `.set_left_out` and the state topic `device_send.changed`.
-pub const PROTOCOL_VERSION: &str = "1.149";
+/// 1.150 is taken by another branch (cursor track).
+/// 1.151 adds `item.set_show_style` and the `show_style` of `source.list` rows (ADR-0252).
+pub const PROTOCOL_VERSION: &str = "1.151";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

@@ -152,6 +152,9 @@ impl SceneCollection {
                 if !show_for_is_valid(item.show_for_ms) {
                     return Err(SceneError::InvalidShowFor);
                 }
+                if item.show_style.as_ref().is_some_and(|st| !st.is_valid()) {
+                    return Err(SceneError::InvalidShowStyle);
+                }
                 for (canvas, layout) in std::iter::once((None, &item.layout))
                     .chain(item.overrides.iter().map(|(c, l)| (Some(*c), l)))
                 {

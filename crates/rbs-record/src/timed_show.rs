@@ -12,10 +12,82 @@ use rbs_core::time::Timestamp;
 use rbs_scene::model::ItemId;
 use rbs_scene::{MAX_SHOW_FOR_MS, show_for_is_valid};
 
-/// Item ids that a Show press is drawing until their deadline.
+/// Where a cue is (ADR-0252 decision 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CuePhase {
+    /// Drawn until `deadline`; then it leaves with an `exit_ms` motion (0: at once).
+    Shown {
+        /// When the cue ends.
+        deadline: Timestamp,
+        /// Length of the Disappear motion that follows the deadline.
+        exit_ms: u32,
+    },
+    /// Playing its Disappear motion until `end`. `from_eye` marks an exit started by
+    /// closing the eye: drawn but not heard (decision 15).
+    Leaving {
+        /// When the exit motion ends and the item stops being drawn.
+        end: Timestamp,
+        /// The eye closed (not a timed cue's deadline).
+        from_eye: bool,
+    },
+}
+
+impl CuePhase {
+    /// When the entry stops being drawn.
+    fn end(self) -> Timestamp {
+        match self {
+            Self::Shown { deadline, exit_ms } => {
+                deadline + Duration::from_millis(u64::from(exit_ms))
+            }
+            Self::Leaving { end, .. } => end,
+        }
+    }
+
+    /// The next instant this entry changes phase or ends.
+    fn next(self) -> Timestamp {
+        match self {
+            Self::Shown { deadline, .. } => deadline,
+            Self::Leaving { end, .. } => end,
+        }
+    }
+
+    fn shifted(self, old_now: Timestamp, new_now: Timestamp) -> Self {
+        let move_to = |t: Timestamp| new_now + t.saturating_since(old_now);
+        match self {
+            // Past its deadline the cue is already leaving: keep its exit end.
+            Self::Shown { deadline, .. } if deadline <= old_now => Self::Leaving {
+                end: move_to(self.end()),
+                from_eye: false,
+            },
+            Self::Shown { deadline, exit_ms } => Self::Shown {
+                deadline: move_to(deadline),
+                exit_ms,
+            },
+            Self::Leaving { end, from_eye } => Self::Leaving {
+                end: move_to(end),
+                from_eye,
+            },
+        }
+    }
+}
+
+/// What a Show press did (ADR-0105, ADR-0252 decision 13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShowPress {
+    /// Nothing: the item is visible, or it has no valid Show for.
+    Ignored,
+    /// A cue started (also on an item that was leaving).
+    Started,
+    /// A second press on a shown cue: it leaves now with its exit motion.
+    Leaving,
+    /// A second press on a shown cue with no exit motion: it ended at once.
+    Ended,
+}
+
+/// Item ids that a Show press, or an eye-off exit, is drawing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShowCues {
-    deadlines: BTreeMap<ItemId, Timestamp>,
+    deadlines: BTreeMap<ItemId, CuePhase>,
 }
 
 impl ShowCues {
@@ -29,14 +101,28 @@ impl ShowCues {
         self.deadlines.is_empty()
     }
 
-    /// The items still inside their deadline. Empty when the map is empty.
+    /// The items drawn by a cue, leaving ones included. Empty when the map is empty.
     pub fn items(&self) -> BTreeSet<ItemId> {
         self.deadlines.keys().copied().collect()
     }
 
-    /// Starts or restarts a cue. Returns false when Show does nothing: the item is
-    /// visible, or `show_for_ms` is absent or out of range. A hidden item with a
-    /// duration gets `now + show_for_ms`, replacing a cue that was already running.
+    /// The items drawn by an eye-off exit: drawn but not heard (ADR-0252 decision 15).
+    pub fn silent_items(&self) -> BTreeSet<ItemId> {
+        self.deadlines
+            .iter()
+            .filter(|(_, phase)| matches!(phase, CuePhase::Leaving { from_eye: true, .. }))
+            .map(|(item, _)| *item)
+            .collect()
+    }
+
+    /// The phase of `item`'s cue. `None` when it has none.
+    pub fn phase(&self, item: ItemId) -> Option<CuePhase> {
+        self.deadlines.get(&item).copied()
+    }
+
+    /// Starts a cue with no exit motion. Returns whether a cue started (see
+    /// [`Self::press`]; a second press ends a shown cue).
+    #[cfg(test)]
     pub fn show(
         &mut self,
         item: ItemId,
@@ -44,21 +130,53 @@ impl ShowCues {
         show_for_ms: Option<u32>,
         now: Timestamp,
     ) -> bool {
-        if visible || !show_for_is_valid(show_for_ms) {
-            return false;
-        }
-        let Some(ms) = show_for_ms else {
-            return false;
-        };
-        if ms == 0 || ms > MAX_SHOW_FOR_MS {
-            return false;
-        }
-        let deadline = now + Duration::from_millis(u64::from(ms));
-        self.deadlines.insert(item, deadline);
-        true
+        self.press(item, visible, show_for_ms, 0, now) == ShowPress::Started
     }
 
-    /// Captures unexpired deadlines under their held-copy item ids.
+    /// A Show press (ADR-0252 decision 13). A visible item, or `show_for_ms` absent
+    /// or out of range, does nothing. A shown cue leaves now with `exit_ms` (or ends
+    /// when 0). Otherwise, also on a leaving item, a cue starts until
+    /// `now + show_for_ms`, followed by an `exit_ms` exit.
+    pub fn press(
+        &mut self,
+        item: ItemId,
+        visible: bool,
+        show_for_ms: Option<u32>,
+        exit_ms: u32,
+        now: Timestamp,
+    ) -> ShowPress {
+        if visible || !show_for_is_valid(show_for_ms) {
+            return ShowPress::Ignored;
+        }
+        let Some(ms) = show_for_ms else {
+            return ShowPress::Ignored;
+        };
+        if ms == 0 || ms > MAX_SHOW_FOR_MS {
+            return ShowPress::Ignored;
+        }
+        if let Some(CuePhase::Shown { .. }) = self.deadlines.get(&item) {
+            if exit_ms == 0 {
+                self.deadlines.remove(&item);
+                return ShowPress::Ended;
+            }
+            self.leave(item, exit_ms, false, now);
+            return ShowPress::Leaving;
+        }
+        let deadline = now + Duration::from_millis(u64::from(ms));
+        self.deadlines
+            .insert(item, CuePhase::Shown { deadline, exit_ms });
+        ShowPress::Started
+    }
+
+    /// Puts `item` into its leaving phase for `exit_ms` from `now`, replacing any cue
+    /// it had. An eye-off exit passes `from_eye` (ADR-0252 decision 5).
+    pub fn leave(&mut self, item: ItemId, exit_ms: u32, from_eye: bool, now: Timestamp) {
+        let end = now + Duration::from_millis(u64::from(exit_ms));
+        self.deadlines
+            .insert(item, CuePhase::Leaving { end, from_eye });
+    }
+
+    /// Captures unfinished cues under their held-copy item ids, phase included.
     ///
     /// Only ids in `items` are copied; later changes to the original cues do not
     /// affect the snapshot. Duplicate destination ids are rejected.
@@ -78,8 +196,8 @@ impl ShowCues {
             .filter_map(|(original, held)| {
                 self.deadlines
                     .get(original)
-                    .filter(|deadline| **deadline > now)
-                    .map(|deadline| (*held, *deadline))
+                    .filter(|phase| phase.end() > now)
+                    .map(|phase| (*held, *phase))
             })
             .collect();
         Ok(Self { deadlines })
@@ -89,7 +207,7 @@ impl ShowCues {
     pub fn active_at(&self, now: Timestamp) -> BTreeSet<ItemId> {
         self.deadlines
             .iter()
-            .filter(|(_, deadline)| **deadline > now)
+            .filter(|(_, phase)| phase.end() > now)
             .map(|(item, _)| *item)
             .collect()
     }
@@ -98,8 +216,8 @@ impl ShowCues {
         let deadlines = self
             .deadlines
             .iter()
-            .filter(|(_, deadline)| **deadline > old_now)
-            .map(|(item, deadline)| (*item, new_now + deadline.saturating_since(old_now)))
+            .filter(|(_, phase)| phase.end() > old_now)
+            .map(|(item, phase)| (*item, phase.shifted(old_now, new_now)))
             .collect();
         Self { deadlines }
     }
@@ -110,6 +228,12 @@ impl ShowCues {
         self.deadlines.remove(&item).is_some()
     }
 
+    /// Drops every leaving cue (a scene change ends show motions, ADR-0252 decision 6).
+    pub fn drop_leaving(&mut self) {
+        self.deadlines
+            .retain(|_, phase| matches!(phase, CuePhase::Shown { .. }));
+    }
+
     /// Drops cues `keep` rejects. No work when the map is empty.
     pub fn retain(&mut self, mut keep: impl FnMut(ItemId) -> bool) {
         if self.deadlines.is_empty() {
@@ -118,21 +242,45 @@ impl ShowCues {
         self.deadlines.retain(|id, _| keep(*id));
     }
 
-    /// Drops cues whose deadline is at or before `now`. Returns whether any ended.
-    /// An empty map returns false without walking items.
+    /// Moves cues past their deadline into their exit, and drops cues whose exit
+    /// ended. Returns whether any changed. An empty map returns false without walking
+    /// items.
     pub fn expire(&mut self, now: Timestamp) -> bool {
+        self.expire_into(now, &mut Vec::new())
+    }
+
+    /// Like [`Self::expire`], and pushes each item that began its exit, with the
+    /// instant it began (its deadline), onto `left`.
+    pub fn expire_into(&mut self, now: Timestamp, left: &mut Vec<(ItemId, Timestamp)>) -> bool {
         if self.deadlines.is_empty() {
             return false;
         }
-        let before = self.deadlines.len();
-        self.deadlines.retain(|_, deadline| *deadline > now);
-        self.deadlines.len() != before
+        let mut changed = false;
+        self.deadlines.retain(|item, phase| {
+            if phase.next() > now {
+                return true;
+            }
+            changed = true;
+            match *phase {
+                CuePhase::Shown { deadline, exit_ms } if phase.end() > now => {
+                    debug_assert!(exit_ms > 0);
+                    *phase = CuePhase::Leaving {
+                        end: phase.end(),
+                        from_eye: false,
+                    };
+                    left.push((*item, deadline));
+                    true
+                }
+                _ => false,
+            }
+        });
+        changed
     }
 
-    /// Time until the soonest deadline. `None` when the map is empty (do not arm a
-    /// wake). `Some(0)` when a deadline is already due.
+    /// Time until the soonest deadline or exit end. `None` when the map is empty (do
+    /// not arm a wake). `Some(0)` when one is already due.
     pub fn wait(&self, now: Timestamp) -> Option<Duration> {
-        let due = self.deadlines.values().copied().min()?;
+        let due = self.deadlines.values().map(|phase| phase.next()).min()?;
         if now >= due {
             Some(Duration::ZERO)
         } else {
@@ -140,14 +288,18 @@ impl ShowCues {
         }
     }
 
-    /// When `item`'s cue ends. `None` when it has no cue.
+    /// When `item`'s shown cue ends. `None` when it has none or is leaving.
     pub fn deadline(&self, item: ItemId) -> Option<Timestamp> {
-        self.deadlines.get(&item).copied()
+        match self.deadlines.get(&item)? {
+            CuePhase::Shown { deadline, .. } => Some(*deadline),
+            CuePhase::Leaving { .. } => None,
+        }
     }
 
-    /// Milliseconds left before `item`'s cue ends. `None` when it has no cue.
+    /// Milliseconds left before `item`'s shown cue ends. `None` when it has none or
+    /// is leaving (ADR-0252 decision 4: only the shown phase counts).
     pub fn remaining_ms(&self, item: ItemId, now: Timestamp) -> Option<u32> {
-        let deadline = *self.deadlines.get(&item)?;
+        let deadline = self.deadline(item)?;
         let left = if now >= deadline {
             0
         } else {
@@ -165,7 +317,7 @@ mod tests {
     use rbs_core::time::{Clock, TestClock, Timestamp};
     use rbs_scene::model::ItemId;
 
-    use super::ShowCues;
+    use super::{CuePhase, ShowCues, ShowPress};
 
     fn item(id: u32) -> ItemId {
         ItemId::from_raw(id)
@@ -184,6 +336,8 @@ mod tests {
             .unwrap();
 
         clock.advance(Duration::from_millis(500));
+        // A second press would end the cue (ADR-0252 decision 13): start it afresh.
+        assert!(preview.drop_item(a));
         assert!(preview.show(a, false, Some(3_000), clock.now()));
         assert!(preview.show(b, false, Some(3_000), clock.now()));
         assert!(preview.drop_item(a));
@@ -248,7 +402,7 @@ mod tests {
     }
 
     #[test]
-    fn show_on_a_visible_item_does_nothing_and_a_hidden_one_restarts() {
+    fn show_on_a_visible_item_does_nothing_and_a_second_press_ends_the_cue() {
         let clock = TestClock::new();
         let mut cues = ShowCues::new();
         let logo = item(7);
@@ -259,13 +413,112 @@ mod tests {
         assert!(cues.show(logo, false, Some(2_000), clock.now()));
         assert_eq!(cues.wait(clock.now()), Some(Duration::from_millis(2_000)));
         clock.advance(Duration::from_millis(500));
+        // ADR-0252 decision 13: a second press ends the cue (no exit motion here).
+        assert!(!cues.show(logo, false, Some(2_000), clock.now()));
+        assert!(cues.is_empty());
         assert!(cues.show(logo, false, Some(2_000), clock.now()));
-        assert_eq!(cues.wait(clock.now()), Some(Duration::from_millis(2_000)));
         assert!(!cues.expire(clock.now()));
         clock.advance(Duration::from_millis(2_000));
         assert!(cues.expire(clock.now()));
         assert!(cues.is_empty());
         assert!(cues.wait(clock.now()).is_none());
+    }
+
+    #[test]
+    fn a_deadline_with_an_exit_motion_leaves_then_ends() {
+        let clock = TestClock::new();
+        let mut cues = ShowCues::new();
+        let logo = item(7);
+        assert_eq!(
+            cues.press(logo, false, Some(1_000), 300, clock.now()),
+            ShowPress::Started
+        );
+        clock.advance(Duration::from_millis(1_000));
+        let mut left = Vec::new();
+        assert!(cues.expire_into(clock.now(), &mut left));
+        assert_eq!(left, vec![(logo, clock.now())]);
+        assert!(matches!(
+            cues.phase(logo),
+            Some(CuePhase::Leaving {
+                from_eye: false,
+                ..
+            })
+        ));
+        // Only the shown phase counts down; the leaving item is still drawn and heard.
+        assert_eq!(cues.remaining_ms(logo, clock.now()), None);
+        assert_eq!(cues.items(), BTreeSet::from([logo]));
+        assert!(cues.silent_items().is_empty());
+        assert_eq!(cues.wait(clock.now()), Some(Duration::from_millis(300)));
+        clock.advance(Duration::from_millis(300));
+        assert!(cues.expire(clock.now()));
+        assert!(cues.is_empty());
+    }
+
+    #[test]
+    fn a_second_press_plays_the_exit_and_a_press_while_leaving_starts_again() {
+        let clock = TestClock::new();
+        let mut cues = ShowCues::new();
+        let logo = item(7);
+        assert_eq!(
+            cues.press(logo, false, Some(5_000), 400, clock.now()),
+            ShowPress::Started
+        );
+        clock.advance(Duration::from_millis(100));
+        assert_eq!(
+            cues.press(logo, false, Some(5_000), 400, clock.now()),
+            ShowPress::Leaving
+        );
+        assert_eq!(cues.wait(clock.now()), Some(Duration::from_millis(400)));
+        clock.advance(Duration::from_millis(100));
+        assert_eq!(
+            cues.press(logo, false, Some(5_000), 400, clock.now()),
+            ShowPress::Started
+        );
+        assert_eq!(cues.remaining_ms(logo, clock.now()), Some(5_000));
+    }
+
+    #[test]
+    fn an_eye_off_exit_is_silent_and_counts_no_time() {
+        let clock = TestClock::new();
+        let mut cues = ShowCues::new();
+        let logo = item(4);
+        cues.leave(logo, 250, true, clock.now());
+        assert_eq!(cues.silent_items(), BTreeSet::from([logo]));
+        assert_eq!(cues.remaining_ms(logo, clock.now()), None);
+        assert_eq!(cues.active_at(clock.now()), BTreeSet::from([logo]));
+        clock.advance(Duration::from_millis(250));
+        assert!(cues.expire(clock.now()));
+        assert!(cues.is_empty());
+    }
+
+    #[test]
+    fn a_held_snapshot_keeps_the_phase_and_rebasing_moves_the_exit() {
+        let mut cues = ShowCues::new();
+        let a = item(1);
+        assert_eq!(
+            cues.press(a, false, Some(1_000), 500, Timestamp::ZERO),
+            ShowPress::Started
+        );
+        // Past the deadline but inside the exit: still captured.
+        let now = Timestamp::ZERO + Duration::from_millis(1_200);
+        let held = cues
+            .snapshot_remapped(&BTreeMap::from([(a, item(9))]), now)
+            .unwrap();
+        assert_eq!(held.items(), BTreeSet::from([item(9)]));
+        let moved = cues.rebased(now, Timestamp::ZERO);
+        assert_eq!(
+            moved.wait(Timestamp::ZERO),
+            Some(Duration::from_millis(300))
+        );
+        assert_eq!(
+            moved.active_at(Timestamp::ZERO + Duration::from_millis(299)),
+            BTreeSet::from([a])
+        );
+        assert!(
+            moved
+                .active_at(Timestamp::ZERO + Duration::from_millis(300))
+                .is_empty()
+        );
     }
 
     #[test]

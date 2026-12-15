@@ -2,7 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rbs_scene::ShowStyle;
 use rbs_scene::model::{CanvasId, ItemContent};
+
+use crate::timed_show::ShowPress;
 
 use super::{
     BindReport, Duration, Engine, GraphDescription, ItemId, RecordError, SceneBinder,
@@ -96,22 +99,42 @@ impl HeldShowCues {
 }
 
 impl Studio {
-    /// Starts or restarts a timed show. Does nothing when `visible` is true or
-    /// `show_for_ms` is absent (ADR-0105). The deadline is `now + show_for_ms` on
-    /// the studio clock. Returns whether a cue is now running for `item`.
+    /// A Show press (ADR-0105, ADR-0252 decision 13) with the item's stored style.
+    /// Does nothing when `visible` is true or `show_for_ms` is absent. A hidden item
+    /// starts a cue until `now + show_for_ms` with its Appear; a second press on a
+    /// shown cue plays its Disappear now. Returns whether anything changed.
     pub fn show_cue(&mut self, item: ItemId, visible: bool, show_for_ms: Option<u32>) -> bool {
-        let now = self.engine.clock().now();
-        self.cues.show(item, visible, show_for_ms, now)
+        let style = self
+            .collection
+            .item(item)
+            .and_then(|(_, i)| i.show_style.clone());
+        self.show_cue_styled(item, visible, show_for_ms, style.as_ref())
     }
 
-    /// Starts or restarts the cues of hidden items at one clock instant (group Show,
-    /// ADR-0193). Each pair is an item and its duration; the caller has checked them.
-    /// Held and outgoing captures are not touched. Returns how many cues started.
-    pub fn show_cues(&mut self, items: &[(ItemId, u32)]) -> usize {
+    /// Like [`Self::show_cue`] with the style passed in (the host's document may be
+    /// ahead of the studio's until the next update).
+    pub fn show_cue_styled(
+        &mut self,
+        item: ItemId,
+        visible: bool,
+        show_for_ms: Option<u32>,
+        style: Option<&ShowStyle>,
+    ) -> bool {
+        let now = self.engine.clock().now();
+        self.press_show(item, visible, show_for_ms, style, now) != ShowPress::Ignored
+    }
+
+    /// Show on hidden items at one clock instant (group Show, ADR-0193): each item,
+    /// its duration and its style; the caller has checked them. Each follows the
+    /// press rule of [`Self::show_cue`]. Held and outgoing captures are not touched.
+    /// Returns how many cues changed.
+    pub fn show_cues(&mut self, items: &[(ItemId, u32, Option<&ShowStyle>)]) -> usize {
         let now = self.engine.clock().now();
         items
             .iter()
-            .filter(|(item, ms)| self.cues.show(*item, false, Some(*ms), now))
+            .filter(|(item, ms, style)| {
+                self.press_show(*item, false, Some(*ms), *style, now) != ShowPress::Ignored
+            })
             .count()
     }
 
@@ -160,11 +183,12 @@ impl Studio {
         self.cues.drop_item(item)
     }
 
-    /// Ends cues whose deadline has passed. False when the map is empty or every
+    /// Ends cues whose deadline has passed: a cue with a Disappear plays it, one whose
+    /// Disappear ended stops being drawn (ADR-0252 decision 4). False when the map is empty or every
     /// deadline is still ahead, without scanning the scene. When true, the caller
     /// must update the studio to rebind the changed cue visibility.
     pub fn expire_cues(&mut self, now: Timestamp) -> bool {
-        let live = self.cues.expire(now);
+        let live = self.expire_show_cues(now);
         let held = self.held_cues.as_mut().is_some_and(|cues| cues.expire(now));
         live || held
     }

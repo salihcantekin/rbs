@@ -178,6 +178,7 @@ mod tests {
                 content,     // never
                 visible,     // never
                 show_for_ms, // never
+                show_style,  // never (follows show_for_ms, ADR-0252)
                 locked,      // never
                 layout,      // see Layout
                 overrides,   // the canvas rule

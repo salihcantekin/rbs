@@ -64,6 +64,7 @@ fn every_scene_error_has_its_own_message() {
         SceneError::InvalidGlide,
         SceneError::InvalidActivity,
         SceneError::InvalidShowFor,
+        SceneError::InvalidShowStyle,
         SceneError::InvalidTransition,
         SceneError::NoOtherActiveScene,
         SceneError::SceneInactive(sc),

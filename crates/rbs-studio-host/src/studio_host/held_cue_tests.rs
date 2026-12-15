@@ -18,6 +18,8 @@ fn prepare_cue(mut host: Host) -> (Host, ItemId) {
     let item = host.collection.scene(host.scene).unwrap().items[1].id;
     host.set_item_visible(item, false, 0).unwrap();
     host.set_item_show_for(item, Some(2_000)).unwrap();
+    // These tests are about held deadlines: no Disappear after them (ADR-0252).
+    host.set_item_show_style(item, None).unwrap();
     host.apply(&|_| {});
     assert!(host.show_item(item).unwrap());
     host.apply(&|_| {});
@@ -198,6 +200,8 @@ fn restarted_studio_binds_a_source_shown_only_by_the_held_cue() {
         .unwrap();
     host.set_item_visible(item, false, 0).unwrap();
     host.set_item_show_for(item, Some(2_000)).unwrap();
+    // These tests are about held deadlines: no Disappear after them (ADR-0252).
+    host.set_item_show_style(item, None).unwrap();
     host.apply(&|_| {});
     assert!(host.show_item(item).unwrap());
     host.apply(&|_| {});
