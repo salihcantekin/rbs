@@ -749,6 +749,68 @@ component LiveDestinations inherits PopoverLayer {
     }
 }
 
+// A row of the "+N" popover: mark, name and value on one line, left aligned. The
+// hover fill and the tooltip show what a click does; a row that only informs shows
+// the whole words in its tooltip.
+component StatusMoreRow inherits Rectangle {
+    in property <IconName> icon;
+    in property <string> name;
+    in property <string> value;
+    in property <string> tip;
+    in property <bool> actionable;
+    callback activated();
+    property <int> tip-owner;
+    height: Tokens.size-control-md;
+    border-radius: Tokens.radius-sm;
+    background: touch.has-hover ? Theme.surface-overlay : transparent;
+    accessible-role: button;
+    accessible-label: root.name + ": " + root.value;
+    accessible-action-default => { if root.actionable { root.activated(); } }
+    touch := TouchArea {
+        mouse-cursor: root.actionable ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { if root.actionable { root.activated(); } }
+        changed has-hover => {
+            if self.has-hover {
+                root.tip-owner = Overlays.tip-enter(root.tip, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+            } else {
+                Overlays.tip-leave(root.tip-owner);
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: Tokens.space-2;
+        padding-right: Tokens.space-2;
+        spacing: Tokens.space-2;
+        VerticalLayout {
+            width: Tokens.size-icon-box;
+            alignment: center;
+            Icon { name: root.icon; ink: Theme.text-secondary; }
+        }
+        Text {
+            text: root.name;
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.value;
+            color: Theme.text-secondary;
+            font-size: Tokens.type-body-size;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if root.actionable: VerticalLayout {
+            width: Tokens.size-icon-box;
+            alignment: center;
+            Icon { name: IconName.chevron-right; ink: Theme.text-secondary; }
+        }
+    }
+}
+
 // The status bar's "+N" popover (ADR-0254): the chips that did not fit, each as a row
 // with the words it would show; the three that are buttons keep their action. A click
 // outside or Escape closes it.
@@ -761,7 +823,7 @@ component StatusMore inherits PopoverLayer {
         Overlays.more-open = false;
     }
     card := PopoverCard {
-        width: max(Tokens.size-menu-md, body.preferred-width);
+        width: Tokens.size-menu-md + Tokens.size-menu-sm;
         height: body.preferred-height;
         x: clamp(Overlays.more-x + Overlays.more-w - self.width, Tokens.space-1, max(Tokens.space-1, root.width - self.width - Tokens.space-1));
         y: Overlays.more-y - self.height - Tokens.space-1;
@@ -778,22 +840,26 @@ component StatusMore inherits PopoverLayer {
             }
         }
         body := VerticalLayout {
-            padding: Tokens.space-2;
-            spacing: Tokens.space-1;
+            padding: Tokens.space-1;
+            spacing: 0px;
             for hidden[i] in Overlays.more-hidden: VerticalLayout {
-                if hidden: HorizontalLayout {
-                    Button {
-                        kind: "ghost";
-                        dense: true;
-                        small: true;
-                        text: Overlays.more-texts[i];
-                        enabled: i == 2 || i == 3 || i == 5;
-                        clicked => { root.act(i); }
-                    }
+                if hidden: StatusMoreRow {
+                    icon: root.icons[i];
+                    name: root.names[i];
+                    value: root.values[i];
+                    tip: root.tips[i];
+                    actionable: i == 2 || i == 3 || i == 5;
+                    activated => { root.act(i); }
                 }
             }
         }
     }
+    // One entry per chip of the bar, in the same order: its mark, its name, the short
+    // value, and what hovering shows (what a click does, or the whole words).
+    property <[IconName]> icons: [IconName.info, IconName.broadcast, IconName.pause, IconName.link, IconName.clock, IconName.flag, IconName.camera];
+    property <[string]> names: [@tr("Recording"), @tr("Stream"), @tr("Automation"), @tr("Guests"), @tr("Disk"), @tr("Markers"), @tr("Virtual camera")];
+    property <[string]> values: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Paused"), Overlays.more-texts[3], Overlays.more-texts[4], Outputs.rec-markers, Outputs.vcam-on ? @tr("On") : Overlays.more-texts[6]];
+    property <[string]> tips: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Resume the rules in the Automation panel"), @tr("Open the guest settings"), Overlays.more-texts[4], @tr("Add a marker to the recording"), Overlays.more-texts[6]];
 }
 
 // The transition options popover (ADR-0128): a layer of the main window over its

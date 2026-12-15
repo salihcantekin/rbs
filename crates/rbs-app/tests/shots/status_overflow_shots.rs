@@ -29,6 +29,7 @@ fn shot(file: &TokenFile, width: f32, popover: bool, name: &str, dir: &std::path
     o.set_bar_rec_note("Saved /Users/macsc/Movies/RBS/Recording 2026-12-15 15-40-02.mp4".into());
     o.set_bar_st_note("The stream ended before it reached the server.".into());
     o.set_vcam_shown(true);
+    o.set_vcam_on(true);
     o.set_vcam_text("Virtual camera on: 1920 x 1080 at 30 fps.".into());
     o.set_canvas_label("1920 × 1080".into());
     w.global::<Guests>().set_guest_chip("2 guests".into());
