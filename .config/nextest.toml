@@ -65,6 +65,15 @@ test-group = 'gpu'
 filter = '(package(rbs-peer-str0m) & (binary(slow_pacing) | binary(slow_local))) | (package(rbs-audio-io-pipewire) & test(/^slow_/))'
 threads-required = 'num-cpus'
 
+# The two fuzz tests that start one thread per core take the whole machine: run them
+# alone. Two of them at once beside four other slow tests put 12 busy threads on the
+# 4-core Windows runner, and three tests passed the 60 s limit there (PR #23,
+# 2026-12-15: fuzz_requests, fuzz_import and the single-threaded durability edits
+# starved beside them; alone each takes about 20 s, the nightly time).
+[[profile.default.overrides]]
+filter = '(package(rbs-api) & test(=slow_every_method_reads_what_its_schema_allows_and_survives_damage)) | (package(rbs-import-obs) & test(=slow_damaged_obs_files_never_panic_and_never_build_a_bad_collection))'
+threads-required = 'num-cpus'
+
 [profile.default]
 # A flaky test fails the run. It is fixed, never retried.
 retries = 0
