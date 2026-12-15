@@ -418,32 +418,18 @@ impl Node<GpuRuntime> for FilterNode {
         };
         let passes = self.ty.passes();
         let values = *self.values.get();
-        let last = passes.len().saturating_sub(1);
         // The targets: kept while the size and the values stay, worked out again only
         // when either changed (a type's working size may follow its settings).
-        let plan = match self.warmed {
-            Some(p) if !changed && size_of_target(p[last]) == size => p,
-            _ => targets_of(&*self.ty, &values, size),
-        };
-        if self.warmed != Some(plan) {
-            // A new size: `render` acquires textures of it below, which the pool
-            // creates on this frame only (ADR-0062 decision 5). The old size's
-            // textures are given back now, so a window being resized costs one size's
-            // worth of memory, not one per size it passed through. A new working size
-            // alone (the same input size) gives back only the intermediates that
-            // changed; the outputs stay.
-            let resized = self.warmed.map(|p| size_of_target(p[last])) != Some(size);
-            match self.warmed {
-                Some(old) if !resized => give_back_changed(&mut local.pool, &old, &plan),
-                Some(old) => give_back(&mut local.pool, &old, self.last_output.take()),
-                None => {}
-            }
-            self.warmed = Some(plan);
-            if resized {
-                self.stats.size.store(pack(size), Ordering::Release);
-                self.stats.resizes.fetch_add(1, Ordering::Relaxed);
-            }
-        }
+        let plan = plan_targets(
+            &*self.ty,
+            &values,
+            size,
+            changed,
+            &mut self.warmed,
+            &mut self.last_output,
+            &self.stats,
+            &mut local.pool,
+        );
 
         let state = (values, size, decode);
         // The same input frame and settings: the output slot still holds the frame
@@ -601,6 +587,51 @@ impl Node<GpuRuntime> for FilterNode {
         self.written = None;
         self.published = None;
     }
+}
+
+/// The pass targets for `size` and `values`: the kept plan while neither changed (no
+/// virtual call, no comparison), else worked out again. A new size gives the old size's
+/// textures back now (ADR-0062 decision 5), so a window being resized costs one size's
+/// worth of memory, not one per size it passed through; `render` acquires the new ones,
+/// which the pool creates on this frame only. A new working size alone (the same input
+/// size, ADR-0256 decision 4) gives back only the intermediates that changed; the
+/// outputs stay.
+#[allow(clippy::too_many_arguments)] // The node's fields, borrowed apart from `prepared`.
+#[inline(always)]
+fn plan_targets(
+    ty: &dyn FilterType,
+    values: &Values,
+    size: [u32; 2],
+    changed: bool,
+    warmed: &mut Option<Plan>,
+    last_output: &mut Option<TextureId>,
+    stats: &FilterStats,
+    pool: &mut TexturePool,
+) -> Plan {
+    let last = ty.passes().len().saturating_sub(1);
+    let old = *warmed;
+    if let Some(p) = old
+        && !changed
+        && size_of_target(p[last]) == size
+    {
+        return p;
+    }
+    let plan = targets_of(ty, values, size);
+    if old == Some(plan) {
+        return plan;
+    }
+    let resized = old.map(|p| size_of_target(p[last])) != Some(size);
+    match old {
+        Some(old) if !resized => give_back_changed(pool, &old, &plan),
+        Some(old) => give_back(pool, &old, last_output.take()),
+        None => {}
+    }
+    *warmed = Some(plan);
+    if resized {
+        stats.size.store(pack(size), Ordering::Release);
+        stats.resizes.fetch_add(1, Ordering::Relaxed);
+    }
+    plan
 }
 
 /// Acquires the pass targets into `targets` and records and submits every pass.
