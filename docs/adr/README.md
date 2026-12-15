@@ -264,3 +264,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0245](0245-download-builds-compile-the-guest-feature-off.md) | Download builds compile the guest feature off | Accepted |
 | [0246](0246-device-sends-with-mix-minus.md) | Device sends: play a bus, minus chosen sources, on a playback device | Accepted; superseded in part by ADR-0248 |
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
+| [0252](0252-timed-show-motion-and-carry.md) | Timed show with enter and exit motion, and cues that stay through scene changes | Proposed |

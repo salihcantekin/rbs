@@ -483,3 +483,5 @@
 "0246" = "partial: everything built and checked on SC-PC (VB-Cable) and the Mac (BlackHole) 2026-12-14; the Mixer menu entry is not built (owner: not now); the bus-filter instance on the tap is later (decision 3)"
 # Both sides of a virtual cable pair on Windows
 "0248" = "done"
+# Timed show with enter and exit motion, and cues that stay through scene changes
+"0252" = "not started"
