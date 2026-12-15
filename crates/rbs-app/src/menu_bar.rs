@@ -325,6 +325,7 @@ mod direct;
 mod group_menu;
 mod panel_ops;
 mod registry;
+mod scenes_view;
 mod settings_open;
 mod track_menu;
 mod view_menu;
@@ -390,6 +391,7 @@ impl CommandState for Shown<'_> {
             "source.mixer_hidden.toggle" => self.source(id).is_ok_and(|f| f.mixer_hidden),
             "source.monitor_solo.toggle" => self.source(id).is_ok_and(|f| f.soloed),
             "loudness.shown.toggle" => self.studio.loudness_shown(),
+            b if scenes_view::owns(b) => scenes_view::checked(self, id),
             // The resolved toggles show the main canvas's state (ADR-0111 decision 5).
             // With only the vertical canvas showing stream items, Go live is its toggle
             // (ADR-0148 decision 8).
@@ -518,6 +520,7 @@ impl CommandState for Shown<'_> {
             "scene.select" => self.studio.scene_choices(),
             "filter.flip_live" => self.studio.live_filter_choices(),
             b if view_menu::owns(b) => view_menu::choices(self, id),
+            "ui.scenes.view" => scenes_view::choices(self),
             "canvas.auto_layout" => vec![
                 ("Fit each source".into(), "fit".into(), false),
                 ("Fill with each source".into(), "fill".into(), false),
@@ -729,6 +732,7 @@ impl CommandState for Shown<'_> {
         // the menu bar can show the entry disabled ("No source is selected.").
         match id.base() {
             base if track_menu::is_track(base) => self.track_applies(id),
+            base if scenes_view::owns(base) => scenes_view::applies(self, id),
             "item.locked.toggle"
             | "item.flip"
             | "item.rotate"
@@ -1198,6 +1202,15 @@ pub enum Run {
     ResetLoudness,
     /// The Mixer's layout (ADR-0083); view state, not layout history.
     MixerOrientation(MixerOrientation),
+    /// The Scenes panel's view options (ADR-0251, `ui.scenes.set_view`); each `None`
+    /// keeps its value. View state, not layout history.
+    ScenesView {
+        view: Option<rbs_ui::ScenesView>,
+        tile: Option<u32>,
+        double_click_air: Option<bool>,
+    },
+    /// Open the Scenes grid's tile size slider (`ui.scenes.tile_size`, ADR-0251).
+    OpenScenesTileSize,
     /// Go live; `true`: also the vertical stream (ADR-0111, resolved at the press).
     GoLive(bool),
     /// Ask first, then end the stream (U4); `true`: also the vertical one.

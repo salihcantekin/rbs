@@ -65,6 +65,7 @@ mod reveal;
 mod samples_install;
 mod screenshot_notice;
 mod section_keys;
+mod sections_sync;
 mod settings_find;
 use settings_find::settings_search;
 mod shared_levels;
@@ -935,6 +936,15 @@ impl App {
                 self.session.set_mixer_orientation(o);
                 self.changed();
             }
+            Run::ScenesView {
+                view,
+                tile,
+                double_click_air,
+            } => {
+                self.session.set_scenes_view(view, tile, double_click_air);
+                self.changed();
+            }
+            Run::OpenScenesTileSize => sections_sync::ask_scenes_tile(self),
             Run::LoudnessShown(on) => self.studio.set_loudness_shown(on),
             // Discarding a scene's levels asks in a dialog first; a control surface
             // (`confirm` false) does it at once, as the control API does.
@@ -2140,56 +2150,8 @@ impl Ctx {
         }
     }
 
-    /// The open/closed sections and the Mixer's layout, on every window that shows
-    /// them.
-    fn sync_sections(app: &mut App) {
-        // A window made since the last sync may have asked while the app was busy and
-        // kept a default: a new number makes every window ask again.
-        let windows = 1
-            + app.floats.len()
-            + usize::from(app.settings.is_some())
-            + usize::from(app.source_settings.is_some());
-        if app.sections_shown != app.session.workspace().closed_sections
-            || app.sections_windows != windows
-        {
-            app.sections_shown = app.session.workspace().closed_sections.clone();
-            app.sections_windows = windows;
-            app.sections_rev += 1;
-        }
-        let rev = app.sections_rev;
-        // The Mixer's layout (ADR-0083): 0 auto, 1 rows, 2 columns.
-        let orientation = match app.session.workspace().mixer_orientation() {
-            rbs_ui::MixerOrientation::Auto => 0,
-            rbs_ui::MixerOrientation::Rows => 1,
-            rbs_ui::MixerOrientation::Columns => 2,
-        };
-        let scene_share = app.session.workspace().mixer_scene_share();
-        app.main.global::<Sections>().set_rev(rev);
-        app.main
-            .global::<Sections>()
-            .set_mixer_orientation(orientation);
-        app.main
-            .global::<Sections>()
-            .set_mixer_scene_share(scene_share);
-        for f in &app.floats {
-            f.window.global::<Sections>().set_rev(rev);
-            f.window
-                .global::<Sections>()
-                .set_mixer_orientation(orientation);
-            f.window
-                .global::<Sections>()
-                .set_mixer_scene_share(scene_share);
-        }
-        if let Some(w) = &app.settings {
-            w.global::<Sections>().set_rev(rev);
-        }
-        if let Some(w) = &app.source_settings {
-            w.global::<Sections>().set_rev(rev);
-        }
-    }
-
     fn sync_studio(&self, app: &mut App) {
-        Self::sync_sections(app);
+        sections_sync::sync(app);
         let t = app.main.global::<Tokens>();
         // A panel card's header is `size.control.lg` high, then a divider line.
         let bar = t.get_size_control_lg() + t.get_size_border();
@@ -3470,6 +3432,7 @@ fn install_sections(g: &Sections<'_>, ctx: &Ctx) {
             app.changed();
         });
     });
+    sections_sync::install(g, ctx);
 }
 
 /// Opens the Source settings window for a source (centred on the main window; one at a

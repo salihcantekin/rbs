@@ -11,8 +11,8 @@ use crate::title_bar::WindowCommand;
 
 use super::{
     AddWhat, EXISTING, MixerBulk, Run, Shown, arrange, density_from_id, entry_op, heard_source,
-    open_settings, output_kind, panel_of, panel_ops, rail_at, scene_position, side, size_of,
-    view_menu,
+    open_settings, output_kind, panel_of, panel_ops, rail_at, scene_position, scenes_view, side,
+    size_of, view_menu,
 };
 
 pub(super) fn run_picker(id: &CommandId, param: &str, state: &Shown<'_>) -> Option<Run> {
@@ -39,6 +39,7 @@ pub(super) fn run_picker(id: &CommandId, param: &str, state: &Shown<'_>) -> Opti
             Run::SourceMonitor(state.source(id).ok()?.id, SourceMonitor::from_name(&value)?)
         }
         "ui.mixer.orientation" => Run::MixerOrientation(MixerOrientation::parse(&value)?),
+        "ui.scenes.view" => scenes_view::picked(&value)?,
         "profile.select" => Run::Profile(value),
         "collection.select" => Run::Collection(value),
         "collection.direct_transition" => {
@@ -110,6 +111,7 @@ pub(super) fn run_ui(id: &CommandId, state: &Shown<'_>, on: bool) -> Option<Run>
         "ui.panel.close" => Run::Layout(L::ClosePanel(panel_of(id)?)),
         "ui.projector.open" => Run::Projector(Shown::projector_canvas(id)?, true),
         "ui.projector.close" => Run::Projector(Shown::projector_canvas(id)?, false),
+        base if scenes_view::owns(base) => scenes_view::run(id, on)?,
         _ => return None,
     })
 }

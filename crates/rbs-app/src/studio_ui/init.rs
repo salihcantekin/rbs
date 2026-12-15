@@ -98,6 +98,7 @@ impl StudioUi {
             filters: rbs_user_data::PanelFilters::default(),
             filters_for: None,
             scenes: Rc::new(VecModel::default()),
+            scene_pictures: super::scene_pictures::ScenePictures::default(),
             existing: Vec::new(),
             add_picker: None,
             picker_dirty: false,

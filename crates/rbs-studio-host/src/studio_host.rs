@@ -175,6 +175,8 @@ mod refusal;
 mod region_grab;
 mod return_watch;
 mod rows;
+mod scene_sketch;
+pub use scene_sketch::{SKETCH_SCALE, SketchBox};
 mod scenes;
 mod slideshow;
 mod source_settings;

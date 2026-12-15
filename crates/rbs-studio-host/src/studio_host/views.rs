@@ -18,6 +18,8 @@ pub struct SceneRow {
     pub transition_in_missing: Option<String>,
     /// Next, previous and slot navigation reach it (ADR-0195).
     pub active: bool,
+    /// Its layout sketch for the Scenes grid (ADR-0251 decision 5), bottom first.
+    pub sketch: Vec<SketchBox>,
 }
 
 /// A source of the collection, for "Add existing source".

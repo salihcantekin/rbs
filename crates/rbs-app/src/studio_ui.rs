@@ -106,6 +106,8 @@ mod option_choices;
 mod output_calls;
 mod picker_calls;
 mod scene_calls;
+pub(crate) mod scene_pictures;
+mod scene_rows;
 mod settings_choices;
 use settings_choices::{SettingsChoices, source_settings_data};
 mod settings_mirror;
@@ -348,6 +350,8 @@ pub struct StudioUi {
     filters: rbs_user_data::PanelFilters,
     filters_for: Option<EntryId>,
     scenes: Rc<VecModel<SceneData>>,
+    /// The Scenes grid's remembered pictures (ADR-0251).
+    scene_pictures: scene_pictures::ScenePictures,
     /// The sources of other scenes the scene on air does not have (Add source).
     existing: Vec<(SourceId, String, Option<SourceKind>)>,
     /// The open Add source picker (ADR-0094 B1) and whether the dialog must be redrawn.
@@ -4565,37 +4569,6 @@ impl StudioUi {
     /// The Scenes list: the whole list, less the inactive scenes while they are
     /// hidden. The program and preview scenes stay listed. A scene's number is its
     /// place in the whole list (`scene.position`).
-    fn scene_rows(&self, list: &SceneList) -> Vec<SceneData> {
-        let shown = |s: &rbs_app::studio_host::SceneRow| {
-            self.filters.show_inactive_scenes
-                || s.active
-                || s.id == list.program
-                || Some(s.id) == list.preview
-        };
-        list.scenes
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| shown(s))
-            .map(|(i, s)| SceneData {
-                id: s.id.get() as i32,
-                name: s.name.as_str().into(),
-                live: s.id == list.program,
-                preview: Some(s.id) == list.preview,
-                number: i as i32 + 1,
-                own_levels: s.own_audio,
-                active: s.active,
-                transition_kind: s
-                    .transition_in
-                    .and_then(|t| t.kind)
-                    .map_or(-1, |k| TRANSITION_KINDS.index(k)),
-                transition_ms: s
-                    .transition_in
-                    .and_then(|t| t.duration_ms)
-                    .map_or(-1, |ms| ms as i32),
-            })
-            .collect()
-    }
-
     /// Drops the Scenes, Sources and Mixer lists at once so a collection switch or
     /// delete never leaves the previous collection's rows on screen.
     fn clear_collection_view(&mut self) {
@@ -4610,6 +4583,7 @@ impl StudioUi {
         self.source_settings_view = None;
         self.sources.set_vec(Vec::new());
         self.scenes.set_vec(Vec::new());
+        self.scene_pictures.clear();
         self.meters.set_vec(Vec::new());
         self.meter_values.clear();
         self.hidden_meters.set_vec(Vec::new());
