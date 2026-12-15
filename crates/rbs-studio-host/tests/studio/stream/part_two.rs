@@ -695,9 +695,11 @@ pub(super) fn stream_markers_mark_a_running_recording_when_the_profile_asks() {
         });
         // The connection change can arrive after the end was asked: skipped.
         assert_eq!(ended(&rx), None);
+        // Stats come once a second of clock time: 50 ms steps reach it in 20 waits (5 ms
+        // steps took 200, 21 s on macOS CI, 2026-12-15).
         next_while(
             &rx,
-            || clock.advance(Duration::from_millis(5)),
+            || clock.advance(Duration::from_millis(50)),
             |u| match u {
                 Update::Stats(s) if s.recording.is_some_and(|r| r.packets >= 4) => Some(()),
                 _ => None,

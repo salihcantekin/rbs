@@ -45,6 +45,8 @@ use rbs_studio_host::studio_host::{
 
 /// Hang guard only: every wait ends as soon as its update arrives.
 const LIMIT: Duration = Duration::from_secs(20);
+/// The clock's step while a test waits for a recording's first packets ([`written_some`]).
+const WRITE_STEP: Duration = Duration::from_millis(50);
 
 fn gpu() -> Option<Arc<GpuContext>> {
     crate::gpu()
@@ -1762,12 +1764,14 @@ impl ApiClient {
     }
 }
 
-/// Moves the clock in frame-sized steps until the running recording's output took
-/// packets (the Stats update counts them), so its file has a span.
+/// Moves the clock until the running recording's output took packets (the Stats update
+/// counts them), so its file has a span. Stats come once a second of clock time, so the
+/// step sets how many waits that takes: 5 ms steps took 200 (20 s on macOS CI,
+/// 2026-12-15); 50 ms steps take 20 and still render several frames.
 fn written_some(rx: &Receiver<Update>, clock: &TestClock) {
     next_while(
         rx,
-        || clock.advance(Duration::from_millis(5)),
+        || clock.advance(WRITE_STEP),
         |u| match u {
             Update::Stats(s) if s.recording.is_some_and(|r| r.packets >= 4) => Some(()),
             _ => None,
