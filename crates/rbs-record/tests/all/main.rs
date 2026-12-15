@@ -34,6 +34,7 @@ mod return_tap;
 mod scroll;
 mod scroll_live;
 mod slideshow_source;
+mod stream_delay;
 mod studio;
 mod sync_measure;
 mod text_source;

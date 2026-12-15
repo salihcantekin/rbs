@@ -40,6 +40,7 @@ use rbs_nodes::encode::KeyframeAt;
 use rbs_nodes::export::{ExportEnd, ExportHold, ExportNodeStats, LeaseOwners, NativeExport};
 use rbs_nodes::output::OutputNodeStats;
 use rbs_nodes::output_cut::OutputCut;
+use rbs_nodes::output_delay::{DelayHandle, PacketDelay};
 use rbs_nodes::{
     MediaStats, OutputNode, PreviewNode, PreviewNodeStats, TextNodeStats, VideoEncoderNode,
     VideoExportNode,
@@ -119,6 +120,8 @@ mod meters;
 mod monitor;
 mod node_pictures;
 mod pause;
+mod stream_delay;
+pub use stream_delay::DelayRefused;
 mod picture_views;
 mod pictures;
 mod pointer;
@@ -151,7 +154,7 @@ pub use latency::{AudioLatency, compensate as compensate_filter_latency};
 pub use monitor::MonitorState;
 pub use pause::{PauseRefused, PauseState, SharedPause};
 pub use replay::ReplaySettings;
-pub use settings::{ExtraCanvas, OutputSettings, StudioSettings};
+pub use settings::{ExtraCanvas, OutputSettings, StreamDelay, StudioSettings};
 pub use stinger::{STINGER_WAIT, StingerFacts};
 pub use sync_measure::{
     MEASURE_CLAPS, MEASURE_WINDOW, SyncMeasureFailure, SyncMeasureRefused, SyncMeasureResult,
@@ -469,8 +472,12 @@ struct OutputNodePlan {
 }
 
 impl OutputNodePlan {
-    fn of<S: rbs_nodes::output::SpanPolicy, G: rbs_nodes::output_cut::PacketGate>(
-        node: OutputNode<S, G>,
+    fn of<
+        S: rbs_nodes::output::SpanPolicy,
+        G: rbs_nodes::output_cut::PacketGate,
+        D: rbs_nodes::output_delay::DelayPolicy,
+    >(
+        node: OutputNode<S, G, D>,
     ) -> Self {
         Self {
             stats: node.stats(),
@@ -513,6 +520,8 @@ pub(crate) struct Prepared {
     cut: Option<Arc<OutputCut>>,
     /// A stream that can be held (ADR-0124 decision 12).
     holdable: bool,
+    /// Its delay stage's handle, for a delayed stream (ADR-0250).
+    delay: Option<Arc<DelayHandle>>,
     /// This output's container wants the filtered length-prefixed sample (fMP4, MOV,
     /// Matroska). A second such output of one encoder turns packet sharing on.
     filtered_share: bool,
@@ -578,11 +587,21 @@ impl Prepared {
         };
         // A pausable recording cuts at its output the streams it shares (ADR-0124).
         let cut = out.pausable.then(|| Arc::new(OutputCut::default()));
-        let output = match (out.track_span, &cut) {
-            (true, Some(c)) => OutputNodePlan::of(output.track_span().with_cut(Arc::clone(c))),
-            (true, None) => OutputNodePlan::of(output.track_span()),
-            (false, Some(c)) => OutputNodePlan::of(output.with_cut(Arc::clone(c))),
-            (false, None) => OutputNodePlan::of(output),
+        // A delayed stream (ADR-0250): never a recording, never with a span or a cut.
+        let delay = out
+            .delay
+            .filter(|_| !out.pausable && !out.track_span && out.video.is_some());
+        let mut delay_handle = None;
+        let output = match (out.track_span, &cut, delay) {
+            (true, Some(c), _) => OutputNodePlan::of(output.track_span().with_cut(Arc::clone(c))),
+            (true, None, _) => OutputNodePlan::of(output.track_span()),
+            (false, Some(c), _) => OutputNodePlan::of(output.with_cut(Arc::clone(c))),
+            (false, None, Some(d)) => {
+                let stage = PacketDelay::new(stream_delay::limits(&d, fps, output.streams().len()));
+                delay_handle = Some(stage.handle());
+                OutputNodePlan::of(output.with_delay(stage))
+            }
+            (false, None, None) => OutputNodePlan::of(output),
         };
         Ok(Self {
             canvas,
@@ -594,6 +613,7 @@ impl Prepared {
             pause,
             cut,
             holdable: out.holdable,
+            delay: delay_handle,
             filtered_share: matches!(
                 out.container(),
                 Some(ContainerId::Mp4Fragmented | ContainerId::Mov | ContainerId::Matroska)
@@ -773,6 +793,8 @@ struct Attached {
     hold: hold::Holds,
     /// Counted in its video chain's filtered-sample users.
     filtered_share: bool,
+    /// Its delay stage, for a delayed stream (ADR-0250).
+    delay: Option<Arc<DelayHandle>>,
 }
 
 /// The cross-partition queues feeding an output's encoders.
