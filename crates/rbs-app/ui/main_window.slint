@@ -2347,20 +2347,29 @@ component StatusBar inherits Rectangle {
             accessible-name: @tr("Add marker. {} markers so far", Outputs.rec-markers);
             clicked => { Outputs.add-marker(); }
         }
-        if Outputs.st-text != "": Text {
+        // The stream's words while a stream runs; with none running its note comes
+        // from the status registry (ADR-0254), so a transient one can expire.
+        if Outputs.st-state != 0 && Outputs.st-text != "": Text {
             horizontal-stretch: 0;
             text: Outputs.st-text;
             color: Outputs.st-bad ? Theme.state-error : Theme.text-secondary;
             font-size: Tokens.type-caption-size;
             vertical-alignment: center;
         }
+        if Outputs.st-state == 0 && Outputs.bar-st-note != "": Text {
+            horizontal-stretch: 0;
+            text: Outputs.bar-st-note;
+            color: Outputs.bar-st-note-bad ? Theme.state-error : Theme.text-secondary;
+            font-size: Tokens.type-caption-size;
+            vertical-alignment: center;
+        }
         // What the Live controls panel said under its buttons (ADR-0073): the last
         // recording's outcome ("Saved ..."), or why recording is not possible, and the
         // virtual camera's state. Long paths are cut in the middle of the bar's room.
-        if Outputs.rec-state == 0 && (Outputs.rec-unavailable != "" || Outputs.rec-note != ""): Text {
+        if Outputs.bar-rec-note != "": Text {
             horizontal-stretch: 1;
-            text: Outputs.rec-unavailable != "" ? Outputs.rec-unavailable : Outputs.rec-note;
-            color: Outputs.rec-unavailable != "" || Outputs.rec-note-bad ? Theme.state-error : Theme.text-secondary;
+            text: Outputs.bar-rec-note;
+            color: Outputs.bar-rec-note-bad ? Theme.state-error : Theme.text-secondary;
             font-size: Tokens.type-caption-size;
             vertical-alignment: center;
             overflow: elide;
@@ -2426,6 +2435,16 @@ component StatusBar inherits Rectangle {
             color: Theme.text-secondary;
             font-size: Tokens.type-caption-size;
             vertical-alignment: center;
+        }
+    }
+    // The expiry step of the transient notes (ADR-0254): runs only while one exists.
+    // Every note shows for now, so nothing expires until the overflow pill reports
+    // how many fit.
+    Timer {
+        interval: Tokens.delay-toast-tick;
+        running: Outputs.bar-timer;
+        triggered => {
+            Outputs.bar-tick(round(Tokens.delay-toast-tick / 1ms), round(Tokens.delay-status-item / 1ms), 2, false);
         }
     }
     // The Output profile and Scene collection menus (ADR-0094 rule B1); each opens

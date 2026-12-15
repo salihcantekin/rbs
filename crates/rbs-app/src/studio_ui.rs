@@ -126,6 +126,7 @@ pub(crate) mod loudness;
 mod meter_pace;
 mod meter_values;
 mod output_push;
+mod status_notes;
 mod tracks;
 mod updates;
 pub use tracks::MAX_TRACKS;
@@ -528,6 +529,8 @@ pub struct StudioUi {
     pub rec_note: String,
     /// The note is a problem (shown as an error).
     pub rec_note_bad: bool,
+    /// The status bar's notes and their expiry clocks (ADR-0254).
+    pub(crate) status: std::cell::RefCell<rbs_ui::status_bar::StatusItems>,
     /// Why this system cannot record (`None`: it can).
     pub cannot_record: Option<String>,
     encoders: Vec<EncoderInfo>,
@@ -2715,11 +2718,6 @@ impl StudioUi {
             self.rec_state = rec_state::STOPPING;
             self.stop_output(true, rbs_api::types::OutputTarget::Main);
         }
-    }
-
-    fn set_note(&mut self, note: String, bad: bool) {
-        self.rec_note = note;
-        self.rec_note_bad = bad;
     }
 
     /// The folder field was confirmed.

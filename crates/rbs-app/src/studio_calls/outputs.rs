@@ -72,6 +72,19 @@ fn install_outputs(g: &Outputs<'_>, ctx: &Ctx) {
     on!(on_add_marker, |app| {
         app.studio.add_marker();
     });
+    on!(on_bar_tick, |app,
+                      elapsed: i32,
+                      expire: i32,
+                      visible: i32,
+                      held: bool| {
+        // The views update after every change (`Ctx::update`).
+        app.studio.status_tick(
+            elapsed.max(0) as u32,
+            expire.max(0) as u32,
+            visible.max(0) as usize,
+            held,
+        );
+    });
     on!(on_hold_stream, |app| {
         app.studio.hold_stream();
     });

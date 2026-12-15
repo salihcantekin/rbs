@@ -58,6 +58,9 @@ impl StatusItems {
             if e.item.class == Class::Error {
                 item.transient = false;
             }
+            if e.item == item {
+                return; // the same words again: the expiry clock goes on
+            }
             e.item = item;
             e.seen_ms = 0;
         } else {
@@ -176,6 +179,16 @@ mod tests {
         s.publish(item("a", Class::Error, true));
         assert_eq!(ids(&s), ["a", "b"]);
         assert!(!s.ordered()[0].transient);
+    }
+
+    #[test]
+    fn publishing_the_same_item_again_keeps_the_clock() {
+        let mut s = StatusItems::new();
+        s.publish(item("saved", Class::Info, true));
+        s.publish(item("x", Class::Control, false));
+        assert!(s.tick(9_000, 1, false, 10_000).is_empty());
+        s.publish(item("saved", Class::Info, true));
+        assert_eq!(s.tick(1_000, 1, false, 10_000), ["saved"]);
     }
 
     #[test]

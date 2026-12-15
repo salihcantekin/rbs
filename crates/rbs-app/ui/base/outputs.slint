@@ -50,6 +50,16 @@ export global Outputs {
     in property <int> disk-left-min: -1;
     in property <string> rec-note;
     in property <bool> rec-note-bad;
+    // The status bar's notes (ADR-0254): the words the registry holds now, empty when
+    // none, and whether each is an error. `bar-timer` runs the bar's expiry step while
+    // a transient note exists; `bar-tick` is that step (elapsed ms, how long a note
+    // stays, how many notes show, whether the pointer or focus holds the bar).
+    in property <string> bar-rec-note;
+    in property <bool> bar-rec-note-bad;
+    in property <string> bar-st-note;
+    in property <bool> bar-st-note-bad;
+    in property <bool> bar-timer;
+    callback bar-tick(int, int, int, bool);
     // Why this system cannot record; empty when it can.
     in property <string> rec-unavailable;
     callback record();
