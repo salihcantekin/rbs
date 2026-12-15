@@ -336,6 +336,8 @@ mod tests {
             .unwrap();
 
         clock.advance(Duration::from_millis(500));
+        // A second press would end the cue (ADR-0252 decision 13): start it afresh.
+        assert!(preview.drop_item(a));
         assert!(preview.show(a, false, Some(3_000), clock.now()));
         assert!(preview.show(b, false, Some(3_000), clock.now()));
         assert!(preview.drop_item(a));
