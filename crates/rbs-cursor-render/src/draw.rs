@@ -278,14 +278,17 @@ impl Canvas {
         }
     }
 
-    /// The picture as a PNG: 8-bit RGBA, fast compression (a layer is mostly
-    /// transparent rows, which compress to almost nothing at any level).
+    /// The picture as a PNG: 8-bit RGBA, deflate level 2 without row filters. A layer
+    /// is mostly transparent rows; the fast (fdeflate) mode left a 1080p picture at
+    /// about 43 KB, level 2 makes it about 8 KB in about 12 ms (owner's take,
+    /// 2026-12-15: a 12 MB layer beside a 16 MB master).
     pub(crate) fn encode(&self) -> Result<Vec<u8>, png::EncodingError> {
         let mut out = Vec::new();
         let mut encoder = png::Encoder::new(&mut out, self.width, self.height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Fast);
+        encoder.set_deflate_compression(png::DeflateCompression::Level(2));
+        encoder.set_filter(png::Filter::NoFilter);
         let mut writer = encoder.write_header()?;
         writer.write_image_data(&self.rgba)?;
         writer.finish()?;
@@ -301,5 +304,23 @@ impl Canvas {
             self.rgba[i + 2],
             self.rgba[i + 3],
         ]
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // Tests fail by panicking.
+mod size_tests {
+    use super::Canvas;
+
+    #[test]
+    fn a_mostly_transparent_1080p_picture_stays_small() {
+        let mut canvas = Canvas::new(1920, 1080);
+        for y in 500..540 {
+            for x in 900..930 {
+                canvas.over(x, y, [1.0, 1.0, 1.0, 1.0]);
+            }
+        }
+        let png = canvas.encode().unwrap();
+        assert!(png.len() < 16 * 1024, "{} bytes", png.len());
     }
 }
