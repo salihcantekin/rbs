@@ -21,8 +21,13 @@ pub struct Spec {
     pub level: LevelId,
     /// The network.
     pub net: Net,
-    /// The model's name for the [`crate::ModelSource`].
+    /// The model's name for the [`crate::ModelSource`]: full precision (32-bit floats),
+    /// the model every machine can run.
     pub model: &'static str,
+    /// A half-precision (16-bit floats in and out) copy of the same network, preferred
+    /// on the GPU when present: about half the memory traffic. `model` is the fallback
+    /// when it is missing, fails its check, or its session cannot start.
+    pub half_model: Option<&'static str>,
     /// Milliseconds per frame (picture in to matte out, 512x288) on an RTX 4090 through DirectML (measured 2026-11-24).
     pub gpu_ms: f32,
     /// The cost text's note.
@@ -36,6 +41,7 @@ pub fn spec_of(level: LevelId) -> Option<Spec> {
             level,
             net: Net::MediaPipe,
             model: "mediapipe-selfie-256",
+            half_model: None,
             gpu_ms: 1.8,
             note: "fast, coarse edges",
         },
@@ -43,6 +49,7 @@ pub fn spec_of(level: LevelId) -> Option<Spec> {
             level,
             net: Net::Modnet,
             model: "modnet-webcam",
+            half_model: None,
             gpu_ms: 6.3,
             note: "balanced",
         },
@@ -50,11 +57,41 @@ pub fn spec_of(level: LevelId) -> Option<Spec> {
             level,
             net: Net::Rvm,
             model: "rvm-mobilenetv3-fp32",
+            half_model: Some("rvm-mobilenetv3-fp16"),
             gpu_ms: 11.0,
             note: "best edges and hair, remembers earlier pictures",
         },
         _ => return None,
     })
+}
+
+/// One model a session may run: its name and whether its tensors are half precision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Choice {
+    /// The model's name for the [`crate::ModelSource`].
+    pub name: &'static str,
+    /// Input, recurrent states and output are 16-bit floats (`downsample_ratio` stays
+    /// 32-bit, as in the official RVM export).
+    pub half: bool,
+}
+
+/// The models a session of `spec` tries, best first, of those `exists` says are there:
+/// the half-precision copy first when `prefer_half` (the GPU), then the full one. The
+/// processor runs half precision slower, so it never prefers it.
+pub fn choices(spec: &Spec, prefer_half: bool, exists: impl Fn(&str) -> bool) -> Vec<Choice> {
+    let half = spec
+        .half_model
+        .filter(|_| prefer_half)
+        .map(|name| Choice { name, half: true });
+    let full = Some(Choice {
+        name: spec.model,
+        half: false,
+    });
+    [half, full]
+        .into_iter()
+        .flatten()
+        .filter(|c| exists(c.name))
+        .collect()
 }
 
 /// The picture size the network runs at for a small picture of `width` x `height`.
@@ -114,6 +151,18 @@ pub fn fill_input(net: Net, bgra: &[u8], sw: u32, sh: u32, dw: u32, dh: u32, out
     }
 }
 
+/// Fills `out` with `input` as half-precision floats, reusing its capacity.
+pub fn to_half(input: &[f32], out: &mut Vec<half::f16>) {
+    out.clear();
+    out.extend(input.iter().map(|v| half::f16::from_f32(*v)));
+}
+
+/// Fills `out` with a half-precision plane as 32-bit floats, reusing its capacity.
+pub fn from_half(input: &[half::f16], out: &mut Vec<f32>) {
+    out.clear();
+    out.extend(input.iter().map(|v| v.to_f32()));
+}
+
 /// Converts a network's alpha plane (0..1) to one byte per pixel.
 pub fn alpha_to_bytes(alpha: &[f32], out: &mut Vec<u8>) {
     out.clear();
@@ -155,6 +204,48 @@ mod tests {
         let mut out = Vec::new();
         fill_input(Net::Modnet, &[0, 255, 0, 255], 1, 1, 1, 1, &mut out);
         assert!((out[0] + 1.0).abs() < 1e-6 && (out[1] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_gpu_tries_the_half_precision_rvm_first_and_falls_back_to_full() {
+        let spec = spec_of(LevelId::High).unwrap();
+        let all = |_: &str| true;
+        let names = |c: Vec<Choice>| c.iter().map(|c| (c.name, c.half)).collect::<Vec<_>>();
+        assert_eq!(
+            names(choices(&spec, true, all)),
+            vec![
+                ("rvm-mobilenetv3-fp16", true),
+                ("rvm-mobilenetv3-fp32", false)
+            ]
+        );
+        // The processor runs half precision slower: only the full model.
+        assert_eq!(
+            names(choices(&spec, false, all)),
+            vec![("rvm-mobilenetv3-fp32", false)]
+        );
+        // Only the half copy there: it alone; neither: nothing to open.
+        let only_half = |n: &str| n.ends_with("fp16");
+        assert_eq!(
+            names(choices(&spec, true, only_half)),
+            vec![("rvm-mobilenetv3-fp16", true)]
+        );
+        assert!(choices(&spec, true, |_| false).is_empty());
+        // The other networks have no half copy.
+        let low = spec_of(LevelId::Low).unwrap();
+        assert_eq!(names(choices(&low, true, all)), vec![("mediapipe-selfie-256", false)]);
+    }
+
+    #[test]
+    fn half_precision_round_trips_matte_values_closely() {
+        let values = [0.0_f32, 0.25, 0.5, 0.731, 1.0];
+        let mut half = Vec::new();
+        to_half(&values, &mut half);
+        let mut back = Vec::new();
+        from_half(&half, &mut back);
+        for (a, b) in values.iter().zip(&back) {
+            // An 8-bit matte step is 1/255; half precision is far finer on 0..1.
+            assert!((a - b).abs() < 1.0 / 1024.0, "{a} came back as {b}");
+        }
     }
 
     #[test]
