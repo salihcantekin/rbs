@@ -210,11 +210,84 @@ impl Layout {
         out.crop = crop;
         Some(out)
     }
+
+    /// The same box after the source's picture went from `old` to `new` pixels (a
+    /// camera set to another mode). The box never moves or changes size. A mode of
+    /// the same shape scales the crop. A mode of another shape cuts the new picture
+    /// to the box's shape, centred where the old crop was and as far zoomed in, so
+    /// nothing is stretched and going back gives the same picture again.
+    pub fn refit_to_picture(&self, old: (u32, u32), new: (u32, u32)) -> Layout {
+        let mut out = *self;
+        if old == new || old.0 == 0 || old.1 == 0 || new.0 == 0 || new.1 == 0 {
+            return out;
+        }
+        let (w0, h0) = (f64::from(old.0), f64::from(old.1));
+        let (w1, h1) = (f64::from(new.0), f64::from(new.1));
+        let c = if self.crop.fits(old.0, old.1) {
+            self.crop
+        } else {
+            Crop::default()
+        };
+        let vw = w0 - f64::from(c.left) - f64::from(c.right);
+        let vh = h0 - f64::from(c.top) - f64::from(c.bottom);
+        let same_shape = u64::from(old.0) * u64::from(new.1) == u64::from(old.1) * u64::from(new.0);
+        let (width, height) = if same_shape {
+            (vw * w1 / w0, vh * h1 / h0)
+        } else {
+            let shape = f64::from(self.size[0].abs()) / f64::from(self.size[1].abs());
+            if !(shape.is_finite() && shape > 0.0) {
+                return out;
+            }
+            let (lw, lh) = if w1 / h1 > shape {
+                (h1 * shape, h1)
+            } else {
+                (w1, w1 / shape)
+            };
+            let zoom = (vw / w0).max(vh / h0);
+            (lw * zoom, lh * zoom)
+        };
+        // Both are within `1..=new`, so the casts are exact.
+        let width = width.round().clamp(1.0, w1);
+        let height = height.round().clamp(1.0, h1);
+        let cx = (f64::from(c.left) + vw / 2.0) / w0 * w1;
+        let cy = (f64::from(c.top) + vh / 2.0) / h0 * h1;
+        let left = (cx - width / 2.0).round().clamp(0.0, w1 - width);
+        let top = (cy - height / 2.0).round().clamp(0.0, h1 - height);
+        out.crop = Crop::new(
+            left as u32,
+            top as u32,
+            (w1 - width - left) as u32,
+            (h1 - height - top) as u32,
+        );
+        out
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mode_of_another_shape_crops_to_the_box_and_comes_back() {
+        let mut full = Layout::new([10.0, 20.0], [1280.0, 720.0]);
+        let narrow = full.refit_to_picture((1280, 720), (640, 480));
+        assert_eq!(narrow.crop, Crop::new(0, 60, 0, 60));
+        assert_eq!((narrow.position, narrow.size), (full.position, full.size));
+        assert_eq!(narrow.refit_to_picture((640, 480), (1280, 720)), full);
+        // A zoomed crop keeps its zoom; a mode of the same shape scales it.
+        full.crop = Crop::new(320, 180, 320, 180);
+        let scaled = full.refit_to_picture((1280, 720), (1920, 1080));
+        assert_eq!(scaled.crop, Crop::new(480, 270, 480, 270));
+        let narrow = full.refit_to_picture((1280, 720), (640, 480));
+        assert_eq!(narrow.crop, Crop::new(160, 150, 160, 150));
+    }
+
+    #[test]
+    fn an_already_stretched_item_is_healed_by_the_next_shape_change() {
+        let item = Layout::new([0.0, 0.0], [1280.0, 720.0]);
+        let healed = item.refit_to_picture((640, 480), (1280, 720));
+        assert_eq!(healed.crop, Crop::default());
+    }
 
     fn close(a: [f32; 2], b: [f32; 2]) -> bool {
         (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3

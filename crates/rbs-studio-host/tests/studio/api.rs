@@ -122,6 +122,92 @@ fn send_and_wait(host: &StudioHost, updates: &Receiver<Update>, command: Command
 }
 
 #[test]
+fn a_camera_mode_of_another_shape_crops_instead_of_stretching() {
+    let Some(gpu) = gpu() else { return };
+    let (tx, updates) = mpsc::channel();
+    let mut config = HostConfig::desktop();
+    config.preview = None;
+    let host = StudioHost::spawn(
+        config,
+        || {
+            let mut a = RecordAdapters::new();
+            a.sources
+                .register_capture(Arc::new(TestCaptureFactory::new()))
+                .unwrap();
+            a.sources
+                .register_audio(Arc::new(TestAudioBackend::new()))
+                .unwrap();
+            (a, Vec::new())
+        },
+        move || Ok(gpu),
+        || {
+            Engine::with_clock(
+                Arc::new(TestClock::new()),
+                EngineConfig::default().swap_timeout(LIMIT),
+            )
+        },
+        crate::watch::forward(tx),
+    )
+    .unwrap();
+    next(&updates, |u| match u {
+        Update::Started { .. } => Some(()),
+        Update::Failed(e) => panic!("{e}"),
+        _ => None,
+    });
+
+    let server = ServerConfig::new(ClientInfo::new("rbs", "test")).unwrap();
+    let (api, endpoint) =
+        ApiServer::start(server, TokenStore::new(), ApiOptions::new(host.api_waker())).unwrap();
+    host.attach_api(endpoint, None);
+
+    let (out_tx, out_rx) = mpsc::channel();
+    let handle = api
+        .inbox()
+        .connect(
+            PeerInfo::same_user_ipc(),
+            Box::new(ChannelSender(out_tx)),
+            Box::new(|| {}),
+        )
+        .unwrap();
+    let mut c = Client {
+        handle,
+        rx: out_rx,
+        next: 1,
+        events: Vec::new(),
+    };
+    let hello = c.call(
+        "session.hello",
+        json!({"protocols": ["1.0"], "client": {"name": "test", "version": "1"}}),
+    );
+    assert!(
+        hello["result"]["scopes"].as_array().unwrap().len() == 5,
+        "{hello}"
+    );
+
+    let t = &c.call("source.targets", json!({"kind": "camera"}))["result"]["targets"][0];
+    let added = c.call(
+        "source.add",
+        json!({"kind": "camera", "adapter": t["adapter"], "target": t["target"], "name": "Cam"}),
+    );
+    let id = added["result"]["source"].as_u64().unwrap();
+    let mut set = |width: u32, height: u32| {
+        let done = c.call(
+            "source.set_settings",
+            json!({"source": id, "settings": {"width": width, "height": height}}),
+        );
+        assert!(done["result"].is_object(), "{done}");
+        let list = c.call("source.list", json!({}));
+        list["result"]["data"][0]["layout"].clone()
+    };
+    let wide = set(1280, 720);
+    let narrow = set(640, 480);
+    assert_eq!(narrow["crop"], json!([0, 60, 0, 60]), "{narrow}");
+    assert_eq!(narrow["size"], wide["size"]);
+    let back = set(1280, 720);
+    assert_eq!(back, wide);
+}
+
+#[test]
 fn a_control_api_client_drives_the_studio() {
     let Some(gpu) = gpu() else { return };
     let (tx, updates) = mpsc::channel();

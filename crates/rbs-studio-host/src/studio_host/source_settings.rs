@@ -406,11 +406,17 @@ impl Host {
                 .record(EditKind::SourceSettings, &name, gesture, undos);
             return Ok(true);
         }
+        let pictures = (type_id.as_str() == types::CAMERA_SOURCE)
+            .then(|| self.camera_picture_change(id, &settings))
+            .flatten();
         undos.push(
             self.collection
                 .set_source_settings(id, settings)
                 .map_err(|e| Refusal::of(&e))?,
         );
+        if let Some((old, new)) = pictures {
+            undos.extend(self.refit_items(id, old, new)?);
+        }
         // Marks follow stillness (ADR-0129 decision 1): a text that starts to move
         // loses its `video_as: image` in the same undo step.
         if let Some(mark) = self.collection.source(id).and_then(|s| {
@@ -427,6 +433,63 @@ impl Host {
             .record(EditKind::SourceSettings, &name, gesture, undos);
         self.fill_device_offset(id, old_device.as_ref(), &name, EditKind::SourceSettings);
         Ok(true)
+    }
+
+    /// The picture sizes before and after `settings`, when a camera's mode changes.
+    /// A mode left to the camera (Automatic) is asked for at the canvas size.
+    fn camera_picture_change(
+        &self,
+        id: SourceId,
+        settings: &Settings,
+    ) -> Option<((u32, u32), (u32, u32))> {
+        let mode = |settings: &Settings| {
+            let side = |key: &str| match settings.get(key) {
+                Some(SettingValue::Int(n)) => u32::try_from(*n).ok().filter(|n| *n > 0),
+                _ => None,
+            };
+            Some((side(keys::WIDTH)?, side(keys::HEIGHT)?))
+        };
+        let (before, after) = (mode(&self.collection.source(id)?.settings), mode(settings));
+        if before == after {
+            return None;
+        }
+        let old = before.or_else(|| self.sizes.get(&id).copied())?;
+        let new = after.or_else(|| {
+            let size = self.collection.canvases().next()?.size;
+            Some((size.width, size.height))
+        })?;
+        (old != new).then_some((old, new))
+    }
+
+    /// Fits every placement of `id` to its new picture size (the same undo step).
+    fn refit_items(
+        &mut self,
+        id: SourceId,
+        old: (u32, u32),
+        new: (u32, u32),
+    ) -> Result<Vec<Undo>, Refusal> {
+        let mut changes = Vec::new();
+        for (_, item) in self.collection.placements_of(id) {
+            let Some((_, row)) = self.collection.item(item) else {
+                continue;
+            };
+            let layouts = std::iter::once((None, row.layout))
+                .chain(row.overrides.iter().map(|(c, l)| (Some(*c), *l)));
+            for (canvas, layout) in layouts {
+                let fitted = layout.refit_to_picture(old, new);
+                if fitted != layout {
+                    changes.push((item, canvas, fitted));
+                }
+            }
+        }
+        changes
+            .into_iter()
+            .map(|(item, canvas, layout)| {
+                self.collection
+                    .set_item_layout(item, canvas, layout)
+                    .map_err(|e| Refusal::of(&e))
+            })
+            .collect()
     }
 
     /// Runs one playback command on a media-file source and reports its state
