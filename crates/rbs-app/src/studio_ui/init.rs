@@ -276,10 +276,15 @@ impl StudioUi {
             wait: SwitchWait::default(),
             global_models: target_calls::GlobalSourceModels::default(),
         };
-        ui.load_canvas_sections();
-        ui.note_destinations();
-        ui.refresh_tokens();
-        ui.refresh_library();
+        ui.first_refresh();
         ui
+    }
+
+    /// The loads every new window state runs once, after the struct is built.
+    fn first_refresh(&mut self) {
+        self.load_canvas_sections();
+        self.note_destinations();
+        self.refresh_tokens();
+        self.refresh_library();
     }
 }
