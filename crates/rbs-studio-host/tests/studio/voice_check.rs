@@ -28,8 +28,15 @@ use serde_json::{Value, json};
 
 /// Hang guard only.
 const LIMIT: Duration = Duration::from_secs(30);
-/// The clock's step while a check records.
+/// The clock's step while a check records: four audio blocks, the audio worker's
+/// catch-up.
 const STEP: Duration = Duration::from_millis(40);
+/// Real time each step waits. The audio worker parks in real time until its next
+/// tick and nothing wakes it when the test clock moves; steps faster than one audio
+/// period left it more than its catch-up behind, so it dropped blocks and the 13.5 s
+/// check took about 4000 steps (30 s on macOS CI, 2026-12-15). Speed only: a dropped
+/// block costs steps, never the result.
+const SETTLE: Duration = Duration::from_millis(12);
 
 struct ChannelSender(Sender<Value>);
 
@@ -208,7 +215,8 @@ fn run_check(updates: &Receiver<Update>, clock: &TestClock, check: &Value) -> Ve
     loop {
         assert!(Instant::now() < deadline, "the check ended: {seen:?}");
         clock.advance(STEP);
-        while let Ok(u) = updates.recv_timeout(Duration::from_millis(1)) {
+        let settle = Instant::now() + SETTLE;
+        while let Ok(u) = updates.recv_timeout(settle.saturating_duration_since(Instant::now())) {
             if let Update::VoiceCheck(v) = u {
                 let v = serde_json::to_value(v).unwrap();
                 assert_eq!(&v["check"], check, "{v}");
