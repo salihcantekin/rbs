@@ -7,9 +7,10 @@
 //! reader of the program picture: while the pictures rest (ADR-0223) no grab is added,
 //! and a pending one is dropped, so a hidden window never wakes a compositor or a
 //! source for a thumbnail. The grab is the screenshot's (`add_program_grab`): added
-//! once the transition has ended and every capture source of the scene has delivered a
-//! frame, bounded by [`SHOW_GRAB_WAIT`] on the host's injected clock, and removed when
-//! its frame is taken.
+//! only once the transition and the glide of the program change (ADR-0100) have ended,
+//! and once every capture source of the scene has delivered a frame (that wait bounded
+//! by [`SHOW_GRAB_WAIT`] on the host's injected clock); removed when its frame is
+//! taken, and dropped when the program moves to another scene before it was.
 //!
 //! Not yet built: the preview-scene grab in studio mode (`add_preview_grab`); in studio
 //! mode a scene's picture is taken when it reaches the program.
@@ -122,6 +123,16 @@ impl Host {
             now,
         );
         self.scene_grabs.seen = Some((program, generation));
+        // A grab still in flight for a scene that left the program would bring that
+        // other scene's picture (or the glide between them) under the old name.
+        if self
+            .scene_grabs
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.scene != program)
+        {
+            self.drop_scene_grab();
+        }
         if let Some(left) = self.take_scene_grab(notify) {
             return Some(left);
         }
@@ -133,9 +144,17 @@ impl Host {
         if now < want.from {
             return Some(want.from.saturating_since(now));
         }
-        let ready = !self.studio.transition_running(self.canvas)
-            && self.studio.sources_delivered(&self.scene_sources(program));
-        if !ready && now < want.until {
+        // Never a picture of the way there: a transition or a glide still running
+        // draws both scenes, or the boxes on their way (ADR-0100).
+        if !settled(
+            self.studio.transition_running(self.canvas),
+            self.studio.glide_end(),
+            now,
+        ) {
+            return Some(GRAB_POLL);
+        }
+        let delivered = self.studio.sources_delivered(&self.scene_sources(program));
+        if !delivered && now < want.until {
             return Some(GRAB_POLL);
         }
         self.scene_grabs.want = None;
@@ -232,6 +251,12 @@ impl Host {
     }
 }
 
+/// Whether the program shows only its own scene at its final layout: no transition
+/// runs and the glide of the latest program change (`glide_end`) is over at `now`.
+fn settled(transition_running: bool, glide_end: Option<Timestamp>, now: Timestamp) -> bool {
+    !transition_running && glide_end.is_none_or(|end| now >= end)
+}
+
 /// What is wanted after a round that sees `now_seen` (program scene, generation): a
 /// newly shown scene at once, an edit of the shown one [`EDIT_GRAB_SETTLE`] after the
 /// last edit (re-armed by each), else what was wanted.
@@ -279,6 +304,18 @@ mod tests {
 
     fn scene(n: u32) -> SceneId {
         SceneId::from_raw(n)
+    }
+
+    #[test]
+    fn no_picture_is_taken_while_a_transition_or_glide_runs() {
+        // The bug Salih saw: the camera mid-slide between two scenes' boxes.
+        assert!(!settled(false, Some(at(1400)), at(1100)));
+        assert!(!settled(true, None, at(1100)));
+        assert!(!settled(true, Some(at(1000)), at(1100)));
+        // Once the glide is over (or none ran) the picture is the scene's own.
+        assert!(settled(false, Some(at(1400)), at(1400)));
+        assert!(settled(false, Some(at(1000)), at(1100)));
+        assert!(settled(false, None, at(1100)));
     }
 
     #[test]

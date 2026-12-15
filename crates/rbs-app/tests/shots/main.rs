@@ -50,6 +50,7 @@ mod stream_delay_shots;
 mod text_props_shots;
 mod theme_editor_shots;
 mod toast_shots;
+mod toolbar_search_shots;
 mod tracks_shots;
 mod window_fit_shots;
 mod zoom_row_shots;
