@@ -62,6 +62,7 @@
 //! source = 0                   # nested scene items are refused (ADR-0188)
 //! layout = { position = [0.0, 0.0], size = [1920.0, 1080.0] }
 //! # show_for_ms = 5000         # timed show while hidden (format 13, ADR-0105)
+//! # show_style = { enter = { kind = "fade", duration_ms = 300 }, exit = { kind = "fade", duration_ms = 300 } }  # format 37, ADR-0252
 //! ```
 //!
 //! Layouts may also have `rotation` (degrees), `crop` (`[left, top, right, bottom]`
@@ -101,6 +102,7 @@ mod buses;
 mod early;
 mod groups;
 mod nesting;
+mod show_style;
 mod transitions;
 
 use transitions::{SceneTransitionDoc, TransitionDoc};
@@ -661,6 +663,9 @@ struct ItemDoc {
     /// Timed-show duration while hidden (format 13, ADR-0105). Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     show_for_ms: Option<u32>,
+    /// How it appears and disappears (format 37, ADR-0252). Absent: cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    show_style: Option<show_style::ShowStyleDoc>,
     /// The group the item belongs to (format 30, ADR-0182).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     group: Option<u32>,
@@ -1200,9 +1205,13 @@ fn later(found: u32, keys: &'static str, since: u32) -> BodyError {
 
 impl Document for SceneCollection {
     const KIND: &'static str = "scene-collection";
-    const FORMAT: u32 = 36;
+    const FORMAT: u32 = 37;
 
     fn write_format(&self) -> u32 {
+        // An older build refuses an item's `show_style` (ADR-0252).
+        if show_style::needs_37(self) {
+            return 37;
+        }
         // An older build refuses a canvas's `left_out` (ADR-0246).
         if buses::needs_36(self) {
             return 36;
@@ -1383,6 +1392,7 @@ impl Document for SceneCollection {
         groups::refuse_old_keys(from, body)?;
         buses::refuse_before_29(from, body)?;
         buses::refuse_before_36(from, body)?;
+        show_style::refuse_before_37(from, body)?;
         let inactive = body
             .get("scenes")
             .and_then(toml::Value::as_array)
@@ -1412,7 +1422,7 @@ impl Document for SceneCollection {
         if from < 35 && border_motion::has_border_key(body, &["anim", "anim_speed"]) {
             return Err(later(from, "border `anim`/`anim_speed`", 35));
         }
-        if (28..=35).contains(&from) {
+        if (28..=36).contains(&from) {
             return Ok(());
         }
         let direct = body
@@ -1598,6 +1608,7 @@ impl Document for SceneCollection {
                             visible: i.visible,
                             locked: i.locked,
                             show_for_ms: i.show_for_ms,
+                            show_style: i.show_style.as_ref().map(show_style::ShowStyleDoc::of),
                             group: i.group.map(|g| g.get()),
                             layout: LayoutDoc::of(&i.layout),
                             overrides: i
@@ -1770,6 +1781,7 @@ impl Document for SceneCollection {
                         item.visible = i.visible;
                         item.locked = i.locked;
                         item.show_for_ms = i.show_for_ms;
+                        item.show_style = i.show_style.map(|d| d.style()).transpose()?;
                         item.group = i.group.map(GroupId::from_raw);
                         for o in i.overrides {
                             let canvas = CanvasId::from_raw(o.canvas);

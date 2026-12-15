@@ -35,6 +35,9 @@ const OFF_AIR: &[&str] = &[
     "source.copy_attributes",
     // A live toggle is a production control like a scene switch (ADR-0202).
     "filter.flip_live",
+    // Only the next Show or eye change uses it; it changes nothing on air by itself
+    // (ADR-0252 decision 8).
+    "item.set_show_style",
 ];
 
 /// `edit` methods that act only on the scenes, items, sources and filters they name:

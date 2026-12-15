@@ -113,6 +113,31 @@ impl Host {
         Ok(true)
     }
 
+    /// Sets or clears an item's show style (ADR-0252). One undo step. `Ok(false)` when
+    /// the item already has that style.
+    pub(super) fn set_item_show_style(
+        &mut self,
+        item: ItemId,
+        show_style: Option<rbs_scene::ShowStyle>,
+    ) -> Result<bool, Refusal> {
+        let (_, found) = self
+            .collection
+            .item(item)
+            .ok_or_else(|| Refusal::NotFound(Message::attribute_there_item(item.get())))?;
+        if found.show_style == show_style {
+            return Ok(false);
+        }
+        let name = self.item_name(found);
+        let undo = self
+            .collection
+            .set_item_show_style(item, show_style)
+            .map_err(|e| Refusal::of(&e))?;
+        self.edits
+            .history
+            .record(EditKind::ShowStyle, &name, 0, vec![undo]);
+        Ok(true)
+    }
+
     /// Shows a hidden item until `now + show_for_ms` (ADR-0105). Live: no undo, and
     /// `visible` is not written. `Ok(false)` when the item is already visible or has
     /// no duration. Unknown items are `Err`.

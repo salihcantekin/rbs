@@ -207,6 +207,8 @@ pub(crate) enum WireRequest {
     ItemSetLocked(SetItemLocked),
     #[serde(rename = "item.set_show_for")]
     ItemSetShowFor(SetItemShowFor),
+    #[serde(rename = "item.set_show_style")]
+    ItemSetShowStyle(SetItemShowStyle),
     #[serde(rename = "item.show")]
     ItemShow(ShowItem),
     #[serde(rename = "item.set_scroll")]
@@ -742,7 +744,7 @@ wire_conversions! {
     CanvasRemoveVertical, CanvasAutoLayout, CanvasSetVerticalSize, SettingsRecentTargets,
     SceneSources, CanvasSetPreview, CanvasTransition, ItemRemove, ItemMove, SceneMove,
     SourceSetActive, LookApply, SourceAddSample, ItemSetBox, GlobalAdd, GlobalRemove,
-    ItemSetVisible, ItemSetLocked, ItemSetShowFor, ItemShow, ItemSetScroll, ItemScrollPause,
+    ItemSetVisible, ItemSetLocked, ItemSetShowFor, ItemSetShowStyle, ItemShow, ItemSetScroll, ItemScrollPause,
     ItemScrollResume, ItemScrollRestart, ItemScrollSpeed, RecordStart, RecordEstimate,
     RecordStartToFile, RecordStop, RecordPause, RecordResume, RecordPauseToggle, RecordStatus,
     StreamStart, StreamStop, StreamHold, StreamResume, StreamHoldToggle, StreamStatus,

@@ -129,6 +129,7 @@ pub(super) fn family(command: &C) -> Family {
         | C::ItemSetVisible(..)
         | C::ItemSetLocked(..)
         | C::ItemSetShowFor(..)
+        | C::ItemSetShowStyle(..)
         | C::ItemShow(..)
         | C::ItemFlip(..)
         | C::ItemRotate(..)

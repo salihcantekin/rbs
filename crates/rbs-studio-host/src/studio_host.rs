@@ -1246,6 +1246,7 @@ impl Host {
                 item.visible.hash(&mut hasher);
                 item.locked.hash(&mut hasher);
                 item.show_for_ms.hash(&mut hasher);
+                item.show_style.hash(&mut hasher);
                 item.group.hash(&mut hasher);
                 self.scroll_paused_of(item).hash(&mut hasher);
             }
@@ -1425,6 +1426,7 @@ impl Host {
                     chrome_fill,
                     has_work_rect,
                     show_for_ms,
+                    show_style: item.show_style.clone(),
                     scroll_paused: self.scroll_paused_of(item),
                 }
             })

@@ -71,6 +71,8 @@ pub enum EditKind {
     /// How long Show draws a hidden item changed (ADR-0105). The cue itself is not
     /// an undo step.
     ShowFor,
+    /// How an item appears and disappears changed (ADR-0252).
+    ShowStyle,
     /// A source's capture region changed (ADR-0103). Distinct from [`Self::Crop`].
     Region,
     /// A source was marked to record separately, or the mark was cleared (ADR-0086).

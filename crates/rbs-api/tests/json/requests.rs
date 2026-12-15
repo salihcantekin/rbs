@@ -242,6 +242,27 @@ fn requests_part_1() -> Vec<Request> {
             item: 7,
             show_for_ms: Some(5_000),
         })),
+        c(Command::ItemSetShowStyle(SetItemShowStyle {
+            item: 7,
+            show_style: Some(rbs_api::types::ShowStyle {
+                enter: rbs_api::types::ShowMotion {
+                    kind: "fade".into(),
+                    duration_ms: 300,
+                    easing: GlideEasing::EaseInOut,
+                    direction: SwipeDirection::Left,
+                },
+                exit: rbs_api::types::ShowMotion {
+                    kind: "slide".into(),
+                    duration_ms: 500,
+                    easing: GlideEasing::Linear,
+                    direction: SwipeDirection::Down,
+                },
+            }),
+        })),
+        c(Command::ItemSetShowStyle(SetItemShowStyle {
+            item: 7,
+            show_style: None,
+        })),
         c(Command::ItemShow(ShowItem { item: 7 })),
         c(Command::EditUndo),
         c(Command::EditRedo),

@@ -61,6 +61,7 @@ pub fn scene_error(e: &SceneError) -> Message {
         SceneError::InvalidShowFor => {
             Message::scene_error_invalid_show_for(rbs_scene::MAX_SHOW_FOR_MS)
         }
+        SceneError::InvalidShowStyle => Message::scene_error_invalid_show_style(MAX_GLIDE_MS),
         SceneError::InvalidTransition => Message::scene_error_invalid_transition(MAX_GLIDE_MS),
         SceneError::NoOtherActiveScene => Message::scene_error_no_other_active_scene(),
         SceneError::SceneInactive(_) => Message::scene_error_scene_inactive(),

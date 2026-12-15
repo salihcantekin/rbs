@@ -124,6 +124,7 @@ fn source() -> SourceInfo {
         picture_size: Some([1920, 1080]),
         visible: false,
         locked: true,
+        show_style: None,
         companion_of: Some(2),
         group: None,
         sends: Vec::new(),

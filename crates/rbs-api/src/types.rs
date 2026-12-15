@@ -19,6 +19,7 @@ mod output_settings;
 mod record_state;
 mod scroll;
 pub(crate) mod serde_defaults;
+mod show_style;
 mod snapshot;
 mod source_fault;
 mod source_kind;
@@ -43,6 +44,7 @@ pub use scroll::{
     ItemScroll, ScrollDirection, ScrollFinished, ScrollRepeat, ScrollReturn, ScrollStart,
 };
 use serde_defaults::*;
+pub use show_style::{ShowMotion, ShowStyle};
 pub use snapshot::{SeqMap, Snapshot};
 pub use source_fault::SourceFault;
 pub use source_kind::{NamedType, SourceKind};
@@ -167,6 +169,10 @@ pub struct SourceInfo {
     /// The item is locked on the picture panel (protocol 1.6).
     #[serde(default, skip_serializing_if = "is_unlocked")]
     pub locked: bool,
+    /// How the item appears and disappears (protocol 1.151, ADR-0252); absent when it
+    /// cuts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_style: Option<ShowStyle>,
     /// The source's volume, a linear factor from 0 to 1 (protocol 1.6).
     #[serde(default = "full_volume")]
     pub volume: f32,

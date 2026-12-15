@@ -35,8 +35,8 @@ use crate::model::{
     AudioFrom, Canvas, CanvasId, CollectionGlide, CollectionTransition, DISPLAY_SOURCE_TYPE,
     DisplayChrome, Fallback, Filter, FilterId, Group, GroupId, GroupScroll, ItemContent, ItemId,
     Layout, MasterAudio, RecordSeparately, Scene, SceneAudio, SceneId, SceneItem, SceneLevel,
-    SceneScope, SceneTransition, Sends, SettingValue, Settings, Source, SourceAudio, SourceGlide,
-    SourceId, SourceMonitor, SourceRegion, show_for_is_valid,
+    SceneScope, SceneTransition, Sends, SettingValue, Settings, ShowStyle, Source, SourceAudio,
+    SourceGlide, SourceId, SourceMonitor, SourceRegion, show_for_is_valid,
 };
 use nesting::{check_items, check_scene_items};
 
@@ -1577,6 +1577,7 @@ impl SceneCollection {
             content,
             visible: true,
             show_for_ms: None,
+            show_style: None,
             locked: false,
             layout,
             overrides: BTreeMap::new(),
@@ -1626,7 +1627,25 @@ impl SceneCollection {
             return Err(SceneError::InvalidShowFor);
         }
         let mut item = self.get_item(id)?.clone();
+        first_show_for_style(&mut item, show_for_ms);
         item.show_for_ms = show_for_ms;
+        self.replace_item(item)
+    }
+
+    /// Sets how an item appears and disappears for timed show and the eye, or clears
+    /// it (`None`: cut in and out). One undo step. `InvalidShowStyle` when a duration is
+    /// above `MAX_GLIDE_MS`, a type id is blank or too long, or a member of a group with
+    /// group Scroll would slide or zoom (ADR-0252 decisions 1 and 2).
+    pub fn set_item_show_style(
+        &mut self,
+        id: ItemId,
+        show_style: Option<ShowStyle>,
+    ) -> Result<Undo, SceneError> {
+        if show_style.as_ref().is_some_and(|s| !s.is_valid()) {
+            return Err(SceneError::InvalidShowStyle);
+        }
+        let mut item = self.get_item(id)?.clone();
+        item.show_style = show_style;
         self.replace_item(item)
     }
 
@@ -1942,4 +1961,13 @@ pub struct OnAir {
     pub items: BTreeSet<ItemId>,
     /// The sources those items show.
     pub sources: BTreeSet<SourceId>,
+}
+
+/// The first Show for on an item with no show style also sets the default fade, in
+/// the same undo step (ADR-0252 decision 14). Clearing or changing a duration keeps
+/// the style. A member of a group with group Scroll gets the fade too, which it may use.
+pub(crate) fn first_show_for_style(item: &mut SceneItem, show_for_ms: Option<u32>) {
+    if item.show_for_ms.is_none() && show_for_ms.is_some() && item.show_style.is_none() {
+        item.show_style = Some(ShowStyle::default_fade());
+    }
 }
