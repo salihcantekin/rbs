@@ -142,7 +142,7 @@ fn size_of_target(desc: Option<TextureDesc>) -> [u32; 2] {
 /// and unchanged intermediates stay. Does not allocate.
 fn give_back_changed(pool: &mut TexturePool, old: &Plan, new: &Plan) {
     let last = old.iter().flatten().count().saturating_sub(1);
-    for (i, (was, now)) in old.iter().zip(new).enumerate().take(last) {
+    for (was, now) in old.iter().zip(new).take(last) {
         if let Some(desc) = was
             && was != now
         {
