@@ -640,6 +640,9 @@ fn cubic_at(src: &[[f32; 3]], sw: i32, sh: i32, fit: [f32; 4], p: [f32; 2]) -> [
     acc.map(|v| v / (sx * sy))
 }
 
+/// A CPU reference kernel: canvas, size, fit rectangle, output point.
+type ReferenceKernel = fn(&[[f32; 3]], i32, i32, [f32; 4], [f32; 2]) -> [f32; 3];
+
 fn fit32(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> [f32; 4] {
     yuv::fit_rect(src_w, src_h, dst_w, dst_h).map(|v| v as f32)
 }
@@ -954,7 +957,7 @@ fn non_integer_downscale_keeps_every_thin_line() {
     for line in 2..10 {
         let mut src = vec![[0.0_f32; 3]; sw as usize];
         src[line] = [1.0, 1.0, 1.0];
-        let total = |at: fn(&[[f32; 3]], i32, i32, [f32; 4], [f32; 2]) -> [f32; 3]| {
+        let total = |at: ReferenceKernel| {
             (0..dw)
                 .map(|x| at(&src, sw, sh, fit, [x as f32 + 0.5, 0.5])[0])
                 .sum::<f32>()
