@@ -25,6 +25,7 @@ impl StudioUi {
         );
         g.set_rec_note(self.rec_note.as_str().into());
         g.set_rec_note_bad(self.rec_note_bad);
+        self.push_status_notes(g);
         g.set_rec_unavailable(self.cannot_record.clone().unwrap_or_default().into());
         let canvases = match &self.vertical {
             Some(v) => vec![

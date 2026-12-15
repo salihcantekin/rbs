@@ -3,7 +3,7 @@
 // toolkit-neutral rbs-ui crate: Slint has no recursive components, so Rust flattens
 // each window's layout tree into tab stacks and splitter handles with absolute positions.
 import { Theme, Tokens } from "tokens.slint";
-import { StatusLine, Button, PanelCard, GroundTint, CopyText, CountdownClose, SplitButton, IconButton, Icon, FocusRing, RingFocus, EmptyState, Select, NumberField, Toggle, SegmentedControl, ColorPicker, InfoHint, OverlayHost, PopoverLayer, PopoverCard, Checkbox, DialogActions, Slider, VSlider, PanelTab } from "components.slint";
+import { StatusLine, ListRow, Button, PanelCard, GroundTint, CopyText, CountdownClose, SplitButton, IconButton, Icon, FocusRing, RingFocus, EmptyState, Select, NumberField, Toggle, SegmentedControl, ColorPicker, InfoHint, OverlayHost, PopoverLayer, PopoverCard, Checkbox, DialogActions, Slider, VSlider, PanelTab } from "components.slint";
 import { CommandMenu } from "context_menu.slint";
 import { AppMenu, AppMenuButton, CommandPalette } from "app_menu.slint";
 import { ProgramPanel, ScenesPanel, SourcesPanel, PropertiesPanel, MixerPanel, LiveControlsPanel, TransitionPanel, OutputsPanel, LibraryPanel, StatsPanel } from "studio.slint";
@@ -759,6 +759,91 @@ component LiveDestinations inherits PopoverLayer {
             }
         }
     }
+}
+
+// A row of the "+N" popover: mark, name and value on one line, left aligned. The
+// hover fill and the tooltip show what a click does; a row that only informs shows
+// the whole words in its tooltip.
+component StatusMoreRow inherits Rectangle {
+    in property <IconName> icon;
+    in property <string> name;
+    in property <string> value;
+    in property <string> tip;
+    in property <bool> actionable;
+    callback activated();
+    property <int> tip-owner;
+    height: Tokens.size-control-md;
+    row := ListRow {
+        width: parent.width;
+        height: parent.height;
+        has-icon: true;
+        icon: root.icon;
+        name: root.name;
+        note: root.value;
+        note-beside: true;
+        on-overlay: true;
+        selectable: false;
+        accessible-name: root.name + ": " + root.value;
+        activated => { if root.actionable { root.activated(); } }
+        changed hovered => {
+            if self.hovered {
+                root.tip-owner = Overlays.tip-enter(root.tip, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+            } else {
+                Overlays.tip-leave(root.tip-owner);
+            }
+        }
+    }
+}
+
+// The status bar's "+N" popover (ADR-0254): the chips that did not fit, each as a row
+// with the words it would show; the three that are buttons keep their action. A click
+// outside or Escape closes it.
+component StatusMore inherits PopoverLayer {
+    dismissed => { Overlays.more-open = false; }
+    function act(i: int) {
+        if i == 3 { Guests.open-guest-settings(); }
+        if i == 2 { Automation.show-panel(); }
+        if i == 5 { Outputs.add-marker(); }
+        Overlays.more-open = false;
+    }
+    card := PopoverCard {
+        width: Tokens.size-menu-md + Tokens.size-menu-sm;
+        height: body.preferred-height;
+        x: clamp(Overlays.more-x + Overlays.more-w - self.width, Tokens.space-1, max(Tokens.space-1, root.width - self.width - Tokens.space-1));
+        y: Overlays.more-y - self.height - Tokens.space-1;
+        accessible-role: groupbox;
+        accessible-label: @tr("More status items");
+        init => { Overlays.more-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; keys.focus(); }
+        changed x => { Overlays.more-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+        changed y => { Overlays.more-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+        changed height => { Overlays.more-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape { Overlays.more-open = false; return accept; }
+                reject
+            }
+        }
+        body := VerticalLayout {
+            padding: Tokens.space-1;
+            spacing: 0px;
+            for hidden[i] in Overlays.more-hidden: VerticalLayout {
+                if hidden: StatusMoreRow {
+                    icon: root.icons[i];
+                    name: root.names[i];
+                    value: root.values[i];
+                    tip: root.tips[i];
+                    actionable: i == 2 || i == 3 || i == 5;
+                    activated => { root.act(i); }
+                }
+            }
+        }
+    }
+    // One entry per chip of the bar, in the same order: its mark, its name, the short
+    // value, and what hovering shows (what a click does, or the whole words).
+    property <[IconName]> icons: [IconName.info, IconName.broadcast, IconName.pause, IconName.link, IconName.clock, IconName.flag, IconName.camera];
+    property <[string]> names: [@tr("Recording"), @tr("Stream"), @tr("Automation"), @tr("Guests"), @tr("Disk"), @tr("Markers"), @tr("Virtual camera")];
+    property <[string]> values: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Paused"), Overlays.more-texts[3], Overlays.more-texts[4], Outputs.rec-markers, Outputs.vcam-on ? @tr("On") : Overlays.more-texts[6]];
+    property <[string]> tips: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Resume the rules in the Automation panel"), @tr("Open the guest settings"), Overlays.more-texts[4], @tr("Add a marker to the recording"), Overlays.more-texts[6]];
 }
 
 // The transition options popover (ADR-0128): a layer of the main window over its
@@ -2331,6 +2416,68 @@ component StatusBar inherits Rectangle {
         height: Tokens.size-border;
         background: Theme.border-subtle;
     }
+    // What can be hidden under the "+N" pill (ADR-0254), in the order the pill hides
+    // them last to first: 1 recording note, 2 stream words, 3 Automation paused, 4 guest
+    // chip, 5 disk left, 6 markers, 7 virtual camera line. The live state stays.
+    property <length> g: Tokens.space-3;
+    // Room the "+N" pill takes (a fixed measure, so its own text cannot move the fit).
+    property <length> pill-w: Tokens.size-control-md + Tokens.space-3;
+    property <length> avail: chips.width;
+    property <bool> p1: Outputs.bar-rec-note != "";
+    property <string> t2: Outputs.st-state != 0 ? Outputs.st-text : Outputs.bar-st-note;
+    property <bool> p2: t2 != "";
+    property <bool> p3: Automation.paused;
+    property <bool> p4: Guests.guest-chip != "";
+    property <bool> p5: disk-left != "";
+    property <bool> p6: Outputs.rec-markers-shown;
+    property <bool> p7: Outputs.vcam-shown && Outputs.vcam-text != "";
+    // Each chip's width and the gap after it, summed in priority order.
+    property <length> w1: p1 ? c1.preferred-width + g : 0px;
+    property <length> w2: p2 ? c2.preferred-width + g : 0px;
+    property <length> w3: p3 ? c3.min-width + g : 0px;
+    property <length> w4: p4 ? c4.min-width + g : 0px;
+    property <length> w5: p5 ? c5.preferred-width + g : 0px;
+    property <length> w6: p6 ? c6.min-width + g : 0px;
+    property <length> w7: p7 ? c7.preferred-width + g : 0px;
+    property <length> cum2: w1 + w2;
+    property <length> cum3: cum2 + w3;
+    property <length> cum4: cum3 + w4;
+    property <length> cum5: cum4 + w5;
+    property <length> cum6: cum5 + w6;
+    property <length> cum7: cum6 + w7;
+    property <bool> fits-all: cum7 - g <= avail;
+    // A chip shows when everything fits or it fits with the pill beside it; the
+    // recording note always shows (cut short when alone).
+    property <bool> s1: p1;
+    property <bool> s2: p2 && (fits-all || cum2 + pill-w <= avail);
+    property <bool> s3: p3 && (fits-all || cum3 + pill-w <= avail);
+    property <bool> s4: p4 && (fits-all || cum4 + pill-w <= avail);
+    property <bool> s5: p5 && (fits-all || cum5 + pill-w <= avail);
+    property <bool> s6: p6 && (fits-all || cum6 + pill-w <= avail);
+    property <bool> s7: p7 && (fits-all || cum7 + pill-w <= avail);
+    property <int> hidden-count: (p2 && !s2 ? 1 : 0) + (p3 && !s3 ? 1 : 0) + (p4 && !s4 ? 1 : 0) + (p5 && !s5 ? 1 : 0) + (p6 && !s6 ? 1 : 0) + (p7 && !s7 ? 1 : 0);
+    // Where each shown chip starts, in the order the bar draws them.
+    property <length> e5: s5 ? w5 : 0px;
+    property <length> e6: s6 ? w6 : 0px;
+    property <length> e2: s2 ? w2 : 0px;
+    property <length> e1: p1 ? c1.width + g : 0px;
+    property <length> e4: s4 ? w4 : 0px;
+    property <length> e3: s3 ? w3 : 0px;
+    property <length> e7: s7 ? w7 : 0px;
+    // The words and hidden flags the pill's popover reads.
+    property <[string]> chip-texts: [Outputs.bar-rec-note, t2, @tr("Automation paused"), Guests.guest-chip, disk-left, @tr("Markers: {}", Outputs.rec-markers), Outputs.vcam-text];
+    property <[bool]> chip-hidden: [false, p2 && !s2, p3 && !s3, p4 && !s4, p5 && !s5, p6 && !s6, p7 && !s7];
+    changed chip-texts => { Overlays.more-texts = self.chip-texts; }
+    changed chip-hidden => { Overlays.more-hidden = self.chip-hidden; Overlays.more-count = self.hidden-count; }
+    init => {
+        Overlays.more-texts = self.chip-texts;
+        Overlays.more-hidden = self.chip-hidden;
+        Overlays.more-count = self.hidden-count;
+    }
+    // Whether any note is under the pill, for the notes' expiry clock (ADR-0254
+    // decision 4): the stream words are the one note that can be hidden.
+    property <bool> crowded: hidden-count > 0;
+    property <bool> notes-hidden: p2 && !s2 && Outputs.st-state == 0;
     HorizontalLayout {
         padding-left: Tokens.space-3;
         padding-right: Tokens.space-3;
@@ -2354,74 +2501,122 @@ component StatusBar inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        if disk-left != "": Text {
-            horizontal-stretch: 0;
-            text: disk-left;
-            color: Outputs.disk-left-min < 30 ? Theme.state-warning : Theme.text-secondary;
-            font-size: Tokens.type-caption-size;
-            vertical-alignment: center;
-        }
-        // Markers (ADR-0089 decision 10): while a recording that writes an editor
-        // project runs, its manual markers; a click adds one.
-        if Outputs.rec-markers-shown: Button {
-            horizontal-stretch: 0;
-            kind: "ghost";
-            dense: true;
-            small: true;
-            lead: IconName.flag;
-            text: Outputs.rec-markers;
-            accessible-name: @tr("Add marker. {} markers so far", Outputs.rec-markers);
-            clicked => { Outputs.add-marker(); }
-        }
-        if Outputs.st-text != "": Text {
-            horizontal-stretch: 0;
-            text: Outputs.st-text;
-            color: Outputs.st-bad ? Theme.state-error : Theme.text-secondary;
-            font-size: Tokens.type-caption-size;
-            vertical-alignment: center;
-        }
-        // What the Live controls panel said under its buttons (ADR-0073): the last
-        // recording's outcome ("Saved ..."), or why recording is not possible, and the
-        // virtual camera's state. Long paths are cut in the middle of the bar's room.
-        if Outputs.rec-state == 0 && (Outputs.rec-unavailable != "" || Outputs.rec-note != ""): Text {
+        // The chips that can fold under "+N", placed by hand so a hidden one takes no
+        // room and no gap. Their order is the bar's old order.
+        chips := Rectangle {
             horizontal-stretch: 1;
-            text: Outputs.rec-unavailable != "" ? Outputs.rec-unavailable : Outputs.rec-note;
-            color: Outputs.rec-unavailable != "" || Outputs.rec-note-bad ? Theme.state-error : Theme.text-secondary;
-            font-size: Tokens.type-caption-size;
-            vertical-alignment: center;
-            overflow: elide;
+            preferred-width: 0px;
+            min-width: 0px;
+            clip: true;
+            c5 := Text {
+                x: 0px;
+                width: p5 && s5 ? self.preferred-width : 0px;
+                height: parent.height;
+                visible: p5 && s5;
+                text: disk-left;
+                color: Outputs.disk-left-min < 30 ? Theme.state-warning : Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+            }
+            // Markers (ADR-0089 decision 10): while a recording that writes an editor
+            // project runs, its manual markers; a click adds one.
+            c6 := Button {
+                x: e5;
+                y: (parent.height - self.height) / 2;
+                width: p6 && s6 ? self.min-width : 0px;
+                visible: p6 && s6;
+                kind: "ghost";
+                dense: true;
+                small: true;
+                lead: IconName.flag;
+                text: Outputs.rec-markers;
+                accessible-name: @tr("Add marker. {} markers so far", Outputs.rec-markers);
+                clicked => { Outputs.add-marker(); }
+            }
+            // The stream's words while one runs; with none running its note comes from
+            // the status registry (ADR-0254), so a transient one can expire.
+            c2 := Text {
+                x: e5 + e6;
+                width: p2 && s2 ? self.preferred-width : 0px;
+                height: parent.height;
+                visible: p2 && s2;
+                text: t2;
+                color: Outputs.st-state != 0 ? (Outputs.st-bad ? Theme.state-error : Theme.text-secondary) : (Outputs.bar-st-note-bad ? Theme.state-error : Theme.text-secondary);
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+            }
+            // What the Live controls panel said under its buttons (ADR-0073): the last
+            // recording's outcome ("Saved ..."), or why recording is not possible. Cut
+            // short when it is the only thing that fits.
+            c1 := Text {
+                x: e5 + e6 + e2;
+                width: p1 ? min(self.preferred-width, max(avail - e5 - e6 - e2 - (hidden-count > 0 ? pill-w + g : 0px), 0px)) : 0px;
+                height: parent.height;
+                visible: p1;
+                text: Outputs.bar-rec-note;
+                color: Outputs.bar-rec-note-bad ? Theme.state-error : Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            c4 := Button {
+                x: e5 + e6 + e2 + e1;
+                y: (parent.height - self.height) / 2;
+                width: p4 && s4 ? self.min-width : 0px;
+                visible: p4 && s4;
+                kind: "ghost";
+                dense: true;
+                small: true;
+                lead: IconName.link;
+                text: Guests.guest-chip;
+                accessible-name: @tr("{}. Open the guest settings", Guests.guest-chip);
+                clicked => { Guests.open-guest-settings(); }
+            }
+            // While automation is paused no rule runs (ADR-0200 phase 2); a click opens
+            // the Automation panel, where Resume is.
+            c3 := Button {
+                x: e5 + e6 + e2 + e1 + e4;
+                y: (parent.height - self.height) / 2;
+                width: p3 && s3 ? self.min-width : 0px;
+                visible: p3 && s3;
+                kind: "ghost";
+                dense: true;
+                small: true;
+                lead: IconName.pause;
+                text: @tr("Automation paused");
+                accessible-name: @tr("Automation paused. Open the Automation panel");
+                clicked => { Automation.show-panel(); }
+            }
+            c7 := Text {
+                x: e5 + e6 + e2 + e1 + e4 + e3;
+                width: p7 && s7 ? self.preferred-width : 0px;
+                height: parent.height;
+                visible: p7 && s7;
+                text: Outputs.vcam-text;
+                color: Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+            }
+            // The "+N" pill: what does not fit, in a popover (ADR-0254).
+            pill := Button {
+                x: e5 + e6 + e2 + e1 + e4 + e3 + e7;
+                y: (parent.height - self.height) / 2;
+                width: self.min-width;
+                visible: hidden-count > 0;
+                kind: "ghost";
+                dense: true;
+                small: true;
+                text: @tr("+{}", hidden-count);
+                accessible-name: @tr("{} more status items. Show them", hidden-count);
+                clicked => {
+                    Overlays.more-x = self.absolute-position.x;
+                    Overlays.more-y = self.absolute-position.y;
+                    Overlays.more-w = self.width;
+                    Overlays.more-h = self.height;
+                    Overlays.more-open = !Overlays.more-open;
+                }
+            }
         }
-        if Guests.guest-chip != "": Button {
-            horizontal-stretch: 0;
-            kind: "ghost";
-            dense: true;
-            small: true;
-            lead: IconName.link;
-            text: Guests.guest-chip;
-            accessible-name: @tr("{}. Open the guest settings", Guests.guest-chip);
-            clicked => { Guests.open-guest-settings(); }
-        }
-        // While automation is paused no rule runs (ADR-0200 phase 2); a click opens the
-        // Automation panel, where Resume is.
-        if Automation.paused: Button {
-            horizontal-stretch: 0;
-            kind: "ghost";
-            dense: true;
-            small: true;
-            lead: IconName.pause;
-            text: @tr("Automation paused");
-            accessible-name: @tr("Automation paused. Open the Automation panel");
-            clicked => { Automation.show-panel(); }
-        }
-        if Outputs.vcam-shown && Outputs.vcam-text != "": Text {
-            horizontal-stretch: 0;
-            text: Outputs.vcam-text;
-            color: Theme.text-secondary;
-            font-size: Tokens.type-caption-size;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-        Rectangle { horizontal-stretch: 1; }
         profile-button := StatusPicker {
             lead: IconName.sliders;
             label: @tr("Output profile");
@@ -2452,6 +2647,16 @@ component StatusBar inherits Rectangle {
             color: Theme.text-secondary;
             font-size: Tokens.type-caption-size;
             vertical-alignment: center;
+        }
+    }
+    // The expiry step of the transient notes (ADR-0254): runs only while one exists.
+    // A note expires only while the pill hides something (`crowded`); the stream's
+    // words are the one note the pill can hide (`notes-hidden`).
+    Timer {
+        interval: Tokens.delay-toast-tick;
+        running: Outputs.bar-timer;
+        triggered => {
+            Outputs.bar-tick(round(Tokens.delay-toast-tick / 1ms), round(Tokens.delay-status-item / 1ms), root.crowded, root.notes-hidden, false);
         }
     }
     // The Output profile and Scene collection menus (ADR-0094 rule B1); each opens
@@ -3098,6 +3303,8 @@ export component MainWindow inherits Window {
     }
     // The live chip's destinations (ADR-0127 decision 17), closed once the list empties.
     if Overlays.live-open && Shell.live-dests.length > 1: LiveDestinations { width: parent.width; height: parent.height; }
+    // The status bar's "+N" popover (ADR-0254), closed once nothing is hidden.
+    if Overlays.more-open && Overlays.more-count > 0: StatusMore { width: parent.width; height: parent.height; }
     // The transition options (ADR-0128), under the hint and tooltip layer.
     if Overlays.transition-open: TransitionOptions { width: parent.width; height: parent.height; }
     // A scene's transition card (ADR-0135), under the hint and tooltip layer.
