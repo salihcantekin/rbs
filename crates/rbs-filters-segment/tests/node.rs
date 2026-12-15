@@ -268,6 +268,11 @@ fn exact_mode_works_on_a_4_2_0_camera_picture() {
     // A camera that delivers NV12 (the MacBook camera does): a different grey every
     // tick. The matte of an early tick arrives later; its own picture must be drawn.
     let grey = |n: u64| 60 + 20 * n as u8;
+    // Three polls per matte: a readback thread that lends each picture before its own
+    // tick's poll makes a matte one tick sooner, and with two polls the matte drawn
+    // after the last picture was then that picture's own (CI failure 2026-12-15, "tick
+    // 5"), so the test could not tell the two apart.
+    rig.log.latency.store(3, Ordering::Relaxed);
     let cadence = Cadence::frames(Timestamp::ZERO, FrameRate::FPS_60);
     for n in 0..6u64 {
         rig.set_nv12(16, 8, [grey(n), 128, 128]);
