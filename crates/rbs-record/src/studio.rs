@@ -155,12 +155,8 @@ pub use latency::{AudioLatency, compensate as compensate_filter_latency};
 pub use monitor::MonitorState;
 pub use pause::{PauseRefused, PauseState, SharedPause};
 pub use replay::ReplaySettings;
-<<<<<<< HEAD
-pub use settings::{ExtraCanvas, OutputSettings, StudioSettings};
-use show_motion::with_show_motions;
-=======
 pub use settings::{ExtraCanvas, OutputSettings, StreamDelay, StudioSettings};
->>>>>>> origin/claude/stream-delay-impl
+use show_motion::with_show_motions;
 pub use stinger::{STINGER_WAIT, StingerFacts};
 pub use sync_measure::{
     MEASURE_CLAPS, MEASURE_WINDOW, SyncMeasureFailure, SyncMeasureRefused, SyncMeasureResult,
