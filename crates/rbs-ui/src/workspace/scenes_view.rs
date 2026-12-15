@@ -130,7 +130,10 @@ mod tests {
         assert_eq!(w.scenes_view(), ScenesView::List);
         assert_eq!(w.scenes_tile(), SCENE_TILE_DEFAULT);
         assert!(!w.scenes_double_click_air());
-        assert!(!w.to_toml().unwrap().contains("rbs.scenes"));
+        // The panel id is in the layout; no options table is written for it.
+        assert!(!w.panel_options.contains_key(SCENES_PANEL));
+        let fresh = Workspace::from_toml(&w.to_toml().unwrap()).unwrap();
+        assert!(!fresh.panel_options.contains_key(SCENES_PANEL));
         w.set_scenes_view(ScenesView::Grid);
         w.set_scenes_tile(240);
         w.set_scenes_double_click_air(true);
