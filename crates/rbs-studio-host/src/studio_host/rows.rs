@@ -117,6 +117,8 @@ pub struct SourceRow {
     pub has_work_rect: bool,
     /// Stored timed-show duration (ADR-0105); 0 when unset.
     pub show_for_ms: u32,
+    /// How the item appears and disappears (ADR-0252); `None` cuts.
+    pub show_style: Option<rbs_scene::ShowStyle>,
     /// A live pause holds the item's scroll run on the main canvas, then on the
     /// vertical one (ADR-0150 decision 12: Properties shows Resume).
     pub scroll_paused: [bool; 2],
@@ -278,6 +280,7 @@ impl PartialEq for SourceRow {
             && self.chrome_fill == other.chrome_fill
             && self.has_work_rect == other.has_work_rect
             && self.show_for_ms == other.show_for_ms
+            && self.show_style == other.show_style
             && self.scroll_paused == other.scroll_paused
             && match (&self.meter, &other.meter) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),

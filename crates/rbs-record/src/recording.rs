@@ -551,6 +551,7 @@ impl RecordSettings {
             audio_bus: None,
             more_tracks: Vec::new(),
             own_chain: None,
+            delay: None,
             reserved: None,
         }
     }

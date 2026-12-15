@@ -65,6 +65,7 @@ mod reveal;
 mod samples_install;
 mod screenshot_notice;
 mod section_keys;
+mod sections_sync;
 mod settings_find;
 use settings_find::settings_search;
 mod shared_levels;
@@ -935,6 +936,15 @@ impl App {
                 self.session.set_mixer_orientation(o);
                 self.changed();
             }
+            Run::ScenesView {
+                view,
+                tile,
+                double_click_air,
+            } => {
+                self.session.set_scenes_view(view, tile, double_click_air);
+                self.changed();
+            }
+            Run::OpenScenesTileSize => sections_sync::ask_scenes_tile(self),
             Run::LoudnessShown(on) => self.studio.set_loudness_shown(on),
             // Discarding a scene's levels asks in a dialog first; a control surface
             // (`confirm` false) does it at once, as the control API does.
@@ -983,6 +993,7 @@ impl App {
             Run::AddMarker => self.studio.add_marker(),
             Run::PauseRecording => self.studio.pause_recording(),
             Run::HoldStream => self.studio.hold_stream(),
+            Run::StreamDelay(step) => self.studio.delay_step(step),
             Run::Break => self.studio.take_break(),
             // These need the look or the Appearance page, which the next sync has.
             Run::ReloadThemes => self.reload_themes = true,
@@ -1663,19 +1674,9 @@ impl Ctx {
             Self::sync_tray_text(&mut app);
         }
         // How long the recording's pause has lasted (ADR-0124), ticking with the rest.
-        let paused: slint::SharedString = app
-            .studio
-            .paused_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
+        let paused = app.studio.paused_for_text();
         // And the stream's hold.
-        let held: slint::SharedString = app
-            .studio
-            .held_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
+        let held = app.studio.held_for_text();
         app.main.global::<Shell>().set_live_duration(text.clone());
         // The live chip's list: each destination's time on air ticks too.
         if !app.studio.live_destination_count().is_empty() {
@@ -1686,7 +1687,9 @@ impl Ctx {
             .global::<Shell>()
             .set_rec_paused_for(paused.clone());
         app.main.global::<Shell>().set_st_held_for(held.clone());
+        app.studio.push_delay_shell(&app.main.global::<Shell>());
         for f in &app.floats {
+            app.studio.push_delay_shell(&f.window.global::<Shell>());
             f.window.global::<Shell>().set_live_duration(text.clone());
             f.window
                 .global::<Shell>()
@@ -2140,56 +2143,8 @@ impl Ctx {
         }
     }
 
-    /// The open/closed sections and the Mixer's layout, on every window that shows
-    /// them.
-    fn sync_sections(app: &mut App) {
-        // A window made since the last sync may have asked while the app was busy and
-        // kept a default: a new number makes every window ask again.
-        let windows = 1
-            + app.floats.len()
-            + usize::from(app.settings.is_some())
-            + usize::from(app.source_settings.is_some());
-        if app.sections_shown != app.session.workspace().closed_sections
-            || app.sections_windows != windows
-        {
-            app.sections_shown = app.session.workspace().closed_sections.clone();
-            app.sections_windows = windows;
-            app.sections_rev += 1;
-        }
-        let rev = app.sections_rev;
-        // The Mixer's layout (ADR-0083): 0 auto, 1 rows, 2 columns.
-        let orientation = match app.session.workspace().mixer_orientation() {
-            rbs_ui::MixerOrientation::Auto => 0,
-            rbs_ui::MixerOrientation::Rows => 1,
-            rbs_ui::MixerOrientation::Columns => 2,
-        };
-        let scene_share = app.session.workspace().mixer_scene_share();
-        app.main.global::<Sections>().set_rev(rev);
-        app.main
-            .global::<Sections>()
-            .set_mixer_orientation(orientation);
-        app.main
-            .global::<Sections>()
-            .set_mixer_scene_share(scene_share);
-        for f in &app.floats {
-            f.window.global::<Sections>().set_rev(rev);
-            f.window
-                .global::<Sections>()
-                .set_mixer_orientation(orientation);
-            f.window
-                .global::<Sections>()
-                .set_mixer_scene_share(scene_share);
-        }
-        if let Some(w) = &app.settings {
-            w.global::<Sections>().set_rev(rev);
-        }
-        if let Some(w) = &app.source_settings {
-            w.global::<Sections>().set_rev(rev);
-        }
-    }
-
     fn sync_studio(&self, app: &mut App) {
-        Self::sync_sections(app);
+        sections_sync::sync(app);
         let t = app.main.global::<Tokens>();
         // A panel card's header is `size.control.lg` high, then a divider line.
         let bar = t.get_size_control_lg() + t.get_size_border();
@@ -2317,12 +2272,16 @@ impl Ctx {
         let main_wanted = picture_main.is_some() || scene_main.is_some();
         let wanted = (shown && main_wanted, shown && vertical_wanted);
 
+        // The Scenes grid's pictures (ADR-0251): while a shown Scenes panel is a Grid.
+        let scenes =
+            (shown && in_main("rbs.scenes").is_some()) || (!app.hidden && float_has("rbs.scenes"));
+        let grid = scenes && app.session.workspace().scenes_view() == rbs_ui::ScenesView::Grid;
         // The meter layer (ADR-0035) serves the Mixer in the main window only.
         let mixer_main = in_main("rbs.mixer").is_some() && shown;
         meter_bridge::set_wanted(&app.main, meter_bridge::Which::Mixer, mixer_main);
         // The meter timers: the Mixer's, and the gate bar's on its layer.
         meters_ui::sync(self, app, mixer_shown);
-        pictures_ui::send(app, wanted.0, wanted.1);
+        pictures_ui::send(app, wanted.0, wanted.1, grid);
 
         #[cfg(any(target_os = "macos", windows))]
         {
@@ -2797,18 +2756,8 @@ impl Ctx {
             Some(UiError::Notice(e)) => (3, e.clone()),
             None => (0, String::new()),
         };
-        let paused_for: slint::SharedString = app
-            .studio
-            .paused_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
-        let held_for: slint::SharedString = app
-            .studio
-            .held_for()
-            .map(|d| clock_text(d.as_secs()))
-            .unwrap_or_default()
-            .into();
+        let paused_for = app.studio.paused_for_text();
+        let held_for = app.studio.held_for_text();
         let dest_count: slint::SharedString = app.studio.live_destination_count().into();
         set_rows(
             &app.live_dests_model,
@@ -2821,6 +2770,7 @@ impl Ctx {
             g.set_live_dest_count(dest_count.clone());
             g.set_rec_paused_for(paused_for.clone());
             g.set_st_held_for(held_for.clone());
+            app.studio.push_delay_shell(&g);
             g.set_live_outputs(live.outputs_text().into());
             g.set_audio_only(app.studio.record_button_audio());
             g.set_live_camera(live.camera);
@@ -3317,12 +3267,11 @@ fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
     if any { 2 } else { 0 }
 }
 
-/// The AI tools section of Settings (ADR-0134) is shown: its server side (the API thread
-/// with optional transports, the token slot flags, `rbs-mcp`'s IPC session) is in.
+/// The AI tools section of Settings (ADR-0134) is shown: its server side is in.
 pub(crate) const AI_TOOLS_READY: bool = true;
 
 /// Every folding Settings card (ADR-0078), for "Collapse all"; a test checks it with `ui/*.slint`.
-const SETTINGS_SECTIONS: [&str; 49] = [
+const SETTINGS_SECTIONS: [&str; 50] = [
     "settings.add-ons.list",
     "settings.advanced.logging",
     "settings.advanced.ndi",
@@ -3364,6 +3313,7 @@ const SETTINGS_SECTIONS: [&str; 49] = [
     "settings.sources.add-global",
     "settings.sources.global-sources",
     "settings.stream.connection",
+    "settings.stream.delay",
     "settings.stream.destinations",
     "settings.stream.encoding",
     "settings.stream.while-live",
@@ -3471,6 +3421,7 @@ fn install_sections(g: &Sections<'_>, ctx: &Ctx) {
             app.changed();
         });
     });
+    sections_sync::install(g, ctx);
 }
 
 /// Opens the Source settings window for a source (centred on the main window; one at a
@@ -4045,8 +3996,3 @@ mod menu_rows_tests {
 
 #[cfg(test)]
 mod fold_tests;
-
-/// A pause's length as the live time shows it: "0:01:05".
-fn clock_text(secs: u64) -> String {
-    format!("{}:{:02}:{:02}", secs / 3600, (secs / 60) % 60, secs % 60)
-}

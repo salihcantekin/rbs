@@ -150,7 +150,7 @@ impl Ctx {
         }
         // The vertical canvas stops making its picture while nothing can show it (P13);
         // the next sync after showing asks for it again and a new endpoint follows.
-        crate::pictures_ui::send(app, false, false);
+        crate::pictures_ui::send(app, false, false, false);
         app.vertical_preview_endpoint = None;
         self.meter_timer.stop();
         app.meters_ui.hidden(&app.studio);

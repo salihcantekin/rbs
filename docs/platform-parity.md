@@ -64,5 +64,6 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Global shortcuts | Built | Built | Not checked | ADR-0060; global scene hotkeys not yet tested on a device |
 | OS permissions page and prompts | Yes | Yes (privacy switches) | Built (portal consent) | ADR-0141 |
 | Projector windows | Built | Built | Not checked | ADR-0125 |
+| Scenes grid remembered pictures | Built | Built | No (layout sketch only) | ADR-0251; the grid and sketches work everywhere; pictures need the program picture, which Linux does not run in the window |
 | One RBS at a time | Built | Built | Built | ADR-0181 |
 | Stream Deck plugin | Built | Built | n/a | ADR-0198, `integrations/stream-deck/` |

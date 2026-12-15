@@ -141,6 +141,7 @@ mod tests {
                 slide: None,
                 tag: 0,
             }],
+            generation: 0,
         };
         let before = out.layers[0].transform.tx;
         let slide = Blend::Swipe {

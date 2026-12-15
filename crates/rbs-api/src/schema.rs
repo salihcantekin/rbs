@@ -206,6 +206,7 @@ pub fn generate_schemas() -> Result<BTreeMap<String, MethodSchemas>, serde_json:
         .chain(second_entries()?)
         .chain(voice_check_entries()?)
         .chain(device_send_entries()?)
+        .chain(stream_delay_entries()?)
         .chain(item_entries()?)
         .chain(media_entries()?)
         .chain(arrange_entries()?)
@@ -548,6 +549,10 @@ fn first_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             pair::<SetItemShowFor, Empty>(WireRequest::ItemSetShowFor)?,
         ),
         (
+            "item.set_show_style".into(),
+            pair::<SetItemShowStyle, Empty>(WireRequest::ItemSetShowStyle)?,
+        ),
+        (
             "item.show".into(),
             pair::<ShowItem, Empty>(WireRequest::ItemShow)?,
         ),
@@ -609,6 +614,29 @@ fn voice_check_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Err
         (
             "voice_check.status".into(),
             pair::<Empty, crate::request::VoiceCheckStatusInfo>(WireRequest::VoiceCheckStatus)?,
+        ),
+    ])
+}
+
+/// `stream.safe_cut` and the other delay commands (protocol 1.152, ADR-0250).
+#[cfg(feature = "schema")]
+fn stream_delay_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
+    Ok(vec![
+        (
+            "stream.safe_cut".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamSafeCut)?,
+        ),
+        (
+            "stream.safe_return".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamSafeReturn)?,
+        ),
+        (
+            "stream.restore_delay".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamRestoreDelay)?,
+        ),
+        (
+            "stream.end_now".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamEndNow)?,
         ),
     ])
 }

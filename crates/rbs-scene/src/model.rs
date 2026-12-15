@@ -75,6 +75,11 @@ id_type!(
 
 mod bus;
 pub use bus::{Bus, LeftOut, MAIN_BUS_NAME, MAX_BUSES, MAX_DEVICE_SENDS, Sends};
+mod show_style;
+pub use show_style::{
+    DEFAULT_SHOW_FADE_MS, MAX_SHOW_MOTION_KIND_LEN, SHOW_MOTION_CUT, SHOW_MOTION_FADE,
+    SHOW_MOTION_KINDS, SHOW_MOTION_SLIDE, SHOW_MOTION_ZOOM, SHOW_ZOOM_FROM, ShowMotion, ShowStyle,
+};
 
 /// One setting value. Settings schemas come with the plugin SDK; until then values are
 /// stored as given and validated by the node type.
@@ -572,7 +577,7 @@ pub const MAX_GLIDE_MS: u32 = 5_000;
 
 /// How a slide maps unit time `0..=1` (ADR-0100). Fade-ins stay linear in the compositor.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum GlideEasing {
     /// Straight lerp.
     Linear,
@@ -700,7 +705,7 @@ impl TransitionKind {
 /// The edge a Swipe or Slide moves towards (ADR-0128 decision 1): the incoming scene
 /// comes in from the opposite edge.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum SwipeDirection {
     /// Towards the left edge (in from the right).
     #[default]
@@ -1937,6 +1942,9 @@ pub struct SceneItem {
     /// How long `item.show` draws this item while it is hidden, in milliseconds
     /// (ADR-0105). `None` means Show does nothing. When set, `1..=MAX_SHOW_FOR_MS`.
     pub show_for_ms: Option<u32>,
+    /// How the item appears and disappears for timed show and the eye (ADR-0252).
+    /// `None` cuts in and out.
+    pub show_style: Option<ShowStyle>,
     /// Locked items cannot be selected, moved, resized or cropped with the pointer on
     /// the picture panel (ADR-0059). Properties, the control API and undo still change
     /// them; flattening and binding ignore the flag.
@@ -1958,6 +1966,7 @@ impl SceneItem {
             content,
             visible: true,
             show_for_ms: None,
+            show_style: None,
             locked: false,
             layout,
             overrides: BTreeMap::new(),

@@ -59,6 +59,10 @@ pub fn choice_icon(id: &CommandId, checked: bool) -> Option<&'static str> {
             _ => "headphones",
         },
         "ui.mixer.orientation" => "layout",
+        "ui.scenes.view" => match id.param("view") {
+            Some("grid") => "grid",
+            _ => "menu",
+        },
         "ui.theme.select" => "palette",
         "ui.experience.select" => "sliders",
         "ui.density.select" => "layout",

@@ -195,6 +195,27 @@ export global Outputs {
     in property <bool> st-hold-sound-scene;
     // The Stream card's notice while a scene hold fell back ("" otherwise).
     in property <string> st-hold-note;
+    // Stream delay (ADR-0250): on, its length in seconds, about how many MB the queue
+    // holds, and whether the stream's encoding is constant quality (a delay then
+    // cannot be used). Cut to safe goes to 0 a scene or 1 a still picture; the safe
+    // scene among st-hold-scenes (-1: none yet).
+    in property <bool> st-delay-on;
+    in property <int> st-delay-secs: 10;
+    in property <int> st-delay-mb;
+    in property <bool> st-delay-quality;
+    in property <int> st-safe-target;
+    in property <int> st-safe-scene: -1;
+    // The main stream's delay now (0 none, 1 filling, 2 full, 3 safe, 4 undelayed,
+    // 5 rebuilding, 6 ending): the safe button follows it. Why the last Cut to safe
+    // used the still picture ("" otherwise).
+    in property <int> st-delay;
+    in property <string> st-delay-reason;
+    callback set-stream-delay(bool);
+    callback set-stream-delay-secs(float);
+    callback set-safe-target(int);
+    callback set-safe-scene(int);
+    // Cut to safe, Back to program or Restore delay, as st-delay offers.
+    callback safe-step();
     // The server is srt://: the latency field shows.
     in property <bool> st-srt;
     in property <[string]> st-latencies;

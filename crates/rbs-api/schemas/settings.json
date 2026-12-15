@@ -729,6 +729,21 @@
           ],
           "type": "object"
         },
+        "SafeCutTarget": {
+          "description": "What Cut to safe goes to (protocol 1.152, ADR-0250 decision 8).",
+          "oneOf": [
+            {
+              "const": "scene",
+              "description": "The safe scene, live: the program switches to it and the stream runs with no\ndelay until `stream.restore_delay`.",
+              "type": "string"
+            },
+            {
+              "const": "still",
+              "description": "A still picture (black, or the hold scene pinned as a still) and silence;\n`stream.safe_return` takes the stream back to the program.",
+              "type": "string"
+            }
+          ]
+        },
         "SeparateFilesSettings": {
           "additionalProperties": false,
           "description": "`settings.separate_files` (protocol 1.100): Settings › Recording › Separate files.\nRefused with `conflict` while a recording runs.",
@@ -949,8 +964,35 @@
               "description": "Reconnect when the connection drops.",
               "type": "boolean"
             },
+            "safe_cut_target": {
+              "$ref": "#/$defs/SafeCutTarget",
+              "default": "scene",
+              "description": "What Cut to safe goes to (protocol 1.152, decision 8); `scene` from older\nservers."
+            },
+            "safe_scene": {
+              "default": null,
+              "description": "The safe scene Cut to safe switches to with `safe_cut_target: \"scene\"`\n(protocol 1.152); `null` while none is chosen.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "srt_latency_ms": {
               "description": "SRT latency in ms; `null`: the transport's default (120 ms).",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "stream_delay": {
+              "default": null,
+              "description": "Stream delay in whole seconds, 1 to 120 (protocol 1.152, ADR-0250 decision\n2); `null`: off, and from older servers.",
               "format": "uint16",
               "maximum": 65535,
               "minimum": 0,
@@ -969,7 +1011,10 @@
             "auto_record",
             "hold_picture",
             "hold_scene",
-            "hold_sound"
+            "hold_sound",
+            "stream_delay",
+            "safe_cut_target",
+            "safe_scene"
           ],
           "type": "object"
         },
@@ -1988,6 +2033,21 @@
           ],
           "type": "object"
         },
+        "SafeCutTarget": {
+          "description": "What Cut to safe goes to (protocol 1.152, ADR-0250 decision 8).",
+          "oneOf": [
+            {
+              "const": "scene",
+              "description": "The safe scene, live: the program switches to it and the stream runs with no\ndelay until `stream.restore_delay`.",
+              "type": "string"
+            },
+            {
+              "const": "still",
+              "description": "A still picture (black, or the hold scene pinned as a still) and silence;\n`stream.safe_return` takes the stream back to the program.",
+              "type": "string"
+            }
+          ]
+        },
         "SeparateFilesSettings": {
           "additionalProperties": false,
           "description": "`settings.separate_files` (protocol 1.100): Settings › Recording › Separate files.\nRefused with `conflict` while a recording runs.",
@@ -2075,9 +2135,40 @@
               "description": "Reconnect when the connection drops.",
               "type": "boolean"
             },
+            "safe_cut_target": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SafeCutTarget"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What Cut to safe goes to (protocol 1.152); absent: unchanged."
+            },
+            "safe_scene": {
+              "description": "The safe scene (protocol 1.152): absent leaves it unchanged, `null` clears it.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "srt_latency_ms": {
               "default": null,
               "description": "SRT latency in ms (1 or more); `null`: the transport's default.",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "stream_delay": {
+              "description": "Stream delay in whole seconds, 1 to 120 (protocol 1.152): absent leaves it\nunchanged, `null` turns it off. A live stream keeps the delay it started with;\nthe next Go live uses the change.",
               "format": "uint16",
               "maximum": 65535,
               "minimum": 0,
@@ -2835,6 +2926,21 @@
           ],
           "type": "object"
         },
+        "SafeCutTarget": {
+          "description": "What Cut to safe goes to (protocol 1.152, ADR-0250 decision 8).",
+          "oneOf": [
+            {
+              "const": "scene",
+              "description": "The safe scene, live: the program switches to it and the stream runs with no\ndelay until `stream.restore_delay`.",
+              "type": "string"
+            },
+            {
+              "const": "still",
+              "description": "A still picture (black, or the hold scene pinned as a still) and silence;\n`stream.safe_return` takes the stream back to the program.",
+              "type": "string"
+            }
+          ]
+        },
         "SeparateFilesSettings": {
           "additionalProperties": false,
           "description": "`settings.separate_files` (protocol 1.100): Settings › Recording › Separate files.\nRefused with `conflict` while a recording runs.",
@@ -3055,8 +3161,35 @@
               "description": "Reconnect when the connection drops.",
               "type": "boolean"
             },
+            "safe_cut_target": {
+              "$ref": "#/$defs/SafeCutTarget",
+              "default": "scene",
+              "description": "What Cut to safe goes to (protocol 1.152, decision 8); `scene` from older\nservers."
+            },
+            "safe_scene": {
+              "default": null,
+              "description": "The safe scene Cut to safe switches to with `safe_cut_target: \"scene\"`\n(protocol 1.152); `null` while none is chosen.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "srt_latency_ms": {
               "description": "SRT latency in ms; `null`: the transport's default (120 ms).",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "stream_delay": {
+              "default": null,
+              "description": "Stream delay in whole seconds, 1 to 120 (protocol 1.152, ADR-0250 decision\n2); `null`: off, and from older servers.",
               "format": "uint16",
               "maximum": 65535,
               "minimum": 0,
@@ -3075,7 +3208,10 @@
             "auto_record",
             "hold_picture",
             "hold_scene",
-            "hold_sound"
+            "hold_sound",
+            "stream_delay",
+            "safe_cut_target",
+            "safe_scene"
           ],
           "type": "object"
         },

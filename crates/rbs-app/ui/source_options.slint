@@ -60,20 +60,17 @@ component OptionRow inherits HorizontalLayout {
     }
 }
 
-export component SourceOptions inherits Rectangle {
-    in property <SourceData> data;
-    // The most height the opened options take; they scroll past it.
+// A foldable options section under the Properties tabs: a title, a few words of what
+// is on while closed, and its rows (Source options, Timed show).
+component OptionsSection inherits Rectangle {
+    in property <string> key;
+    in property <string> title;
+    in property <string> summary;
+    in property <string> show-name;
+    in property <string> hide-name;
+    // The most height the opened section takes; it scrolls past it.
     in property <length> options-max;
-    property <bool> closed: Sections.closed("properties.options", Sections.rev);
-    property <bool> timed: data.picture && Experience.advanced;
-    property <bool> recording: data.picture && Experience.advanced;
-    property <bool> glide: data.picture && data.places > 1 && Experience.expert;
-    // What is on, in a few words, for the closed line.
-    property <string> s-scene: data.global ? @tr("Every scene") : "";
-    property <string> s-record: root.recording && data.record-separately ? @tr("Separate file") : "";
-    property <string> s-timed: root.timed && data.show-for-ms > 0 ? @tr("Timed {} ms", data.show-for-ms) : "";
-    property <string> s-first: root.s-scene + (root.s-scene != "" && root.s-record != "" ? " · " : "") + root.s-record;
-    property <string> summary: root.s-first + (root.s-first != "" && root.s-timed != "" ? " · " : "") + root.s-timed;
+    property <bool> closed: Sections.closed(root.key, Sections.rev);
     property <length> head-height: Tokens.size-control-lg;
     property <length> body-height: root.closed ? 0px : min(body.preferred-height, max(0px, root.options-max - root.head-height));
     preferred-height: root.head-height + root.body-height + Tokens.size-border;
@@ -93,7 +90,7 @@ export component SourceOptions inherits Rectangle {
                 padding-right: Tokens.size-panel-pad;
                 spacing: Tokens.space-2;
                 Text {
-                    text: @tr("Source options");
+                    text: root.title;
                     color: Theme.text-primary;
                     font-size: Tokens.type-body-size;
                     font-weight: Tokens.type-label-weight;
@@ -115,9 +112,9 @@ export component SourceOptions inherits Rectangle {
                     IconButton {
                         icon: root.closed ? IconName.chevron-up : IconName.chevron-down;
                         framed: true;
-                        name: root.closed ? @tr("Show source options") : @tr("Hide source options");
+                        name: root.closed ? root.show-name : root.hide-name;
                         accessible-expanded: !root.closed;
-                        clicked => { Sections.set-closed("properties.options", !root.closed); }
+                        clicked => { Sections.set-closed(root.key, !root.closed); }
                     }
                 }
             }
@@ -133,128 +130,246 @@ export component SourceOptions inherits Rectangle {
                 padding-bottom: Tokens.size-panel-pad;
                 alignment: start;
                 spacing: Tokens.size-field-gap;
-                // Global sources (ADR-0065): on, the source is shown and heard in every scene.
-                OptionRow {
-                    label: @tr("Show in every scene");
-                    summary: @tr("One copy, drawn above every scene");
-                    hint: data.global
-                        ? @tr("Turning this off moves it into this scene only, and off air until the next transition in studio mode.")
-                        : @tr("It then leaves the scenes that have it and is drawn above every scene.");
-                    Toggle {
-                        label: @tr("Show {} in every scene", data.name);
-                        checked: data.global;
-                        toggled(on) => { Sources.set-global(data.id, on); }
-                    }
-                }
-                // Separate files of a picture source (ADR-0086 step 3.5, ADR-0117).
-                if root.recording: OptionRow {
-                    label: @tr("Record separately");
-                    summary: @tr("Its own file in the recording's folder");
-                    hint: data.record-choice == 1
-                        ? @tr("Writes this source's picture as PNG images in the recording's folder, a new image each time it changes. Video writes a video file instead. Changes apply to the next recording.")
-                        : data.record-choice == 2
-                        ? @tr("Writes this file's picture as a video file, its sound as a WAV file, or both, in the recording's folder. Changes apply to the next recording.")
-                        : @tr("Writes this source's picture to its own video file in the recording's folder, without its filters. Up to 3 video files are written. Changes apply to the next recording.");
-                    help: Outputs.rec-state == 2 && data.record-separately ? @tr("Applies to the next recording.") : "";
-                    Toggle {
-                        label: @tr("Record {} separately", data.name);
-                        checked: data.record-separately;
-                        toggled(v) => { Sources.set-source-record-separately(data.id, v); }
-                    }
-                }
-                if root.recording && data.record-separately && data.record-choice == 1: Field {
-                    label: @tr("Recorded as");
-                    Select {
-                        label: @tr("Recorded form of {}", data.name);
-                        options: [@tr("Automatic (image)"), @tr("Image"), @tr("Video")];
-                        index: data.record-form;
-                        selected(i) => { Sources.set-source-record-form(data.id, i); }
-                    }
-                }
-                if root.recording && data.record-separately && data.record-choice == 2: Field {
-                    label: @tr("Recorded as");
-                    Select {
-                        label: @tr("Recorded feeds of {}", data.name);
-                        options: [@tr("Picture and sound"), @tr("Picture"), @tr("Sound")];
-                        index: data.record-form;
-                        selected(i) => { Sources.set-source-record-form(data.id, i); }
-                    }
-                }
-                // Timed show (ADR-0105): a duration, then Show now. Live, not undone.
-                if root.timed: OptionRow {
-                    label: @tr("Timed show");
-                    summary: data.cue-remaining-ms > 0 ? @tr("{} left on Program", Sources.cue-left-text(data.cue-remaining-ms)) : @tr("Shows for a set time, then hides");
-                    hint: @tr("Hide with the hourglass in Sources if you need to, or press Show now here. It appears for the duration and hides again without Undo. Leave Show duration at 0 and use the eye in Sources for a lasting show.");
-                }
-                if root.timed: Field {
-                    label: @tr("Show for");
-                    HorizontalLayout {
-                        spacing: Tokens.size-field-gap;
-                        NumberField {
-                            minimum: Sources.limit-min("show-for-ms");
-                            maximum: Sources.limit-max("show-for-ms");
-                            horizontal-stretch: 1;
-                            live: false;
-                            label: @tr("Show duration of {} in milliseconds", data.name);
-                            unit: @tr("ms");
-                            value: data.show-for-ms;
-                            edited(v) => { Sources.set-item-show-for(data.item-id, round(v)); }
-                        }
-                        IconButton {
-                            icon: IconName.eye;
-                            name: @tr("Show {} now", data.name);
-                            enabled: data.show-for-ms > 0 && !data.visible;
-                            clicked => { Sources.show-item(data.item-id); }
-                        }
-                        IconButton {
-                            icon: IconName.eraser;
-                            name: @tr("Clear the show duration of {}", data.name);
-                            enabled: data.show-for-ms > 0;
-                            clicked => { Sources.set-item-show-for(data.item-id, 0); }
-                        }
-                    }
-                }
-                // Custom glide (ADR-0100): only for a picture source with more than one place.
-                if root.glide: OptionRow {
-                    label: @tr("Custom glide");
-                    summary: @tr("Its own move time between scenes");
-                    Toggle {
-                        label: @tr("Custom glide for {}", data.name);
-                        checked: data.custom-glide;
-                        toggled(on) => {
-                            Sources.set-source-glide(
-                                data.id,
-                                on,
-                                on ? (data.custom-glide ? data.glide-duration : Studio.glide-duration) : 0,
-                                on ? (data.custom-glide ? data.glide-easing : Studio.glide-easing) : 0
-                            );
-                        }
-                    }
-                }
-                if root.glide && data.custom-glide: Field {
-                    label: @tr("Duration");
-                    NumberField {
-                        minimum: Sources.limit-min("duration-ms");
-                        maximum: Sources.limit-max("duration-ms");
-                        live: false;
-                        label: @tr("Glide duration of {} in milliseconds", data.name);
-                        unit: @tr("ms");
-                        value: data.glide-duration;
-                        edited(v) => {
-                            Sources.set-source-glide(data.id, true, round(v), data.glide-easing);
-                        }
-                    }
-                }
-                if root.glide && data.custom-glide: Field {
-                    label: @tr("Easing");
-                    SegmentedControl {
-                        label: @tr("Glide easing of {}", data.name);
-                        options: Studio.easing-options;
-                        index: data.glide-easing;
-                        selected(i) => { Sources.set-source-glide(data.id, true, data.glide-duration, i); }
-                    }
-                }
+                @children
             }
         }
     }
+}
+
+export component SourceOptions inherits OptionsSection {
+    in property <SourceData> data;
+    property <bool> recording: data.picture && Experience.advanced;
+    property <bool> glide: data.picture && data.places > 1 && Experience.expert;
+    // What is on, in a few words, for the closed line.
+    property <string> s-scene: data.global ? @tr("Every scene") : "";
+    property <string> s-record: root.recording && data.record-separately ? @tr("Separate file") : "";
+    key: "properties.options";
+    title: @tr("Source options");
+    summary: root.s-scene + (root.s-scene != "" && root.s-record != "" ? " · " : "") + root.s-record;
+    show-name: @tr("Show source options");
+    hide-name: @tr("Hide source options");
+        // Global sources (ADR-0065): on, the source is shown and heard in every scene.
+        OptionRow {
+            label: @tr("Show in every scene");
+            summary: @tr("One copy, drawn above every scene");
+            hint: data.global
+                ? @tr("Turning this off moves it into this scene only, and off air until the next transition in studio mode.")
+                : @tr("It then leaves the scenes that have it and is drawn above every scene.");
+            Toggle {
+                label: @tr("Show {} in every scene", data.name);
+                checked: data.global;
+                toggled(on) => { Sources.set-global(data.id, on); }
+            }
+        }
+        // Separate files of a picture source (ADR-0086 step 3.5, ADR-0117).
+        if root.recording: OptionRow {
+            label: @tr("Record separately");
+            summary: @tr("Its own file in the recording's folder");
+            hint: data.record-choice == 1
+                ? @tr("Writes this source's picture as PNG images in the recording's folder, a new image each time it changes. Video writes a video file instead. Changes apply to the next recording.")
+                : data.record-choice == 2
+                ? @tr("Writes this file's picture as a video file, its sound as a WAV file, or both, in the recording's folder. Changes apply to the next recording.")
+                : @tr("Writes this source's picture to its own video file in the recording's folder, without its filters. Up to 3 video files are written. Changes apply to the next recording.");
+            help: Outputs.rec-state == 2 && data.record-separately ? @tr("Applies to the next recording.") : "";
+            Toggle {
+                label: @tr("Record {} separately", data.name);
+                checked: data.record-separately;
+                toggled(v) => { Sources.set-source-record-separately(data.id, v); }
+            }
+        }
+        if root.recording && data.record-separately && data.record-choice == 1: Field {
+            label: @tr("Recorded as");
+            Select {
+                label: @tr("Recorded form of {}", data.name);
+                options: [@tr("Automatic (image)"), @tr("Image"), @tr("Video")];
+                index: data.record-form;
+                selected(i) => { Sources.set-source-record-form(data.id, i); }
+            }
+        }
+        if root.recording && data.record-separately && data.record-choice == 2: Field {
+            label: @tr("Recorded as");
+            Select {
+                label: @tr("Recorded feeds of {}", data.name);
+                options: [@tr("Picture and sound"), @tr("Picture"), @tr("Sound")];
+                index: data.record-form;
+                selected(i) => { Sources.set-source-record-form(data.id, i); }
+            }
+        }
+        // Custom glide (ADR-0100): only for a picture source with more than one place.
+        if root.glide: OptionRow {
+            label: @tr("Custom glide");
+            summary: @tr("Its own move time between scenes");
+            Toggle {
+                label: @tr("Custom glide for {}", data.name);
+                checked: data.custom-glide;
+                toggled(on) => {
+                    Sources.set-source-glide(
+                        data.id,
+                        on,
+                        on ? (data.custom-glide ? data.glide-duration : Studio.glide-duration) : 0,
+                        on ? (data.custom-glide ? data.glide-easing : Studio.glide-easing) : 0
+                    );
+                }
+            }
+        }
+        if root.glide && data.custom-glide: Field {
+            label: @tr("Duration");
+            NumberField {
+                minimum: Sources.limit-min("duration-ms");
+                maximum: Sources.limit-max("duration-ms");
+                live: false;
+                label: @tr("Glide duration of {} in milliseconds", data.name);
+                unit: @tr("ms");
+                value: data.glide-duration;
+                edited(v) => {
+                    Sources.set-source-glide(data.id, true, round(v), data.glide-easing);
+                }
+            }
+        }
+        if root.glide && data.custom-glide: Field {
+            label: @tr("Easing");
+            SegmentedControl {
+                label: @tr("Glide easing of {}", data.name);
+                options: Studio.easing-options;
+                index: data.glide-easing;
+                selected(i) => { Sources.set-source-glide(data.id, true, data.glide-duration, i); }
+            }
+        }
+}
+
+// Timed show (ADR-0105) and its Appear and Disappear (ADR-0252), a section of its own
+// (owner, 2026-12-15). Shown for a picture source in the Advanced experience.
+export component TimedShowOptions inherits OptionsSection {
+    in property <SourceData> data;
+    // Appear and Disappear (ADR-0252): one motion changed, the other kept.
+    function set-appear(kind: int, ms: int, dir: int, ease: int) {
+        Sources.set-item-show-style(data.item-id, kind, ms, dir, ease, data.show-out-kind, data.show-out-ms, data.show-out-dir, data.show-out-ease);
+    }
+    function set-disappear(kind: int, ms: int, dir: int, ease: int) {
+        Sources.set-item-show-style(data.item-id, data.show-in-kind, data.show-in-ms, data.show-in-dir, data.show-in-ease, kind, ms, dir, ease);
+    }
+    key: "properties.timed-show";
+    title: @tr("Timed show");
+    summary: data.show-for-ms > 0 ? @tr("Timed {} ms", data.show-for-ms) : "";
+    show-name: @tr("Show timed show");
+    hide-name: @tr("Hide timed show");
+
+        // Timed show (ADR-0105): a duration, then Show now. Live, not undone.
+        OptionRow {
+            label: data.cue-remaining-ms > 0 ? @tr("{} left on Program", Sources.cue-left-text(data.cue-remaining-ms)) : @tr("Shows for a set time, then hides");
+            hint: @tr("Hide with the hourglass in Sources if you need to, or press Show now here. It appears for the duration and hides again without Undo. Leave Show duration at 0 and use the eye in Sources for a lasting show. Appear and Disappear also play when the eye is turned on or off; pressing Show again while it shows makes it disappear now.");
+        }
+        Field {
+            label: @tr("Show for");
+            HorizontalLayout {
+                spacing: Tokens.size-field-gap;
+                NumberField {
+                    minimum: Sources.limit-min("show-for-ms");
+                    maximum: Sources.limit-max("show-for-ms");
+                    horizontal-stretch: 1;
+                    live: false;
+                    label: @tr("Show duration of {} in milliseconds", data.name);
+                    unit: @tr("ms");
+                    value: data.show-for-ms;
+                    edited(v) => { Sources.set-item-show-for(data.item-id, round(v)); }
+                }
+                IconButton {
+                    icon: IconName.eye;
+                    name: @tr("Show {} now", data.name);
+                    enabled: data.show-for-ms > 0 && !data.visible;
+                    clicked => { Sources.show-item(data.item-id); }
+                }
+                IconButton {
+                    icon: IconName.eraser;
+                    name: @tr("Clear the show duration of {}", data.name);
+                    enabled: data.show-for-ms > 0;
+                    clicked => { Sources.set-item-show-for(data.item-id, 0); }
+                }
+            }
+        }
+        // Appear and Disappear (ADR-0252): how Show and the eye bring the item in and out.
+        Field {
+            label: @tr("Appear");
+            HorizontalLayout {
+                spacing: Tokens.size-field-gap;
+                Select {
+                    horizontal-stretch: 1;
+                    label: @tr("How {} appears", data.name);
+                    options: Studio.show-motion-options;
+                    index: data.show-in-kind;
+                    selected(i) => { root.set-appear(i, data.show-in-ms, data.show-in-dir, data.show-in-ease); }
+                }
+                NumberField {
+                    horizontal-stretch: 1;
+                    minimum: Sources.limit-min("duration-ms");
+                    maximum: Sources.limit-max("duration-ms");
+                    live: false;
+                    enabled: data.show-in-kind > 0;
+                    label: @tr("Appear duration of {} in milliseconds", data.name);
+                    unit: @tr("ms");
+                    value: data.show-in-ms;
+                    edited(v) => { root.set-appear(data.show-in-kind, round(v), data.show-in-dir, data.show-in-ease); }
+                }
+            }
+        }
+        if data.show-in-kind == Studio.show-motion-slide: Field {
+            label: @tr("Moves towards");
+            SegmentedControl {
+                label: @tr("Direction {} moves in", data.name);
+                options: Studio.swipe-direction-options;
+                index: data.show-in-dir;
+                selected(i) => { root.set-appear(data.show-in-kind, data.show-in-ms, i, data.show-in-ease); }
+            }
+        }
+        if Experience.expert && data.show-in-kind > 0: Field {
+            label: @tr("Appear easing");
+            SegmentedControl {
+                label: @tr("Appear easing of {}", data.name);
+                options: Studio.easing-options;
+                index: data.show-in-ease;
+                selected(i) => { root.set-appear(data.show-in-kind, data.show-in-ms, data.show-in-dir, i); }
+            }
+        }
+        Field {
+            label: @tr("Disappear");
+            HorizontalLayout {
+                spacing: Tokens.size-field-gap;
+                Select {
+                    horizontal-stretch: 1;
+                    label: @tr("How {} disappears", data.name);
+                    options: Studio.show-motion-options;
+                    index: data.show-out-kind;
+                    selected(i) => { root.set-disappear(i, data.show-out-ms, data.show-out-dir, data.show-out-ease); }
+                }
+                NumberField {
+                    horizontal-stretch: 1;
+                    minimum: Sources.limit-min("duration-ms");
+                    maximum: Sources.limit-max("duration-ms");
+                    live: false;
+                    enabled: data.show-out-kind > 0;
+                    label: @tr("Disappear duration of {} in milliseconds", data.name);
+                    unit: @tr("ms");
+                    value: data.show-out-ms;
+                    edited(v) => { root.set-disappear(data.show-out-kind, round(v), data.show-out-dir, data.show-out-ease); }
+                }
+            }
+        }
+        if data.show-out-kind == Studio.show-motion-slide: Field {
+            label: @tr("Leaves towards");
+            SegmentedControl {
+                label: @tr("Direction {} leaves in", data.name);
+                options: Studio.swipe-direction-options;
+                index: data.show-out-dir;
+                selected(i) => { root.set-disappear(data.show-out-kind, data.show-out-ms, i, data.show-out-ease); }
+            }
+        }
+        if Experience.expert && data.show-out-kind > 0: Field {
+            label: @tr("Disappear easing");
+            SegmentedControl {
+                label: @tr("Disappear easing of {}", data.name);
+                options: Studio.easing-options;
+                index: data.show-out-ease;
+                selected(i) => { root.set-disappear(data.show-out-kind, data.show-out-ms, data.show-out-dir, i); }
+            }
+        }
 }

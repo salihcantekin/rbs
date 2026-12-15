@@ -1549,6 +1549,59 @@
             }
           ]
         },
+        "ShowMotion": {
+          "additionalProperties": false,
+          "description": "One motion (protocol 1.151, ADR-0252 decision 1).",
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/SwipeDirection",
+              "default": "left",
+              "description": "For `\"slide\"`: an enter moves towards this edge from beyond the opposite one,\nan exit leaves past it (default `left`). Other kinds ignore it."
+            },
+            "duration_ms": {
+              "description": "Milliseconds in `0..=5000`; `0` cuts.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "easing": {
+              "$ref": "#/$defs/GlideEasing",
+              "default": "ease-in-out",
+              "description": "How it maps unit time (default `ease-in-out`)."
+            },
+            "kind": {
+              "description": "The motion's type id: `\"cut\"`, `\"fade\"`, `\"slide\"` or `\"zoom\"`. Another id is\nstored as given and drawn as a cut by a server that does not know it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "duration_ms",
+            "easing",
+            "direction"
+          ],
+          "type": "object"
+        },
+        "ShowStyle": {
+          "additionalProperties": false,
+          "description": "An item's Appear and Disappear (protocol 1.151, ADR-0252).",
+          "properties": {
+            "enter": {
+              "$ref": "#/$defs/ShowMotion",
+              "description": "Played when the item starts to be drawn: Show, or the eye turned on."
+            },
+            "exit": {
+              "$ref": "#/$defs/ShowMotion",
+              "description": "Played when it stops: the end of a timed show, a second Show, or the eye\nturned off."
+            }
+          },
+          "required": [
+            "enter",
+            "exit"
+          ],
+          "type": "object"
+        },
         "SourceFault": {
           "description": "Why a source cannot deliver (protocol 1.20, ADR-0077). A client treats a value it does\nnot know as `other`.",
           "oneOf": [
@@ -1763,6 +1816,17 @@
                 "$ref": "#/$defs/SendLevel"
               },
               "type": "array"
+            },
+            "show_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ShowStyle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How the item appears and disappears (protocol 1.151, ADR-0252); absent when it\ncuts."
             },
             "status": {
               "$ref": "#/$defs/SourceStatus",
@@ -2058,6 +2122,31 @@
             "color"
           ],
           "type": "object"
+        },
+        "SwipeDirection": {
+          "description": "Which way a Swipe or Slide moves (protocol 1.81, ADR-0128).",
+          "oneOf": [
+            {
+              "const": "left",
+              "description": "Towards the left edge.",
+              "type": "string"
+            },
+            {
+              "const": "right",
+              "description": "Towards the right edge.",
+              "type": "string"
+            },
+            {
+              "const": "up",
+              "description": "Towards the top edge.",
+              "type": "string"
+            },
+            {
+              "const": "down",
+              "description": "Towards the bottom edge.",
+              "type": "string"
+            }
+          ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",

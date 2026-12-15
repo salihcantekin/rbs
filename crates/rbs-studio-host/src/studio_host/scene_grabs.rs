@@ -1,0 +1,318 @@
+//! Remembered pictures for the Scenes grid (ADR-0251 decision 6): one picture of the
+//! program each time a scene is shown, and again once a burst of edits settles, sent
+//! raw to the window, which shrinks and keeps it (the host keeps nothing).
+//!
+//! Nothing happens while no Grid view is open (the window's `grid` on
+//! [`Command::SetPictures`](super::Command::SetPictures)), and a grab is never the only
+//! reader of the program picture: while the pictures rest (ADR-0223) no grab is added,
+//! and a pending one is dropped, so a hidden window never wakes a compositor or a
+//! source for a thumbnail. The grab is the screenshot's (`add_program_grab`): added
+//! once the transition has ended and every capture source of the scene has delivered a
+//! frame, bounded by [`SHOW_GRAB_WAIT`] on the host's injected clock, and removed when
+//! its frame is taken.
+//!
+//! Not yet built: the preview-scene grab in studio mode (`add_preview_grab`); in studio
+//! mode a scene's picture is taken when it reaches the program.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use rbs_core::time::Timestamp;
+use rbs_record::{GrabSlot, PictureId};
+use rbs_scene::model::{ItemContent, SceneId, SourceId};
+
+use super::{Host, Update};
+
+/// How long a shown scene's grab waits for its capture sources' first frames before it
+/// takes what is there.
+pub const SHOW_GRAB_WAIT: Duration = Duration::from_secs(3);
+
+/// How long after the last edit of the shown scene its picture is taken again, so a box
+/// drag gives one grab (re-armed by each edit, as `PICTURE_REST_AFTER` is).
+pub const EDIT_GRAB_SETTLE: Duration = Duration::from_millis(600);
+
+/// How often the control thread looks again while a grab waits; the grab node also
+/// wakes it when its frame is there.
+const GRAB_POLL: Duration = Duration::from_millis(100);
+
+/// The grab in flight.
+struct Pending {
+    scene: SceneId,
+    picture: PictureId,
+    slot: Arc<GrabSlot>,
+    until: Timestamp,
+}
+
+/// A scene whose picture is wanted: from `from` on, given up at `until`; `shown` for
+/// the first picture after it was shown (an edit then does not move it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Want {
+    scene: SceneId,
+    from: Timestamp,
+    until: Timestamp,
+    shown: bool,
+}
+
+/// The host's side of the remembered pictures: empty while no Grid view is open.
+#[derive(Default)]
+pub(super) struct SceneGrabs {
+    /// A Grid view is open in a window that shows it.
+    grid: bool,
+    /// The program scene and the collection generation the last round saw; `None`
+    /// after the Grid opened, so the scene on air gets its picture at once.
+    seen: Option<(SceneId, u64)>,
+    want: Option<Want>,
+    pending: Option<Pending>,
+    /// A grab left in the studio that could not be removed yet; removed on a later round.
+    leftover: Option<PictureId>,
+}
+
+impl Host {
+    /// The window's Grid view opened or closed (ADR-0251 decision 6). Never counts
+    /// toward the main or vertical pictures.
+    pub(super) fn set_scene_grid(&mut self, open: bool) {
+        if open == self.scene_grabs.grid {
+            return;
+        }
+        self.scene_grabs.grid = open;
+        self.scene_grabs.seen = None;
+        self.scene_grabs.want = None;
+        if !open {
+            self.drop_scene_grab();
+        }
+    }
+
+    /// After a studio restart: the grab belonged to the old studio and is gone; the
+    /// window drops its pictures (they may be of another canvas size).
+    pub(super) fn restart_scene_grabs(&mut self) {
+        self.scene_grabs.pending = None;
+        self.scene_grabs.leftover = None;
+        self.scene_grabs.want = None;
+        self.scene_grabs.seen = None;
+    }
+
+    /// One look at the remembered pictures: notices a shown or edited scene, adds the
+    /// grab when the scene is ready, and sends a taken frame to the window. Returns when
+    /// to look again; `None` while there is nothing to do (no timer, ADR-0013).
+    pub(super) fn drive_scene_grabs(
+        &mut self,
+        now: Timestamp,
+        notify: &dyn Fn(Update),
+    ) -> Option<Duration> {
+        if let Some(picture) = self.scene_grabs.leftover.take() {
+            self.remove_scene_grab(picture);
+        }
+        // Never the only reader: no Grid, a resting picture or a held program (its
+        // picture is of another collection) takes nothing.
+        if !self.scene_grabs.grid || !self.studio.picture_awake() || self.program.held.is_some() {
+            self.drop_scene_grab();
+            self.scene_grabs.want = None;
+            self.scene_grabs.seen = None;
+            return self.scene_grabs.leftover.map(|_| GRAB_POLL);
+        }
+        let program = self
+            .collection
+            .canvas(self.canvas)
+            .and_then(|c| c.program)?;
+        let generation = self.collection.generation();
+        self.scene_grabs.want = next_want(
+            self.scene_grabs.seen,
+            self.scene_grabs.want,
+            (program, generation),
+            now,
+        );
+        self.scene_grabs.seen = Some((program, generation));
+        if let Some(left) = self.take_scene_grab(notify) {
+            return Some(left);
+        }
+        let want = self.scene_grabs.want?;
+        if want.scene != program {
+            self.scene_grabs.want = None;
+            return None;
+        }
+        if now < want.from {
+            return Some(want.from.saturating_since(now));
+        }
+        let ready = !self.studio.transition_running(self.canvas)
+            && self.studio.sources_delivered(&self.scene_sources(program));
+        if !ready && now < want.until {
+            return Some(GRAB_POLL);
+        }
+        self.scene_grabs.want = None;
+        self.add_scene_grab(program, now);
+        self.scene_grabs.pending.as_ref().map(|_| GRAB_POLL)
+    }
+
+    /// The pending grab's frame to the window when it is there; gives up a failed or
+    /// late one. `Some` while it still waits.
+    fn take_scene_grab(&mut self, notify: &dyn Fn(Update)) -> Option<Duration> {
+        let pending = self.scene_grabs.pending.as_ref()?;
+        let (scene, picture, until) = (pending.scene, pending.picture, pending.until);
+        if let Some(frame) = pending.slot.take() {
+            self.scene_grabs.pending = None;
+            self.remove_scene_grab(picture);
+            notify(Update::ScenePicture {
+                scene,
+                frame: Arc::new(frame),
+            });
+            return None;
+        }
+        let gone = pending.slot.failed()
+            || self.studio.picture_failure(picture).is_some()
+            || !self.studio.pictures().contains(&picture);
+        if !gone && self.clock.now() < until {
+            return Some(GRAB_POLL);
+        }
+        self.scene_grabs.pending = None;
+        self.remove_scene_grab(picture);
+        rbs_core::debug!(rbs_core::log::Area::Studio, "a scene picture was not taken");
+        None
+    }
+
+    fn add_scene_grab(&mut self, scene: SceneId, now: Timestamp) {
+        let Ok(col) = self.auxiliary_run_collection() else {
+            return;
+        };
+        let running = col.as_ref().unwrap_or(&self.collection);
+        let added = self
+            .studio
+            .add_program_grab(running, &self.adapters.sources);
+        self.waiting = self.studio.waiting();
+        match added {
+            Ok((picture, slot)) => {
+                self.scene_grabs.pending = Some(Pending {
+                    scene,
+                    picture,
+                    slot,
+                    until: now + SHOW_GRAB_WAIT,
+                });
+            }
+            Err(e) => {
+                rbs_core::debug!(rbs_core::log::Area::Studio, "no scene picture: {e}");
+            }
+        }
+    }
+
+    /// Drops the grab in flight (the Grid closed or the pictures rest).
+    fn drop_scene_grab(&mut self) {
+        if let Some(p) = self.scene_grabs.pending.take() {
+            self.remove_scene_grab(p.picture);
+        }
+    }
+
+    /// Removes a grab from the studio; keeps it for a later round when the collection is
+    /// not ready.
+    fn remove_scene_grab(&mut self, picture: PictureId) {
+        let Ok(col) = self.auxiliary_run_collection() else {
+            self.scene_grabs.leftover = Some(picture);
+            return;
+        };
+        let running = col.as_ref().unwrap_or(&self.collection);
+        let _ = self
+            .studio
+            .remove_picture(running, &self.adapters.sources, picture);
+        self.waiting = self.studio.waiting();
+    }
+
+    /// The sources a scene places, for the first-frame wait.
+    fn scene_sources(&self, scene: SceneId) -> Vec<SourceId> {
+        self.collection
+            .scene(scene)
+            .map(|s| {
+                s.items
+                    .iter()
+                    .filter(|i| i.visible)
+                    .filter_map(|i| match i.content {
+                        ItemContent::Source(id) => Some(id),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// What is wanted after a round that sees `now_seen` (program scene, generation): a
+/// newly shown scene at once, an edit of the shown one [`EDIT_GRAB_SETTLE`] after the
+/// last edit (re-armed by each), else what was wanted.
+fn next_want(
+    seen: Option<(SceneId, u64)>,
+    want: Option<Want>,
+    now_seen: (SceneId, u64),
+    now: Timestamp,
+) -> Option<Want> {
+    let (scene, generation) = now_seen;
+    let shown = Want {
+        scene,
+        from: now,
+        until: now + SHOW_GRAB_WAIT,
+        shown: true,
+    };
+    match seen {
+        None => Some(shown),
+        Some((s, _)) if s != scene => Some(shown),
+        // An edit while the shown scene still waits for its first picture keeps that
+        // wait; otherwise the settle starts again.
+        Some((_, g)) if g != generation => match want {
+            Some(w) if w.shown && w.scene == scene => Some(w),
+            _ => {
+                let from = now + EDIT_GRAB_SETTLE;
+                Some(Want {
+                    scene,
+                    from,
+                    until: from + SHOW_GRAB_WAIT,
+                    shown: false,
+                })
+            }
+        },
+        Some(_) => want,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(ms: u64) -> Timestamp {
+        Timestamp::from_nanos(ms * 1_000_000)
+    }
+
+    fn scene(n: u32) -> SceneId {
+        SceneId::from_raw(n)
+    }
+
+    #[test]
+    fn a_newly_shown_scene_is_wanted_at_once() {
+        let w = next_want(Some((scene(1), 5)), None, (scene(2), 6), at(1000)).unwrap();
+        assert_eq!(w.scene, scene(2));
+        assert_eq!(w.from, at(1000));
+        assert_eq!(w.until, at(1000) + SHOW_GRAB_WAIT);
+        // The first round after the Grid opened: the scene on air.
+        let first = next_want(None, None, (scene(1), 5), at(10)).unwrap();
+        assert_eq!(first.from, at(10));
+    }
+
+    #[test]
+    fn edits_rearm_one_grab_after_the_last_edit() {
+        let w1 = next_want(Some((scene(1), 5)), None, (scene(1), 6), at(1000)).unwrap();
+        assert_eq!(w1.from, at(1000) + EDIT_GRAB_SETTLE);
+        // A second edit 100 ms later moves the grab, so a drag gives one.
+        let w2 = next_want(Some((scene(1), 6)), Some(w1), (scene(1), 7), at(1100)).unwrap();
+        assert_eq!(w2.from, at(1100) + EDIT_GRAB_SETTLE);
+        // No edit: what was wanted stays.
+        let w3 = next_want(Some((scene(1), 7)), Some(w2), (scene(1), 7), at(1200));
+        assert_eq!(w3, Some(w2));
+        // Nothing wanted and nothing changed: nothing.
+        assert_eq!(
+            next_want(Some((scene(1), 7)), None, (scene(1), 7), at(1300)),
+            None
+        );
+    }
+
+    #[test]
+    fn an_edit_during_the_first_wait_keeps_the_show_grab() {
+        let shown = next_want(Some((scene(1), 5)), None, (scene(2), 6), at(1000)).unwrap();
+        let after = next_want(Some((scene(2), 6)), Some(shown), (scene(2), 7), at(1050)).unwrap();
+        assert_eq!(after, shown);
+    }
+}

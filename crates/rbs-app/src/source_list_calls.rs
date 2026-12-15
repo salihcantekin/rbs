@@ -36,6 +36,10 @@ pub(crate) fn range_of(key: &str) -> Option<(f32, f32)> {
         Some(("settings", "loudness_limit")) => {
             Some(rbs_studio_host::loudness_settings::LIMIT_RANGE)
         }
+        Some(("settings", "stream_delay_s")) => Some((
+            1.0,
+            f32::from(rbs_studio_host::stream_profile::MAX_STREAM_DELAY_S),
+        )),
         Some(("settings", "marker_lead_s")) => Some((
             0.0,
             rbs_studio_host::record_profile::MAX_MARKER_LEAD_MS as f32 / 1000.0,

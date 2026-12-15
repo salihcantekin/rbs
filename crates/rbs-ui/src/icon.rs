@@ -429,6 +429,12 @@ pub const ICONS: &[Icon] = &[
         "filter-active",
         "M 2.67 3.33 L 13.33 3.33 L 9.33 8.2 L 9.33 12.67 L 6.67 14 L 6.67 8.2 Z",
     ),
+    // Tabler's shield, scaled to the 16 box by hand: Cut to safe, Back to program and
+    // Restore delay of a delayed stream (ADR-0250).
+    line(
+        "shield",
+        "M 8 2 a 8 8 0 0 0 5.67 2 a 8 8 0 0 1 -5.67 10 a 8 8 0 0 1 -5.67 -10 a 8 8 0 0 0 5.67 -2 Z",
+    ),
 ];
 
 /// The icon named `name`, if the set has it.

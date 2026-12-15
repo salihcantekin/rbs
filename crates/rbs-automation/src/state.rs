@@ -1,7 +1,7 @@
 //! The engine's copy of the studio's state, rebuilt from control API state events
 //! (ADR-0200 decision 4): conditions read it, never a query.
 
-use rbs_api::types::{OutputCanvas, RecordState, StreamState, TransitionPhase};
+use rbs_api::types::{DelayState, OutputCanvas, RecordState, StreamState, TransitionPhase};
 use rbs_api::{Event, EventPayload};
 use rbs_core::time::Timestamp;
 
@@ -20,6 +20,9 @@ pub struct StudioCopy {
     pub streaming: bool,
     /// A recording runs on the main canvas.
     pub recording: bool,
+    /// The main canvas's stream was cut to its live safe scene and runs with no delay
+    /// (ADR-0250 decision 8, `delay_state: "undelayed"`).
+    pub undelayed: bool,
     /// Whether the scene list has been seen, so missing scenes can be told apart from
     /// an unknown list.
     pub known: bool,
@@ -72,6 +75,13 @@ impl StudioCopy {
             }
             EventPayload::StreamState(state) => {
                 let live = matches!(state, StreamState::Live { .. });
+                self.undelayed = matches!(
+                    state,
+                    StreamState::Live {
+                        delay_state: Some(DelayState::Undelayed),
+                        ..
+                    }
+                );
                 flip(
                     &mut self.streaming,
                     live,

@@ -144,6 +144,10 @@ A document older than 35 that carries either key is refused.
 
 A canvas may carry `left_out`, a list of `{source, sends}` (`sends`: the device send numbers, 1 or 2, the source is left out of). It sits beside the canvas's bus sends; an absent entry means the source is in every send, and deleting a source removes its entry. A document writes format 36 only while some source is left out, so one without keeps format 35 or lower; a document older than 36 that carries `left_out` is refused (an older build never overwrites such a file). Fixture `crates/rbs-user-data/tests/fixtures/documents/scene-collection/f36-show.toml`.
 
+### Scene format 37: an item's show style (ADR-0252)
+
+An item may carry `show_style = { enter = {...}, exit = {...} }`, how it appears and disappears for timed show and the eye. Each motion has `kind` (a type id: `cut`, `fade`, `slide` or `zoom`; another id is kept as written and drawn as a cut), `duration_ms` (0 to 5000, default 0), `easing` (`linear` or `ease-in-out`, default and omitted `ease-in-out`) and `direction` (`left`, `right`, `up` or `down`, default and omitted `left`; read only by `slide`). An unknown direction refuses the file. Absent means cut in and out. A document writes format 37 only while some item has a show style, so one without keeps format 36 or lower; a document older than 37 that carries `show_style` is refused (an older build never overwrites such a file). Fixture `crates/rbs-user-data/tests/fixtures/documents/scene-collection/f37-show.toml`.
+
 ### View state (`kind = "view-state"`, format 1, ADR-0195)
 
 The Scenes and Sources list filters of one scene collection, in `view-state/<collection-id>.toml`, outside the collection so that sharing a collection never carries them. Keys: `show_inactive_scenes` (default true), `show_hidden_sources` (default true) and `hidden_source_categories` (category ids, lowercase `[a-z_]`, at most 32 bytes each and 64 entries). The file is at most 16 KiB. A missing or damaged file gives the defaults. Deleting the collection deletes it.

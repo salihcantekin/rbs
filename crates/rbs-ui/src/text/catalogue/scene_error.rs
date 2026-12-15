@@ -59,6 +59,8 @@ messages! {
     scene_error_invalid_linger = "scene-error.invalid-linger": "Linger must be from 0 to {max} s.", max: Int;
     #[doc = "Show duration must be from 1 to {max} ms."]
     scene_error_invalid_show_for = "scene-error.invalid-show-for": "Show duration must be from 1 to {max} ms.", max: Int;
+    #[doc = "Appear and Disappear must last from 0 to {max} ms, and a source in a scrolling group cannot slide or zoom."]
+    scene_error_invalid_show_style = "scene-error.invalid-show-style": "Appear and Disappear must last from 0 to {max} ms, and a source in a scrolling group cannot slide or zoom.", max: Int;
     #[doc = "Transition duration must be from 0 to {max} ms."]
     scene_error_invalid_transition = "scene-error.invalid-transition": "Transition duration must be from 0 to {max} ms.", max: Int;
     #[doc = "No other scene is active."]

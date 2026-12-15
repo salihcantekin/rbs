@@ -282,6 +282,18 @@ pub enum HoldPicture {
     /// The canvas the export's `hold` input brings (a scene of the collection, phase
     /// 2b); the frozen picture until one arrives. Which scene is the studio's choice.
     Scene,
+    /// A safe cut's still (ADR-0250 decision 8): black from the hold's first tick. No
+    /// program frame is sent or pinned, not even the newest readback.
+    SafeBlack,
+    /// A safe cut's scene held as a still (ADR-0250 decision 8): black until the first
+    /// canvas on the export's `hold` input is read back, then that frame, pinned and
+    /// repeated. Never the frozen program frame; the studio falls back to `SafeBlack`.
+    SafeScene,
+    /// Restore delay's still (ADR-0250 decision 9): the program's newest frame pinned
+    /// and repeated, as [`HoldPicture::Freeze`] sends it. Used only while the program
+    /// is the live safe scene, so the pinned frame is safe; it owns the chain like the
+    /// other safe pictures.
+    SafeFreeze,
 }
 
 impl HoldPicture {
@@ -290,7 +302,22 @@ impl HoldPicture {
             Self::Freeze => 1,
             Self::Black => 2,
             Self::Scene => 3,
+            Self::SafeBlack => 4,
+            Self::SafeScene => 5,
+            Self::SafeFreeze => 6,
         }
+    }
+
+    /// Whether this is a safe cut's picture, which owns the chain's hold switch
+    /// (ADR-0250 decision 10).
+    pub const fn is_safe(self) -> bool {
+        matches!(self, Self::SafeBlack | Self::SafeScene | Self::SafeFreeze)
+    }
+
+    /// Whether this picture never sends a program frame, not even the newest readback
+    /// (ADR-0250 decision 8): the safe cut's black and scene stills.
+    pub const fn drops_program(self) -> bool {
+        matches!(self, Self::SafeBlack | Self::SafeScene)
     }
 
     const fn of(code: u8) -> Option<Self> {
@@ -298,6 +325,9 @@ impl HoldPicture {
             1 => Some(Self::Freeze),
             2 => Some(Self::Black),
             3 => Some(Self::Scene),
+            4 => Some(Self::SafeBlack),
+            5 => Some(Self::SafeScene),
+            6 => Some(Self::SafeFreeze),
             _ => None,
         }
     }

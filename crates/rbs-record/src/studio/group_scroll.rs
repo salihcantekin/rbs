@@ -396,6 +396,7 @@ pub(super) fn with_spans(
         return LayerList {
             layers,
             spans: Vec::new(),
+            generation: 0,
         };
     }
     let marks: Vec<Option<&GroupMark>> = resolve(bound, plan)
@@ -405,6 +406,7 @@ pub(super) fn with_spans(
     let mut out = LayerList {
         layers: Vec::with_capacity(layers.len()),
         spans: Vec::new(),
+        generation: 0,
     };
     // A layer without a run is left out by `node_layers`; then no member is drawn.
     let aligned = marks.len() == layers.len();

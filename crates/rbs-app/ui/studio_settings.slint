@@ -1165,6 +1165,79 @@ export component StreamSettings inherits Rectangle {
                     }
                 }
             }
+            // Stream delay (ADR-0250): viewers see the stream late, so a mistake can be
+            // cut away before they see it. Off by default; it applies to the next stream.
+            SettingsCard {
+                title: @tr("Stream delay");
+                id: "settings.stream.delay";
+                SettingRow {
+                    find: "stream.delay";
+                    divider: false;
+                    label: @tr("Stream delay");
+                    summary: @tr("Viewers see the stream late");
+                    hint: @tr("Viewers see the stream this many seconds late, so you can cut to safe before they see a mistake. It applies to the next stream.");
+                    enabled: idle && !Outputs.st-delay-quality;
+                    changed: idle && Outputs.st-delay-on;
+                    default-text: @tr("Off");
+                    reset => { Outputs.set-stream-delay(false); }
+                    fill: false;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-3;
+                        Toggle {
+                            label: @tr("Stream delay");
+                            checked: Outputs.st-delay-on;
+                            enabled: idle && !Outputs.st-delay-quality;
+                            toggled(on) => { Outputs.set-stream-delay(on); }
+                        }
+                        if Outputs.st-delay-on: NumberField {
+                            live: false;
+                            label: @tr("Delay in seconds");
+                            unit: @tr("s");
+                            preferred-width: Tokens.size-field-compact;
+                            value: Outputs.st-delay-secs;
+                            minimum: Sources.limit-min("settings.stream_delay_s");
+                            maximum: Sources.limit-max("settings.stream_delay_s");
+                            enabled: idle && !Outputs.st-delay-quality;
+                            edited(v) => { Outputs.set-stream-delay-secs(v); }
+                        }
+                    }
+                }
+                if Outputs.st-delay-quality: SettingsNotice {
+                    text: @tr("A delayed stream needs CBR or VBR: constant quality has no bitrate to size its delay by.");
+                }
+                if Outputs.st-delay-on && !Outputs.st-delay-quality: SettingsNotice {
+                    text: @tr("Uses at most about {} MB of memory while live.", Outputs.st-delay-mb);
+                }
+                if Outputs.st-delay-on: SettingRow {
+                    find: "stream.safe-target";
+                    label: @tr("Cut to safe goes to");
+                    summary: @tr("A live scene or a still picture");
+                    hint: @tr("A scene goes on air at once and the stream runs without delay until Restore delay. A still picture is the While on hold picture: black, or the hold scene held still.");
+                    changed: Outputs.st-safe-target != 0;
+                    default-text: @tr("A scene");
+                    reset => { Outputs.set-safe-target(0); }
+                    Select {
+                        label: @tr("Cut to safe goes to");
+                        options: [@tr("A scene"), @tr("A still picture")];
+                        index: Outputs.st-safe-target;
+                        selected(i) => { Outputs.set-safe-target(i); }
+                    }
+                }
+                if Outputs.st-delay-on && Outputs.st-safe-target == 0: SettingRow {
+                    find: "stream.safe-scene";
+                    label: @tr("Safe scene");
+                    summary: @tr("Goes on air on Cut to safe");
+                    hint: @tr("Cut to safe puts this scene on air at once. Without one, the still picture is used.");
+                    Select {
+                        label: @tr("Safe scene");
+                        options: Outputs.st-hold-scenes;
+                        index: Outputs.st-safe-scene;
+                        placeholder: @tr("Choose a scene");
+                        selected(i) => { Outputs.set-safe-scene(i); }
+                    }
+                }
+            }
             enc-card := SettingsCard {
                 title: @tr("Encoding");
                 id: "settings.stream.encoding";

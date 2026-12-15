@@ -193,6 +193,7 @@ pub fn every_request() -> Vec<Request> {
     all.extend(requests_part_1());
     all.extend(requests_part_2());
     all.extend(requests_part_3());
+    all.extend(show_style_requests());
     all.extend(super::transforms::requests());
     all.extend(super::media::requests());
     all
@@ -298,6 +299,10 @@ fn requests_part_1() -> Vec<Request> {
             canvas: Some(OutputTarget::All),
         })),
         c(Command::StreamHoldToggle(StreamHold::default())),
+        c(Command::StreamSafeCut(OnCanvases::default())),
+        c(Command::StreamSafeReturn(OnCanvases::default())),
+        c(Command::StreamRestoreDelay(OnCanvases::default())),
+        c(Command::StreamEndNow(OnCanvases::default())),
         c(Command::OutputBreakToggle),
         c(Command::OutputSetWithVertical(SetWithVertical {
             kind: OutputKind::Stream,
@@ -603,4 +608,32 @@ fn requests_part_3() -> Vec<Request> {
         c(Command::AddonRemove(engine())),
     ];
     all
+}
+
+/// `item.set_show_style` (protocol 1.151, ADR-0252).
+fn show_style_requests() -> Vec<Request> {
+    let c = Request::Command;
+    vec![
+        c(Command::ItemSetShowStyle(SetItemShowStyle {
+            item: 7,
+            show_style: Some(rbs_api::types::ShowStyle {
+                enter: rbs_api::types::ShowMotion {
+                    kind: "fade".into(),
+                    duration_ms: 300,
+                    easing: GlideEasing::EaseInOut,
+                    direction: SwipeDirection::Left,
+                },
+                exit: rbs_api::types::ShowMotion {
+                    kind: "slide".into(),
+                    duration_ms: 500,
+                    easing: GlideEasing::Linear,
+                    direction: SwipeDirection::Down,
+                },
+            }),
+        })),
+        c(Command::ItemSetShowStyle(SetItemShowStyle {
+            item: 7,
+            show_style: None,
+        })),
+    ]
 }

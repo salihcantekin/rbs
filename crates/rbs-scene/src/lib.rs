@@ -37,10 +37,12 @@ pub use collection::{
 pub use crop::{VisibleArea, place_chrome, recrop_keeping, visible_size};
 pub use flatten::{Affine2, FlatLayer, ScrollKey};
 pub use model::{
-    COMPANION_OF_HINT, ChromeFill, CollectionGlide, CollectionTransition, DISPLAY_SOURCE_TYPE,
-    DisplayChrome, FadeSettings, GlideEasing, Group, GroupId, MAX_GLIDE_MS, MAX_SHOW_FOR_MS,
-    MissingTransitions, STANDBY_HINT, SceneAudio, SceneLevel, SceneTransition, Scroll,
-    ScrollDirection, ScrollRepeat, ScrollStart, SourceGlide, SourceRegion, StingerSettings,
-    SwipeDirection, SwipeSettings, TransitionKind, show_for_is_valid,
+    COMPANION_OF_HINT, ChromeFill, CollectionGlide, CollectionTransition, DEFAULT_SHOW_FADE_MS,
+    DISPLAY_SOURCE_TYPE, DisplayChrome, FadeSettings, GlideEasing, Group, GroupId, MAX_GLIDE_MS,
+    MAX_SHOW_FOR_MS, MAX_SHOW_MOTION_KIND_LEN, MissingTransitions, SHOW_MOTION_CUT,
+    SHOW_MOTION_FADE, SHOW_MOTION_KINDS, SHOW_MOTION_SLIDE, SHOW_MOTION_ZOOM, SHOW_ZOOM_FROM,
+    STANDBY_HINT, SceneAudio, SceneLevel, SceneTransition, Scroll, ScrollDirection, ScrollRepeat,
+    ScrollStart, ShowMotion, ShowStyle, SourceGlide, SourceRegion, StingerSettings, SwipeDirection,
+    SwipeSettings, TransitionKind, show_for_is_valid,
 };
 pub use zoom::{MAX_ZOOM, ZoomView, zoom_aspect, zoom_insets, zoom_of, zoom_rect};

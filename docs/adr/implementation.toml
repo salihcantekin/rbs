@@ -487,3 +487,9 @@
 "0248" = "done"
 # Hide the cursor while the cursor track is on
 "0249" = "partial: InstanceContext cursor override read where the capture request is built (schema has_cursor), Studio::set_cursor_override replacing cursor sources through SceneBinder::rebuild_sources, recording.cursor profile section sent by the window as settings.set cursor_track (protocol 1.150) with the main-take and Input monitoring refusals; source.set_settings refusal of a changed cursor while on; Settings › Recording card with its confirmation and the Input monitoring ask; locked Show the cursor rows in Source settings and Pointer halo (owner approved the dark shots 2026-12-14), skipped entry and notice when the monitor fails at record start"
+# Scenes panel grid view with scene thumbnails
+"0251" = "partial: grid view, layout sketch, tile size, double-click switch and program-scene remembered pictures built; the preview-scene grab in studio mode and floating-window cover tracking owed"
+# Timed show and the eye with enter and exit motion
+"0252" = "partial: format 37, item.set_show_style, cue phases, studio motions, eye hook, Properties Appear/Disappear rows; not yet the take_list delay rule, the Leaving label, hot-path numbers"
+# Stream delay with a safe cut
+"0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) control API 1.152, the live safe scene target, Restore delay, the automation hold and the UI (Settings › Stream › Stream delay card, Live controls safe button, live indicator and status bar delay and countdowns, Output › Stream delay commands) are built (branch); the mixer's apply time, the hold scene as the still and the Go live refusal of a keyframe-less encoder are not"

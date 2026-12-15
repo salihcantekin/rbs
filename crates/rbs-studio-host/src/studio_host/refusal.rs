@@ -61,6 +61,7 @@ impl Refusal {
             | SceneError::InvalidVolume
             | SceneError::InvalidSyncOffset
             | SceneError::InvalidShowFor
+            | SceneError::InvalidShowStyle
             | SceneError::InvalidActivity
             | SceneError::InvalidTransition
             | SceneError::ChromeNotDisplay

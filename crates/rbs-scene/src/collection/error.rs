@@ -105,6 +105,9 @@ pub enum SceneError {
     InvalidActivity,
     /// `show_for_ms` is set and is not in `1..=MAX_SHOW_FOR_MS` (ADR-0105).
     InvalidShowFor,
+    /// A show style has a duration above [`MAX_GLIDE_MS`] or a blank or too long type
+    /// id, or a member of a group with group Scroll would slide or zoom (ADR-0252).
+    InvalidShowStyle,
     /// A transition duration is above [`MAX_GLIDE_MS`] (ADR-0128).
     InvalidTransition,
     /// No scene other than the anchor is active for next or previous (ADR-0195).
@@ -202,6 +205,10 @@ impl fmt::Display for SceneError {
             SceneError::InvalidShowFor => {
                 write!(f, "show duration must be from 1 to {MAX_SHOW_FOR_MS} ms")
             }
+            SceneError::InvalidShowStyle => write!(
+                f,
+                "appear and disappear must last from 0 to {MAX_GLIDE_MS} ms, and an item in a scrolling group cannot slide or zoom"
+            ),
             SceneError::ChromeNotDisplay => f.write_str("only a display source can store chrome"),
             SceneError::SharedLevels(id) => write!(f, "{id} uses the sources' own levels"),
             SceneError::StingerPlaced(id) => {

@@ -156,6 +156,18 @@ pub struct StreamSettings {
     /// destination sends it. Omitted when `main`, and `main` from older servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_bus: Option<String>,
+    /// Stream delay in whole seconds, 1 to 120 (protocol 1.152, ADR-0250 decision
+    /// 2); `null`: off, and from older servers.
+    #[serde(default)]
+    pub stream_delay: Option<u16>,
+    /// What Cut to safe goes to (protocol 1.152, decision 8); `scene` from older
+    /// servers.
+    #[serde(default)]
+    pub safe_cut_target: crate::request::SafeCutTarget,
+    /// The safe scene Cut to safe switches to with `safe_cut_target: "scene"`
+    /// (protocol 1.152); `null` while none is chosen.
+    #[serde(default)]
+    pub safe_scene: Option<u32>,
 }
 
 /// The stream settings an API client may change (`settings.set`; protocol 1.2): all of
@@ -196,4 +208,25 @@ pub struct StreamSettingsPatch {
     /// The bus the stream sends (protocol 1.103); absent: unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_bus: Option<String>,
+    /// Stream delay in whole seconds, 1 to 120 (protocol 1.152): absent leaves it
+    /// unchanged, `null` turns it off. A live stream keeps the delay it started with;
+    /// the next Go live uses the change.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<u16>"))]
+    pub stream_delay: Option<Option<u16>>,
+    /// What Cut to safe goes to (protocol 1.152); absent: unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safe_cut_target: Option<crate::request::SafeCutTarget>,
+    /// The safe scene (protocol 1.152): absent leaves it unchanged, `null` clears it.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<u32>"))]
+    pub safe_scene: Option<Option<u32>>,
 }

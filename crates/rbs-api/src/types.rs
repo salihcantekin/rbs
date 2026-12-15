@@ -19,6 +19,7 @@ mod output_settings;
 mod record_state;
 mod scroll;
 pub(crate) mod serde_defaults;
+mod show_style;
 mod snapshot;
 mod source_fault;
 mod source_kind;
@@ -44,6 +45,7 @@ pub use scroll::{
     ItemScroll, ScrollDirection, ScrollFinished, ScrollRepeat, ScrollReturn, ScrollStart,
 };
 use serde_defaults::*;
+pub use show_style::{ShowMotion, ShowStyle};
 pub use snapshot::{SeqMap, Snapshot};
 pub use source_fault::SourceFault;
 pub use source_kind::{NamedType, SourceKind};
@@ -168,6 +170,10 @@ pub struct SourceInfo {
     /// The item is locked on the picture panel (protocol 1.6).
     #[serde(default, skip_serializing_if = "is_unlocked")]
     pub locked: bool,
+    /// How the item appears and disappears (protocol 1.151, ADR-0252); absent when it
+    /// cuts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_style: Option<ShowStyle>,
     /// The source's volume, a linear factor from 0 to 1 (protocol 1.6).
     #[serde(default = "full_volume")]
     pub volume: f32,
@@ -1126,12 +1132,51 @@ pub enum StreamState {
         /// Why the hold fell back, while it does (protocol 1.67).
         #[serde(default)]
         hold_fallback_reason: Option<String>,
+        /// The stream's delay in milliseconds (protocol 1.152, ADR-0250); `null` for a
+        /// stream without one, and from older servers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delay_ms: Option<u64>,
+        /// Where the delay stands (protocol 1.152); `null` without a delay.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delay_state: Option<DelayState>,
+        /// Time queued for viewers now, in milliseconds (protocol 1.152), as of this
+        /// state; omitted when 0.
+        #[serde(default, skip_serializing_if = "crate::types::is_zero")]
+        delay_held_ms: u64,
+        /// Packets sent early because the delay queue was full (protocol 1.152,
+        /// ADR-0250 decision 4): the delay shrank for a moment. Omitted when 0.
+        #[serde(default, skip_serializing_if = "crate::types::is_zero")]
+        delay_shrunk: u64,
+        /// Why the last Cut to safe used the still picture instead of the safe scene
+        /// (protocol 1.152, decision 8): no safe scene set, or it was not drawn in
+        /// time. Omitted otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delay_reason: Option<String>,
         /// Each destination of the stream (protocol 1.77, ADR-0127 decision 16), in
         /// the order Go live started them; the top-level `connected`, `connects` and
         /// `reconnect_attempts` sum the running ones.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         destinations: Vec<LiveDestination>,
     },
+}
+
+/// Where a delayed stream's delay stands (protocol 1.152, ADR-0250 decision 13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum DelayState {
+    /// Filling: viewers see nothing yet, or the program is not one delay behind.
+    Filling,
+    /// The program goes out one full delay late.
+    Full,
+    /// Cut to safe with a still: viewers see the safe picture.
+    Safe,
+    /// Cut to a live safe scene: the stream runs with no delay until Restore delay.
+    Undelayed,
+    /// Back to program: the safe picture goes out while the delay is rebuilt.
+    Rebuilding,
+    /// Ended: the queue drains to viewers.
+    Ending,
 }
 
 impl StreamState {
@@ -1159,6 +1204,11 @@ impl StreamState {
         }
         self
     }
+}
+
+/// Serde's skip test for a counter that is left out while 0.
+pub(crate) fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// Serde's default for a flag that an older peer leaves out and that means "yes".

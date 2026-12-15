@@ -211,7 +211,12 @@ use ui_routing::PendingUi;
 /// `.set_left_out` and the state topic `device_send.changed`.
 /// 1.150 adds `cursor_track` to `settings.get`, `settings.set` and `settings.changed`
 /// (ADR-0247, ADR-0249).
-pub const PROTOCOL_VERSION: &str = "1.150";
+/// 1.151 adds `item.set_show_style` and the `show_style` of `source.list` rows (ADR-0252).
+/// 1.152 adds the stream delay (ADR-0250): `stream.safe_cut`, `.safe_return`,
+/// `.restore_delay`, `.end_now`; `delay_ms`, `delay_state`, `delay_held_ms` and
+/// `delay_shrunk` on a live stream state; `stream_delay`, `safe_cut_target` and
+/// `safe_scene` in the stream settings.
+pub const PROTOCOL_VERSION: &str = "1.152";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

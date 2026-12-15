@@ -17,6 +17,15 @@ pub(super) fn attach_option_lists(g: &Globals<'_>) {
     g.set_easing_options(labels(&mut EASING.labels()));
     g.set_transition_kind_options(labels(&mut TRANSITION_KINDS.labels()));
     g.set_swipe_direction_options(labels(&mut SWIPE_DIRECTIONS.labels()));
+    g.set_show_motion_options(labels(&mut option_lists::SHOW_MOTIONS.labels()));
+    g.set_show_motion_slide(
+        option_lists::SHOW_MOTIONS
+            .items()
+            .iter()
+            .position(|(id, _)| *id == rbs_scene::SHOW_MOTION_SLIDE)
+            .and_then(|i| i32::try_from(i).ok())
+            .unwrap_or(-1),
+    );
     g.set_scroll_direction_options(labels(&mut SCROLL_DIRECTIONS.labels()));
     g.set_scroll_repeat_options(labels(&mut SCROLL_REPEATS.labels()));
     g.set_scroll_start_options(labels(&mut SCROLL_STARTS.labels()));
