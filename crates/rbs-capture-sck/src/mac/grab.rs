@@ -263,7 +263,15 @@ mod thumbnail_tests {
         }
         let factory = SckCaptureFactory::new();
         let id = TargetId::new(format!("{DISPLAY_PREFIX}{}", CGMainDisplayID()));
-        let thumb = factory.thumbnail(&id, THUMBNAIL_MAX).expect("thumbnail");
+        // The preflight can say yes where ScreenCaptureKit still declines (a headless
+        // CI runner, 2026-12-15): that is the same missing permission.
+        let thumb = match factory.thumbnail(&id, THUMBNAIL_MAX) {
+            Err(CaptureError::PermissionDenied) => {
+                eprintln!("skipped: ScreenCaptureKit declined screen recording");
+                return;
+            }
+            other => other.expect("thumbnail"),
+        };
         assert!(thumb.width() <= THUMBNAIL_MAX.width && thumb.height() <= THUMBNAIL_MAX.height);
         assert!(thumb.width() == THUMBNAIL_MAX.width || thumb.height() == THUMBNAIL_MAX.height);
         assert!(
@@ -289,9 +297,13 @@ mod thumbnail_tests {
         }
         let factory = SckCaptureFactory::new();
         let id = TargetId::new(format!("{DISPLAY_PREFIX}{}", CGMainDisplayID()));
-        let grab = factory
-            .region_grab(&id, REGION_GRAB_LONG)
-            .expect("region grab");
+        let grab = match factory.region_grab(&id, REGION_GRAB_LONG) {
+            Err(CaptureError::PermissionDenied) => {
+                eprintln!("skipped: ScreenCaptureKit declined screen recording");
+                return;
+            }
+            other => other.expect("region grab"),
+        };
         let long = grab.width().max(grab.height());
         assert!(long <= REGION_GRAB_LONG);
         assert!(long > THUMBNAIL_MAX.width.max(THUMBNAIL_MAX.height));

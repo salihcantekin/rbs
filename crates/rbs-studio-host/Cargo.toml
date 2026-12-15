@@ -42,6 +42,7 @@ rbs-transport = { path = "../rbs-transport" }
 rbs-vcam = { path = "../rbs-vcam" }
 rbs-record = { path = "../rbs-record" }
 rbs-manifest = { path = "../rbs-manifest" }
+rbs-cursor-render = { path = "../rbs-cursor-render" }
 rbs-project = { path = "../rbs-project" }
 rbs-browser-ipc = { path = "../rbs-browser-ipc" }
 rbs-crash = { path = "../rbs-crash" }

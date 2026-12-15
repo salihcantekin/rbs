@@ -454,7 +454,7 @@ pub(super) fn the_start_gate_refuses_or_skips_video_files_past_the_encoder_cap()
         let videos = manifest.files.iter().filter(|f| f.role == "video").count();
         assert_eq!(videos, 3, "{name}: {manifest:?}");
         assert_eq!(manifest.skipped.len(), 1, "{name}: {manifest:?}");
-        assert_eq!(manifest.skipped[0].source.get(), ids[3]);
+        assert_eq!(manifest.skipped[0].source.map(|s| s.get()), Some(ids[3]));
         assert_eq!(manifest.skipped[0].reason, "limit");
         assert_eq!(manifest.skipped[0].role, "video");
         match stop_recording(&host, &rx, &clock) {
@@ -1585,4 +1585,136 @@ pub(super) fn a_token_without_the_permission_cannot_point_a_source_at_another_co
         serde_json::json!({"source": image, "settings": {"path": "/no/such/picture.png"}}),
     );
     assert_ne!(error_kind(&local), "not_permitted", "{local}");
+}
+
+/// ADR-0247 decision 9: a main take with the cursor track on keeps the master's
+/// timing, as the layer is placed by it, even without an editor project or separate
+/// files (owner's Mac take 2026-12-15: "the recording has no cursor track"). Here the
+/// input backend refuses to start, so the take records a skipped cursor entry.
+#[test]
+fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
+    let Some(gpu) = gpu() else { return };
+    let dir = std::env::temp_dir().join(format!("rbs-app-cursor-span-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let clock = TestClock::new();
+    let (host, rx) = spawn_host_input(
+        gpu,
+        &clock,
+        HostConfig::desktop(),
+        (false, false),
+        Arc::new(TestCaptureFactory::new()),
+        Some(crate::cursor_track::monitor(rbs_input::Permission::Granted)),
+    );
+    next(&rx, |u| match u {
+        Update::Started { .. } => Some(()),
+        Update::Failed(e) => panic!("{e}"),
+        _ => None,
+    });
+    // No layer: its worker would remove the manifest this test reads (ADR-0255).
+    let mut api = ApiClient::attach(&host);
+    let on = api.call(
+        "settings.set",
+        serde_json::json!({"cursor_track": {"enabled": true, "render_at_stop": false}}),
+    );
+    assert!(on.get("error").is_none(), "{on}");
+
+    let take = dir.join("take.mkv");
+    crate::record_into(&host, take, None);
+    assert!(matches!(recording(&rx), RecordingUpdate::Started { .. }));
+    clock.advance(Duration::from_secs(1));
+    // A master that wrote nothing keeps no timing: wait for its first bytes.
+    written_some(&rx, &clock);
+    let stopped = stop_recording(&host, &rx, &clock);
+    assert!(
+        matches!(stopped, RecordingUpdate::Stopped { .. }),
+        "{stopped:?}"
+    );
+    let text = std::fs::read_to_string(dir.join("take.rbs.toml")).unwrap();
+    let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
+    assert!(manifest.files[0].timing.is_some(), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ADR-0255 decision 6 (owner, 2026-12-15): a take RBS names never leaves more than
+/// one file loose. With the editor project setting it records into `<stem>/` from
+/// the start and `project.export` finds it by either name; a plain take that got a
+/// marker is moved into `<stem>/` at stop. An exact path (`record.start_to_file`,
+/// the other tests here) is kept as given.
+#[test]
+fn a_take_rbs_names_with_more_than_one_file_gets_a_folder() {
+    let Some(gpu) = gpu() else { return };
+    let root = std::env::temp_dir().join(format!("rbs-app-take-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let clock = TestClock::new();
+    let (host, rx, _display, _mic) = marked(gpu, &clock, None);
+    let mut api = ApiClient::attach(&host);
+    let started = |rx: &Receiver<Update>| match recording(rx) {
+        RecordingUpdate::Started { path, .. } => path,
+        other => panic!("{other:?}"),
+    };
+    let entries = |dir: &std::path::Path| std::fs::read_dir(dir).unwrap().count();
+
+    // The editor project setting: a folder from the start.
+    let dir = root.join("project");
+    let mut profile = crate::profile_into(&dir.join("x.mkv"), None);
+    profile.editor_project = Some(rbs_studio_host::record_profile::EditorProject::Fcpxml);
+    host.send(Command::SetProfile(profile));
+    host.send(crate::record_start(
+        rbs_api::types::OutputTarget::Main,
+        Some(false),
+    ));
+    let path = started(&rx);
+    let folder = path.parent().unwrap().to_owned();
+    assert_eq!(folder.parent(), Some(dir.as_path()), "{path:?}");
+    assert_eq!(folder.file_name(), path.file_stem(), "{path:?}");
+    written_some(&rx, &clock);
+    let stopped = stop_recording(&host, &rx, &clock);
+    assert!(
+        matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
+        "{stopped:?}"
+    );
+    let stem = path.file_stem().unwrap().to_str().unwrap().to_owned();
+    assert!(folder.join(format!("{stem}.fcpxml")).is_file());
+    assert!(folder.join(format!("{stem}.rbs.toml")).is_file());
+    assert_eq!(entries(&dir), 1, "only the take's folder");
+    let file = path.file_name().unwrap().to_str().unwrap().to_owned();
+    for name in [stem.clone(), file] {
+        api.reconnect();
+        let again = api.call(
+            "project.export",
+            serde_json::json!({"recording": name, "format": "xmeml"}),
+        );
+        assert!(again.get("error").is_none(), "{name}: {again}");
+        let _ = std::fs::remove_file(folder.join(format!("{stem}.xml")));
+    }
+
+    // A plain take with a marker: moved into its folder at stop.
+    let dir = root.join("plain");
+    host.send(Command::SetProfile(crate::profile_into(
+        &dir.join("x.mkv"),
+        None,
+    )));
+    host.send(crate::record_start(
+        rbs_api::types::OutputTarget::Main,
+        Some(false),
+    ));
+    let path = started(&rx);
+    assert_eq!(path.parent(), Some(dir.as_path()), "loose while it runs");
+    clock.advance(Duration::from_secs(1));
+    api.reconnect();
+    let added = api.call("marker.add", serde_json::json!({}));
+    assert!(added.get("error").is_none(), "{added}");
+    let stopped = stop_recording(&host, &rx, &clock);
+    let RecordingUpdate::Stopped { path: moved, .. } = &stopped else {
+        panic!("{stopped:?}")
+    };
+    let stem = path.file_stem().unwrap().to_str().unwrap().to_owned();
+    assert_eq!(moved, &dir.join(&stem).join(path.file_name().unwrap()));
+    assert!(moved.is_file() && !path.exists());
+    assert!(dir.join(&stem).join(format!("{stem}.rbs.toml")).is_file());
+    assert_eq!(entries(&dir), 1, "only the take's folder");
+
+    drop(api);
+    drop(host);
+    let _ = std::fs::remove_dir_all(&root);
 }

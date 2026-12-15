@@ -181,6 +181,7 @@ pub(super) fn start(
         loudness_state: loudness::LoudnessState::new(config.loudness),
         replay: replay::ReplayHost::new(),
         screenshot: Default::default(),
+        cursor_layers: Default::default(),
         scene_grabs: Default::default(),
         guests,
         protection: protection::ProtectionHost::new(config.system_probe),

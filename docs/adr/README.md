@@ -263,10 +263,13 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0244](0244-guest-picture-limit-and-connection-line.md) | The host sets a guest's picture limit, the guest says what it sends, and both sides show a connection line | Accepted |
 | [0245](0245-download-builds-compile-the-guest-feature-off.md) | Download builds compile the guest feature off | Accepted |
 | [0246](0246-device-sends-with-mix-minus.md) | Device sends: play a bus, minus chosen sources, on a playback device | Accepted; superseded in part by ADR-0248 |
+| [0247](0247-record-the-cursor-as-a-separate-track.md) | Record the cursor as a separate track | Accepted |
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
+| [0249](0249-hide-the-cursor-while-the-cursor-track-is-on.md) | Hide the cursor while the cursor track is on | Accepted |
 | [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
 | [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted |
 | [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
+| [0255](0255-keep-only-the-two-videos-after-the-cursor-layer.md) | Keep only the two videos after the cursor layer is made, in a folder of their own | Accepted |
 | [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Accepted |
 | [0257](0257-area-mean-for-non-integer-output-downscale.md) | Area mean for a non-integer output downscale | Accepted |

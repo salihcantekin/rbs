@@ -71,7 +71,23 @@ pub trait InputBackend: Send + Sync + 'static {
     /// after it. Blocks while the prompt shows (a worker thread, never the UI or a
     /// real-time thread). Default: `permission()`.
     fn request_permission(&self) -> Permission { self.permission() }
+    /// The system cursor's image (ADR-0247 decision 7), for adapters that declare
+    /// `input.cursor_shape`. Cold path: the cursor track's writer thread only, at most
+    /// 30 times a second, never a real-time thread. Default `None`.
+    fn current_cursor(&self) -> Option<CursorShape> { None }
+    /// The current shape's key without its image. Default: `current_cursor()`'s key.
+    fn current_cursor_key(&self) -> Option<u64> { self.current_cursor().map(|s| s.key) }
+    /// Whether the OS hides the cursor now, for adapters that declare
+    /// `input.cursor_hidden`. Same thread rules. Default `None`.
+    fn cursor_hidden(&self) -> Option<bool> { None }
 }
+
+/// Sizes and hot spot in points; `width` x `height` pixels of straight-alpha sRGB
+/// RGBA, `scale` pixels per point. `key`: the cursor handle on Windows, a hash of the
+/// drawn image on macOS. `invert`: the OS cursor inverts pixels under it in places,
+/// shown black with a white outline. `name`: a standard cursor's name when the OS tells it.
+pub struct CursorShape { key: u64, size_pt: [f32; 2], hot_pt: [f32; 2], scale: f32,
+    width: u32, height: u32, rgba: Vec<u8>, name: Option<&'static str>, invert: bool }
 
 #[non_exhaustive] pub enum Permission { Granted, Denied, NotDetermined, Restricted, Unknown }
 // The same meanings as the capture port's `Permission` (ADR-0141).
@@ -166,8 +182,10 @@ No variant carries heap data.
 | `input.permission` | Flag | The OS has a user permission for input (macOS Input Monitoring) |
 | `input.permission.prompt` | Flag | `request_permission` can show the OS prompt in this process |
 | `input.permission.restart` | Flag | A grant takes effect only after the app restarts |
+| `input.cursor_shape` | Flag | `current_cursor` returns the system cursor's image (ADR-0247) |
+| `input.cursor_hidden` | Flag | `cursor_hidden` tells whether the OS hides the cursor (ADR-0247; Windows) |
 
-The keys are the constants `rbs_input::caps::{POINTER, BUTTONS, WHEEL, KEYS, PERMISSION, PERMISSION_PROMPT, PERMISSION_RESTART}`. The permission keys mirror the capture port's `capture.permission.<kind>` keys, so `rbs_sources::permissions` folds the monitor's answer like any adapter's.
+The keys are the constants `rbs_input::caps::{POINTER, BUTTONS, WHEEL, KEYS, PERMISSION, PERMISSION_PROMPT, PERMISSION_RESTART, CURSOR_SHAPE, CURSOR_HIDDEN}`. The permission keys mirror the capture port's `capture.permission.<kind>` keys, so `rbs_sources::permissions` folds the monitor's answer like any adapter's.
 
 ### Foreground watch
 
@@ -235,7 +253,7 @@ Unit tests in `rbs-input` with a scripted test backend: start on first subscribe
 
 ## Implementation status
 
-- Port crate `rbs-input`: types, shared monitor, rings, history, tests (ADR-0165 PR 1).
+- Port crate `rbs-input`: types, shared monitor, rings, history, tests (ADR-0165 PR 1). The cursor shape call (`current_cursor`, `current_cursor_key`, `cursor_hidden`, `CursorShape`, the two keys; ADR-0247) is in the port with `None` defaults and `InputMonitor` forwarding (a malformed image is dropped); tests `cursor_shape_is_forwarded_and_a_malformed_one_is_dropped`, `a_backend_without_cursor_support_answers_none`. Adapters: `rbs-input-win` reads the shown `HCURSOR` (`GetCursorInfo`; key and `cursor_hidden`) and its image (`GetIconInfo`, `GetDIBits`; colour with alpha, colour with AND mask, monochrome; inverting pixels black with a one-pixel white outline, `cursor_model` tests; standard names from the shared `IDC_*` handles; `scale` = system DPI / 96). `rbs-input-mac` draws `NSCursor.currentSystem`'s best representation at 2 pixels per point into a CoreGraphics bitmap, straight alpha, key = FNV-1a of size, hot spot and pixels (`cursor_model` tests); no `cursor_hidden`. Both are checked only by cross-target clippy and hardware-guarded tests (`cursor_shape_reads_the_current_cursor`, `cursor_shape_draws_at_two_pixels_per_point`) until the device build; whether the macOS call works off the main thread is checked there (ADR-0247 decision 7).
 - `rbs-input-mac`: built and registered on macOS (section above); unit tests for the pure helpers (`src/model.rs`, every OS), device tests on the Mac (`tests/device.rs`: start and stop through the monitor, mask change by a second subscription; `slow_` (ignored by default, the first post takes 0.7 s): posted move, left and middle click and wheel reaching the reader, swallowed so no app sees them; a manual real-click test).
 - Permission (`permission`, `request_permission`, the `input.permission*` keys): port, macOS adapter, `rbs_sources::permissions::PermissionKind::InputMonitoring` and the host's ask when the window adds the first pointer filter (ADR-0141 decision 4); the macOS prompt and the restart are to be checked on the Mac with a bundled RBS.app.
 - Foreground watch (ADR-0200 decision 7): the port trait with a unit test of `Watch`; `MacForeground` with a test that `start` and drop never block (delivery needs the app's main loop: checked in the app); `WinForeground` with `starts_and_stops_twice` (Windows, not yet run on hardware; checked with clippy for `x86_64-pc-windows-msvc`) and a test of the program file name on every OS; the host's use in `rbs-studio-host` `tests/studio/automation.rs` with a scripted watch.

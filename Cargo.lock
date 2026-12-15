@@ -5901,6 +5901,24 @@ name = "rbs-crash"
 version = "0.1.0-beta.2"
 
 [[package]]
+name = "rbs-cursor"
+version = "0.1.0-beta.2"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "rbs-cursor-render"
+version = "0.1.0-beta.2"
+dependencies = [
+ "png",
+ "rbs-core",
+ "rbs-cursor",
+ "rbs-manifest",
+ "rbs-mux",
+]
+
+[[package]]
 name = "rbs-denoise"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -6394,10 +6412,12 @@ dependencies = [
  "rbs-audio-io",
  "rbs-audio-io-test",
  "rbs-browser-ipc",
+ "rbs-capture",
  "rbs-capture-test",
  "rbs-codec",
  "rbs-codec-mf",
  "rbs-core",
+ "rbs-cursor",
  "rbs-engine",
  "rbs-filters",
  "rbs-filters-segment",
@@ -6555,6 +6575,7 @@ dependencies = [
  "rbs-codec-pcm",
  "rbs-core",
  "rbs-crash",
+ "rbs-cursor-render",
  "rbs-engine",
  "rbs-filters",
  "rbs-gpu",

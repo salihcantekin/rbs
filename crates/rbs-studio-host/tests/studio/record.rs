@@ -261,10 +261,29 @@ fn spawn_host(
 fn spawn_host_hw(
     gpu: Arc<GpuContext>,
     clock: &TestClock,
-    mut config: HostConfig,
+    config: HostConfig,
     broken_hardware: bool,
     matroska: bool,
     capture: Arc<TestCaptureFactory>,
+) -> (StudioHost, Receiver<Update>) {
+    spawn_host_input(
+        gpu,
+        clock,
+        config,
+        (broken_hardware, matroska),
+        capture,
+        None,
+    )
+}
+
+/// [`spawn_host_hw`] with the process's input monitor (the cursor track, ADR-0247).
+fn spawn_host_input(
+    gpu: Arc<GpuContext>,
+    clock: &TestClock,
+    mut config: HostConfig,
+    (broken_hardware, matroska): (bool, bool),
+    capture: Arc<TestCaptureFactory>,
+    input: Option<rbs_input::InputMonitor>,
 ) -> (StudioHost, Receiver<Update>) {
     let (tx, rx) = mpsc::channel();
     let clock = clock.clone();
@@ -310,6 +329,9 @@ fn spawn_host_hw(
             a.transports
                 .register(Arc::new(rbs_transport_file::FileTransportFactory))
                 .unwrap();
+            if let Some(m) = input {
+                a.sources.set_input(m);
+            }
             (a, Vec::new())
         },
         move || Ok(gpu),

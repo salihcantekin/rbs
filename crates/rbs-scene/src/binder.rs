@@ -657,6 +657,9 @@ struct State {
     resting_types: BTreeSet<NodeTypeId>,
     /// The sources a shown layer drew after the last sync (for `turned_on_filters`).
     drawn: BTreeSet<SourceId>,
+    /// Sources the next sync gives a new node although their settings did not change
+    /// ([`SceneBinder::rebuild_sources`]).
+    rebuild: BTreeSet<SourceId>,
 }
 
 impl fmt::Debug for SceneBinder {
@@ -732,6 +735,15 @@ impl SceneBinder {
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.clock = Some(clock);
         self
+    }
+
+    /// Gives `sources` a new node at the next sync, as if their settings had changed
+    /// (reported in `retired_sources`, `created_sources` and `replaced_sources`): the
+    /// application instantiates them again with what it passes besides the settings,
+    /// such as the cursor track's override (ADR-0249 decision 2). A source not bound
+    /// at that sync is ignored.
+    pub fn rebuild_sources(&mut self, sources: impl IntoIterator<Item = SourceId>) {
+        self.state.rebuild.extend(sources);
     }
 
     /// Sets the sources sound-level rules listen to (ADR-0231). Takes effect at the

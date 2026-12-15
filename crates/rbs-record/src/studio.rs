@@ -91,6 +91,8 @@ use helpers::*;
 pub(crate) use helpers::{native_encode_of, source_fault_message};
 pub mod buses;
 mod cues;
+mod cursor_override;
+mod cursor_track;
 pub use cues::HeldShowCues;
 mod estimate_plan;
 mod output_size;
@@ -838,6 +840,9 @@ pub struct Studio {
     /// The collection last bound (sources are looked up in it when a plan first
     /// schedules them).
     collection: SceneCollection,
+    /// The cursor track's override of *Show the cursor*, put into every
+    /// `InstanceContext` (ADR-0249 decision 1).
+    cursor_override: Option<bool>,
     /// Timed-show cues (ADR-0105). Session only: not saved, empty after a restart.
     cues: ShowCues,
     /// Captured deadlines for the held program's remapped item ids.
@@ -981,6 +986,8 @@ pub struct Studio {
     /// no worker. Not one of [`MAX_OUTPUTS`].
     iso_audio: Option<iso_audio::IsoAudioRun>,
     iso_video: Option<iso_video::IsoVideoRun>,
+    /// The main recording's cursor track while it records (ADR-0247).
+    cursor: Option<cursor_track::CursorRun>,
     /// The separate files closed since the last [`Studio::take_iso_media`] (ADR-0089).
     iso_ended: Vec<IsoFileOut>,
     /// Soloed sources (session state, never saved; ADR-0097 decision 5).
@@ -1503,6 +1510,7 @@ impl Studio {
         self.relink_source_pictures();
         let (failed, problems) = self.reconcile(sources, Some(report), Strictness::Lenient)?;
         self.refresh_regions();
+        self.refresh_cursor_placement();
         self.refresh_glide_duration();
         if let Some(e) = attach_error {
             return Err(e);

@@ -84,6 +84,7 @@ mod api_call;
 pub(crate) mod attributes;
 pub(crate) mod browser_props;
 mod crop_calls;
+mod cursor_track;
 pub(crate) mod destinations;
 mod external_commands;
 pub(crate) mod filters;
@@ -645,6 +646,8 @@ pub struct StudioUi {
     separate_videos: usize,
     /// The output profile's Separate files settings (ADR-0086 decision 4).
     pub separate_files: SeparateFiles,
+    /// The output profile's Cursor as a separate track (`recording.cursor`, ADR-0249).
+    pub cursor_track: rbs_app::record_profile::CursorTrack,
     /// The vertical canvas's recording and stream (ADR-0093 decision 6): the frame's
     /// Record and Go live menus start and stop them, and an output profile switch
     /// waits for them as for the main ones.
@@ -3861,19 +3864,19 @@ impl StudioUi {
         data
     }
 
-    /// The Page fields of the Source settings window's source (a browser source),
-    /// for that window's `Studio` global.
+    /// The Source settings window's own globals: its source's Page fields, and the
+    /// cursor track that locks Show the cursor (ADR-0249).
     pub fn push_source_settings(&self, g: &Globals<'_>) {
         let id = self.source_settings.row_data(0).map_or(-1, |s| s.id);
         g.sources.set_browser_props(self.browser_data(id));
+        g.outputs.set_rec_cursor_on(self.cursor_track.enabled);
     }
 
     fn patch_browser(&mut self, id: i32, patch: text_props::Patch) {
-        if patch.is_empty() || !self.browser_rows.contains_key(&id) {
-            return;
+        if !patch.is_empty() && self.browser_rows.contains_key(&id) {
+            self.deleted.clear();
+            self.send_settings(id, patch, ui_gesture(0));
         }
-        self.deleted.clear();
-        self.send_settings(id, patch, ui_gesture(0));
     }
 
     /// A text setting of the Page tab (`url`, `css`, `script`).
@@ -4338,6 +4341,7 @@ impl StudioUi {
         );
         self.separate_files =
             SeparateFiles::from_section(self.user.section::<SeparateFiles>(SEPARATE_FILES_SECTION));
+        self.cursor_track = cursor_track::load(&self.user);
         self.vertical_stream = self
             .user
             .section::<StreamProfile>(STREAM_VERTICAL)
@@ -4408,24 +4412,11 @@ impl StudioUi {
         self.send_vertical_profiles();
     }
 
-    /// Hands the vertical canvas's saved recording and stream settings to the studio
-    /// (ADR-0093 decision 6). A section that does not load counts as not saved; one
+    /// Hands the saved output sections to the studio (vertical ones: ADR-0093 d6). One
     /// that loads with a problem is sent as it is, so a start says it cannot be used.
-    /// Keeps and saves the Separate files switch (Settings › Recording), and tells
-    /// the host.
-    pub fn set_separate_files(&mut self, on: bool) {
-        self.separate_files.enabled = on;
-        if let Err(why) = self
-            .user
-            .set_section(SEPARATE_FILES_SECTION, &self.separate_files)
-        {
-            self.profile_note = format!("The Separate files choice was not saved: {why}");
-        }
-        self.send(Command::SetSeparateFiles(self.separate_files.clone()));
-    }
-
     fn send_vertical_profiles(&self) {
         self.send(Command::SetSeparateFiles(self.separate_files.clone()));
+        self.send_cursor_track();
         self.send_vertical_flags();
         self.send(Command::SetVerticalProfile(self.vertical_profile.clone()));
         self.send(Command::SetVerticalStreamProfile(
@@ -4660,6 +4651,7 @@ impl StudioUi {
             | Update::Profile(_)
             | Update::StreamProfile(_)
             | Update::SeparateFiles(_)
+            | Update::CursorTrack(_)
             | Update::VerticalProfile(_)
             | Update::VerticalStreamProfile(_) => {}
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
@@ -4826,6 +4818,7 @@ impl StudioUi {
             | Update::Automation(_)
             | Update::ReplaySaved(_)
             | Update::ScreenshotSaved(_)
+            | Update::CursorLayer(_)
             | Update::ReplaySetup(_)
             | Update::SwapAfterTransition(_) => out.shell.push(u),
             Update::Stats(stats) => self.show_stats(stats),

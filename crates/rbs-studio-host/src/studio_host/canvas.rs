@@ -106,6 +106,7 @@ impl Host {
             replay: None,
             vertical_profile: None,
             vertical_stream: None,
+            cursor_track: None,
         };
         self.api_output_settings(&mut s);
         s

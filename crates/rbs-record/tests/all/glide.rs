@@ -69,6 +69,12 @@ fn a_longer_source_glide_sets_how_long_the_glide_runs() {
         Some(at + Duration::from_millis(800)),
         "the camera's override, not the collection's 200 ms"
     );
+    // The cursor track stops drawing only while the glide moves the picture: the
+    // latest glide stays set after its end.
+    assert!(studio.glide_running(canvas));
+    clock.advance(Duration::from_millis(801));
+    assert!(!studio.glide_running(canvas), "the glide ended");
+    assert_eq!(studio.glide_end(), Some(at + Duration::from_millis(800)));
     let (_, errors) = studio.shutdown();
     assert!(errors.is_empty(), "{errors:?}");
 }

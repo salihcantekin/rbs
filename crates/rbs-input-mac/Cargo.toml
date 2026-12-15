@@ -23,10 +23,10 @@ dispatch2 = { version = "0.3", default-features = false, features = ["std", "all
 libc = "0.2"
 # The foreground watch (ADR-0200 decision 7): NSWorkspace's activation notification.
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSWorkspace"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSDictionary", "NSNotification", "NSOperation", "NSString"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSCursor", "NSGraphicsContext", "NSImage", "NSImageRep", "NSRunningApplication", "NSWorkspace", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSDictionary", "NSGeometry", "NSNotification", "NSOperation", "NSString"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "CFCGTypes", "CFDate", "CFMachPort", "CFRunLoop", "CFString"] }
-objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGEvent", "CGEventSource", "CGEventTypes", "CGImage", "CGRemoteOperation"] }
 
 [dev-dependencies]
 allocation-counter = "0.8"

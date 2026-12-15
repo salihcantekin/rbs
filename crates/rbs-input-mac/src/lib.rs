@@ -26,6 +26,10 @@
 //! Input Monitoring even for mouse events: without it the tap is created and receives
 //! nothing, so `start` checks `CGPreflightListenEventAccess` (which never prompts) and
 //! returns `PermissionDenied`. Asking for the permission is the host's job (ADR-0141).
+//! The cursor shape (ADR-0247): `current_cursor` draws `NSCursor.currentSystem` at 2
+//! pixels per point on the caller's thread (the cursor track's writer, rate limited
+//! there), keyed by a hash of the image; no `input.cursor_hidden` on macOS.
+//!
 //! `MacForeground` is the foreground watch (ADR-0200 decision 7): an observer of
 //! `NSWorkspaceDidActivateApplicationNotification`, delivered on the main thread by
 //! the app's own event loop (no thread or polling of its own).
@@ -33,8 +37,12 @@
 //! On other platforms this crate is empty, so the workspace builds everywhere.
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod cursor_model;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod model;
 
+#[cfg(target_os = "macos")]
+mod cursor;
 #[cfg(target_os = "macos")]
 mod foreground;
 #[cfg(target_os = "macos")]

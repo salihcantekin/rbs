@@ -32,6 +32,7 @@ impl Studio {
         if self.step_transitions() {
             self.transition_done = true;
         }
+        self.note_cursor_animation();
         if !self.hold_scenes.is_empty() {
             let failed: BTreeSet<NodeId> = serviced
                 .events

@@ -27,6 +27,10 @@ pub struct SettingsPatch {
     /// Separate files (protocol 1.100). Refused while a recording runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub separate_files: Option<crate::types::SeparateFilesSettings>,
+    /// Cursor as a separate track (protocol 1.150): see
+    /// [`crate::types::CursorTrackSettings`] for its refusals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_track: Option<crate::types::CursorTrackSettings>,
     /// The replay buffer (protocol 1.100); applies at the next arm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay: Option<Box<crate::types::ReplaySettings>>,

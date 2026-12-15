@@ -53,15 +53,23 @@ pub(super) fn is_pointer_str(type_id: &str) -> bool {
 }
 
 impl Host {
-    /// Whether the window's `call` adds a pointer filter while Input monitoring was
-    /// not asked yet in this run and can show the system's prompt.
+    /// Whether the window's `call` adds a pointer filter, or turns Cursor as a
+    /// separate track on, while Input monitoring was not asked yet in this run and
+    /// can show the system's prompt.
     pub(super) fn pointer_prompt_first(&self, call: &rbs_api::Command) -> bool {
         use rbs_sources::permissions::{PermissionKind, PermissionStatus};
-        let rbs_api::Command::FilterAdd(add) = call else {
-            return false;
+        let wants_input = match call {
+            rbs_api::Command::FilterAdd(add) => is_pointer_str(&add.type_id),
+            // Turning Cursor as a separate track on asks just in time too (ADR-0247
+            // decision 4, ADR-0249 decision 6).
+            rbs_api::Command::SettingsSet(p) => p
+                .cursor_track
+                .as_ref()
+                .is_some_and(|t| t.enabled && !self.recording.cursor_track),
+            _ => false,
         };
         let kind = PermissionKind::InputMonitoring;
-        if !is_pointer_str(&add.type_id) || self.pickers.permission_asked.contains(&kind) {
+        if !wants_input || self.pickers.permission_asked.contains(&kind) {
             return false;
         }
         let info = self.adapters.sources.permission(kind);

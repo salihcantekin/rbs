@@ -1,0 +1,11 @@
+{"canvas":"main","format":1,"frame_duration":"1001/60000","kind":"rbs-cursor","size":[1920,1080]}
+{"hot":[5.0,5.0],"invert":false,"name":"arrow","png":"s1.png","scale":2.0,"shape_def":"s1","size":[28.0,40.0]}
+{"shape":"s1","t":0}
+{"t":0,"v":true,"x":100.0,"y":200.5}
+{"t":4000000,"v":true,"x":101.25,"y":200.75}
+{"down":"left","t":5000000,"v":true,"x":101.25,"y":200.75}
+{"t":90000000,"up":"left","v":true,"x":101.25,"y":200.75}
+{"t":120000000,"v":true,"wheel":[0.0,-1.0],"x":101.25,"y":200.75}
+{"t":124000000,"v":false,"x":1919.99,"y":0.0}
+{"hidden":true,"t":130000000}
+{"gap":3,"t":132000000}

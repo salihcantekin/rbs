@@ -17,6 +17,12 @@ export global Outputs {
     // The output profile's Separate files switch (ADR-0086 decision 4).
     in property <bool> rec-separate-on;
     callback set-separate-files(bool);
+    // The output profile's Cursor as a separate track (ADR-0247 decision 2, ADR-0249)
+    // and whether the cursor layer is made when the recording stops.
+    in property <bool> rec-cursor-on;
+    in property <bool> rec-cursor-render;
+    callback set-cursor-track(bool);
+    callback set-cursor-render(bool);
     // The running recording's separate files in words, for the Outputs card; empty
     // when it writes one file.
     in property <string> out-separate;

@@ -10,6 +10,21 @@ use rbs_app::vertical_outputs::{self, VerticalFlags};
 use super::StudioUi;
 
 impl StudioUi {
+    /// Keeps and saves the Separate files switch (Settings › Recording), and tells
+    /// the host.
+    pub fn set_separate_files(&mut self, on: bool) {
+        self.separate_files.enabled = on;
+        if let Err(why) = self.user.set_section(
+            rbs_app::record_profile::SEPARATE_FILES_SECTION,
+            &self.separate_files,
+        ) {
+            self.profile_note = format!("The Separate files choice was not saved: {why}");
+        }
+        self.send(rbs_app::studio_host::Command::SetSeparateFiles(
+            self.separate_files.clone(),
+        ));
+    }
+
     /// Add vertical canvas: `layout` is the prompt's choice, `0` none, then Fit,
     /// Fill and Stack. The prompt checked the size.
     pub fn add_vertical(&self, width: u32, height: u32, follow: bool, layout: i32) {
