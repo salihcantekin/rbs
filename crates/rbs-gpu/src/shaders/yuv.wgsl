@@ -176,8 +176,9 @@ override box_n: i32 = 2;
 // `1 / r` of its light wherever it falls. At an integer ratio this is the box above. A
 // letterbox whose picture is not scaled covers one texel exactly and returns it. Taps
 // clamp to the canvas edge. Outside the fitted picture the result is black. Loads per
-// output pixel are at most `(ceil(r) + 1)^2`; per frame about one per canvas texel for
-// luma and one more for chroma, whatever the ratio.
+// output pixel are at most `(ceil(r) + 1)^2`; per frame about `W*H*(1 + 1/r)^2` for luma
+// and `W*H*(1 + 1/(2r))^2` for chroma (at most about 4 + 2.25 per canvas texel), so no
+// cap is needed. Time still grows with `r`: fewer, longer serial loops per frame.
 fn area_inside(p: vec2<f32>) -> bool {
     let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
     return all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0));
@@ -338,8 +339,9 @@ fn fs_chroma_box(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
 }
 // END box_fs
 
-// BEGIN keys
-// Keys cubic, a = -0.5 (Catmull-Rom), for the upscale kernel.
+// BEGIN catmull_fn
+// Upscale (ADR-0102): Keys Catmull-Rom, a = -0.5, in linear light. Samples outside
+// the canvas clamp to the edge texel. Outside the fitted picture the result is black.
 fn keys(d: f32) -> f32 {
     let x = abs(d);
     let near = (1.5 * x - 2.5) * x * x + 1.0;
@@ -347,11 +349,6 @@ fn keys(d: f32) -> f32 {
     let w = select(far, near, x <= 1.0);
     return select(0.0, w, x <= 2.0);
 }
-// END keys
-
-// BEGIN catmull_fn
-// Upscale (ADR-0102): Keys Catmull-Rom, a = -0.5, in linear light. Samples outside
-// the canvas clamp to the edge texel. Outside the fitted picture the result is black.
 
 fn catmull_linear(p: vec2<f32>) -> vec3<f32> {
     let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);

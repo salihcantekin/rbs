@@ -932,15 +932,9 @@ fn shader_source(kernel: ScaleKernel, screen: bool, open_shadows: bool) -> Strin
         (false, false, ShaderKind::Box) => {
             &["header", "luma", "oetf", "fit", "box_n", "box_fn", "box_fs"]
         }
-        (false, false, ShaderKind::Catmull) => &[
-            "header",
-            "luma",
-            "oetf",
-            "fit",
-            "keys",
-            "catmull_fn",
-            "catmull_fs",
-        ],
+        (false, false, ShaderKind::Catmull) => {
+            &["header", "luma", "oetf", "fit", "catmull_fn", "catmull_fs"]
+        }
         (false, true, ShaderKind::OneToOne) => &[
             "header",
             "luma",
@@ -967,7 +961,6 @@ fn shader_source(kernel: ScaleKernel, screen: bool, open_shadows: bool) -> Strin
             "luma",
             "oetf",
             "fit",
-            "keys",
             "catmull_fn",
             "open_fn",
             "open_catmull",
@@ -988,7 +981,6 @@ fn shader_source(kernel: ScaleKernel, screen: bool, open_shadows: bool) -> Strin
             "header",
             "luma",
             "fit",
-            "keys",
             "catmull_fn",
             "srgb",
             "srgb_catmull",
