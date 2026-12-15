@@ -264,6 +264,19 @@ pub(super) fn canvas_key(topic: Topic, c: OutputCanvas) -> StateKey {
     }
 }
 
+/// Where a recording's take lives (ADR-0255 decision 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TakeFolder {
+    /// At the exact path the caller gave (`record.start_to_file`): never moved.
+    Exact,
+    /// Named by RBS, loose in the recordings folder: moved into a folder of its own
+    /// at stop if it got a second file.
+    Gather,
+    /// In a folder of its own from the start (the cursor track, an editor project,
+    /// separate files).
+    Own,
+}
+
 /// The recording and stream of one canvas, as the host tracks them.
 #[derive(Debug)]
 pub(super) struct CanvasOutputs {
@@ -277,6 +290,8 @@ pub(super) struct CanvasOutputs {
     /// starts"): ending the stream stops it too. Cleared when the recording stops or
     /// the stream ends.
     pub(super) auto_recording: bool,
+    /// Where the running recording's take lives (ADR-0255 decision 6).
+    pub(super) take_folder: TakeFolder,
     /// The running stream: its URL, the connection last reported and its output. With
     /// several destinations (ADR-0127) this is one destination that still runs, the
     /// stream's anchor: its output carries the stream's hold and counters.
@@ -498,6 +513,7 @@ impl Default for CanvasOutputs {
             recording: None,
             ending: false,
             auto_recording: false,
+            take_folder: TakeFolder::Exact,
             stream_ending: false,
             safe: Default::default(),
             streaming: None,

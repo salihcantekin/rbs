@@ -106,20 +106,43 @@ impl Host {
             return Err(Message::recording_path_not_full(&r.path.display()).into());
         }
         self.check_audio_tracks(canvas, r)?;
-        if c == OutputCanvas::Main && r.iso && self.marks_separate() {
-            return self.start_recording_with_tracks(c, r, profile, gate);
+        // A take RBS names never meets a folder already there (ADR-0255 decision 6).
+        let folder_path = r.path.with_extension("");
+        if r.take_folder && folder_path.exists() {
+            return Err(Message::recording_file_exists(&folder_path.display()).into());
         }
-        if self.writes_beside(c, r) {
-            return self.start_in_folder(c, canvas, r, profile);
+        let (started, folder) = if c == OutputCanvas::Main && r.iso && self.marks_separate() {
+            (
+                self.start_recording_with_tracks(c, r, profile, gate),
+                TakeFolder::Own,
+            )
+        } else if self.writes_beside(c, r) {
+            (self.start_in_folder(c, canvas, r, profile), TakeFolder::Own)
+        } else {
+            let folder = if r.take_folder {
+                TakeFolder::Gather
+            } else {
+                TakeFolder::Exact
+            };
+            (
+                self.start_master(c, canvas, r, &r.path, profile, None),
+                folder,
+            )
+        };
+        if started.is_ok() {
+            self.outs[slot(c)].take_folder = folder;
         }
-        self.start_master(c, canvas, r, &r.path, profile, None)
+        started
     }
 
-    /// A take that writes files beside its master (the cursor track, an editor
-    /// project) goes into a folder of its own (owner, 2026-12-15): a take never
-    /// leaves more than one file loose in the recording folder.
+    /// A take RBS names that writes files beside its master (the cursor track, an
+    /// editor project) goes into a folder of its own (owner, 2026-12-15): a take never
+    /// leaves more than one file loose in the recording folder. An exact path from
+    /// the caller is kept.
     fn writes_beside(&self, c: OutputCanvas, r: &RecordRequest) -> bool {
-        r.editor_project.is_some() || (c == OutputCanvas::Main && self.recording.cursor_track)
+        r.take_folder
+            && (r.editor_project.is_some()
+                || (c == OutputCanvas::Main && self.recording.cursor_track))
     }
 
     /// Starts the master as `<stem>/<file name>`; the folder must not exist yet, so
@@ -734,18 +757,16 @@ impl Host {
     /// The estimate of what runs now, for `record.start`'s answer (protocol 1.53): the
     /// plan of what the start decided to open, which now runs.
     pub(super) fn running_estimate(&mut self, c: OutputCanvas) -> Option<api::EstimateSummary> {
+        let own_folder = self.outs[slot(c)].take_folder == TakeFolder::Own;
         let folder = self.outs[slot(c)].recording.as_ref().and_then(|(p, _)| {
             // A take with separate files, the cursor track or an editor project is a
             // folder inside the profile's folder.
             let parent = p.parent()?;
-            let own_folder = parent.file_name() == p.file_stem();
-            Some(
-                if own_folder || (self.recording.iso.is_some() && c == OutputCanvas::Main) {
-                    parent.parent().unwrap_or(parent).to_path_buf()
-                } else {
-                    parent.to_path_buf()
-                },
-            )
+            Some(if own_folder {
+                parent.parent().unwrap_or(parent).to_path_buf()
+            } else {
+                parent.to_path_buf()
+            })
         })?;
         let guests = self.guest_planned();
         let mut request = rbs_record::StartPlanRequest::default();
@@ -1410,9 +1431,10 @@ impl Host {
             };
             if why.is_some() {
                 failure = Message::joined(failure.into_iter().chain(why));
-            } else if !markers.folder {
-                // Markers gave a plain take a second file: both go into a folder of
-                // their own (owner, 2026-12-15).
+            } else if self.outs[slot(c)].take_folder == TakeFolder::Gather {
+                // Markers gave a plain take RBS named a second file: both go into a
+                // folder of their own (owner, 2026-12-15). A failed manifest or
+                // chapter write above skips this.
                 if let Some(moved) = gather_into_folder(&path, &markers.dir.join(&markers.name)) {
                     path = moved;
                 }
@@ -1429,6 +1451,7 @@ impl Host {
             },
         );
         self.outs[slot(c)].recording = None;
+        self.outs[slot(c)].take_folder = TakeFolder::Exact;
         notify(recording_update(
             c,
             RecordingUpdate::Stopped {
@@ -1484,6 +1507,7 @@ impl Host {
             markers: p.markers,
             audio_bus: p.audio_tracks.first().cloned().unwrap_or_default(),
             more_tracks: p.audio_tracks.get(1..).unwrap_or_default().to_vec(),
+            take_folder: true,
         })
     }
 
@@ -1629,28 +1653,38 @@ impl Host {
 /// `create_dir_all`, for the folder itself: it fails when the folder exists, so a
 /// folder RBS did not make is never written into or cleaned up.
 /// Moves a plain take's master and its manifest into `<stem>/` beside them, when the
-/// manifest exists and the master is not in a folder of its own yet; the master's new
-/// path. Anything that fails leaves both where they were.
+/// manifest exists; the master's new path. A failure is logged and leaves both where
+/// they were (also when `<stem>/` already exists).
 fn gather_into_folder(master: &Path, manifest: &Path) -> Option<PathBuf> {
     let parent = master.parent()?;
     if !manifest.is_file() || manifest.parent() != Some(parent) {
         return None;
     }
-    if parent.file_name() == master.file_stem() {
+    let folder = master.with_extension("");
+    let warn = |e: &std::io::Error| {
+        rbs_core::warn!(
+            rbs_core::log::Area::Record,
+            "take not moved into its folder: {e}"
+        );
+    };
+    if let Err(e) = std::fs::create_dir(&folder) {
+        warn(&e);
         return None;
     }
-    let folder = master.with_extension("");
-    std::fs::create_dir(&folder).ok()?;
     let moved = folder.join(master.file_name()?);
-    if std::fs::rename(master, &moved).is_err() {
+    if let Err(e) = std::fs::rename(master, &moved) {
+        warn(&e);
         let _ = std::fs::remove_dir(&folder);
         return None;
     }
     if let Err(e) = std::fs::rename(manifest, folder.join(manifest.file_name()?)) {
-        rbs_core::warn!(
-            rbs_core::log::Area::Record,
-            "manifest not moved beside its master: {e}"
-        );
+        warn(&e);
+        // Both stay together: the master goes back. A crash between the renames
+        // leaves the files apart, nothing lost.
+        if std::fs::rename(&moved, master).is_ok() {
+            let _ = std::fs::remove_dir(&folder);
+            return None;
+        }
     }
     Some(moved)
 }

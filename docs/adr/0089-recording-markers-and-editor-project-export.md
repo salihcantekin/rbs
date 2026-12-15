@@ -1,6 +1,6 @@
 # ADR-0089: Recording markers and an editor project (FCPXML) written from the recording manifest
 
-- Status: Accepted
+- Status: Accepted; where decision 5 puts a plain take's manifest is replaced by ADR-0255 decision 6 (Proposed): a take RBS names with more than one file is a folder
 - Date: 2026-11-09
 - Deciders: Salih (owner)
 - Builds on: [ADR-0004](0004-single-master-clock.md), [ADR-0021](0021-scene-collection-model.md), [ADR-0050](0050-command-registry-menus-and-toolbar.md), [ADR-0051](0051-user-data-profiles-and-scene-collections.md), [ADR-0060](0060-shortcuts-in-app-and-global.md), [ADR-0086](0086-recording-sources-separately-iso.md)

@@ -69,13 +69,7 @@ pub(super) fn markers_go_into_the_manifest_when_the_recording_stops() {
         matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
         "{stopped:?}"
     );
-    // A marker gave the plain take a second file: both moved into its folder.
-    let RecordingUpdate::Stopped { path: moved, .. } = &stopped else {
-        unreachable!()
-    };
-    assert_eq!(moved, &dir.join("plain").join("plain.mkv"));
-    assert!(!plain.exists() && !dir.join("plain.rbs.toml").exists());
-    let text = std::fs::read_to_string(dir.join("plain").join("plain.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("plain.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert_eq!(manifest.files.len(), 1);
     assert_eq!(manifest.files[0].file_name, "plain.mkv");
@@ -185,7 +179,7 @@ pub(super) fn markers_go_into_the_manifest_when_the_recording_stops() {
         matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
         "{stopped:?}"
     );
-    let text = std::fs::read_to_string(dir.join("edit").join("edit.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("edit.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert!(manifest.is_complete(), "{text}");
     assert!(manifest.markers.is_empty(), "{text}");
@@ -193,15 +187,7 @@ pub(super) fn markers_go_into_the_manifest_when_the_recording_stops() {
         manifest.files[0].timing.unwrap().start_offset_ns < 5_000_000_000,
         "{text}"
     );
-    assert!(dir.join("edit").join("edit.fcpxml").is_file());
-    // The take is a folder of its own: project.export finds it by that name.
-    api.reconnect();
-    let again = api.call(
-        "project.export",
-        serde_json::json!({"recording": "edit", "format": "xmeml"}),
-    );
-    assert!(again.get("error").is_none(), "{again}");
-    assert!(dir.join("edit").join("edit.xml").is_file());
+    assert!(dir.join("edit.fcpxml").is_file());
 
     drop(api);
     drop(host);
@@ -1084,7 +1070,7 @@ pub(super) fn scene_markers_and_the_marker_lead_follow_the_request() {
         matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
         "{stopped:?}"
     );
-    let text = std::fs::read_to_string(dir.join("auto").join("auto.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("auto.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     let marks: Vec<_> = manifest
         .markers
@@ -1321,12 +1307,12 @@ pub(super) fn slow_a_matroska_master_gets_its_markers_as_chapters() {
         "{stopped:?}"
     );
 
-    let text = std::fs::read_to_string(dir.join("chapters").join("chapters.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("chapters.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert!(manifest.is_complete(), "{text}");
     let timing = manifest.files[0].timing.unwrap();
     let marker = &manifest.markers[0];
-    let bytes = std::fs::read(dir.join("chapters").join("chapters.mkv")).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
     // The earliest Cluster timestamp (ms): the master's first sample. Audio arriving
     // after the first video keyframe can start a later Cluster earlier.
     let first_ms = bytes
@@ -1643,14 +1629,92 @@ fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
         matches!(stopped, RecordingUpdate::Stopped { .. }),
         "{stopped:?}"
     );
-    // The cursor track puts the take in a folder of its own.
-    let text = std::fs::read_to_string(dir.join("take").join("take.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("take.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert!(manifest.files[0].timing.is_some(), "{text}");
-    assert!(dir.join("take").join("take.mkv").is_file());
-    assert!(
-        !dir.join("take.mkv").exists(),
-        "nothing loose beside the folder"
-    );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ADR-0255 decision 6 (owner, 2026-12-15): a take RBS names never leaves more than
+/// one file loose. With the editor project setting it records into `<stem>/` from
+/// the start and `project.export` finds it by either name; a plain take that got a
+/// marker is moved into `<stem>/` at stop. An exact path (`record.start_to_file`,
+/// the other tests here) is kept as given.
+#[test]
+fn a_take_rbs_names_with_more_than_one_file_gets_a_folder() {
+    let Some(gpu) = gpu() else { return };
+    let root = std::env::temp_dir().join(format!("rbs-app-take-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let clock = TestClock::new();
+    let (host, rx, _display, _mic) = marked(gpu, &clock, None);
+    let mut api = ApiClient::attach(&host);
+    let started = |rx: &Receiver<Update>| match recording(rx) {
+        RecordingUpdate::Started { path, .. } => path,
+        other => panic!("{other:?}"),
+    };
+    let entries = |dir: &std::path::Path| std::fs::read_dir(dir).unwrap().count();
+
+    // The editor project setting: a folder from the start.
+    let dir = root.join("project");
+    let mut profile = crate::profile_into(&dir.join("x.mkv"), None);
+    profile.editor_project = Some(rbs_studio_host::record_profile::EditorProject::Fcpxml);
+    host.send(Command::SetProfile(profile));
+    host.send(crate::record_start(
+        rbs_api::types::OutputTarget::Main,
+        Some(false),
+    ));
+    let path = started(&rx);
+    let folder = path.parent().unwrap().to_owned();
+    assert_eq!(folder.parent(), Some(dir.as_path()), "{path:?}");
+    assert_eq!(folder.file_name(), path.file_stem(), "{path:?}");
+    written_some(&rx, &clock);
+    let stopped = stop_recording(&host, &rx, &clock);
+    assert!(
+        matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
+        "{stopped:?}"
+    );
+    let stem = path.file_stem().unwrap().to_str().unwrap().to_owned();
+    assert!(folder.join(format!("{stem}.fcpxml")).is_file());
+    assert!(folder.join(format!("{stem}.rbs.toml")).is_file());
+    assert_eq!(entries(&dir), 1, "only the take's folder");
+    let file = path.file_name().unwrap().to_str().unwrap().to_owned();
+    for name in [stem.clone(), file] {
+        api.reconnect();
+        let again = api.call(
+            "project.export",
+            serde_json::json!({"recording": name, "format": "xmeml"}),
+        );
+        assert!(again.get("error").is_none(), "{name}: {again}");
+        let _ = std::fs::remove_file(folder.join(format!("{stem}.xml")));
+    }
+
+    // A plain take with a marker: moved into its folder at stop.
+    let dir = root.join("plain");
+    host.send(Command::SetProfile(crate::profile_into(
+        &dir.join("x.mkv"),
+        None,
+    )));
+    host.send(crate::record_start(
+        rbs_api::types::OutputTarget::Main,
+        Some(false),
+    ));
+    let path = started(&rx);
+    assert_eq!(path.parent(), Some(dir.as_path()), "loose while it runs");
+    clock.advance(Duration::from_secs(1));
+    api.reconnect();
+    let added = api.call("marker.add", serde_json::json!({}));
+    assert!(added.get("error").is_none(), "{added}");
+    let stopped = stop_recording(&host, &rx, &clock);
+    let RecordingUpdate::Stopped { path: moved, .. } = &stopped else {
+        panic!("{stopped:?}")
+    };
+    let stem = path.file_stem().unwrap().to_str().unwrap().to_owned();
+    assert_eq!(moved, &dir.join(&stem).join(path.file_name().unwrap()));
+    assert!(moved.is_file() && !path.exists());
+    assert!(dir.join(&stem).join(format!("{stem}.rbs.toml")).is_file());
+    assert_eq!(entries(&dir), 1, "only the take's folder");
+
+    drop(api);
+    drop(host);
+    let _ = std::fs::remove_dir_all(&root);
 }

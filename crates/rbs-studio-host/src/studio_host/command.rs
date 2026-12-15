@@ -468,6 +468,10 @@ pub struct RecordRequest {
     pub audio_bus: String,
     /// The buses of tracks 2 and later, in order; empty for one track.
     pub more_tracks: Vec<String>,
+    /// RBS named the file: a take that writes files beside its master goes into a
+    /// folder of its own (ADR-0255 decision 6). False for an exact path the caller
+    /// gave (`record.start_to_file`), which is kept as given.
+    pub take_folder: bool,
 }
 
 /// Marks every non-zero undo gesture the window sends (ADR-0164 decision 2); the
