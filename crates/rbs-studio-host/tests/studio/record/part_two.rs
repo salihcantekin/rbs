@@ -1622,6 +1622,8 @@ fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
     crate::record_into(&host, take, None);
     assert!(matches!(recording(&rx), RecordingUpdate::Started { .. }));
     clock.advance(Duration::from_secs(1));
+    // A master that wrote nothing keeps no timing: wait for its first bytes.
+    written_some(&rx, &clock);
     let stopped = stop_recording(&host, &rx, &clock);
     assert!(
         matches!(stopped, RecordingUpdate::Stopped { .. }),
