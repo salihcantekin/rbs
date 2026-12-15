@@ -128,6 +128,7 @@ pub(crate) mod loudness;
 mod meter_pace;
 mod meter_values;
 mod output_push;
+pub mod stream_delay;
 mod tracks;
 mod updates;
 pub use tracks::MAX_TRACKS;
@@ -624,6 +625,8 @@ pub struct StudioUi {
     /// Hold (ADR-0124): each live stream's hold state (main, vertical) as the studio
     /// last sent it, and when the hold began. `None`: never held since it started.
     st_hold: [Option<(StreamHold, Instant)>; 2],
+    /// Each delayed stream's delay and when it arrived ([`Update::StreamDelay`]).
+    st_delay: [Option<(rbs_app::studio_host::StreamDelayView, Instant)>; 2],
     view: view_state::ViewState,
     /// The scenes a stream of each canvas (main, vertical) may hold with, by id and
     /// name, for Settings › Stream › Hold scene (ADR-0124 phase 2b).
@@ -3292,42 +3295,6 @@ impl StudioUi {
         self.save_stream_form();
     }
 
-    /// "While on hold": 0 Last frame, 1 Black, 2 A scene. It changes the next hold,
-    /// so it is never disabled while live.
-    pub fn set_hold_picture(&mut self, i: i32) {
-        self.stream_form_mut().hold_picture = match i {
-            1 => HoldPicture::Black,
-            2 => HoldPicture::Scene,
-            _ => HoldPicture::Freeze,
-        };
-        self.save_stream_form();
-    }
-
-    /// "Hold scene": the `i`th scene the settings' canvas may show (ADR-0124 phase
-    /// 2b).
-    pub fn set_hold_scene(&mut self, i: i32) {
-        let c = slot_of(self.settings_canvas);
-        let Some((id, _)) = usize::try_from(i)
-            .ok()
-            .and_then(|i| self.hold_scenes[c].get(i))
-        else {
-            return;
-        };
-        let id = id.get();
-        self.stream_form_mut().hold_scene = Some(id);
-        self.save_stream_form();
-    }
-
-    /// "Sound while on hold": 0 Silence, 1 The scene's sound.
-    pub fn set_hold_sound(&mut self, i: i32) {
-        self.stream_form_mut().hold_sound = if i == 1 {
-            HoldSound::Scene
-        } else {
-            HoldSound::Silence
-        };
-        self.save_stream_form();
-    }
-
     /// The Stream card's notice while a scene hold of the main stream fell back.
     fn hold_note(&self) -> &'static str {
         hold_note_text(self.st_hold[0].map(|(h, _)| h))
@@ -3504,6 +3471,7 @@ impl StudioUi {
                 .map_or(-1, |i| i as i32),
         );
         g.set_st_hold_sound_scene(st.hold_sound == HoldSound::Scene);
+        self.push_stream_delay(g);
         let record = self.record_form_for(self.settings_canvas).encoding();
         let same_encoder = self.encoder_id(&record) == self.encoder_id(&st.encoding);
         g.set_st_auto_record_note(
@@ -4813,6 +4781,7 @@ impl StudioUi {
             Update::Markers { counts, placed } => self.markers(counts, placed),
             Update::RecordPause(states) => self.record_pause(states),
             Update::StreamHold(states) => self.stream_hold(states),
+            Update::StreamDelay(views) => self.stream_delay(views),
             Update::DiskLeft(minutes) => self.view.disk_left = minutes,
             Update::Stream(u) => self.stream_update(u, &mut out),
             // The vertical canvas's outputs start from the frame's Record and Go live

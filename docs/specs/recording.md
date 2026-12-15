@@ -270,7 +270,7 @@ Without audio (`audio: None`) the two audio partitions are not added: three work
 
 [Studio, canvases and transitions](recording/studio.md) describes the studio (ADR-0041), further canvases, transitions and pictures.
 
-[Outputs](recording/outputs.md) describes several outputs, outputs that own their chain, the replay buffer, pause and hold, outputs on a bus, the virtual camera, the monitor output, the loudness meter and sync offset measurement.
+[Outputs](recording/outputs.md) describes several outputs, outputs that own their chain, the replay buffer, pause and hold, the stream delay, outputs on a bus, the virtual camera, the monitor output, the loudness meter and sync offset measurement.
 
 ### Invariants
 

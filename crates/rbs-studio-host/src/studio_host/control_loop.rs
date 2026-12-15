@@ -443,6 +443,12 @@ pub(super) fn drive_outputs(
                 if let Some(left) = host.drive_hold(c) {
                     arm(wait, armed, left);
                 }
+                if let Some(left) = host.drive_delayed_end(c, notify) {
+                    arm(wait, armed, left);
+                }
+                if let Some(left) = host.drive_safe(c) {
+                    arm(wait, armed, left);
+                }
             }
         }
     }

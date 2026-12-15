@@ -169,9 +169,23 @@ pub struct OutputSettings {
     /// share): it shares no running encoder and none shares its, the encoder is tuned
     /// for low latency, and the transport's keyframe requests and bitrate hints reach it.
     pub own_chain: Option<OwnChain>,
+    /// A live stream delayed by this much (ADR-0250): its output node keeps a delay
+    /// queue and a [`Studio::safe_cut`] can drop what viewers have not seen. `None`
+    /// (every recording, and a stream with the setting off): no delay code is built.
+    /// Ignored for a `pausable` output, one with `track_span`, and audio only.
+    pub delay: Option<StreamDelay>,
     /// The slots [`Studio::reserve_slot`] kept for this output; taken on success.
     /// Only [`Studio::start_output`] reads it.
     pub reserved: Option<SlotReservation>,
+}
+
+/// A stream delay (ADR-0250 decisions 2 and 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamDelay {
+    /// The delay, 1 to 120 seconds in the settings.
+    pub delay: Duration,
+    /// Most payload bytes the queue may hold; past it the oldest packets leave early.
+    pub memory_limit: usize,
 }
 
 impl OutputSettings {
@@ -205,6 +219,7 @@ impl OutputSettings {
             audio_bus: None,
             more_tracks: Vec::new(),
             own_chain: None,
+            delay: None,
             reserved: None,
         }
     }

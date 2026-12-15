@@ -118,6 +118,8 @@ pub mod replay;
 mod scene_cache;
 mod screenshot;
 mod stinger;
+mod stream_delay;
+use stream_delay::DelayAsk;
 pub mod sync_measure;
 mod text_live;
 mod text_measure;
@@ -621,6 +623,8 @@ struct Host {
     slides_follow: u8,
     /// The Show cues sent last ([`Update::Cues`]).
     cues_sent: Vec<(ItemId, u32)>,
+    /// The stream delays sent last ([`Update::StreamDelay`]).
+    delay_sent: [Option<StreamDelayView>; 2],
     /// What the group topics last published (protocol 1.111).
     group_events: group_properties::GroupEvents,
     /// The source pickers' state: thumbnail and region grabs, and the permission prompts.
@@ -1109,6 +1113,7 @@ impl Host {
     fn publish(&mut self, notify: &dyn Fn(Update)) {
         self.sync_projectors(notify);
         self.sync_interacts(notify);
+        self.publish_stream_delay(notify);
         self.publish_save();
         self.refresh_sizes();
         if self.verticals.vertical_sent != Some(self.verticals.vertical) {

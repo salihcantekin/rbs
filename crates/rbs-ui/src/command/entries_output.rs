@@ -65,6 +65,58 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
         checkable: false,
         fixed: &[],
     },
+    // A delayed stream's commands (ADR-0250): Cut to safe, Back to program and
+    // Restore delay (Live controls' safe button runs whichever the state offers), and
+    // End stream now, which drops what viewers have not seen. No default shortcut;
+    // each can be given one.
+    Entry {
+        id: "stream.safe_cut",
+        title: "Cut to safe",
+        tooltip: "Viewers never see what the delay still holds: they see the safe scene or picture",
+        icon: Some("shield"),
+        shortcut: None,
+        menu: Menu::Output,
+        kind: action("stream.safe_cut"),
+        params: &[],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
+        id: "stream.safe_return",
+        title: "Back to program",
+        tooltip: "After Cut to safe with a still picture, viewers see the program again, one delay late",
+        icon: Some("shield"),
+        shortcut: None,
+        menu: Menu::Output,
+        kind: action("stream.safe_return"),
+        params: &[],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
+        id: "stream.restore_delay",
+        title: "Restore delay",
+        tooltip: "After Cut to safe with the safe scene, viewers see a still while the delay is rebuilt",
+        icon: Some("shield"),
+        shortcut: None,
+        menu: Menu::Output,
+        kind: action("stream.restore_delay"),
+        params: &[],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
+        id: "stream.end_now",
+        title: "End stream now",
+        tooltip: "End a delayed stream at once: viewers never see what the delay still holds",
+        icon: Some("stop"),
+        shortcut: None,
+        menu: Menu::Output,
+        kind: action("stream.end_now"),
+        params: &[],
+        checkable: false,
+        fixed: &[],
+    },
     // Break (ADR-0124 decision 15): every live stream holds and every recording
     // pauses; again, they all resume.
     Entry {

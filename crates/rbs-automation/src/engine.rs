@@ -137,6 +137,9 @@ pub enum Skip {
     Live,
     /// A scene was changed by hand a moment ago.
     ManualHold,
+    /// The stream was cut to its live safe scene (ADR-0250 decision 8): scene switches
+    /// wait for Restore delay or a scene switch by the user.
+    SafeScene,
     /// A condition does not hold.
     Conditions,
     /// Another rule that fired on the same input has a higher priority.
@@ -288,6 +291,9 @@ pub struct Engine {
     studio: StudioCopy,
     paused: bool,
     hold_until: Option<Timestamp>,
+    /// Scene-switch rules wait: the stream runs undelayed on its safe scene, and the
+    /// user has not switched scenes since (ADR-0250 decision 8).
+    safe_hold: bool,
     /// A scene-switching action ran: the scene it asked for (`None`: any) and until
     /// when a scene change counts as its effect.
     expected: Option<(Option<u32>, Timestamp)>,
@@ -318,6 +324,7 @@ impl Engine {
             studio: StudioCopy::default(),
             paused: false,
             hold_until: None,
+            safe_hold: false,
             expected: None,
             runs: Vec::new(),
             next_run: 1,
@@ -445,9 +452,18 @@ impl Engine {
 
     fn on_event(&mut self, event: &Event, origin: Option<u8>, out: &mut Vec<Output>) {
         let mut changes = Vec::new();
+        let undelayed = self.studio.undelayed;
         self.studio.apply(event, self.at.now, &mut changes);
+        // A cut to the live safe scene holds scene switches until Restore delay (the
+        // stream is delayed again) or the user's own switch (ADR-0250 decision 8).
+        if self.studio.undelayed != undelayed {
+            self.safe_hold = self.studio.undelayed;
+        }
         for change in &changes {
             if let Change::ProgramChanged { to, .. } = *change {
+                if origin.is_none() {
+                    self.safe_hold = false;
+                }
                 self.note_program_change(to, origin);
             }
         }
@@ -523,8 +539,10 @@ impl Engine {
                         self.slots[i].rule.id,
                         why
                     );
-                    if matches!(why, Skip::Cooldown | Skip::ManualHold | Skip::Running)
-                        && let Ok(c) = self.slots[i].compiled.as_mut()
+                    if matches!(
+                        why,
+                        Skip::Cooldown | Skip::ManualHold | Skip::SafeScene | Skip::Running
+                    ) && let Ok(c) = self.slots[i].compiled.as_mut()
                     {
                         c.trigger.skipped(&cx);
                     }
@@ -579,6 +597,9 @@ impl Engine {
         }
         if slot.rule.switches_scene() && self.hold_until.is_some_and(|t| now < t) {
             return Err(Skip::ManualHold);
+        }
+        if slot.rule.switches_scene() && self.safe_hold {
+            return Err(Skip::SafeScene);
         }
         let cx = Context {
             at: self.at,

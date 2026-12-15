@@ -629,6 +629,7 @@ impl Studio {
             paused_at: pause::Targets::default(),
             hold: hold::Holds::joined(p.holdable, held, now),
             filtered_share,
+            delay: p.delay,
         });
         Ok((id, nodes))
     }
@@ -874,6 +875,11 @@ impl Studio {
         {
             c.end.end_at(now);
         }
+        if let Some(delay) = &r.delay {
+            // The queue sends what it holds up to the end, then the tail is done
+            // (ADR-0250 decision 6).
+            delay.request_end(now);
+        }
         r.ended = Some((now, alone));
         true
     }
@@ -890,6 +896,11 @@ impl Studio {
         let Some((at, alone)) = r.ended else {
             return false;
         };
+        // A delayed stream's tail also waits for its queue, without a limit: the
+        // countdown is the delay itself (ADR-0250 decision 6).
+        if r.delay.as_ref().is_some_and(|d| !d.drained()) {
+            return false;
+        }
         let Some(slot) = r.video else {
             return true;
         };

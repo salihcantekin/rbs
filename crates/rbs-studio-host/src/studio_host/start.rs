@@ -150,6 +150,7 @@ pub(super) fn start(
         collection_epoch: 0,
         list_stamp: None,
         cues_sent: Vec::new(),
+        delay_sent: [None, None],
         group_events: Default::default(),
         canvas,
         scene,

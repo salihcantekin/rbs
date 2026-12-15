@@ -1059,8 +1059,11 @@ impl Host {
             } else {
                 None
             };
+            // A safe hold (Cut to safe, ADR-0250) is not the user's hold: Hold stays
+            // Hold stream, and Live controls show the delay's button instead.
+            let safe = hold.picture.is_some_and(|p| p.is_safe());
             Some(StreamHold {
-                held: self.stream_held(c),
+                held: self.stream_held(c) && !safe,
                 note,
             })
         };

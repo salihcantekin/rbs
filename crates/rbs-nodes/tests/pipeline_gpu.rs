@@ -818,3 +818,35 @@ fn a_freeze_hold_changed_to_a_scene_keeps_its_times_and_drops_the_program() {
     let health = rig.exec.health(export).unwrap();
     assert_eq!(health.errors, 0, "{health:?}");
 }
+
+#[test]
+fn a_safe_scene_hold_sends_no_program_frame_not_even_on_its_first_tick() {
+    // ADR-0250 decision 8: a freeze hold's first tick sends the newest program
+    // readback; a safe cut's must not, because that frame may show the accident.
+    let Some((mut rig, seen, export, end, switch)) = held_pipeline() else {
+        return;
+    };
+    for _ in 0..3 {
+        rig.tick();
+    }
+    let before = seen.lock().unwrap().len();
+    assert!(before > 0, "the program went out before the cut");
+    // A program readback may still be in flight: ticks do not wait at the edge.
+    rig.tick_without_waiting();
+    switch.hold(HoldPicture::SafeScene);
+    end.wake_at(Timestamp::ZERO);
+    rig.tick_without_waiting();
+    rig.tick_without_waiting();
+    for _ in 0..6 {
+        rig.tick();
+    }
+    let seen = seen.lock().unwrap().clone();
+    assert!(seen.windows(2).all(|w| w[0].0 < w[1].0), "{seen:?}");
+    // The frame converted on the tick without waiting just before the switch may go
+    // out on the run path; every frame after the switch's first tick is the scene.
+    let after = &seen[(before + 1).min(seen.len())..];
+    assert!(!after.is_empty(), "the safe scene went out: {seen:?}");
+    assert!(after.iter().all(|(_, y)| *y <= DARK), "{seen:?}");
+    let health = rig.exec.health(export).unwrap();
+    assert_eq!(health.errors, 0, "{health:?}");
+}

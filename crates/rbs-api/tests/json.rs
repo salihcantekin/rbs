@@ -61,6 +61,9 @@ fn stream_settings() -> StreamSettings {
         hold_scene: Some(4),
         hold_sound: HoldSound::Scene,
         audio_bus: Some("vod".into()),
+        stream_delay: Some(10),
+        safe_cut_target: SafeCutTarget::Still,
+        safe_scene: Some(5),
     }
 }
 
@@ -151,6 +154,8 @@ mod source_fixture;
 use source_fixture::source;
 #[path = "json/requests.rs"]
 mod requests;
+#[path = "json/stream_state.rs"]
+mod stream_state;
 use requests::every_request;
 
 #[path = "json/area.rs"]
@@ -451,47 +456,7 @@ fn every_result_and_event_type_round_trips() {
             peak_db: vec![-6.0, -7.5],
             rms_db: vec![-18.0, -19.25],
         }]),
-        EventPayload::StreamState(StreamState::Live {
-            available: true,
-            protocol: StreamProtocol::Srt,
-            connected: true,
-            connects: 1,
-            reconnect_attempts: 0,
-            video_encoder: "NVENC".into(),
-            audio_encoder: Some("MF AAC".into()),
-            held: true,
-            held_ms: 1500,
-            hold_picture: None,
-            hold_scene: None,
-            hold_sound: None,
-            hold_fallback: false,
-            hold_sound_fallback: false,
-            hold_fallback_reason: None,
-            destinations: vec![
-                LiveDestination {
-                    id: 0,
-                    name: "Twitch".into(),
-                    service: "twitch".into(),
-                    state: DestinationState::Live,
-                    connects: 1,
-                    reconnect_attempts: 0,
-                    dropped: 0,
-                    on_air_ms: 9_000,
-                    error: None,
-                },
-                LiveDestination {
-                    id: 2,
-                    name: "YouTube".into(),
-                    service: "youtube".into(),
-                    state: DestinationState::Failed,
-                    connects: 0,
-                    reconnect_attempts: 3,
-                    dropped: 4,
-                    on_air_ms: 0,
-                    error: Some("the server closed the connection".into()),
-                },
-            ],
-        }),
+        EventPayload::StreamState(stream_state::live()),
         EventPayload::VcamChanged(VcamStatus {
             frames: None,
             ..vcam_status()
@@ -1052,101 +1017,6 @@ fn authenticate_debug_hides_the_token() {
         token: "rbs1_secret".into(),
     };
     assert!(!format!("{a:?}").contains("secret"));
-}
-
-#[test]
-fn stream_state_has_a_stable_wire_form() {
-    let live = StreamState::Live {
-        available: true,
-        protocol: StreamProtocol::Rtmp,
-        connected: false,
-        connects: 0,
-        reconnect_attempts: 1,
-        video_encoder: "VT".into(),
-        audio_encoder: None,
-        held: false,
-        held_ms: 0,
-        hold_picture: None,
-        hold_scene: None,
-        hold_sound: None,
-        hold_fallback: false,
-        hold_sound_fallback: false,
-        hold_fallback_reason: None,
-        destinations: Vec::new(),
-    };
-    // Without destinations (a stream the host tracks as one) the 1.68 form.
-    assert_eq!(
-        serde_json::to_value(&live).unwrap(),
-        json!({
-            "state": "live",
-            "available": true,
-            "protocol": "rtmp",
-            "connected": false,
-            "connects": 0,
-            "reconnect_attempts": 1,
-            "video_encoder": "VT",
-            "audio_encoder": null,
-            "held": false,
-            "held_ms": 0,
-            "hold_picture": null,
-            "hold_scene": null,
-            "hold_sound": null,
-            "hold_fallback": false,
-            "hold_sound_fallback": false,
-            "hold_fallback_reason": null,
-        })
-    );
-    // Streaming off (protocol 1.93): `available` false in the idle form; a 1.92
-    // server's idle state, without it, reads as available.
-    assert_eq!(
-        serde_json::to_value(StreamState::idle().with_available(false)).unwrap(),
-        json!({"state": "idle", "last": null, "available": false})
-    );
-    let older: StreamState =
-        serde_json::from_value(json!({"state": "idle", "last": null})).unwrap();
-    assert!(older.available());
-    // A 1.63 server's live state, without the hold fields, reads as not held.
-    let old: StreamState = serde_json::from_value(json!({
-        "state": "live", "protocol": "rtmp", "connected": true, "connects": 1,
-        "reconnect_attempts": 0, "video_encoder": "VT", "audio_encoder": null,
-    }))
-    .unwrap();
-    assert!(matches!(
-        old,
-        StreamState::Live {
-            held: false,
-            held_ms: 0,
-            hold_picture: None,
-            hold_fallback: false,
-            ..
-        }
-    ));
-    let event = Event {
-        object: None,
-        seq: 3,
-        payload: EventPayload::StreamState(StreamState::idle()),
-    };
-    let v: Value = serde_json::from_str(&JsonCodec.encode_event(&event)).unwrap();
-    assert_eq!(
-        v["params"],
-        json!({"topic": "stream.state", "seq": 3, "data": {"state": "idle", "last": null, "available": true}})
-    );
-    assert_eq!(
-        rbs_api::request::method_scope("stream.start"),
-        Some(Some(Scope::Control))
-    );
-    assert_eq!(
-        rbs_api::request::method_scope("stream.stop"),
-        Some(Some(Scope::Control))
-    );
-    assert_eq!(
-        rbs_api::request::method_scope("stream.status"),
-        Some(Some(Scope::Read))
-    );
-    assert_eq!(
-        rbs_api::request::topic_scope(Topic::StreamState),
-        Scope::Read
-    );
 }
 
 /// Protocol 1.2 added the stream settings: a 1.1 `settings.set` without them still

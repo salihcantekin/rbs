@@ -54,6 +54,12 @@ UI text uses these terms and no synonyms (rule U13). Code may use different inte
 | Pause recording / Resume recording | Stop writing to the recording's files for a while and continue the same files later; the file has no gap. Planned (ADR-0124) | Suspend, Freeze recording | `Studio::pause_output` |
 | Hold stream / Resume stream | Keep a live stream connected while viewers see a hold picture with silence; the program stays free to edit (ADR-0124) | Pause stream, Stop stream (it does not stop) | `hold_output` |
 | Break | Hold every live stream and pause every recording at once, and resume them together (ADR-0124) | BRB, Intermission | `output.break_toggle` |
+| Stream delay | Viewers see the stream a set number of seconds late, so a mistake can be cut away before they see it (ADR-0250) | Broadcast delay, buffer, dump | `stream_delay`, `DelayQueue` |
+| Cut to safe | On a delayed stream: drop what viewers have not seen and send the safe scene or a still picture instead (ADR-0250) | Panic button, dump | `stream.safe_cut` |
+| Safe scene | The scene Cut to safe puts on air, live and without delay, until Restore delay (ADR-0250) | Panic scene | `safe_scene` |
+| Back to program | After Cut to safe with a still picture: viewers see the program again, one delay late (ADR-0250) | Resume, Undo cut | `stream.safe_return` |
+| Restore delay | After Cut to safe with the safe scene: viewers see a still while the delay is rebuilt, then the program one delay late (ADR-0250) | Rebuild buffer | `stream.restore_delay` |
+| End stream now | End a delayed stream at once, dropping what viewers have not seen; End stream lets the delay run out first (ADR-0250) | Kill stream | `stream.end_now` |
 | Preview / Program | What you are preparing / what viewers see (studio mode) | - | - |
 | Sync offset | How much later (positive) or earlier (negative) a source's sound plays, in milliseconds, to match the picture. A microphone remembers its value on this computer (ADR-0126) | Audio delay, latency, A/V sync | `sync_offset_ms` |
 | Measure sync offset | Find a source's sync offset from claps a picture source sees: the window lists the picture sources under "Clap in view of", and nothing changes until Apply (ADR-0126) | Calibrate, auto-sync, test | `sync.measure_start` |

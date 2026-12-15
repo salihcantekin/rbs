@@ -266,3 +266,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
 | [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
 | [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted |
+| [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |

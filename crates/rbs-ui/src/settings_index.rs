@@ -103,6 +103,7 @@ const RECORDING_REPLAY: &[Place] = &[at("recording", "settings.recording.replay"
 const STREAM_DESTINATIONS: &[Place] = &[at("stream", "settings.stream.destinations")];
 const STREAM_CONNECTION: &[Place] = &[at("stream", "settings.stream.connection")];
 const STREAM_WHILE_LIVE: &[Place] = &[at("stream", "settings.stream.while-live")];
+const STREAM_DELAY: &[Place] = &[at("stream", "settings.stream.delay")];
 const STREAM_ENCODING: &[Place] = &[at("stream", "settings.stream.encoding")];
 const VCAM_CAMERA: &[Place] = &[at("virtual_camera", "settings.vcam.camera")];
 const VCAM_PICTURE: &[Place] = &[at("virtual_camera", "settings.vcam.picture")];
@@ -791,6 +792,28 @@ pub const SETTINGS: &[Setting] = &[
         "Sound while on hold",
         "hold break brb audio sound silence mute music",
         STREAM_WHILE_LIVE,
+        Simple,
+    ),
+    c("settings.stream.delay", "Stream delay", "", STREAM_DELAY),
+    row(
+        "stream.delay",
+        "Stream delay",
+        "delay delayed late seconds dump buffer profanity mistake accident",
+        STREAM_DELAY,
+        Simple,
+    ),
+    row(
+        "stream.safe-target",
+        "Cut to safe goes to",
+        "safe cut panic button dump still picture black",
+        STREAM_DELAY,
+        Simple,
+    ),
+    row(
+        "stream.safe-scene",
+        "Safe scene",
+        "safe cut panic camera only scene",
+        STREAM_DELAY,
         Simple,
     ),
     c(
