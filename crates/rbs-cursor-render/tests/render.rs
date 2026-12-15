@@ -6,6 +6,7 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rbs_core::capability::CapabilitySet;
 use rbs_core::media::{
@@ -143,6 +144,10 @@ fn a_still_cursor_writes_one_picture_a_second_and_the_last_one() {
     let config = seen.config.as_ref().unwrap();
     assert_eq!(config.container, ContainerId::Mov);
     assert_eq!(config.streams[0].codec, CodecId::Png);
+    assert!(
+        config.max_buffered() < Duration::from_millis(1),
+        "a bound shorter than a picture keeps the first picture at media time 0"
+    );
     let StreamParams::Video {
         format, frame_rate, ..
     } = config.streams[0].params

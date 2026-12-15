@@ -18,6 +18,12 @@ use crate::layer::{Layer, State};
 /// A still picture is written again after this long, in case an editor mishandles
 /// long samples (ADR-0247 decision 9).
 const REPEAT: Duration = Duration::from_secs(1);
+/// The muxer's interleaving bound. An offline render has nothing to interleave, and
+/// with the default 1 s bound the fMP4 writer puts media time 0 a bound before the
+/// second picture when that comes sooner, so the layer started late (0.77 s in the
+/// owner's take, 2026-12-15). Shorter than any picture, the first picture is at 0,
+/// where the master's first frame is.
+pub(crate) const MUX_BOUND: Duration = Duration::from_micros(1);
 /// Pictures between two calls of [`Control::keep_going`].
 const CHECK_EVERY: u64 = 64;
 
@@ -142,7 +148,8 @@ fn render(
     path: &Path,
     control: &dyn Control,
 ) -> Result<Rendered, RenderError> {
-    let config = MuxerConfig::new(ContainerId::Mov, vec![stream(layer)]);
+    let config =
+        MuxerConfig::new(ContainerId::Mov, vec![stream(layer)]).with_fragment_duration(MUX_BOUND);
     let mut muxer = factory.create(&config).map_err(RenderError::Create)?;
     let mut sink = Sink {
         file: BufWriter::new(File::create(path)?),

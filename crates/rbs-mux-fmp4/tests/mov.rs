@@ -3,6 +3,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
 
+use std::time::Duration;
+
 use rbs_core::capability::CapabilityValue;
 use rbs_core::media::{
     AudioFormat, BitstreamFormat, Bytes, ChannelLayout, ChunkKind, CodecId, ColorSpace,
@@ -621,6 +623,55 @@ fn png_pictures_are_a_32_bit_quicktime_track() {
     }
     assert_eq!(samples, 2);
     assert_eq!(bytes, b"firstsecond");
+}
+
+/// tfdt of every fragment, in order.
+fn decode_times(chunks: &[MuxChunk]) -> Vec<u64> {
+    chunks
+        .iter()
+        .filter(|c| matches!(c.kind, ChunkKind::Media { .. }))
+        .flat_map(|c| parse(&c.data))
+        .filter(|b| &b.kind == b"moof")
+        .map(|moof| {
+            let tfdt = moof.child(b"traf").child(b"tfdt");
+            u64::from_be_bytes(tfdt.payload[4..12].try_into().unwrap())
+        })
+        .collect()
+}
+
+#[test]
+fn a_bound_shorter_than_a_picture_starts_the_first_picture_at_zero() {
+    // The cursor layer (ADR-0247): a picture at 0 and a change 233 ms later. With the
+    // default 1 s bound the origin is a bound before the second picture, so the file
+    // starts 767 ms late; a 1 us bound keeps it at 0.
+    let run = |config: MuxerConfig| {
+        let mut muxer = Fmp4MuxerFactory.create(&config).unwrap();
+        let mut chunks = Vec::new();
+        muxer.begin(&mut chunks).unwrap();
+        for (ms, data) in [(0, &b"a"[..]), (233, b"b"), (1_233, b"b")] {
+            let packet = EncodedPacket::new(
+                CodecId::Png,
+                BitstreamFormat::Raw,
+                at(ms),
+                at(ms),
+                true,
+                Bytes::from_static(data),
+            )
+            .unwrap();
+            muxer.write(StreamIndex(0), &packet, &mut chunks).unwrap();
+        }
+        muxer.finish(&mut chunks).unwrap();
+        decode_times(&chunks)
+    };
+    let late = run(MuxerConfig::new(MOV, vec![png_stream()]));
+    assert!(late[0] > 0, "the default bound starts the file late");
+    let exact =
+        run(MuxerConfig::new(MOV, vec![png_stream()])
+            .with_fragment_duration(Duration::from_micros(1)));
+    assert_eq!(exact[0], 0);
+    assert_eq!(exact.len(), 3);
+    assert!(exact[0] < exact[1] && exact[1] < exact[2]);
+    assert_eq!(late[1] - late[0], exact[1], "only the start moves");
 }
 
 #[test]
