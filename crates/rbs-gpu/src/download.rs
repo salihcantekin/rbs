@@ -768,7 +768,7 @@ impl YuvDownload {
                 shape.format.pixel_format(),
                 shape.color,
             ),
-            kernel: ScaleKernel::Bilinear,
+            kernel: ScaleKernel::Cubic,
             stride: 0,
             len: 0,
             entries: [FREE; DOWNLOAD_RING],

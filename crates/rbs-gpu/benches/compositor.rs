@@ -149,11 +149,11 @@ fn bench(c: &mut Criterion) {
         });
     });
     // Scaled conversion for the virtual camera (ADR-0066): the 1080p canvas to 720p NV12.
-    // 1920×1080 → 1280×720 is not an integer ratio, so it stays the bilinear entry
-    // (`fs_luma_scaled` / `fs_chroma_scaled`).
+    // 1920×1080 → 1280×720 is not an integer ratio, so it is the widened-cubic entry
+    // (`fs_luma_cubic` / `fs_chroma_cubic`, ADR-0257).
     let mut scaled =
         YuvConverter::scaled(&ctx, YuvFormat::Nv12, W, H, 1280, 720).expect("scaled nv12");
-    assert_eq!(scaled.kernel(), ScaleKernel::Bilinear);
+    assert_eq!(scaled.kernel(), ScaleKernel::Cubic);
     let luma720 = pool
         .acquire(&ctx, &yuv::luma_desc(YuvFormat::Nv12, 1280, 720))
         .expect("luma 720");

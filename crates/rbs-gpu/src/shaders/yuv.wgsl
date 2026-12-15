@@ -150,11 +150,12 @@ fn cs_nv12(@builtin(global_invocation_id) gid: vec3<u32>) {
 // END cs_nv12
 
 // BEGIN fit
-// Scaled conversion (ADR-0066 decision 4, kernels in ADR-0102). The canvas is fitted
-// into the output with its aspect ratio kept; the rest of the output is black. The
-// one-to-one entries above are unchanged and do not sample. This bilinear pair is the
-// non-integer (and any other non-box, non-upscale) path. Integer downscale and upscale
-// are the box and Catmull-Rom entries further down; a pipeline is built for one pair.
+// Scaled conversion (ADR-0066 decision 4, kernels in ADR-0102 and ADR-0257). The canvas
+// is fitted into the output with its aspect ratio kept; the rest of the output is black.
+// The one-to-one entries above are unchanged and do not sample. Integer downscale is the
+// box pair, upscale the Catmull-Rom pair, and every other scale (a non-integer downscale,
+// or a letterbox whose picture is not scaled) the widened-cubic pair; a pipeline is built
+// for one pair.
 // The picture's rectangle in output pixels, set per pipeline.
 override fit_x: f32 = 0.0;
 override fit_y: f32 = 0.0;
@@ -166,38 +167,149 @@ override fit_h: f32 = 1.0;
 override box_n: i32 = 2;
 // END box_n
 
-// BEGIN sample
-fn sample_prime(p: vec2<f32>) -> vec3<f32> {
-    let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
-        return vec3<f32>(0.0);
-    }
-    return oetf_video(textureSampleLevel(canvas, unused_sampler, uv, 0.0).rgb);
+// BEGIN cubic_fn
+// Non-integer downscale (ADR-0257, refines ADR-0102 decision 5): the Keys cubic of the
+// upscale path (`a = -0.5`) with its footprint widened by the downscale ratio `r` on
+// each axis, so every canvas texel under an output pixel is weighed (no skipped texels,
+// no shimmer on thin strokes) and edges keep the cubic's contrast. In linear light;
+// taps clamp to the canvas edge; each axis's weights are divided by their sum, so a flat
+// field stays flat. A ratio of 1 or less on an axis (a letterbox whose picture is not
+// scaled) uses `r = 1`, plain Catmull-Rom, which returns a texel centre unchanged.
+// Outside the fitted picture the result is black. `r` comes from the pipeline's fit
+// constants and the canvas size, so every pixel of a frame runs the same loop bounds.
+fn cubic_ratio() -> vec2<f32> {
+    let dims = vec2<f32>(textureDimensions(canvas));
+    return max(dims / vec2<f32>(fit_w, fit_h), vec2<f32>(1.0));
 }
 
+fn cubic_inside(p: vec2<f32>) -> bool {
+    let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
+    return all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0));
+}
+
+// Canvas position of output point `p`, texel centres at whole numbers.
+fn cubic_coord(p: vec2<f32>) -> vec2<f32> {
+    let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
+    return uv * vec2<f32>(textureDimensions(canvas)) - vec2<f32>(0.5);
+}
+
+fn cubic_linear(p: vec2<f32>) -> vec3<f32> {
+    if (!cubic_inside(p)) {
+        return vec3<f32>(0.0);
+    }
+    let dims = vec2<i32>(textureDimensions(canvas));
+    let r = cubic_ratio();
+    let c = cubic_coord(p);
+    // Taps strictly inside the support (|d| < 2r); the end taps would weigh 0.
+    let lo = vec2<i32>(floor(c - 2.0 * r)) + vec2<i32>(1);
+    let hi = vec2<i32>(ceil(c + 2.0 * r)) - vec2<i32>(1);
+    var sx = 0.0;
+    for (var x = lo.x; x <= hi.x; x++) {
+        sx += keys((f32(x) - c.x) / r.x);
+    }
+    var sy = 0.0;
+    for (var y = lo.y; y <= hi.y; y++) {
+        sy += keys((f32(y) - c.y) / r.y);
+    }
+    var acc = vec3<f32>(0.0);
+    for (var y = lo.y; y <= hi.y; y++) {
+        let wy = keys((f32(y) - c.y) / r.y);
+        let sy_i = clamp(y, 0, dims.y - 1);
+        var row = vec3<f32>(0.0);
+        for (var x = lo.x; x <= hi.x; x++) {
+            let wx = keys((f32(x) - c.x) / r.x);
+            row += textureLoad(canvas, vec2<i32>(clamp(x, 0, dims.x - 1), sy_i), 0).rgb * wx;
+        }
+        acc += row * wy;
+    }
+    return acc / (sx * sy);
+}
+
+// The four luma centres of one chroma texel, as `cubic_linear` would give each of
+// them. The centres form a 2x2 grid one output pixel (`r` canvas texels) apart, so the
+// kernel is separable over that grid: one walk over the union of the four windows loads
+// each canvas texel once and feeds two column weights and two row weights. A centre
+// outside the fitted picture is black.
+fn cubic_quad(c: vec2<f32>) -> array<vec3<f32>, 4> {
+    var out: array<vec3<f32>, 4>;
+    let p0 = c + vec2<f32>(0.5, 0.5);
+    let p1 = c + vec2<f32>(1.5, 1.5);
+    var valid: array<bool, 4>;
+    valid[0] = cubic_inside(p0);
+    valid[1] = cubic_inside(vec2<f32>(p1.x, p0.y));
+    valid[2] = cubic_inside(vec2<f32>(p0.x, p1.y));
+    valid[3] = cubic_inside(p1);
+    if (!(valid[0] || valid[1] || valid[2] || valid[3])) {
+        return out;
+    }
+    let dims = vec2<i32>(textureDimensions(canvas));
+    let r = cubic_ratio();
+    let a = cubic_coord(p0);
+    let b = cubic_coord(p1);
+    let lo = vec2<i32>(floor(a - 2.0 * r)) + vec2<i32>(1);
+    let hi = vec2<i32>(ceil(b + 2.0 * r)) - vec2<i32>(1);
+    var sx = vec2<f32>(0.0);
+    for (var x = lo.x; x <= hi.x; x++) {
+        let fx = f32(x);
+        sx += vec2<f32>(keys((fx - a.x) / r.x), keys((fx - b.x) / r.x));
+    }
+    var sy = vec2<f32>(0.0);
+    for (var y = lo.y; y <= hi.y; y++) {
+        let fy = f32(y);
+        sy += vec2<f32>(keys((fy - a.y) / r.y), keys((fy - b.y) / r.y));
+    }
+    var top_left = vec3<f32>(0.0);
+    var top_right = vec3<f32>(0.0);
+    var bottom_left = vec3<f32>(0.0);
+    var bottom_right = vec3<f32>(0.0);
+    for (var y = lo.y; y <= hi.y; y++) {
+        let fy = f32(y);
+        let wy0 = keys((fy - a.y) / r.y);
+        let wy1 = keys((fy - b.y) / r.y);
+        let sy_i = clamp(y, 0, dims.y - 1);
+        var left = vec3<f32>(0.0);
+        var right = vec3<f32>(0.0);
+        for (var x = lo.x; x <= hi.x; x++) {
+            let fx = f32(x);
+            let t = textureLoad(canvas, vec2<i32>(clamp(x, 0, dims.x - 1), sy_i), 0).rgb;
+            left += t * keys((fx - a.x) / r.x);
+            right += t * keys((fx - b.x) / r.x);
+        }
+        top_left += left * wy0;
+        top_right += right * wy0;
+        bottom_left += left * wy1;
+        bottom_right += right * wy1;
+    }
+    out[0] = select(vec3<f32>(0.0), top_left / (sx.x * sy.x), valid[0]);
+    out[1] = select(vec3<f32>(0.0), top_right / (sx.y * sy.x), valid[1]);
+    out[2] = select(vec3<f32>(0.0), bottom_left / (sx.x * sy.y), valid[2]);
+    out[3] = select(vec3<f32>(0.0), bottom_right / (sx.y * sy.y), valid[3]);
+    return out;
+}
+// END cubic_fn
+
+// BEGIN cubic_fs
 @fragment
-fn fs_luma_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    let p = sample_prime(pos.xy);
+fn fs_luma_cubic(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    let p = oetf_video(cubic_linear(pos.xy));
     return round(y_black + y_range * luma(p)) * code_scale;
 }
 
 @fragment
-fn fs_chroma_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
-    // The four luma pixel centres of this chroma sample's 2x2 block.
-    let c = floor(pos.xy) * 2.0;
-    let p = (sample_prime(c + vec2<f32>(0.5, 0.5)) + sample_prime(c + vec2<f32>(1.5, 0.5))
-        + sample_prime(c + vec2<f32>(0.5, 1.5)) + sample_prime(c + vec2<f32>(1.5, 1.5))) * 0.25;
+fn fs_chroma_cubic(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
+    let q = cubic_quad(floor(pos.xy) * 2.0);
+    let p = (oetf_video(q[0]) + oetf_video(q[1]) + oetf_video(q[2]) + oetf_video(q[3])) * 0.25;
     let yp = luma(p);
     let cb = (p.b - yp) / 1.8556;
     let cr = (p.r - yp) / 1.5748;
     return round(vec2<f32>(c_mid) + c_range * vec2<f32>(cb, cr)) * code_scale;
 }
-// END sample
+// END cubic_fs
 
 // BEGIN box_fn
 // Integer downscale (ADR-0102): each output pixel is the equal-weight mean of its
 // N×N canvas texels in linear light. N and the fit rectangle are pipeline constants.
-// Outside the fitted picture the result is black, as on the bilinear path.
+// Outside the fitted picture the result is black, as on the other scaled paths.
 fn box_linear(ix: i32, iy: i32) -> vec3<f32> {
     let cx = f32(ix) + 0.5;
     let cy = f32(iy) + 0.5;
@@ -242,9 +354,8 @@ fn fs_chroma_box(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
 }
 // END box_fs
 
-// BEGIN catmull_fn
-// Upscale (ADR-0102): Keys Catmull-Rom, a = -0.5, in linear light. Samples outside
-// the canvas clamp to the edge texel. Outside the fitted picture the result is black.
+// BEGIN keys
+// Keys cubic, a = -0.5 (Catmull-Rom). Used by the upscale and the widened-cubic kernels.
 fn keys(d: f32) -> f32 {
     let x = abs(d);
     let near = (1.5 * x - 2.5) * x * x + 1.0;
@@ -252,6 +363,11 @@ fn keys(d: f32) -> f32 {
     let w = select(far, near, x <= 1.0);
     return select(0.0, w, x <= 2.0);
 }
+// END keys
+
+// BEGIN catmull_fn
+// Upscale (ADR-0102): Keys Catmull-Rom, a = -0.5, in linear light. Samples outside
+// the canvas clamp to the edge texel. Outside the fitted picture the result is black.
 
 fn catmull_linear(p: vec2<f32>) -> vec3<f32> {
     let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
@@ -445,33 +561,24 @@ fn cs_nv12_open(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 // END cs_nv12_open
 
-// BEGIN open_sample
-fn sample_open(p: vec2<f32>) -> vec3<f32> {
-    let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
-        return vec3<f32>(0.0);
-    }
-    return oetf_video(open_shadows(textureSampleLevel(canvas, unused_sampler, uv, 0.0).rgb));
-}
-
+// BEGIN open_cubic
 @fragment
-fn fs_luma_open_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    let p = sample_open(pos.xy);
+fn fs_luma_open_cubic(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    let p = oetf_video(open_shadows(cubic_linear(pos.xy)));
     return round(y_black + y_range * luma(p)) * code_scale;
 }
 
 @fragment
-fn fs_chroma_open_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
-    let c = floor(pos.xy) * 2.0;
-    let p = (sample_open(c + vec2<f32>(0.5, 0.5)) + sample_open(c + vec2<f32>(1.5, 0.5))
-        + sample_open(c + vec2<f32>(0.5, 1.5)) + sample_open(c + vec2<f32>(1.5, 1.5)))
-        * 0.25;
+fn fs_chroma_open_cubic(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
+    let q = cubic_quad(floor(pos.xy) * 2.0);
+    let p = (oetf_video(open_shadows(q[0])) + oetf_video(open_shadows(q[1]))
+        + oetf_video(open_shadows(q[2])) + oetf_video(open_shadows(q[3]))) * 0.25;
     let yp = luma(p);
     let cb = (p.b - yp) / 1.8556;
     let cr = (p.r - yp) / 1.5748;
     return round(vec2<f32>(c_mid) + c_range * vec2<f32>(cb, cr)) * code_scale;
 }
-// END open_sample
+// END open_cubic
 
 // BEGIN open_box
 @fragment
@@ -612,29 +719,19 @@ fn cs_nv12_srgb(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 // END cs_nv12_srgb
 
-// BEGIN srgb_sample
-fn sample_srgb(p: vec2<f32>) -> vec3<f32> {
-    let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
-        return vec3<f32>(0.0);
-    }
-    return oetf_srgb(textureSampleLevel(canvas, unused_sampler, uv, 0.0).rgb);
+// BEGIN srgb_cubic
+@fragment
+fn fs_luma_srgb_cubic(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    return store_y(oetf_srgb(cubic_linear(pos.xy)));
 }
 
 @fragment
-fn fs_luma_srgb_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    return store_y(sample_srgb(pos.xy));
-}
-
-@fragment
-fn fs_chroma_srgb_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
-    let c = floor(pos.xy) * 2.0;
-    let p = (sample_srgb(c + vec2<f32>(0.5, 0.5)) + sample_srgb(c + vec2<f32>(1.5, 0.5))
-        + sample_srgb(c + vec2<f32>(0.5, 1.5)) + sample_srgb(c + vec2<f32>(1.5, 1.5)))
-        * 0.25;
+fn fs_chroma_srgb_cubic(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
+    let q = cubic_quad(floor(pos.xy) * 2.0);
+    let p = (oetf_srgb(q[0]) + oetf_srgb(q[1]) + oetf_srgb(q[2]) + oetf_srgb(q[3])) * 0.25;
     return store_c(p);
 }
-// END srgb_sample
+// END srgb_cubic
 
 // BEGIN srgb_box
 @fragment
