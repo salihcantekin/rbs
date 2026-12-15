@@ -257,6 +257,19 @@ impl StudioUi {
         self.save_stream_form();
     }
 
+    /// About how many MB the settings' delay holds at most: CBR at its rate, VBR at
+    /// its peak, so "at most" holds on busy pictures too; 0 for constant quality.
+    pub(super) fn delay_estimate_mb(&self) -> i32 {
+        let st = self.stream_form();
+        let secs = st.stream_delay.unwrap_or(DEFAULT_STREAM_DELAY_S);
+        let video = match st.encoding.rate_control {
+            RateMode::ConstantQuality => return 0,
+            RateMode::Vbr => st.encoding.peak_kbps(),
+            RateMode::Cbr => st.encoding.video_kbps,
+        };
+        i32::try_from(delay_megabytes(video, st.encoding.audio_kbps, secs)).unwrap_or(i32::MAX)
+    }
+
     /// The Stream delay card's values and the safe button's state.
     pub(super) fn push_stream_delay(&self, g: &Outputs<'_>) {
         let st = self.stream_form();
@@ -265,11 +278,7 @@ impl StudioUi {
         g.set_st_delay_secs(i32::from(secs));
         let quality = st.encoding.rate_control == RateMode::ConstantQuality;
         g.set_st_delay_quality(quality);
-        g.set_st_delay_mb(if quality {
-            0
-        } else {
-            delay_megabytes(st.encoding.video_kbps, st.encoding.audio_kbps, secs) as i32
-        });
+        g.set_st_delay_mb(self.delay_estimate_mb());
         g.set_st_safe_target(i32::from(st.safe_cut_target == SafeCutTarget::Still));
         let scenes = &self.hold_scenes[slot_of(self.settings_canvas)];
         g.set_st_safe_scene(
@@ -334,6 +343,15 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(saved, ui.stream);
+        // The estimate: CBR at its rate, VBR at its peak (1.5 times the target here).
+        ui.stream.stream_delay = Some(10);
+        ui.stream.encoding.rate_control = RateMode::Cbr;
+        ui.stream.encoding.video_kbps = 6000;
+        ui.stream.encoding.max_video_kbps = None;
+        ui.stream.encoding.audio_kbps = 160;
+        assert_eq!(ui.delay_estimate_mb(), 8);
+        ui.stream.encoding.rate_control = RateMode::Vbr;
+        assert_eq!(ui.delay_estimate_mb(), 12);
         ui.set_stream_delay(false);
         assert_eq!(ui.stream.stream_delay, None);
         let _ = std::fs::remove_dir_all(d);
