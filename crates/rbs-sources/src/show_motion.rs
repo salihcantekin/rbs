@@ -4,7 +4,7 @@
 //! re-applies them to the stateless layer list with [`show_motion_layers`]. A run is a
 //! move of the item's "shown amount" `p` (0 hidden, 1 shown) from `p_from` to `p_to`,
 //! so an exit interrupted by an enter goes back from where it is and never jumps.
-//! [`apply_recipe`] is the one place that reads a motion's kind (decision 11).
+//! `apply_recipe` is the one place that reads a motion's kind (decision 11).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
