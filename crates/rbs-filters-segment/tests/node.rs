@@ -154,7 +154,10 @@ fn the_guided_matte_does_not_copy_the_picture_texture() {
     for x in 0..=16 {
         let (px, want) = (out.at(x, 16), input.at(x, 16));
         assert!((px[3] - 1.0).abs() < 0.02, "person opaque at {x}: {px:?}");
-        assert!((px[1] - want[1]).abs() < 0.02, "person colour at {x}: {px:?}");
+        assert!(
+            (px[1] - want[1]).abs() < 0.02,
+            "person colour at {x}: {px:?}"
+        );
     }
     for x in 50..64 {
         let px = out.at(x, 16);
@@ -163,7 +166,10 @@ fn the_guided_matte_does_not_copy_the_picture_texture() {
     // Across the edge alpha only falls: no stripe shows in it.
     for x in 17..50 {
         let (left, right) = (out.at(x - 1, 16)[3], out.at(x, 16)[3]);
-        assert!(right <= left + 0.02, "alpha rises at {x}: {left} -> {right}");
+        assert!(
+            right <= left + 0.02,
+            "alpha rises at {x}: {left} -> {right}"
+        );
     }
 }
 
