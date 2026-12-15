@@ -306,6 +306,9 @@ const MAX_SLEEP: Duration = Duration::from_secs(2);
 
 /// One slide show the hub serves.
 struct Slot {
+    /// Which attach made this slot: a job taken from an earlier slot of the same
+    /// source (its node replaced while the job ran) is dropped, not applied here.
+    generation: u64,
     settings: SlideshowSettings,
     size: (u32, u32),
     shared: Arc<SlideshowShared>,
@@ -398,6 +401,8 @@ enum Job {
 struct HubState {
     slots: BTreeMap<SourceId, Slot>,
     serial: u64,
+    /// Attaches so far: the next slot's generation.
+    attaches: u64,
     stop: bool,
 }
 
@@ -445,9 +450,13 @@ impl SlideshowHub {
     ) {
         write_live(&shared, &settings);
         let seed = u64::from(source.get()).wrapping_mul(0x9E37_79B9) ^ 0x5DEE_CE66;
-        lock(&self.state).slots.insert(
+        let mut state = lock(&self.state);
+        state.attaches += 1;
+        let generation = state.attaches;
+        state.slots.insert(
             source,
             Slot {
+                generation,
                 settings,
                 size,
                 shared,
@@ -466,6 +475,7 @@ impl SlideshowHub {
                 failures: 0,
             },
         );
+        drop(state);
         self.wake();
     }
 
@@ -648,7 +658,7 @@ fn run(state: &Mutex<HubState>) {
                     sleep = sleep.min(Duration::from_millis(ms / 2).max(Duration::from_millis(50)));
                 }
                 if let Some(job) = next_job(slot) {
-                    jobs.push((*id, job));
+                    jobs.push((*id, slot.generation, job));
                 }
             }
             if !any_warm {
@@ -657,20 +667,25 @@ fn run(state: &Mutex<HubState>) {
         }
         // Work begets work (a listing, then the first picture): sleep only when idle.
         let idle = jobs.is_empty();
-        for (id, job) in jobs {
+        for (id, generation, job) in jobs {
             let done = do_job(&job);
-            let mut st = lock(state);
-            let serial = st.serial + 1;
-            let Some(slot) = st.slots.get_mut(&id) else {
-                continue;
-            };
-            if finish(slot, job, done, serial) {
-                st.serial = serial;
-            }
+            deliver(&mut lock(state), id, generation, job, done);
         }
         if idle {
             std::thread::park_timeout(sleep);
         }
+    }
+}
+
+/// Applies a job's result to the slot it was taken from; a slot attached again
+/// meanwhile (a replaced node) does not get the old slot's listing or picture.
+fn deliver(st: &mut HubState, id: SourceId, generation: u64, job: Job, done: Done) {
+    let serial = st.serial + 1;
+    let Some(slot) = st.slots.get_mut(&id) else {
+        return;
+    };
+    if slot.generation == generation && finish(slot, job, done, serial) {
+        st.serial = serial;
     }
 }
 
@@ -824,3 +839,7 @@ pub fn folder_of(settings: &Settings) -> Option<&Path> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "slideshow_tests.rs"]
+mod tests;
