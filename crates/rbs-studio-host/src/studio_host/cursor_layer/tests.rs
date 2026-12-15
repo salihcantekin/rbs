@@ -44,11 +44,15 @@ fn take(name: &str, extra: Option<&str>) -> (LayerOrder, rbs_cursor_render::Laye
     std::fs::create_dir_all(dir.join("take.cursors")).unwrap();
     std::fs::write(
         dir.join("take.cursor.jsonl"),
-        "{\"kind\":\"rbs-cursor\",\"format\":1,\"canvas\":\"main\",\"size\":[64,36],\"frame_duration\":\"1/30\"}\n\
-         {\"t\":0,\"x\":4.0,\"y\":3.0,\"v\":true}\n",
+        concat!(
+            "{\"kind\":\"rbs-cursor\",\"format\":1,\"canvas\":\"main\",\"size\":[64,36],\"frame_duration\":\"1/30\"}\n",
+            "{\"shape_def\":\"s1\",\"png\":\"s1.png\",\"size\":[1.0,1.0],\"hot\":[0.0,0.0],\"scale\":1.0,\"invert\":false}\n",
+            "{\"shape\":\"s1\",\"t\":0}\n",
+            "{\"t\":0,\"x\":4.0,\"y\":3.0,\"v\":true}\n",
+        ),
     )
     .unwrap();
-    std::fs::write(dir.join("take.cursors").join("0.png"), b"png").unwrap();
+    std::fs::write(dir.join("take.cursors").join("s1.png"), b"png").unwrap();
     let mut m = RecordingManifest::new("2026-12-15T22:00:00.000Z", 5);
     let mut master = ManifestFile::listed("master", "take.mkv");
     master.cursor = Some("take.cursor.jsonl".into());
@@ -138,5 +142,29 @@ fn an_editor_project_keeps_the_manifest_and_the_layer_alone_does_not() {
         "x.mov",
     ));
     assert!(!keeps_manifest(&with_layer, false));
+    std::fs::remove_dir_all(&order.dir).unwrap();
+}
+
+#[test]
+fn a_file_the_cursor_file_does_not_name_stays_with_its_folder() {
+    let (order, job) = take("stray", None);
+    std::fs::write(job.shapes.join("notes.txt"), b"mine").unwrap();
+    render(&job, &order, made, &Gate::default()).unwrap();
+    assert!(job.shapes.join("notes.txt").exists());
+    assert!(!job.shapes.join("s1.png").exists() && !job.cursor_file.exists());
+    std::fs::remove_dir_all(&order.dir).unwrap();
+}
+
+#[test]
+fn a_failed_editor_project_still_clears_the_data_and_keeps_the_manifest() {
+    let (mut order, job) = take("project", None);
+    // The manifest is not complete, so the project cannot be written.
+    order.project = Some(rbs_project::Format::Fcpxml);
+    let answer = render(&job, &order, made, &Gate::default());
+    assert!(answer.is_err(), "{answer:?}");
+    assert!(!job.cursor_file.exists() && !job.shapes.exists());
+    let text = std::fs::read_to_string(order.dir.join("take.rbs.toml")).unwrap();
+    let m = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
+    assert!(!rbs_cursor_render::owed(&m), "{text}");
     std::fs::remove_dir_all(&order.dir).unwrap();
 }

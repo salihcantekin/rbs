@@ -116,6 +116,19 @@ impl LayerJob {
         ))
     }
 
+    /// The shape PNGs the cursor file names, in the shapes folder: what the clean-up
+    /// after a made layer removes (ADR-0255). A name with a folder part is left out.
+    pub fn shape_files(&self) -> Result<Vec<PathBuf>, JobError> {
+        let file = File::open(&self.cursor_file).map_err(JobError::Io)?;
+        let timeline = Timeline::read(BufReader::new(file)).map_err(JobError::Read)?;
+        Ok(timeline
+            .shapes()
+            .iter()
+            .filter(|s| plain_name(&s.png))
+            .map(|s| self.shapes.join(&s.png))
+            .collect())
+    }
+
     fn shape(&self, name: &str) -> Option<Image> {
         if !plain_name(name) {
             return None;

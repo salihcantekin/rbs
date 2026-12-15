@@ -207,6 +207,8 @@ fn render(
     muxer.finish(&mut chunks).map_err(RenderError::Mux)?;
     sink.put(&mut chunks)?;
     sink.file.flush()?;
+    // On disk before the caller removes the cursor data it was made from (ADR-0255).
+    sink.file.get_ref().sync_all()?;
     control.progress(size.frames, size.frames);
     Ok(Rendered {
         frames: size.frames,

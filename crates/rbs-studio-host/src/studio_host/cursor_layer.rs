@@ -236,7 +236,10 @@ fn render(
             rbs_project::export_with(&order.dir, &order.manifest_name, format, false, options)
         {
             rbs_core::warn!(Area::Record, "editor project after the cursor layer: {e}");
-            if made.is_ok() {
+            if let Ok((_, keep)) = &made {
+                // The layer is made and listed; the kept manifest lets the project
+                // be exported again, so the cursor data still goes (ADR-0255).
+                clean_up(job, order, *keep);
                 return Err(format!(
                     "The cursor layer was made but the editor project was not written: {e}"
                 ));
@@ -248,13 +251,16 @@ fn render(
     Ok(out)
 }
 
-/// Removes the cursor file, the shapes folder and, when it carries nothing else,
-/// the manifest (ADR-0255). A removal that fails is logged and left.
+/// Removes the shape PNGs the cursor file names, then the empty shapes folder, the
+/// cursor file and, when it carries nothing else, the manifest (ADR-0255). Run
+/// after every made layer. A removal that fails is logged and left.
 fn clean_up(job: &LayerJob, order: &LayerOrder, keep_manifest: bool) {
-    let mut gone = vec![
-        std::fs::remove_file(&job.cursor_file),
-        std::fs::remove_dir_all(&job.shapes),
-    ];
+    let mut gone: Vec<std::io::Result<()>> = match job.shape_files() {
+        Ok(files) => files.iter().map(std::fs::remove_file).collect(),
+        Err(e) => vec![Err(std::io::Error::other(e.to_string()))],
+    };
+    gone.push(std::fs::remove_dir(&job.shapes));
+    gone.push(std::fs::remove_file(&job.cursor_file));
     if !keep_manifest {
         gone.push(std::fs::remove_file(order.dir.join(&order.manifest_name)));
     }

@@ -69,7 +69,13 @@ pub(super) fn markers_go_into_the_manifest_when_the_recording_stops() {
         matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
         "{stopped:?}"
     );
-    let text = std::fs::read_to_string(dir.join("plain.rbs.toml")).unwrap();
+    // A marker gave the plain take a second file: both moved into its folder.
+    let RecordingUpdate::Stopped { path: moved, .. } = &stopped else {
+        unreachable!()
+    };
+    assert_eq!(moved, &dir.join("plain").join("plain.mkv"));
+    assert!(!plain.exists() && !dir.join("plain.rbs.toml").exists());
+    let text = std::fs::read_to_string(dir.join("plain").join("plain.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert_eq!(manifest.files.len(), 1);
     assert_eq!(manifest.files[0].file_name, "plain.mkv");
@@ -179,7 +185,7 @@ pub(super) fn markers_go_into_the_manifest_when_the_recording_stops() {
         matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
         "{stopped:?}"
     );
-    let text = std::fs::read_to_string(dir.join("edit.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("edit").join("edit.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert!(manifest.is_complete(), "{text}");
     assert!(manifest.markers.is_empty(), "{text}");
@@ -187,7 +193,15 @@ pub(super) fn markers_go_into_the_manifest_when_the_recording_stops() {
         manifest.files[0].timing.unwrap().start_offset_ns < 5_000_000_000,
         "{text}"
     );
-    assert!(dir.join("edit.fcpxml").is_file());
+    assert!(dir.join("edit").join("edit.fcpxml").is_file());
+    // The take is a folder of its own: project.export finds it by that name.
+    api.reconnect();
+    let again = api.call(
+        "project.export",
+        serde_json::json!({"recording": "edit", "format": "xmeml"}),
+    );
+    assert!(again.get("error").is_none(), "{again}");
+    assert!(dir.join("edit").join("edit.xml").is_file());
 
     drop(api);
     drop(host);
@@ -1070,7 +1084,7 @@ pub(super) fn scene_markers_and_the_marker_lead_follow_the_request() {
         matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
         "{stopped:?}"
     );
-    let text = std::fs::read_to_string(dir.join("auto.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("auto").join("auto.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     let marks: Vec<_> = manifest
         .markers
@@ -1307,12 +1321,12 @@ pub(super) fn slow_a_matroska_master_gets_its_markers_as_chapters() {
         "{stopped:?}"
     );
 
-    let text = std::fs::read_to_string(dir.join("chapters.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("chapters").join("chapters.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert!(manifest.is_complete(), "{text}");
     let timing = manifest.files[0].timing.unwrap();
     let marker = &manifest.markers[0];
-    let bytes = std::fs::read(&path).unwrap();
+    let bytes = std::fs::read(dir.join("chapters").join("chapters.mkv")).unwrap();
     // The earliest Cluster timestamp (ms): the master's first sample. Audio arriving
     // after the first video keyframe can start a later Cluster earlier.
     let first_ms = bytes
@@ -1629,8 +1643,14 @@ fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
         matches!(stopped, RecordingUpdate::Stopped { .. }),
         "{stopped:?}"
     );
-    let text = std::fs::read_to_string(dir.join("take.rbs.toml")).unwrap();
+    // The cursor track puts the take in a folder of its own.
+    let text = std::fs::read_to_string(dir.join("take").join("take.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert!(manifest.files[0].timing.is_some(), "{text}");
+    assert!(dir.join("take").join("take.mkv").is_file());
+    assert!(
+        !dir.join("take.mkv").exists(),
+        "nothing loose beside the folder"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

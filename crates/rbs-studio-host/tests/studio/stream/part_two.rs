@@ -722,7 +722,7 @@ pub(super) fn stream_markers_mark_a_running_recording_when_the_profile_asks() {
             "{stopped:?}"
         );
     }
-    let text = std::fs::read_to_string(dir.join("on.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("on").join("on.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     let marks: Vec<_> = manifest
         .markers
@@ -746,7 +746,7 @@ pub(super) fn stream_markers_mark_a_running_recording_when_the_profile_asks() {
         "{text}"
     );
     // Off: no marker in the project's manifest.
-    let text = std::fs::read_to_string(dir.join("off.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("off").join("off.rbs.toml")).unwrap();
     let off = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert!(off.markers.is_empty(), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -805,7 +805,7 @@ pub(super) fn markers_while_paused_sit_on_the_join_and_the_manifest_lists_the_pa
         matches!(stopped, RecordingUpdate::Stopped { failure: None, .. }),
         "{stopped:?}"
     );
-    let text = std::fs::read_to_string(dir.join("take.rbs.toml")).unwrap();
+    let text = std::fs::read_to_string(dir.join("take").join("take.rbs.toml")).unwrap();
     let manifest = rbs_manifest::RecordingManifest::from_toml(&text).unwrap();
     assert_eq!(manifest.pauses.len(), 1, "{text}");
     let p = manifest.pauses[0];

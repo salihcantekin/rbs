@@ -424,7 +424,18 @@ impl std::error::Error for WriteError {
 pub fn write(dir: &Path, name: &str, manifest: &RecordingManifest) -> Result<(), WriteError> {
     let path = dir.join(name);
     let tmp = dir.join(format!(".{name}.tmp"));
-    std::fs::write(&tmp, manifest.to_toml()).map_err(WriteError)?;
+    {
+        use std::io::Write as _;
+        // On disk before the rename, so a crash never leaves an empty manifest in
+        // place of the old one (the cursor data may be removed right after, ADR-0255).
+        let mut file = std::fs::File::create(&tmp).map_err(WriteError)?;
+        file.write_all(manifest.to_toml().as_bytes())
+            .and_then(|()| file.sync_all())
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                WriteError(e)
+            })?;
+    }
     std::fs::rename(&tmp, &path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         WriteError(e)

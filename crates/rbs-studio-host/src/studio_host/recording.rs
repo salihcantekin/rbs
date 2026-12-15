@@ -109,7 +109,36 @@ impl Host {
         if c == OutputCanvas::Main && r.iso && self.marks_separate() {
             return self.start_recording_with_tracks(c, r, profile, gate);
         }
+        if self.writes_beside(c, r) {
+            return self.start_in_folder(c, canvas, r, profile);
+        }
         self.start_master(c, canvas, r, &r.path, profile, None)
+    }
+
+    /// A take that writes files beside its master (the cursor track, an editor
+    /// project) goes into a folder of its own (owner, 2026-12-15): a take never
+    /// leaves more than one file loose in the recording folder.
+    fn writes_beside(&self, c: OutputCanvas, r: &RecordRequest) -> bool {
+        r.editor_project.is_some() || (c == OutputCanvas::Main && self.recording.cursor_track)
+    }
+
+    /// Starts the master as `<stem>/<file name>`; the folder must not exist yet, so
+    /// nothing outside it is touched, and a refused start removes it again.
+    fn start_in_folder(
+        &mut self,
+        c: OutputCanvas,
+        canvas: Option<CanvasId>,
+        r: &RecordRequest,
+        profile: Option<String>,
+    ) -> Result<RecordingUpdate, StartError> {
+        let folder = r.path.with_extension("");
+        let name = r.path.file_name().unwrap_or_default();
+        make_recording_folder(&folder)?;
+        let started = self.start_master(c, canvas, r, &folder.join(name), profile, None);
+        if started.is_err() {
+            let _ = std::fs::remove_dir(&folder);
+        }
+        started
     }
 
     /// Refuses a recording with more audio tracks than its format carries (ADR-0170
@@ -706,13 +735,17 @@ impl Host {
     /// plan of what the start decided to open, which now runs.
     pub(super) fn running_estimate(&mut self, c: OutputCanvas) -> Option<api::EstimateSummary> {
         let folder = self.outs[slot(c)].recording.as_ref().and_then(|(p, _)| {
-            // A take with separate files is a folder inside the profile's folder.
+            // A take with separate files, the cursor track or an editor project is a
+            // folder inside the profile's folder.
             let parent = p.parent()?;
-            Some(if self.recording.iso.is_some() && c == OutputCanvas::Main {
-                parent.parent().unwrap_or(parent).to_path_buf()
-            } else {
-                parent.to_path_buf()
-            })
+            let own_folder = parent.file_name() == p.file_stem();
+            Some(
+                if own_folder || (self.recording.iso.is_some() && c == OutputCanvas::Main) {
+                    parent.parent().unwrap_or(parent).to_path_buf()
+                } else {
+                    parent.to_path_buf()
+                },
+            )
         })?;
         let guests = self.guest_planned();
         let mut request = rbs_record::StartPlanRequest::default();
@@ -1178,20 +1211,34 @@ impl Host {
         let folder = &self.recording.profile.folder;
         let named = folder.join(recording);
         let (dir, manifest) = if named.is_dir() {
-            (named, rbs_manifest::FOLDER_MANIFEST.to_owned())
+            // A take with separate files names its manifest `recording.rbs.toml`; one
+            // in a folder for its cursor track or editor project keeps its file stem.
+            let own = format!("{recording}{}", rbs_manifest::FILE_SUFFIX);
+            let name = if named.join(rbs_manifest::FOLDER_MANIFEST).is_file() {
+                rbs_manifest::FOLDER_MANIFEST.to_owned()
+            } else {
+                own
+            };
+            (named, name)
         } else if recording.ends_with(rbs_manifest::FILE_SUFFIX) {
             (folder.clone(), recording.to_owned())
         } else {
             let Some(name) = rbs_manifest::manifest_name_for(recording) else {
                 return Err(ApiError::new(ErrorKind::NotFound, "no such recording"));
             };
-            (folder.clone(), name)
+            // A take moved into a folder of its own is found by its file name too.
+            let own = name
+                .strip_suffix(rbs_manifest::FILE_SUFFIX)
+                .map(|stem| folder.join(stem))
+                .filter(|d| d.join(&name).is_file());
+            (own.unwrap_or_else(|| folder.clone()), name)
         };
         if !dir.join(&manifest).is_file() {
             return Err(ApiError::new(
                 ErrorKind::NotFound,
                 "the recording has no manifest: it was recorded without separate files, \
-                 markers or the editor project setting",
+                 markers or the editor project setting, or its cursor layer was made and \
+                 the files it was made from were removed",
             ));
         }
         let format = match format {
@@ -1294,7 +1341,7 @@ impl Host {
         let protected = o.protection_stop.take();
         // Tracked until the end: when a stop panics half-way, `Host::recover` finds the
         // recording still tracked and ends it again (ADR-0055 decision 3).
-        let Some((path, id)) = o.recording.clone() else {
+        let Some((mut path, id)) = o.recording.clone() else {
             return;
         };
         // The cursor track ends with its master (ADR-0247 decision 6).
@@ -1363,6 +1410,12 @@ impl Host {
             };
             if why.is_some() {
                 failure = Message::joined(failure.into_iter().chain(why));
+            } else if !markers.folder {
+                // Markers gave a plain take a second file: both go into a folder of
+                // their own (owner, 2026-12-15).
+                if let Some(moved) = gather_into_folder(&path, &markers.dir.join(&markers.name)) {
+                    path = moved;
+                }
             }
         }
         self.set_record_state(
@@ -1575,6 +1628,33 @@ impl Host {
 /// Makes a separate-files recording's folder and its parents. `create_dir`, not
 /// `create_dir_all`, for the folder itself: it fails when the folder exists, so a
 /// folder RBS did not make is never written into or cleaned up.
+/// Moves a plain take's master and its manifest into `<stem>/` beside them, when the
+/// manifest exists and the master is not in a folder of its own yet; the master's new
+/// path. Anything that fails leaves both where they were.
+fn gather_into_folder(master: &Path, manifest: &Path) -> Option<PathBuf> {
+    let parent = master.parent()?;
+    if !manifest.is_file() || manifest.parent() != Some(parent) {
+        return None;
+    }
+    if parent.file_name() == master.file_stem() {
+        return None;
+    }
+    let folder = master.with_extension("");
+    std::fs::create_dir(&folder).ok()?;
+    let moved = folder.join(master.file_name()?);
+    if std::fs::rename(master, &moved).is_err() {
+        let _ = std::fs::remove_dir(&folder);
+        return None;
+    }
+    if let Err(e) = std::fs::rename(manifest, folder.join(manifest.file_name()?)) {
+        rbs_core::warn!(
+            rbs_core::log::Area::Record,
+            "manifest not moved beside its master: {e}"
+        );
+    }
+    Some(moved)
+}
+
 fn make_recording_folder(folder: &Path) -> Result<(), Refusal> {
     if let Some(parent) = folder.parent() {
         std::fs::create_dir_all(parent)
