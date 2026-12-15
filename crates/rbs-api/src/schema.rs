@@ -430,6 +430,22 @@ fn first_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             object_union_pair::<StreamHold, OutputCommandResult>(WireRequest::StreamHoldToggle)?,
         ),
         (
+            "stream.safe_cut".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamSafeCut)?,
+        ),
+        (
+            "stream.safe_return".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamSafeReturn)?,
+        ),
+        (
+            "stream.restore_delay".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamRestoreDelay)?,
+        ),
+        (
+            "stream.end_now".into(),
+            object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamEndNow)?,
+        ),
+        (
             "stream.destination.start".into(),
             object_union_pair::<DestinationRef, DestinationStartResult>(
                 WireRequest::StreamDestinationStart,

@@ -37,6 +37,10 @@ impl ApiTarget<'_> {
                 rbs_api::request::StreamHold::default(),
             ),
             C::StreamHoldToggle(p) => self.hold_asked(p.target(), None, p),
+            C::StreamSafeCut(p) => self.delay_asked(p.target(), DelayAsk::SafeCut),
+            C::StreamSafeReturn(p) => self.delay_asked(p.target(), DelayAsk::SafeReturn),
+            C::StreamRestoreDelay(p) => self.delay_asked(p.target(), DelayAsk::RestoreDelay),
+            C::StreamEndNow(p) => self.delay_asked(p.target(), DelayAsk::EndNow),
             C::OutputBreakToggle => self.break_toggle(),
             C::MarkerAdd(p) => {
                 let added = host.add_marker(&p)?;

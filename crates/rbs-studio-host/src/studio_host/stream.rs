@@ -143,6 +143,9 @@ impl Host {
     /// Holds a stream whose hold waits for its recording's pause, once that pause
     /// has begun. Returns how soon to look again while it still waits.
     pub(super) fn drive_hold(&mut self, c: OutputCanvas) -> Option<Duration> {
+        if self.outs[slot(c)].hold.safe_pending {
+            return self.drive_safe_cut(c);
+        }
         let ask = self.outs[slot(c)].hold.pending?;
         let id = self.outs[slot(c)].streaming.as_ref()?.2;
         match self.hold_engine(id, ask) {
@@ -302,6 +305,15 @@ impl Host {
     /// a recording that started with it stops too.
     pub(super) fn end_stream_asked(&mut self, c: OutputCanvas, notify: &dyn Fn(Update)) {
         let with_stream = self.outs[slot(c)].auto_recording;
+        // A delayed stream counts down: viewers still get what its queue holds
+        // (ADR-0250 decision 6). The recording started with it ends now.
+        if self.begin_delayed_end(c) {
+            if with_stream && self.outs[slot(c)].recording.is_some() {
+                self.outs[slot(c)].auto_recording = false;
+                self.end_recording(c, notify);
+            }
+            return;
+        }
         // A stream that failed before it was asked to end keeps its recording, as one
         // the round finds failed does.
         let failure = self.end_stream(c, None, notify);
@@ -451,6 +463,12 @@ impl Host {
                 hold_fallback: false,
                 hold_sound_fallback: false,
                 hold_fallback_reason: None,
+                delay_ms: r
+                    .delay
+                    .map(|d| u64::try_from(d.delay.as_millis()).unwrap_or(u64::MAX)),
+                delay_state: r.delay.map(|_| api::DelayState::Filling),
+                delay_held_ms: 0,
+                delay_shrunk: 0,
                 destinations,
             },
         );
@@ -525,6 +543,10 @@ impl Host {
                     ..base
                 },
             };
+            if let Some(why) = request.delay_problem() {
+                skipped.push(Planned::of(&d, request, first).failed(why));
+                continue;
+            }
             plans.push(Planned::of(&d, request, first));
         }
         (plans, skipped)
@@ -1045,6 +1067,8 @@ impl Host {
             *last = link;
             notify(stream_update(c, StreamUpdate::Link(link)));
         }
+        // The delay's state changes rarely (ADR-0250 decision 13): published then.
+        self.refresh_stream_delay(c);
         if link.is_none() && !rows_changed {
             return;
         }
@@ -1106,6 +1130,7 @@ impl Host {
         });
         let failure = failure.or(failed.map(|f| Message::output_error_stopped(&f)));
         self.outs[slot(c)].streaming = None;
+        self.outs[slot(c)].stream_ending = false;
         self.outs[slot(c)].destinations.clear();
         if !self.outs[slot(c)].destinations_shown.is_empty() {
             self.outs[slot(c)].destinations_shown.clear();

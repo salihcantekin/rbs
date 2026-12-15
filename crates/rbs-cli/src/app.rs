@@ -290,6 +290,10 @@ mod tests {
             hold_fallback: false,
             hold_sound_fallback: false,
             hold_fallback_reason: None,
+            delay_ms: None,
+            delay_state: None,
+            delay_held_ms: 0,
+            delay_shrunk: 0,
             destinations: Vec::new(),
         })
         .unwrap();
@@ -313,6 +317,10 @@ mod tests {
             hold_fallback: false,
             hold_sound_fallback: false,
             hold_fallback_reason: None,
+            delay_ms: None,
+            delay_state: None,
+            delay_held_ms: 0,
+            delay_shrunk: 0,
             destinations: Vec::new(),
         })
         .unwrap();
@@ -389,6 +397,10 @@ mod tests {
                         hold_fallback: false,
                         hold_sound_fallback: false,
                         hold_fallback_reason: None,
+                        delay_ms: None,
+                        delay_state: None,
+                        delay_held_ms: 0,
+                        delay_shrunk: 0,
                         destinations: Vec::new(),
                     };
                     Ok(Response::StreamStarted(StreamStarted {

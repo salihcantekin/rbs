@@ -298,6 +298,10 @@ fn requests_part_1() -> Vec<Request> {
             canvas: Some(OutputTarget::All),
         })),
         c(Command::StreamHoldToggle(StreamHold::default())),
+        c(Command::StreamSafeCut(OnCanvases::default())),
+        c(Command::StreamSafeReturn(OnCanvases::default())),
+        c(Command::StreamRestoreDelay(OnCanvases::default())),
+        c(Command::StreamEndNow(OnCanvases::default())),
         c(Command::OutputBreakToggle),
         c(Command::OutputSetWithVertical(SetWithVertical {
             kind: OutputKind::Stream,

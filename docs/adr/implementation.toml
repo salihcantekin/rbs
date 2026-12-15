@@ -484,4 +484,4 @@
 # Both sides of a virtual cable pair on Windows
 "0248" = "done"
 # Stream delay with a safe cut
-"0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode and the rbs-record host (delayed stream build, safe cut, back to program, end, end now) are built (branch); the scene target, studio host, stored setting, API and UI are not"
+"0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) and control API 1.152 are built (branch); the live safe scene target, Restore delay and the UI are not"

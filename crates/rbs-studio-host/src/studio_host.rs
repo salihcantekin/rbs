@@ -118,6 +118,8 @@ pub mod replay;
 mod scene_cache;
 mod screenshot;
 mod stinger;
+mod stream_delay;
+use stream_delay::DelayAsk;
 pub mod sync_measure;
 mod text_live;
 mod text_measure;

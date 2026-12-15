@@ -254,6 +254,734 @@
       "type": "object"
     }
   },
+  "stream.end_now": {
+    "input_schema": {
+      "$defs": {
+        "OutputTarget": {
+          "description": "The canvases `record.start`, `record.stop`, `stream.start` and `stream.stop` act on:\none canvas, or every canvas the studio runs, main first (`all`, protocol 1.42,\nADR-0111 decision 3).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas.",
+              "type": "string"
+            },
+            {
+              "const": "all",
+              "description": "Every canvas the studio runs, main first (protocol 1.42).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`record.stop`, `stream.start` and `stream.stop`: one canvas (protocol 1.29) or every\ncanvas the studio runs, main first (`all`, protocol 1.42); also `record.pause`,\n`record.resume` and `record.pause_toggle` (protocol 1.61). Unknown fields are\nignored.",
+      "properties": {
+        "canvas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The canvases; the main one when absent or `null`."
+        }
+      },
+      "title": "OnCanvases",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EmptyResult": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "ErrorKind": {
+          "description": "The stable error kinds of protocol version 1.",
+          "oneOf": [
+            {
+              "const": "parse_error",
+              "description": "The message is not JSON.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_request",
+              "description": "The message is JSON but not a JSON-RPC 2.0 request.",
+              "type": "string"
+            },
+            {
+              "const": "method_not_found",
+              "description": "No method of this name.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_params",
+              "description": "The method's parameters do not match its schema.",
+              "type": "string"
+            },
+            {
+              "const": "internal",
+              "description": "A server bug; the message says what.",
+              "type": "string"
+            },
+            {
+              "const": "batch_unsupported",
+              "description": "A JSON array of requests (refused in version 1).",
+              "type": "string"
+            },
+            {
+              "const": "unsupported_protocol",
+              "description": "None of the client's protocol versions is supported.",
+              "type": "string"
+            },
+            {
+              "const": "not_authenticated",
+              "description": "The method needs an authenticated session.",
+              "type": "string"
+            },
+            {
+              "const": "auth_failed",
+              "description": "The token is unknown or wrong (the same for both).",
+              "type": "string"
+            },
+            {
+              "const": "scope_denied",
+              "description": "The method needs a scope the session does not have.",
+              "type": "string"
+            },
+            {
+              "const": "not_permitted",
+              "description": "The token lacks the irreversible-actions permission (protocol 1.76,\nADR-0052 decision 4); `data.reason` says why.",
+              "type": "string"
+            },
+            {
+              "const": "busy",
+              "description": "The session's request queue is full.",
+              "type": "string"
+            },
+            {
+              "const": "rate_limited",
+              "description": "The session sends requests faster than its rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "message_too_large",
+              "description": "The message is larger than allowed.",
+              "type": "string"
+            },
+            {
+              "const": "not_found",
+              "description": "The object named does not exist.",
+              "type": "string"
+            },
+            {
+              "const": "conflict",
+              "description": "The request conflicts with the current state (for example a recording runs).",
+              "type": "string"
+            },
+            {
+              "const": "undo_conflict",
+              "description": "An undo record was used out of order.",
+              "type": "string"
+            },
+            {
+              "const": "file_exists",
+              "description": "An explicit file already exists; it is never overwritten.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "The request was valid but could not be carried out; the message says why.",
+              "type": "string"
+            },
+            {
+              "const": "forbidden",
+              "description": "The API may not do this whatever the token's scope (protocol 1.75): for\nexample writing a text source's `file` (ADR-0129 decision 8).",
+              "type": "string"
+            },
+            {
+              "const": "not_ready",
+              "description": "The answer is being prepared; ask again shortly (protocol 1.75): for example\n`text.fonts` before the first font list exists (ADR-0129 decision 7).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateCode": {
+          "description": "Why a resource is not `fits`, or what is missing (protocol 1.53, a closed list).",
+          "oneOf": [
+            {
+              "const": "unknown",
+              "description": "A limit no calibration can measure is not known.",
+              "type": "string"
+            },
+            {
+              "const": "no_adapter",
+              "description": "No adapter can open the track.",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The track's file could not open.",
+              "type": "string"
+            },
+            {
+              "const": "sessions",
+              "description": "Encoder sessions are heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "sessions_unknown",
+              "description": "A hardware encoder's session limit is not known.",
+              "type": "string"
+            },
+            {
+              "const": "throughput",
+              "description": "Encoder throughput is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "software_fallback",
+              "description": "A track would fall to a software encoder.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "The software encoders' load is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "workers",
+              "description": "An encode worker of the separate files is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "render_share",
+              "description": "The separate files' render share is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "disk_unknown",
+              "description": "The recording folder's speed or free space is not known.",
+              "type": "string"
+            },
+            {
+              "const": "disk_full",
+              "description": "The recording folder is (nearly) full.",
+              "type": "string"
+            },
+            {
+              "const": "disk_slow",
+              "description": "The recording folder is too slow.",
+              "type": "string"
+            },
+            {
+              "const": "ceiling",
+              "description": "More separate tracks than the ceiling.",
+              "type": "string"
+            },
+            {
+              "const": "source_inactive",
+              "description": "A marked source cannot be kept active.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A code this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateLevel": {
+          "description": "The level of a plan or of one resource in `record.estimate` (protocol 1.53,\nADR-0087 decision 2).",
+          "oneOf": [
+            {
+              "const": "fits",
+              "description": "Below 70 % of a rate limit, or within a count limit.",
+              "type": "string"
+            },
+            {
+              "const": "heavy",
+              "description": "Between 70 % and 100 % of a rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "over",
+              "description": "Past the limit.",
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "description": "The limit is not known (a resource row only).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A level this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateReason": {
+          "description": "A reason of `record.estimate` (protocol 1.53).",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/EstimateCode",
+              "description": "The code."
+            },
+            "resource": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateResource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource it concerns, when one does."
+            },
+            "track": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateTrack"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The track it concerns, when one does."
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        "EstimateResource": {
+          "description": "A resource the estimate counts (protocol 1.53).",
+          "oneOf": [
+            {
+              "const": "encoder_sessions",
+              "description": "Encoder sessions on one adapter.",
+              "type": "string"
+            },
+            {
+              "const": "encoder_throughput",
+              "description": "Pixels per second on one hardware adapter.",
+              "type": "string"
+            },
+            {
+              "const": "iso_workers",
+              "description": "The busiest encode worker of the separate files.",
+              "type": "string"
+            },
+            {
+              "const": "iso_render_share",
+              "description": "The render partition's share taken by the separate files' exports.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "Software video encoders' pixel rate.",
+              "type": "string"
+            },
+            {
+              "const": "memory",
+              "description": "Export buffers of the separate files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "disk_speed",
+              "description": "The recording folder's write speed.",
+              "type": "string"
+            },
+            {
+              "const": "disk_space",
+              "description": "The recording folder's free space.",
+              "type": "string"
+            },
+            {
+              "const": "iso_ceiling",
+              "description": "The most separate files of one kind.",
+              "type": "string"
+            },
+            {
+              "const": "active_sources",
+              "description": "Sources kept active for their files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A resource this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateSummary": {
+          "description": "The estimate in `record.start`'s answer (protocol 1.53).",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/EstimateLevel",
+              "description": "The plan's level."
+            },
+            "reasons": {
+              "default": [],
+              "description": "Coded reasons.",
+              "items": {
+                "$ref": "#/$defs/EstimateReason"
+              },
+              "type": "array"
+            },
+            "unknown": {
+              "default": [],
+              "description": "The resources whose limit is unknown.",
+              "items": {
+                "$ref": "#/$defs/EstimateResource"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "level",
+            "unknown",
+            "reasons"
+          ],
+          "type": "object"
+        },
+        "EstimateTrack": {
+          "description": "A separate track named by the estimate: its source and what it carries.",
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "What the file carries."
+            },
+            "source": {
+              "description": "The source's id.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role"
+          ],
+          "type": "object"
+        },
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputEntry": {
+          "description": "One canvas's entry in an `all` answer.",
+          "properties": {
+            "audio_encoder": {
+              "description": "On `started`: the audio encoder's name, absent when no audio is encoded.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "canvas": {
+              "$ref": "#/$defs/OutputCanvas",
+              "description": "The canvas."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputError"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On `refused`: why."
+            },
+            "estimate": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateSummary"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On a started main recording: the estimate of its plan (protocol 1.53)."
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which output of the canvas, on `output.break_toggle` only (protocol 1.64),\nwhich answers for recordings and streams."
+            },
+            "outcome": {
+              "$ref": "#/$defs/OutputOutcome",
+              "description": "What happened."
+            },
+            "skipped": {
+              "description": "On a started main recording: marked sources left without a file (protocol\n1.53).",
+              "items": {
+                "$ref": "#/$defs/SkippedTrack"
+              },
+              "type": "array"
+            },
+            "video_encoder": {
+              "description": "On `started`: the video encoder's name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "canvas",
+            "outcome"
+          ],
+          "type": "object"
+        },
+        "OutputError": {
+          "description": "The error object of a refused entry: the same `code`, `message` and `data.kind` a\nsingle-canvas call would answer with.",
+          "properties": {
+            "code": {
+              "description": "The JSON-RPC error code.",
+              "format": "int32",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            "data": {
+              "$ref": "#/$defs/OutputErrorData",
+              "description": "`{ \"kind\": ... }`."
+            },
+            "message": {
+              "description": "What went wrong, in words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "data"
+          ],
+          "type": "object"
+        },
+        "OutputErrorData": {
+          "additionalProperties": true,
+          "description": "`data` of an [`OutputError`].",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/ErrorKind",
+              "description": "The machine-readable error."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "OutputKind": {
+          "description": "Which output kind `output.set_with_vertical` changes.",
+          "oneOf": [
+            {
+              "const": "record",
+              "description": "Recording.",
+              "type": "string"
+            },
+            {
+              "const": "stream",
+              "description": "Stream.",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputOutcome": {
+          "description": "What a call with `canvas: \"all\"` did with one canvas's output (protocol 1.42).",
+          "oneOf": [
+            {
+              "const": "started",
+              "description": "Start: it started now.",
+              "type": "string"
+            },
+            {
+              "const": "running",
+              "description": "Start: it was already starting or running.",
+              "type": "string"
+            },
+            {
+              "const": "stopped",
+              "description": "Stop: it was stopped now.",
+              "type": "string"
+            },
+            {
+              "const": "not_running",
+              "description": "Stop: it was not running (idle, or still ending). Pause and resume: no\nrecording runs (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "paused",
+              "description": "Pause: it was paused now (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "resumed",
+              "description": "Resume: it was resumed now (protocol 1.61); for a stream, back on the\nprogram (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "held",
+              "description": "Hold: the stream was put on hold now (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "not_configured",
+              "description": "Start of a vertical stream with no server saved: skipped, not an error.",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "description": "Start: refused; `error` says why. Pause and resume: refused (already in the\nasked state, or the pause cannot be made); `error` says why (protocol 1.61).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputsResult": {
+          "description": "The answer of `record.start`, `record.stop`, `stream.start` and `stream.stop` with\n`canvas: \"all\"` (protocol 1.42): one entry per canvas, main first.",
+          "properties": {
+            "outputs": {
+              "description": "The entries.",
+              "items": {
+                "$ref": "#/$defs/OutputEntry"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "outputs"
+          ],
+          "type": "object"
+        },
+        "SkipReason": {
+          "description": "Why a marked source has no file (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "not_heard",
+              "description": "The program mix does not hear the source when the recording starts.",
+              "type": "string"
+            },
+            {
+              "const": "limit",
+              "description": "More video files than this version writes beside the recording (protocol\n1.52; a fixed number until the ADR-0087 estimate).",
+              "type": "string"
+            },
+            {
+              "const": "no_picture",
+              "description": "The source has no picture when the recording starts (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio_only",
+              "description": "The recording has no picture (WAV or FLAC), so a video file has no encoder\nsettings to match (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The file could not be opened (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A reason this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "SkippedTrack": {
+          "description": "A marked source that has no file in a running recording (protocol 1.46).",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/SkipReason",
+              "description": "Why."
+            },
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "The feed that was not written."
+            },
+            "source": {
+              "description": "The source (`source.list`).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "TrackRole": {
+          "description": "What a separate file carries (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "video",
+              "description": "The source's picture as a video file (written from 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio",
+              "description": "The source's sound.",
+              "type": "string"
+            },
+            {
+              "const": "image",
+              "description": "A still source's picture as PNG images (protocol 1.52, ADR-0117).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A role this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EmptyResult"
+        },
+        {
+          "$ref": "#/$defs/OutputsResult"
+        }
+      ],
+      "title": "OutputCommandResult",
+      "type": "object"
+    }
+  },
   "stream.hold": {
     "input_schema": {
       "$defs": {
@@ -1844,7 +2572,2191 @@
       "type": "object"
     }
   },
+  "stream.restore_delay": {
+    "input_schema": {
+      "$defs": {
+        "OutputTarget": {
+          "description": "The canvases `record.start`, `record.stop`, `stream.start` and `stream.stop` act on:\none canvas, or every canvas the studio runs, main first (`all`, protocol 1.42,\nADR-0111 decision 3).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas.",
+              "type": "string"
+            },
+            {
+              "const": "all",
+              "description": "Every canvas the studio runs, main first (protocol 1.42).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`record.stop`, `stream.start` and `stream.stop`: one canvas (protocol 1.29) or every\ncanvas the studio runs, main first (`all`, protocol 1.42); also `record.pause`,\n`record.resume` and `record.pause_toggle` (protocol 1.61). Unknown fields are\nignored.",
+      "properties": {
+        "canvas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The canvases; the main one when absent or `null`."
+        }
+      },
+      "title": "OnCanvases",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EmptyResult": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "ErrorKind": {
+          "description": "The stable error kinds of protocol version 1.",
+          "oneOf": [
+            {
+              "const": "parse_error",
+              "description": "The message is not JSON.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_request",
+              "description": "The message is JSON but not a JSON-RPC 2.0 request.",
+              "type": "string"
+            },
+            {
+              "const": "method_not_found",
+              "description": "No method of this name.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_params",
+              "description": "The method's parameters do not match its schema.",
+              "type": "string"
+            },
+            {
+              "const": "internal",
+              "description": "A server bug; the message says what.",
+              "type": "string"
+            },
+            {
+              "const": "batch_unsupported",
+              "description": "A JSON array of requests (refused in version 1).",
+              "type": "string"
+            },
+            {
+              "const": "unsupported_protocol",
+              "description": "None of the client's protocol versions is supported.",
+              "type": "string"
+            },
+            {
+              "const": "not_authenticated",
+              "description": "The method needs an authenticated session.",
+              "type": "string"
+            },
+            {
+              "const": "auth_failed",
+              "description": "The token is unknown or wrong (the same for both).",
+              "type": "string"
+            },
+            {
+              "const": "scope_denied",
+              "description": "The method needs a scope the session does not have.",
+              "type": "string"
+            },
+            {
+              "const": "not_permitted",
+              "description": "The token lacks the irreversible-actions permission (protocol 1.76,\nADR-0052 decision 4); `data.reason` says why.",
+              "type": "string"
+            },
+            {
+              "const": "busy",
+              "description": "The session's request queue is full.",
+              "type": "string"
+            },
+            {
+              "const": "rate_limited",
+              "description": "The session sends requests faster than its rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "message_too_large",
+              "description": "The message is larger than allowed.",
+              "type": "string"
+            },
+            {
+              "const": "not_found",
+              "description": "The object named does not exist.",
+              "type": "string"
+            },
+            {
+              "const": "conflict",
+              "description": "The request conflicts with the current state (for example a recording runs).",
+              "type": "string"
+            },
+            {
+              "const": "undo_conflict",
+              "description": "An undo record was used out of order.",
+              "type": "string"
+            },
+            {
+              "const": "file_exists",
+              "description": "An explicit file already exists; it is never overwritten.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "The request was valid but could not be carried out; the message says why.",
+              "type": "string"
+            },
+            {
+              "const": "forbidden",
+              "description": "The API may not do this whatever the token's scope (protocol 1.75): for\nexample writing a text source's `file` (ADR-0129 decision 8).",
+              "type": "string"
+            },
+            {
+              "const": "not_ready",
+              "description": "The answer is being prepared; ask again shortly (protocol 1.75): for example\n`text.fonts` before the first font list exists (ADR-0129 decision 7).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateCode": {
+          "description": "Why a resource is not `fits`, or what is missing (protocol 1.53, a closed list).",
+          "oneOf": [
+            {
+              "const": "unknown",
+              "description": "A limit no calibration can measure is not known.",
+              "type": "string"
+            },
+            {
+              "const": "no_adapter",
+              "description": "No adapter can open the track.",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The track's file could not open.",
+              "type": "string"
+            },
+            {
+              "const": "sessions",
+              "description": "Encoder sessions are heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "sessions_unknown",
+              "description": "A hardware encoder's session limit is not known.",
+              "type": "string"
+            },
+            {
+              "const": "throughput",
+              "description": "Encoder throughput is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "software_fallback",
+              "description": "A track would fall to a software encoder.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "The software encoders' load is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "workers",
+              "description": "An encode worker of the separate files is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "render_share",
+              "description": "The separate files' render share is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "disk_unknown",
+              "description": "The recording folder's speed or free space is not known.",
+              "type": "string"
+            },
+            {
+              "const": "disk_full",
+              "description": "The recording folder is (nearly) full.",
+              "type": "string"
+            },
+            {
+              "const": "disk_slow",
+              "description": "The recording folder is too slow.",
+              "type": "string"
+            },
+            {
+              "const": "ceiling",
+              "description": "More separate tracks than the ceiling.",
+              "type": "string"
+            },
+            {
+              "const": "source_inactive",
+              "description": "A marked source cannot be kept active.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A code this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateLevel": {
+          "description": "The level of a plan or of one resource in `record.estimate` (protocol 1.53,\nADR-0087 decision 2).",
+          "oneOf": [
+            {
+              "const": "fits",
+              "description": "Below 70 % of a rate limit, or within a count limit.",
+              "type": "string"
+            },
+            {
+              "const": "heavy",
+              "description": "Between 70 % and 100 % of a rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "over",
+              "description": "Past the limit.",
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "description": "The limit is not known (a resource row only).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A level this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateReason": {
+          "description": "A reason of `record.estimate` (protocol 1.53).",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/EstimateCode",
+              "description": "The code."
+            },
+            "resource": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateResource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource it concerns, when one does."
+            },
+            "track": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateTrack"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The track it concerns, when one does."
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        "EstimateResource": {
+          "description": "A resource the estimate counts (protocol 1.53).",
+          "oneOf": [
+            {
+              "const": "encoder_sessions",
+              "description": "Encoder sessions on one adapter.",
+              "type": "string"
+            },
+            {
+              "const": "encoder_throughput",
+              "description": "Pixels per second on one hardware adapter.",
+              "type": "string"
+            },
+            {
+              "const": "iso_workers",
+              "description": "The busiest encode worker of the separate files.",
+              "type": "string"
+            },
+            {
+              "const": "iso_render_share",
+              "description": "The render partition's share taken by the separate files' exports.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "Software video encoders' pixel rate.",
+              "type": "string"
+            },
+            {
+              "const": "memory",
+              "description": "Export buffers of the separate files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "disk_speed",
+              "description": "The recording folder's write speed.",
+              "type": "string"
+            },
+            {
+              "const": "disk_space",
+              "description": "The recording folder's free space.",
+              "type": "string"
+            },
+            {
+              "const": "iso_ceiling",
+              "description": "The most separate files of one kind.",
+              "type": "string"
+            },
+            {
+              "const": "active_sources",
+              "description": "Sources kept active for their files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A resource this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateSummary": {
+          "description": "The estimate in `record.start`'s answer (protocol 1.53).",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/EstimateLevel",
+              "description": "The plan's level."
+            },
+            "reasons": {
+              "default": [],
+              "description": "Coded reasons.",
+              "items": {
+                "$ref": "#/$defs/EstimateReason"
+              },
+              "type": "array"
+            },
+            "unknown": {
+              "default": [],
+              "description": "The resources whose limit is unknown.",
+              "items": {
+                "$ref": "#/$defs/EstimateResource"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "level",
+            "unknown",
+            "reasons"
+          ],
+          "type": "object"
+        },
+        "EstimateTrack": {
+          "description": "A separate track named by the estimate: its source and what it carries.",
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "What the file carries."
+            },
+            "source": {
+              "description": "The source's id.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role"
+          ],
+          "type": "object"
+        },
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputEntry": {
+          "description": "One canvas's entry in an `all` answer.",
+          "properties": {
+            "audio_encoder": {
+              "description": "On `started`: the audio encoder's name, absent when no audio is encoded.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "canvas": {
+              "$ref": "#/$defs/OutputCanvas",
+              "description": "The canvas."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputError"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On `refused`: why."
+            },
+            "estimate": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateSummary"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On a started main recording: the estimate of its plan (protocol 1.53)."
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which output of the canvas, on `output.break_toggle` only (protocol 1.64),\nwhich answers for recordings and streams."
+            },
+            "outcome": {
+              "$ref": "#/$defs/OutputOutcome",
+              "description": "What happened."
+            },
+            "skipped": {
+              "description": "On a started main recording: marked sources left without a file (protocol\n1.53).",
+              "items": {
+                "$ref": "#/$defs/SkippedTrack"
+              },
+              "type": "array"
+            },
+            "video_encoder": {
+              "description": "On `started`: the video encoder's name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "canvas",
+            "outcome"
+          ],
+          "type": "object"
+        },
+        "OutputError": {
+          "description": "The error object of a refused entry: the same `code`, `message` and `data.kind` a\nsingle-canvas call would answer with.",
+          "properties": {
+            "code": {
+              "description": "The JSON-RPC error code.",
+              "format": "int32",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            "data": {
+              "$ref": "#/$defs/OutputErrorData",
+              "description": "`{ \"kind\": ... }`."
+            },
+            "message": {
+              "description": "What went wrong, in words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "data"
+          ],
+          "type": "object"
+        },
+        "OutputErrorData": {
+          "additionalProperties": true,
+          "description": "`data` of an [`OutputError`].",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/ErrorKind",
+              "description": "The machine-readable error."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "OutputKind": {
+          "description": "Which output kind `output.set_with_vertical` changes.",
+          "oneOf": [
+            {
+              "const": "record",
+              "description": "Recording.",
+              "type": "string"
+            },
+            {
+              "const": "stream",
+              "description": "Stream.",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputOutcome": {
+          "description": "What a call with `canvas: \"all\"` did with one canvas's output (protocol 1.42).",
+          "oneOf": [
+            {
+              "const": "started",
+              "description": "Start: it started now.",
+              "type": "string"
+            },
+            {
+              "const": "running",
+              "description": "Start: it was already starting or running.",
+              "type": "string"
+            },
+            {
+              "const": "stopped",
+              "description": "Stop: it was stopped now.",
+              "type": "string"
+            },
+            {
+              "const": "not_running",
+              "description": "Stop: it was not running (idle, or still ending). Pause and resume: no\nrecording runs (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "paused",
+              "description": "Pause: it was paused now (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "resumed",
+              "description": "Resume: it was resumed now (protocol 1.61); for a stream, back on the\nprogram (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "held",
+              "description": "Hold: the stream was put on hold now (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "not_configured",
+              "description": "Start of a vertical stream with no server saved: skipped, not an error.",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "description": "Start: refused; `error` says why. Pause and resume: refused (already in the\nasked state, or the pause cannot be made); `error` says why (protocol 1.61).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputsResult": {
+          "description": "The answer of `record.start`, `record.stop`, `stream.start` and `stream.stop` with\n`canvas: \"all\"` (protocol 1.42): one entry per canvas, main first.",
+          "properties": {
+            "outputs": {
+              "description": "The entries.",
+              "items": {
+                "$ref": "#/$defs/OutputEntry"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "outputs"
+          ],
+          "type": "object"
+        },
+        "SkipReason": {
+          "description": "Why a marked source has no file (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "not_heard",
+              "description": "The program mix does not hear the source when the recording starts.",
+              "type": "string"
+            },
+            {
+              "const": "limit",
+              "description": "More video files than this version writes beside the recording (protocol\n1.52; a fixed number until the ADR-0087 estimate).",
+              "type": "string"
+            },
+            {
+              "const": "no_picture",
+              "description": "The source has no picture when the recording starts (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio_only",
+              "description": "The recording has no picture (WAV or FLAC), so a video file has no encoder\nsettings to match (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The file could not be opened (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A reason this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "SkippedTrack": {
+          "description": "A marked source that has no file in a running recording (protocol 1.46).",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/SkipReason",
+              "description": "Why."
+            },
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "The feed that was not written."
+            },
+            "source": {
+              "description": "The source (`source.list`).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "TrackRole": {
+          "description": "What a separate file carries (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "video",
+              "description": "The source's picture as a video file (written from 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio",
+              "description": "The source's sound.",
+              "type": "string"
+            },
+            {
+              "const": "image",
+              "description": "A still source's picture as PNG images (protocol 1.52, ADR-0117).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A role this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EmptyResult"
+        },
+        {
+          "$ref": "#/$defs/OutputsResult"
+        }
+      ],
+      "title": "OutputCommandResult",
+      "type": "object"
+    }
+  },
   "stream.resume": {
+    "input_schema": {
+      "$defs": {
+        "OutputTarget": {
+          "description": "The canvases `record.start`, `record.stop`, `stream.start` and `stream.stop` act on:\none canvas, or every canvas the studio runs, main first (`all`, protocol 1.42,\nADR-0111 decision 3).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas.",
+              "type": "string"
+            },
+            {
+              "const": "all",
+              "description": "Every canvas the studio runs, main first (protocol 1.42).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`record.stop`, `stream.start` and `stream.stop`: one canvas (protocol 1.29) or every\ncanvas the studio runs, main first (`all`, protocol 1.42); also `record.pause`,\n`record.resume` and `record.pause_toggle` (protocol 1.61). Unknown fields are\nignored.",
+      "properties": {
+        "canvas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The canvases; the main one when absent or `null`."
+        }
+      },
+      "title": "OnCanvases",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EmptyResult": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "ErrorKind": {
+          "description": "The stable error kinds of protocol version 1.",
+          "oneOf": [
+            {
+              "const": "parse_error",
+              "description": "The message is not JSON.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_request",
+              "description": "The message is JSON but not a JSON-RPC 2.0 request.",
+              "type": "string"
+            },
+            {
+              "const": "method_not_found",
+              "description": "No method of this name.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_params",
+              "description": "The method's parameters do not match its schema.",
+              "type": "string"
+            },
+            {
+              "const": "internal",
+              "description": "A server bug; the message says what.",
+              "type": "string"
+            },
+            {
+              "const": "batch_unsupported",
+              "description": "A JSON array of requests (refused in version 1).",
+              "type": "string"
+            },
+            {
+              "const": "unsupported_protocol",
+              "description": "None of the client's protocol versions is supported.",
+              "type": "string"
+            },
+            {
+              "const": "not_authenticated",
+              "description": "The method needs an authenticated session.",
+              "type": "string"
+            },
+            {
+              "const": "auth_failed",
+              "description": "The token is unknown or wrong (the same for both).",
+              "type": "string"
+            },
+            {
+              "const": "scope_denied",
+              "description": "The method needs a scope the session does not have.",
+              "type": "string"
+            },
+            {
+              "const": "not_permitted",
+              "description": "The token lacks the irreversible-actions permission (protocol 1.76,\nADR-0052 decision 4); `data.reason` says why.",
+              "type": "string"
+            },
+            {
+              "const": "busy",
+              "description": "The session's request queue is full.",
+              "type": "string"
+            },
+            {
+              "const": "rate_limited",
+              "description": "The session sends requests faster than its rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "message_too_large",
+              "description": "The message is larger than allowed.",
+              "type": "string"
+            },
+            {
+              "const": "not_found",
+              "description": "The object named does not exist.",
+              "type": "string"
+            },
+            {
+              "const": "conflict",
+              "description": "The request conflicts with the current state (for example a recording runs).",
+              "type": "string"
+            },
+            {
+              "const": "undo_conflict",
+              "description": "An undo record was used out of order.",
+              "type": "string"
+            },
+            {
+              "const": "file_exists",
+              "description": "An explicit file already exists; it is never overwritten.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "The request was valid but could not be carried out; the message says why.",
+              "type": "string"
+            },
+            {
+              "const": "forbidden",
+              "description": "The API may not do this whatever the token's scope (protocol 1.75): for\nexample writing a text source's `file` (ADR-0129 decision 8).",
+              "type": "string"
+            },
+            {
+              "const": "not_ready",
+              "description": "The answer is being prepared; ask again shortly (protocol 1.75): for example\n`text.fonts` before the first font list exists (ADR-0129 decision 7).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateCode": {
+          "description": "Why a resource is not `fits`, or what is missing (protocol 1.53, a closed list).",
+          "oneOf": [
+            {
+              "const": "unknown",
+              "description": "A limit no calibration can measure is not known.",
+              "type": "string"
+            },
+            {
+              "const": "no_adapter",
+              "description": "No adapter can open the track.",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The track's file could not open.",
+              "type": "string"
+            },
+            {
+              "const": "sessions",
+              "description": "Encoder sessions are heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "sessions_unknown",
+              "description": "A hardware encoder's session limit is not known.",
+              "type": "string"
+            },
+            {
+              "const": "throughput",
+              "description": "Encoder throughput is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "software_fallback",
+              "description": "A track would fall to a software encoder.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "The software encoders' load is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "workers",
+              "description": "An encode worker of the separate files is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "render_share",
+              "description": "The separate files' render share is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "disk_unknown",
+              "description": "The recording folder's speed or free space is not known.",
+              "type": "string"
+            },
+            {
+              "const": "disk_full",
+              "description": "The recording folder is (nearly) full.",
+              "type": "string"
+            },
+            {
+              "const": "disk_slow",
+              "description": "The recording folder is too slow.",
+              "type": "string"
+            },
+            {
+              "const": "ceiling",
+              "description": "More separate tracks than the ceiling.",
+              "type": "string"
+            },
+            {
+              "const": "source_inactive",
+              "description": "A marked source cannot be kept active.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A code this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateLevel": {
+          "description": "The level of a plan or of one resource in `record.estimate` (protocol 1.53,\nADR-0087 decision 2).",
+          "oneOf": [
+            {
+              "const": "fits",
+              "description": "Below 70 % of a rate limit, or within a count limit.",
+              "type": "string"
+            },
+            {
+              "const": "heavy",
+              "description": "Between 70 % and 100 % of a rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "over",
+              "description": "Past the limit.",
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "description": "The limit is not known (a resource row only).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A level this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateReason": {
+          "description": "A reason of `record.estimate` (protocol 1.53).",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/EstimateCode",
+              "description": "The code."
+            },
+            "resource": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateResource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource it concerns, when one does."
+            },
+            "track": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateTrack"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The track it concerns, when one does."
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        "EstimateResource": {
+          "description": "A resource the estimate counts (protocol 1.53).",
+          "oneOf": [
+            {
+              "const": "encoder_sessions",
+              "description": "Encoder sessions on one adapter.",
+              "type": "string"
+            },
+            {
+              "const": "encoder_throughput",
+              "description": "Pixels per second on one hardware adapter.",
+              "type": "string"
+            },
+            {
+              "const": "iso_workers",
+              "description": "The busiest encode worker of the separate files.",
+              "type": "string"
+            },
+            {
+              "const": "iso_render_share",
+              "description": "The render partition's share taken by the separate files' exports.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "Software video encoders' pixel rate.",
+              "type": "string"
+            },
+            {
+              "const": "memory",
+              "description": "Export buffers of the separate files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "disk_speed",
+              "description": "The recording folder's write speed.",
+              "type": "string"
+            },
+            {
+              "const": "disk_space",
+              "description": "The recording folder's free space.",
+              "type": "string"
+            },
+            {
+              "const": "iso_ceiling",
+              "description": "The most separate files of one kind.",
+              "type": "string"
+            },
+            {
+              "const": "active_sources",
+              "description": "Sources kept active for their files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A resource this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateSummary": {
+          "description": "The estimate in `record.start`'s answer (protocol 1.53).",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/EstimateLevel",
+              "description": "The plan's level."
+            },
+            "reasons": {
+              "default": [],
+              "description": "Coded reasons.",
+              "items": {
+                "$ref": "#/$defs/EstimateReason"
+              },
+              "type": "array"
+            },
+            "unknown": {
+              "default": [],
+              "description": "The resources whose limit is unknown.",
+              "items": {
+                "$ref": "#/$defs/EstimateResource"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "level",
+            "unknown",
+            "reasons"
+          ],
+          "type": "object"
+        },
+        "EstimateTrack": {
+          "description": "A separate track named by the estimate: its source and what it carries.",
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "What the file carries."
+            },
+            "source": {
+              "description": "The source's id.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role"
+          ],
+          "type": "object"
+        },
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputEntry": {
+          "description": "One canvas's entry in an `all` answer.",
+          "properties": {
+            "audio_encoder": {
+              "description": "On `started`: the audio encoder's name, absent when no audio is encoded.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "canvas": {
+              "$ref": "#/$defs/OutputCanvas",
+              "description": "The canvas."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputError"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On `refused`: why."
+            },
+            "estimate": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateSummary"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On a started main recording: the estimate of its plan (protocol 1.53)."
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which output of the canvas, on `output.break_toggle` only (protocol 1.64),\nwhich answers for recordings and streams."
+            },
+            "outcome": {
+              "$ref": "#/$defs/OutputOutcome",
+              "description": "What happened."
+            },
+            "skipped": {
+              "description": "On a started main recording: marked sources left without a file (protocol\n1.53).",
+              "items": {
+                "$ref": "#/$defs/SkippedTrack"
+              },
+              "type": "array"
+            },
+            "video_encoder": {
+              "description": "On `started`: the video encoder's name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "canvas",
+            "outcome"
+          ],
+          "type": "object"
+        },
+        "OutputError": {
+          "description": "The error object of a refused entry: the same `code`, `message` and `data.kind` a\nsingle-canvas call would answer with.",
+          "properties": {
+            "code": {
+              "description": "The JSON-RPC error code.",
+              "format": "int32",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            "data": {
+              "$ref": "#/$defs/OutputErrorData",
+              "description": "`{ \"kind\": ... }`."
+            },
+            "message": {
+              "description": "What went wrong, in words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "data"
+          ],
+          "type": "object"
+        },
+        "OutputErrorData": {
+          "additionalProperties": true,
+          "description": "`data` of an [`OutputError`].",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/ErrorKind",
+              "description": "The machine-readable error."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "OutputKind": {
+          "description": "Which output kind `output.set_with_vertical` changes.",
+          "oneOf": [
+            {
+              "const": "record",
+              "description": "Recording.",
+              "type": "string"
+            },
+            {
+              "const": "stream",
+              "description": "Stream.",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputOutcome": {
+          "description": "What a call with `canvas: \"all\"` did with one canvas's output (protocol 1.42).",
+          "oneOf": [
+            {
+              "const": "started",
+              "description": "Start: it started now.",
+              "type": "string"
+            },
+            {
+              "const": "running",
+              "description": "Start: it was already starting or running.",
+              "type": "string"
+            },
+            {
+              "const": "stopped",
+              "description": "Stop: it was stopped now.",
+              "type": "string"
+            },
+            {
+              "const": "not_running",
+              "description": "Stop: it was not running (idle, or still ending). Pause and resume: no\nrecording runs (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "paused",
+              "description": "Pause: it was paused now (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "resumed",
+              "description": "Resume: it was resumed now (protocol 1.61); for a stream, back on the\nprogram (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "held",
+              "description": "Hold: the stream was put on hold now (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "not_configured",
+              "description": "Start of a vertical stream with no server saved: skipped, not an error.",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "description": "Start: refused; `error` says why. Pause and resume: refused (already in the\nasked state, or the pause cannot be made); `error` says why (protocol 1.61).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputsResult": {
+          "description": "The answer of `record.start`, `record.stop`, `stream.start` and `stream.stop` with\n`canvas: \"all\"` (protocol 1.42): one entry per canvas, main first.",
+          "properties": {
+            "outputs": {
+              "description": "The entries.",
+              "items": {
+                "$ref": "#/$defs/OutputEntry"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "outputs"
+          ],
+          "type": "object"
+        },
+        "SkipReason": {
+          "description": "Why a marked source has no file (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "not_heard",
+              "description": "The program mix does not hear the source when the recording starts.",
+              "type": "string"
+            },
+            {
+              "const": "limit",
+              "description": "More video files than this version writes beside the recording (protocol\n1.52; a fixed number until the ADR-0087 estimate).",
+              "type": "string"
+            },
+            {
+              "const": "no_picture",
+              "description": "The source has no picture when the recording starts (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio_only",
+              "description": "The recording has no picture (WAV or FLAC), so a video file has no encoder\nsettings to match (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The file could not be opened (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A reason this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "SkippedTrack": {
+          "description": "A marked source that has no file in a running recording (protocol 1.46).",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/SkipReason",
+              "description": "Why."
+            },
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "The feed that was not written."
+            },
+            "source": {
+              "description": "The source (`source.list`).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "TrackRole": {
+          "description": "What a separate file carries (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "video",
+              "description": "The source's picture as a video file (written from 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio",
+              "description": "The source's sound.",
+              "type": "string"
+            },
+            {
+              "const": "image",
+              "description": "A still source's picture as PNG images (protocol 1.52, ADR-0117).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A role this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EmptyResult"
+        },
+        {
+          "$ref": "#/$defs/OutputsResult"
+        }
+      ],
+      "title": "OutputCommandResult",
+      "type": "object"
+    }
+  },
+  "stream.safe_cut": {
+    "input_schema": {
+      "$defs": {
+        "OutputTarget": {
+          "description": "The canvases `record.start`, `record.stop`, `stream.start` and `stream.stop` act on:\none canvas, or every canvas the studio runs, main first (`all`, protocol 1.42,\nADR-0111 decision 3).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas.",
+              "type": "string"
+            },
+            {
+              "const": "all",
+              "description": "Every canvas the studio runs, main first (protocol 1.42).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`record.stop`, `stream.start` and `stream.stop`: one canvas (protocol 1.29) or every\ncanvas the studio runs, main first (`all`, protocol 1.42); also `record.pause`,\n`record.resume` and `record.pause_toggle` (protocol 1.61). Unknown fields are\nignored.",
+      "properties": {
+        "canvas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The canvases; the main one when absent or `null`."
+        }
+      },
+      "title": "OnCanvases",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "EmptyResult": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "ErrorKind": {
+          "description": "The stable error kinds of protocol version 1.",
+          "oneOf": [
+            {
+              "const": "parse_error",
+              "description": "The message is not JSON.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_request",
+              "description": "The message is JSON but not a JSON-RPC 2.0 request.",
+              "type": "string"
+            },
+            {
+              "const": "method_not_found",
+              "description": "No method of this name.",
+              "type": "string"
+            },
+            {
+              "const": "invalid_params",
+              "description": "The method's parameters do not match its schema.",
+              "type": "string"
+            },
+            {
+              "const": "internal",
+              "description": "A server bug; the message says what.",
+              "type": "string"
+            },
+            {
+              "const": "batch_unsupported",
+              "description": "A JSON array of requests (refused in version 1).",
+              "type": "string"
+            },
+            {
+              "const": "unsupported_protocol",
+              "description": "None of the client's protocol versions is supported.",
+              "type": "string"
+            },
+            {
+              "const": "not_authenticated",
+              "description": "The method needs an authenticated session.",
+              "type": "string"
+            },
+            {
+              "const": "auth_failed",
+              "description": "The token is unknown or wrong (the same for both).",
+              "type": "string"
+            },
+            {
+              "const": "scope_denied",
+              "description": "The method needs a scope the session does not have.",
+              "type": "string"
+            },
+            {
+              "const": "not_permitted",
+              "description": "The token lacks the irreversible-actions permission (protocol 1.76,\nADR-0052 decision 4); `data.reason` says why.",
+              "type": "string"
+            },
+            {
+              "const": "busy",
+              "description": "The session's request queue is full.",
+              "type": "string"
+            },
+            {
+              "const": "rate_limited",
+              "description": "The session sends requests faster than its rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "message_too_large",
+              "description": "The message is larger than allowed.",
+              "type": "string"
+            },
+            {
+              "const": "not_found",
+              "description": "The object named does not exist.",
+              "type": "string"
+            },
+            {
+              "const": "conflict",
+              "description": "The request conflicts with the current state (for example a recording runs).",
+              "type": "string"
+            },
+            {
+              "const": "undo_conflict",
+              "description": "An undo record was used out of order.",
+              "type": "string"
+            },
+            {
+              "const": "file_exists",
+              "description": "An explicit file already exists; it is never overwritten.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "The request was valid but could not be carried out; the message says why.",
+              "type": "string"
+            },
+            {
+              "const": "forbidden",
+              "description": "The API may not do this whatever the token's scope (protocol 1.75): for\nexample writing a text source's `file` (ADR-0129 decision 8).",
+              "type": "string"
+            },
+            {
+              "const": "not_ready",
+              "description": "The answer is being prepared; ask again shortly (protocol 1.75): for example\n`text.fonts` before the first font list exists (ADR-0129 decision 7).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateCode": {
+          "description": "Why a resource is not `fits`, or what is missing (protocol 1.53, a closed list).",
+          "oneOf": [
+            {
+              "const": "unknown",
+              "description": "A limit no calibration can measure is not known.",
+              "type": "string"
+            },
+            {
+              "const": "no_adapter",
+              "description": "No adapter can open the track.",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The track's file could not open.",
+              "type": "string"
+            },
+            {
+              "const": "sessions",
+              "description": "Encoder sessions are heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "sessions_unknown",
+              "description": "A hardware encoder's session limit is not known.",
+              "type": "string"
+            },
+            {
+              "const": "throughput",
+              "description": "Encoder throughput is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "software_fallback",
+              "description": "A track would fall to a software encoder.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "The software encoders' load is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "workers",
+              "description": "An encode worker of the separate files is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "render_share",
+              "description": "The separate files' render share is heavy or over.",
+              "type": "string"
+            },
+            {
+              "const": "disk_unknown",
+              "description": "The recording folder's speed or free space is not known.",
+              "type": "string"
+            },
+            {
+              "const": "disk_full",
+              "description": "The recording folder is (nearly) full.",
+              "type": "string"
+            },
+            {
+              "const": "disk_slow",
+              "description": "The recording folder is too slow.",
+              "type": "string"
+            },
+            {
+              "const": "ceiling",
+              "description": "More separate tracks than the ceiling.",
+              "type": "string"
+            },
+            {
+              "const": "source_inactive",
+              "description": "A marked source cannot be kept active.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A code this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateLevel": {
+          "description": "The level of a plan or of one resource in `record.estimate` (protocol 1.53,\nADR-0087 decision 2).",
+          "oneOf": [
+            {
+              "const": "fits",
+              "description": "Below 70 % of a rate limit, or within a count limit.",
+              "type": "string"
+            },
+            {
+              "const": "heavy",
+              "description": "Between 70 % and 100 % of a rate limit.",
+              "type": "string"
+            },
+            {
+              "const": "over",
+              "description": "Past the limit.",
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "description": "The limit is not known (a resource row only).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A level this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateReason": {
+          "description": "A reason of `record.estimate` (protocol 1.53).",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/EstimateCode",
+              "description": "The code."
+            },
+            "resource": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateResource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource it concerns, when one does."
+            },
+            "track": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateTrack"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The track it concerns, when one does."
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        "EstimateResource": {
+          "description": "A resource the estimate counts (protocol 1.53).",
+          "oneOf": [
+            {
+              "const": "encoder_sessions",
+              "description": "Encoder sessions on one adapter.",
+              "type": "string"
+            },
+            {
+              "const": "encoder_throughput",
+              "description": "Pixels per second on one hardware adapter.",
+              "type": "string"
+            },
+            {
+              "const": "iso_workers",
+              "description": "The busiest encode worker of the separate files.",
+              "type": "string"
+            },
+            {
+              "const": "iso_render_share",
+              "description": "The render partition's share taken by the separate files' exports.",
+              "type": "string"
+            },
+            {
+              "const": "cpu_load",
+              "description": "Software video encoders' pixel rate.",
+              "type": "string"
+            },
+            {
+              "const": "memory",
+              "description": "Export buffers of the separate files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "disk_speed",
+              "description": "The recording folder's write speed.",
+              "type": "string"
+            },
+            {
+              "const": "disk_space",
+              "description": "The recording folder's free space.",
+              "type": "string"
+            },
+            {
+              "const": "iso_ceiling",
+              "description": "The most separate files of one kind.",
+              "type": "string"
+            },
+            {
+              "const": "active_sources",
+              "description": "Sources kept active for their files (informational).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A resource this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "EstimateSummary": {
+          "description": "The estimate in `record.start`'s answer (protocol 1.53).",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/EstimateLevel",
+              "description": "The plan's level."
+            },
+            "reasons": {
+              "default": [],
+              "description": "Coded reasons.",
+              "items": {
+                "$ref": "#/$defs/EstimateReason"
+              },
+              "type": "array"
+            },
+            "unknown": {
+              "default": [],
+              "description": "The resources whose limit is unknown.",
+              "items": {
+                "$ref": "#/$defs/EstimateResource"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "level",
+            "unknown",
+            "reasons"
+          ],
+          "type": "object"
+        },
+        "EstimateTrack": {
+          "description": "A separate track named by the estimate: its source and what it carries.",
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "What the file carries."
+            },
+            "source": {
+              "description": "The source's id.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role"
+          ],
+          "type": "object"
+        },
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputEntry": {
+          "description": "One canvas's entry in an `all` answer.",
+          "properties": {
+            "audio_encoder": {
+              "description": "On `started`: the audio encoder's name, absent when no audio is encoded.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "canvas": {
+              "$ref": "#/$defs/OutputCanvas",
+              "description": "The canvas."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputError"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On `refused`: why."
+            },
+            "estimate": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EstimateSummary"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On a started main recording: the estimate of its plan (protocol 1.53)."
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OutputKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which output of the canvas, on `output.break_toggle` only (protocol 1.64),\nwhich answers for recordings and streams."
+            },
+            "outcome": {
+              "$ref": "#/$defs/OutputOutcome",
+              "description": "What happened."
+            },
+            "skipped": {
+              "description": "On a started main recording: marked sources left without a file (protocol\n1.53).",
+              "items": {
+                "$ref": "#/$defs/SkippedTrack"
+              },
+              "type": "array"
+            },
+            "video_encoder": {
+              "description": "On `started`: the video encoder's name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "canvas",
+            "outcome"
+          ],
+          "type": "object"
+        },
+        "OutputError": {
+          "description": "The error object of a refused entry: the same `code`, `message` and `data.kind` a\nsingle-canvas call would answer with.",
+          "properties": {
+            "code": {
+              "description": "The JSON-RPC error code.",
+              "format": "int32",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            "data": {
+              "$ref": "#/$defs/OutputErrorData",
+              "description": "`{ \"kind\": ... }`."
+            },
+            "message": {
+              "description": "What went wrong, in words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "data"
+          ],
+          "type": "object"
+        },
+        "OutputErrorData": {
+          "additionalProperties": true,
+          "description": "`data` of an [`OutputError`].",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/ErrorKind",
+              "description": "The machine-readable error."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "OutputKind": {
+          "description": "Which output kind `output.set_with_vertical` changes.",
+          "oneOf": [
+            {
+              "const": "record",
+              "description": "Recording.",
+              "type": "string"
+            },
+            {
+              "const": "stream",
+              "description": "Stream.",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputOutcome": {
+          "description": "What a call with `canvas: \"all\"` did with one canvas's output (protocol 1.42).",
+          "oneOf": [
+            {
+              "const": "started",
+              "description": "Start: it started now.",
+              "type": "string"
+            },
+            {
+              "const": "running",
+              "description": "Start: it was already starting or running.",
+              "type": "string"
+            },
+            {
+              "const": "stopped",
+              "description": "Stop: it was stopped now.",
+              "type": "string"
+            },
+            {
+              "const": "not_running",
+              "description": "Stop: it was not running (idle, or still ending). Pause and resume: no\nrecording runs (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "paused",
+              "description": "Pause: it was paused now (protocol 1.61).",
+              "type": "string"
+            },
+            {
+              "const": "resumed",
+              "description": "Resume: it was resumed now (protocol 1.61); for a stream, back on the\nprogram (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "held",
+              "description": "Hold: the stream was put on hold now (protocol 1.64).",
+              "type": "string"
+            },
+            {
+              "const": "not_configured",
+              "description": "Start of a vertical stream with no server saved: skipped, not an error.",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "description": "Start: refused; `error` says why. Pause and resume: refused (already in the\nasked state, or the pause cannot be made); `error` says why (protocol 1.61).",
+              "type": "string"
+            }
+          ]
+        },
+        "OutputsResult": {
+          "description": "The answer of `record.start`, `record.stop`, `stream.start` and `stream.stop` with\n`canvas: \"all\"` (protocol 1.42): one entry per canvas, main first.",
+          "properties": {
+            "outputs": {
+              "description": "The entries.",
+              "items": {
+                "$ref": "#/$defs/OutputEntry"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "outputs"
+          ],
+          "type": "object"
+        },
+        "SkipReason": {
+          "description": "Why a marked source has no file (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "not_heard",
+              "description": "The program mix does not hear the source when the recording starts.",
+              "type": "string"
+            },
+            {
+              "const": "limit",
+              "description": "More video files than this version writes beside the recording (protocol\n1.52; a fixed number until the ADR-0087 estimate).",
+              "type": "string"
+            },
+            {
+              "const": "no_picture",
+              "description": "The source has no picture when the recording starts (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio_only",
+              "description": "The recording has no picture (WAV or FLAC), so a video file has no encoder\nsettings to match (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "open_failed",
+              "description": "The file could not be opened (protocol 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A reason this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "SkippedTrack": {
+          "description": "A marked source that has no file in a running recording (protocol 1.46).",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/SkipReason",
+              "description": "Why."
+            },
+            "role": {
+              "$ref": "#/$defs/TrackRole",
+              "description": "The feed that was not written."
+            },
+            "source": {
+              "description": "The source (`source.list`).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "role",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "TrackRole": {
+          "description": "What a separate file carries (protocol 1.46).",
+          "oneOf": [
+            {
+              "const": "video",
+              "description": "The source's picture as a video file (written from 1.52).",
+              "type": "string"
+            },
+            {
+              "const": "audio",
+              "description": "The source's sound.",
+              "type": "string"
+            },
+            {
+              "const": "image",
+              "description": "A still source's picture as PNG images (protocol 1.52, ADR-0117).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A role this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EmptyResult"
+        },
+        {
+          "$ref": "#/$defs/OutputsResult"
+        }
+      ],
+      "title": "OutputCommandResult",
+      "type": "object"
+    }
+  },
+  "stream.safe_return": {
     "input_schema": {
       "$defs": {
         "OutputTarget": {
@@ -3416,6 +6328,41 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "delay_held_ms": {
+                  "description": "Time queued for viewers now, in milliseconds (protocol 1.152), as of this\nstate; omitted when 0.",
+                  "format": "uint64",
+                  "maximum": 18446744073709551615,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "delay_ms": {
+                  "description": "The stream's delay in milliseconds (protocol 1.152, ADR-0250); `null` for a\nstream without one, and from older servers.",
+                  "format": "uint64",
+                  "maximum": 18446744073709551615,
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "delay_shrunk": {
+                  "description": "Packets sent early because the delay queue was full (protocol 1.152,\nADR-0250 decision 4): the delay shrank for a moment. Omitted when 0.",
+                  "format": "uint64",
+                  "maximum": 18446744073709551615,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "delay_state": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/DelayState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where the delay stands (protocol 1.152); `null` without a delay."
+                },
                 "destinations": {
                   "description": "Each destination of the stream (protocol 1.77, ADR-0127 decision 16), in\nthe order Go live started them; the top-level `connected`, `connects` and\n`reconnect_attempts` sum the running ones.",
                   "items": {
@@ -3540,6 +6487,41 @@
             "canvas"
           ],
           "type": "object"
+        },
+        "DelayState": {
+          "description": "Where a delayed stream's delay stands (protocol 1.152, ADR-0250 decision 13).",
+          "oneOf": [
+            {
+              "const": "filling",
+              "description": "Filling: viewers see nothing yet, or the program is not one delay behind.",
+              "type": "string"
+            },
+            {
+              "const": "full",
+              "description": "The program goes out one full delay late.",
+              "type": "string"
+            },
+            {
+              "const": "safe",
+              "description": "Cut to safe with a still: viewers see the safe picture.",
+              "type": "string"
+            },
+            {
+              "const": "undelayed",
+              "description": "Cut to a live safe scene: the stream runs with no delay until Restore delay.",
+              "type": "string"
+            },
+            {
+              "const": "rebuilding",
+              "description": "Back to program: the safe picture goes out while the delay is rebuilt.",
+              "type": "string"
+            },
+            {
+              "const": "ending",
+              "description": "Ended: the queue drains to viewers.",
+              "type": "string"
+            }
+          ]
         },
         "DestinationState": {
           "description": "Where one destination of a live stream stands (protocol 1.77).",
@@ -3813,6 +6795,41 @@
                   "maximum": 18446744073709551615,
                   "minimum": 0,
                   "type": "integer"
+                },
+                "delay_held_ms": {
+                  "description": "Time queued for viewers now, in milliseconds (protocol 1.152), as of this\nstate; omitted when 0.",
+                  "format": "uint64",
+                  "maximum": 18446744073709551615,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "delay_ms": {
+                  "description": "The stream's delay in milliseconds (protocol 1.152, ADR-0250); `null` for a\nstream without one, and from older servers.",
+                  "format": "uint64",
+                  "maximum": 18446744073709551615,
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "delay_shrunk": {
+                  "description": "Packets sent early because the delay queue was full (protocol 1.152,\nADR-0250 decision 4): the delay shrank for a moment. Omitted when 0.",
+                  "format": "uint64",
+                  "maximum": 18446744073709551615,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "delay_state": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/DelayState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where the delay stands (protocol 1.152); `null` without a delay."
                 },
                 "destinations": {
                   "description": "Each destination of the stream (protocol 1.77, ADR-0127 decision 16), in\nthe order Go live started them; the top-level `connected`, `connects` and\n`reconnect_attempts` sum the running ones.",

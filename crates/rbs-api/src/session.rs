@@ -209,7 +209,11 @@ use ui_routing::PendingUi;
 /// 1.148 adds `automation.set_manual_hold`.
 /// 1.149 adds device sends (ADR-0246): `device_send.list`, `.set`, `.remove`,
 /// `.set_left_out` and the state topic `device_send.changed`.
-pub const PROTOCOL_VERSION: &str = "1.149";
+/// 1.152 adds the stream delay (ADR-0250): `stream.safe_cut`, `.safe_return`,
+/// `.restore_delay`, `.end_now`; `delay_ms`, `delay_state`, `delay_held_ms` and
+/// `delay_shrunk` on a live stream state; `stream_delay`, `safe_cut_target` and
+/// `safe_scene` in the stream settings. (1.150 and 1.151 are taken by other branches.)
+pub const PROTOCOL_VERSION: &str = "1.152";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

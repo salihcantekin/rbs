@@ -43,6 +43,8 @@ pub use png_writer::{ImageFiles, PNG_WRITER_NODE_TYPE, PngWriterNode, write_png_
 /// The recording manifest model (ADR-0086, ADR-0089), owned by `rbs-manifest`.
 pub use rbs_manifest::{ManifestFile, RecordingManifest, SourceRef};
 pub use rbs_nodes::GrabSlot;
+pub use rbs_nodes::delay::DelayMode;
+pub use rbs_nodes::output_delay::DelaySnapshot;
 pub use rbs_nodes::replay::{Clip, ClipBounds, ClipError};
 pub use rbs_nodes::replay_node::{ReplayStatus, RequestError as ReplayRequestError};
 pub use rbs_nodes::{MEDIA_PAUSE_RELEASE, MediaControl, MediaNodeError, MediaPlayState};

@@ -375,6 +375,14 @@ pub(crate) enum WireRequest {
     StreamResume(OnCanvases),
     #[serde(rename = "stream.hold_toggle")]
     StreamHoldToggle(StreamHold),
+    #[serde(rename = "stream.safe_cut")]
+    StreamSafeCut(OnCanvases),
+    #[serde(rename = "stream.safe_return")]
+    StreamSafeReturn(OnCanvases),
+    #[serde(rename = "stream.restore_delay")]
+    StreamRestoreDelay(OnCanvases),
+    #[serde(rename = "stream.end_now")]
+    StreamEndNow(OnCanvases),
     #[serde(rename = "output.break_toggle")]
     OutputBreakToggle(Empty),
     #[serde(rename = "stream.status")]
@@ -757,7 +765,8 @@ wire_conversions! {
     AddonRemove, FilterAddVoiceChain, CollectionSetStingerFile, SyncApplyToDeviceSources,
     SourceSetCompanionAudio, SettingsClearRecentTargets, CanvasTransitionProgress,
     StreamDestinationStart, StreamDestinationSetEnabled, CollectionSetTransition,
-    SourceSetRecordSeparately,
+    SourceSetRecordSeparately, StreamSafeCut, StreamSafeReturn, StreamRestoreDelay,
+    StreamEndNow,
     ItemSetRotation, ItemAlignItems, ItemDistribute,
     GroupCreate, GroupRemove, GroupRename, GroupList, GroupGet, GroupApply,
     CanvasRehearse,

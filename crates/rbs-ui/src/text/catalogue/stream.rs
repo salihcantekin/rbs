@@ -95,6 +95,10 @@ messages! {
     stream_key_unreadable_of = "stream.key-unreadable-of": "The stream key of {name} could not be read from {place}: {detail}.", name: Name, place: Detail, detail: Detail;
     #[doc = "The stream key of the vertical stream could not be read from {place}: {detail}."]
     stream_key_unreadable_vertical = "stream.key-unreadable-vertical": "The stream key of the vertical stream could not be read from {place}: {detail}.", place: Detail, detail: Detail;
+    #[doc = "A stream delay is 1 to {max} seconds."]
+    stream_delay_range = "stream.delay-range": "A stream delay is 1 to {max} seconds.", max: Int;
+    #[doc = "A delayed stream needs CBR or VBR: constant quality has no bitrate to size its delay by."]
+    stream_delay_needs_bitrate = "stream.delay-needs-bitrate": "A delayed stream needs CBR or VBR: constant quality has no bitrate to size its delay by.";
     #[doc = "The stream could not hold or resume. {why}"]
     stream_hold_toggle_failed = "stream.hold-toggle-failed": "The stream could not hold or resume. {why}", why: Message;
     #[doc = "The break could not start or end. {why}"]

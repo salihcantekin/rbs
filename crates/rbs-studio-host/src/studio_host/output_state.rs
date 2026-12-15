@@ -189,11 +189,11 @@ pub(super) fn hold_picture(p: rbs_api::request::HoldPicture) -> HoldPicture {
 }
 
 /// The control API's hold picture for the engine's (`freeze` for one it does not
-/// know).
+/// know). A safe cut's pictures (ADR-0250) show as the picture they send.
 pub(super) fn api_hold_picture(p: HoldPicture) -> rbs_api::request::HoldPicture {
     match p {
-        HoldPicture::Black => rbs_api::request::HoldPicture::Black,
-        HoldPicture::Scene => rbs_api::request::HoldPicture::Scene,
+        HoldPicture::Black | HoldPicture::SafeBlack => rbs_api::request::HoldPicture::Black,
+        HoldPicture::Scene | HoldPicture::SafeScene => rbs_api::request::HoldPicture::Scene,
         _ => rbs_api::request::HoldPicture::Freeze,
     }
 }
@@ -281,6 +281,9 @@ pub(super) struct CanvasOutputs {
     /// several destinations (ADR-0127) this is one destination that still runs, the
     /// stream's anchor: its output carries the stream's hold and counters.
     pub(super) streaming: Option<(String, Link, OutputId)>,
+    /// End stream was asked for on a delayed stream: its queues drain to viewers and
+    /// the stream stops once they are empty (ADR-0250 decision 6).
+    pub(super) stream_ending: bool,
     /// The destinations of the running stream, the anchor's among them; empty while
     /// nothing streams.
     pub(super) destinations: Vec<LiveDestination>,
@@ -384,6 +387,8 @@ pub(super) fn stream_output(
     out.audio_bus = Some(r.audio_bus.clone());
     // Every stream can be held (ADR-0124 decision 12).
     out.holdable = true;
+    // Only streams are delayed (ADR-0250 decision 1).
+    out.delay = r.delay;
     out
 }
 
@@ -471,6 +476,9 @@ pub(super) struct HoldPlan {
     /// The hold paused the recording: Resume stream resumes it, and never a
     /// recording the user paused.
     pub(super) paused_recording: bool,
+    /// A Cut to safe asked for that waits, like `pending`, for the recording sharing
+    /// the stream's encoder to pause (ADR-0250 decision 9).
+    pub(super) safe_pending: bool,
 }
 
 /// A hold as asked for, with the stream settings' defaults filled in.
@@ -488,6 +496,7 @@ impl Default for CanvasOutputs {
             recording: None,
             ending: false,
             auto_recording: false,
+            stream_ending: false,
             streaming: None,
             destinations: Vec::new(),
             destinations_shown: Vec::new(),
@@ -531,9 +540,22 @@ pub struct StreamRequest {
     pub size: Option<(u32, u32)>,
     /// The bus the stream sends, by name (ADR-0170).
     pub audio_bus: String,
+    /// The stream delay (ADR-0250); `None` while off.
+    pub delay: Option<rbs_record::StreamDelay>,
 }
 
 impl StreamRequest {
+    /// Why this request cannot go live with its delay: a delayed stream needs a
+    /// bitrate (CBR or VBR) to size its queue by (ADR-0250 decision 2).
+    pub fn delay_problem(&self) -> Option<Message> {
+        (self.delay.is_some()
+            && matches!(
+                self.video.rate_control,
+                rbs_codec::RateControl::ConstantQuality { .. }
+            ))
+        .then(Message::stream_delay_needs_bitrate)
+    }
+
     /// The request for the saved stream settings, with `encoder` as the video encoder
     /// (`None`: the best one). Says why when they cannot be used: no server, a server
     /// that is not valid, or settings out of range. The key is not checked here: the
@@ -577,6 +599,11 @@ impl StreamRequest {
             audio_bitrate_bps: e.audio_bps(),
             size: p.output_size.map(|s| s.pair()),
             audio_bus: p.audio_bus.clone(),
+            delay: p.delay(),
+        })
+        .and_then(|r| match r.delay_problem() {
+            Some(why) => Err(Refusal::Invalid(why)),
+            None => Ok(r),
         })
     }
 }
