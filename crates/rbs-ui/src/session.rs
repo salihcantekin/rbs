@@ -454,6 +454,26 @@ impl LayoutSession {
         self.workspace.set_mixer_orientation(orientation);
     }
 
+    /// Set the Scenes panel's view, tile width or double-click switch (ADR-0251
+    /// decision 2). Saved with the workspace, not in the layout undo history, and
+    /// allowed on a locked workspace; `None` leaves that option as it is.
+    pub fn set_scenes_view(
+        &mut self,
+        view: Option<crate::ScenesView>,
+        tile: Option<u32>,
+        double_click_air: Option<bool>,
+    ) {
+        if let Some(v) = view {
+            self.workspace.set_scenes_view(v);
+        }
+        if let Some(t) = tile {
+            self.workspace.set_scenes_tile(t);
+        }
+        if let Some(on) = double_click_air {
+            self.workspace.set_scenes_double_click_air(on);
+        }
+    }
+
     /// Set the Mixer columns This scene pane share (ADR-0101). Not layout history.
     pub fn set_mixer_scene_share(&mut self, share: f32) {
         self.workspace.set_mixer_scene_share(share);

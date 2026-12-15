@@ -344,6 +344,7 @@ fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
             active: true,
             transition_kind: 1,
             transition_ms: 300,
+            ..SceneData::default()
         },
         SceneData {
             id: 2,
@@ -355,6 +356,7 @@ fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
             active: true,
             transition_kind: 1,
             transition_ms: 300,
+            ..SceneData::default()
         },
         SceneData {
             id: 3,
@@ -366,6 +368,7 @@ fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
             active: true,
             transition_kind: 1,
             transition_ms: 300,
+            ..SceneData::default()
         },
         SceneData {
             id: 4,
@@ -377,6 +380,7 @@ fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
             active: true,
             transition_kind: 1,
             transition_ms: 300,
+            ..SceneData::default()
         },
     ])));
     studio.set_program_scene(1);

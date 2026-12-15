@@ -19,6 +19,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 | Voice check | Mac (SC-PC done) | Settings › Audio › Voice check on the global microphone; Apply | ADR-0236 |
 | Problem warnings | Mac, SC-PC | Record with a source that fails; the Program panel names it | ADR-0237 |
 | Stinger sample | Mac, SC-PC | Add sample scenes › Starter show; switch scenes | ADR-0238 |
+| Scenes grid pictures | Mac, SC-PC | Scenes panel › … › Scenes view › Grid; switch scenes: each tile gets its picture; move a box: the tile follows about half a second later; minimise RBS and switch from a hotkey: no picture, no source opens | ADR-0251 |
 | Copy an access token | Mac, SC-PC | Settings › Remote control › copy a token; paste it | ADR-0235 |
 | Off-air audio rule | Mac | A window-audio automation rule fires while its scene is off air | ADR-0231 |
 | Zoom (Properties > Crop) | Mac | Camera or display source in a scene: Properties > Transform > Crop, drag Zoom to 2x: the picture zooms in around its centre and the box keeps its size; Reset button and Undo bring it back; Left/Right/Top/Bottom follow | ADR-0242 |

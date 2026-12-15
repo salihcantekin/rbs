@@ -175,6 +175,10 @@ mod refusal;
 mod region_grab;
 mod return_watch;
 mod rows;
+mod scene_grabs;
+pub use scene_grabs::{EDIT_GRAB_SETTLE, SHOW_GRAB_WAIT};
+mod scene_sketch;
+pub use scene_sketch::{SKETCH_SCALE, SketchBox};
 mod scenes;
 mod slideshow;
 mod source_settings;
@@ -761,6 +765,8 @@ struct Host {
     replay: replay::ReplayHost,
     /// The screenshot in flight, if any (protocol 1.120).
     screenshot: screenshot::ScreenshotHost,
+    /// The Scenes grid's remembered pictures (ADR-0251).
+    scene_grabs: scene_grabs::SceneGrabs,
     /// Guest shares (ADR-0139).
     guests: guest_host::GuestHost,
     /// Recording protection while an output runs (ADR-0090).

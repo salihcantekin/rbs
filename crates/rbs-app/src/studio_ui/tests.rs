@@ -1438,6 +1438,7 @@ fn clearing_the_collection_view_drops_scenes_and_sources() {
         active: true,
         transition_kind: -1,
         transition_ms: -1,
+        ..SceneData::default()
     }]);
     ui.selected = 1;
     ui.clear_collection_view();

@@ -29,12 +29,12 @@ macro_rules! reexport {
             LoudnessData, MarkData, MenuChoice, MenuRow, Menus, MeterRow, Mixer, ModeData,
             ObsReportRow, ObsSceneChoice, Outputs, OverlayCover, Overlays, PanelEntry,
             PermissionRowData, PickerRow, RailData, ReplayBuffer, Rule, RuleActionData,
-            RulePartData, SampleData, ScaleMark, SceneData, Sections, SettingFieldData,
-            SettingsFind, SettingsHit, SettingsScroll, Shell, ShortcutChip, ShortcutRow, Shortcuts,
-            SizeBand, SourceData, SourceSettingsData, SourceTargetData, Sources, StackData,
-            StatRow, Studio, SyncMeasureData, TabData, TextData, Theme, ThemeOption, ThemeSlot,
-            ThemeTokenRow, TokenRow, Tokens, ToolbarData, VirtualCamera, VoiceCheckData, VoiceLine,
-            WindowAreaData, WorkspaceEntry,
+            RulePartData, SampleData, ScaleMark, SceneData, SceneSketchBox, Sections,
+            SettingFieldData, SettingsFind, SettingsHit, SettingsScroll, Shell, ShortcutChip,
+            ShortcutRow, Shortcuts, SizeBand, SourceData, SourceSettingsData, SourceTargetData,
+            Sources, StackData, StatRow, Studio, SyncMeasureData, TabData, TextData, Theme,
+            ThemeOption, ThemeSlot, ThemeTokenRow, TokenRow, Tokens, ToolbarData, VirtualCamera,
+            VoiceCheckData, VoiceLine, WindowAreaData, WorkspaceEntry,
         };
     };
 }

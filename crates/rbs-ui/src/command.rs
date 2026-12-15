@@ -1327,6 +1327,52 @@ const ENTRIES_MAIN: &[Entry] = &[
         checkable: false,
         fixed: &[],
     },
+    // The Scenes panel's view options (ADR-0251 decisions 1, 2 and 8): saved with the
+    // workspace, not layout history; the last two only while the panel is a grid.
+    Entry {
+        id: "ui.scenes.view",
+        title: "Scenes view",
+        tooltip: "Show the scenes as a list, or as a grid of large pictures",
+        icon: Some("grid"),
+        shortcut: None,
+        menu: Menu::Scene,
+        kind: Kind::Picker {
+            method: "ui.scenes.set_view",
+            param: "view",
+        },
+        params: &[choice("view")],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
+        id: "ui.scenes.tile_size",
+        title: "Tile size…",
+        tooltip: "How large the scenes grid draws each scene",
+        icon: Some("expand"),
+        shortcut: None,
+        menu: Menu::Scene,
+        kind: Kind::Action {
+            method: "ui.scenes.set_view",
+        },
+        params: &[choice("tile")],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
+        id: "ui.scenes.double_click_air",
+        title: "Double-click puts on air",
+        tooltip: "In the scenes grid, a double-click on a scene puts it on air at once (in studio mode it runs the transition); off, a double-click renames it",
+        icon: Some("broadcast"),
+        shortcut: None,
+        menu: Menu::Scene,
+        kind: Kind::Toggle {
+            on: "ui.scenes.set_view",
+            off: "ui.scenes.set_view",
+        },
+        params: &[],
+        checkable: true,
+        fixed: &[],
+    },
     Entry {
         id: "mixer.track.add",
         title: "Add track",

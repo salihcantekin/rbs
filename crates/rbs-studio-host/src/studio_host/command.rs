@@ -183,6 +183,9 @@ pub enum Command {
         main: bool,
         /// The vertical canvas's panel shows.
         vertical: bool,
+        /// A Scenes panel shows its Grid view (ADR-0251 decision 6): its remembered
+        /// pictures are taken. Never counts toward `main` or `vertical`.
+        grid: bool,
     },
     /// Open projector `id` (chosen by the UI) of a canvas (ADR-0125 decision 2): a
     /// picture of that canvas at its full size, only while it is open. Answered with

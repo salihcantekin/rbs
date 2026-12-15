@@ -323,6 +323,15 @@ export global Sections {
     in property <int> mixer-orientation;
     // Columns: This scene pane share of the groups row (0.05..0.95). Default 0.5.
     in property <float> mixer-scene-share;
+    // The Scenes panel's view (ADR-0251): 0 list, 1 grid; the grid's tile width; whether
+    // a double-click on a tile puts its scene on air (off: it renames).
+    in property <int> scenes-view;
+    in property <length> scenes-tile: Tokens.size-scene-tile-default;
+    in property <bool> scenes-double-click-air;
+    // Rust asks the grid to open its Tile size slider: a new number opens it.
+    in property <int> scenes-tile-ask;
+    // The slider and Ctrl/Cmd+wheel set the tile width, in whole logical pixels.
+    callback set-scenes-tile(int /* px */);
     pure callback closed(string /* id */, int /* rev */) -> bool;
     callback set-closed(string /* id */, bool /* closed */);
     callback set-mixer-scene-share(float /* share */);
@@ -1435,7 +1444,12 @@ export struct SourceData { id: int, name: string, kind: string, browser: bool, i
 // `own-levels`: the scene keeps its own volumes and mutes (Own levels, ADR-0091).
 // `transition-kind`: the scene's own transition into it (ADR-0135), -1 the collection's,
 // else the rail's index; `transition-ms` its own duration, -1 the kind's.
-export struct SceneData { id: int, name: string, live: bool, preview: bool, number: int, own-levels: bool, active: bool, transition-kind: int, transition-ms: int }
+// `sketch`: its layout sketch for the Scenes grid (ADR-0251), each visible picture
+// item's box as fractions of the canvas, bottom first, with the Sources row's icon name.
+// `picture`: its remembered picture when `has-picture` (the last time it was shown).
+export struct SceneSketchBox { x: float, y: float, w: float, h: float, icon: string }
+
+export struct SceneData { id: int, name: string, live: bool, preview: bool, number: int, own-levels: bool, active: bool, transition-kind: int, transition-ms: int, sketch: [SceneSketchBox], has-picture: bool, picture: image }
 
 // A source of the collection for Add source's "Existing source" list.
 // A look in the Library (ADR-0075): `group` 0 colour, 1 effect, 2 shape. A sample

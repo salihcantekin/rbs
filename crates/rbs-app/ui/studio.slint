@@ -10,6 +10,7 @@ import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
 import { SourceOptions, TimedShowOptions } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
+import { ScenesGrid, TileSizePopover } from "scenes_grid.slint";
 import { FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
 import { Sources } from "base/sources.slint";
 import { Mixer } from "base/mixer.slint";
@@ -728,7 +729,15 @@ export component ScenesPanel inherits Rectangle {
         title: @tr("No scenes yet");
         message: Studio.state == 0 ? @tr("The studio is starting.") : @tr("The studio is not running.");
     }
-    if Studio.scenes.length > 0: flick := ScrollArea {
+    // The grid view (ADR-0251), chosen in the panel's menus.
+    if Studio.scenes.length > 0 && Sections.scenes-view == 1: ScenesGrid {
+        width: parent.width;
+        height: parent.height;
+        live-state: root.live-state;
+        menu-at(x, y) => { panel-menu.open({ x: x, y: y }); }
+        leaving => { list-focus.focus(); }
+    }
+    if Studio.scenes.length > 0 && Sections.scenes-view != 1: flick := ScrollArea {
         width: parent.width;
         height: parent.height;
         content-height: max(rows.preferred-height, self.height);
@@ -765,6 +774,15 @@ export component ScenesPanel inherits Rectangle {
         height: 0;
         focus-on-click: false;
         focus-on-tab-navigation: false;
+    }
+    // Tile size… in the menus opens the grid's slider (a new ask number opens it).
+    property <int> tile-ask: Sections.scenes-tile-ask;
+    property <bool> tile-open;
+    changed tile-ask => { root.tile-open = Sections.scenes-view == 1; }
+    if root.tile-open: TileSizePopover {
+        width: parent.width;
+        height: parent.height;
+        closed => { root.tile-open = false; }
     }
 }
 

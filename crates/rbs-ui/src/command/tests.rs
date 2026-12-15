@@ -723,6 +723,77 @@ fn the_mixer_menus_offer_the_layout_as_a_submenu() {
     );
 }
 
+struct ScenesGrid;
+
+impl CommandState for ScenesGrid {
+    fn enabled(&self, _: &CommandId) -> Result<(), Disabled> {
+        Ok(())
+    }
+    fn checked(&self, id: &CommandId) -> bool {
+        id.base() == "ui.scenes.double_click_air"
+    }
+    fn choices(&self, id: &CommandId) -> Vec<(String, String, bool)> {
+        if id.base() == "ui.scenes.view" {
+            vec![
+                ("List".into(), "list".into(), false),
+                ("Grid".into(), "grid".into(), true),
+            ]
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+/// The titles of `items`, with a submenu's title followed by its choices.
+fn titles_of(items: &[MenuItem]) -> Vec<String> {
+    let mut out = Vec::new();
+    for i in items {
+        match i {
+            MenuItem::Command { title, .. } => out.push(title.clone()),
+            MenuItem::Choices { title, choices, .. } => {
+                out.push(title.clone());
+                out.extend(choices.iter().map(|(t, _, _)| format!("  {t}")));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+#[test]
+fn the_scenes_menus_offer_the_view_options() {
+    // The empty space of the panel and its "..." both hold them (ADR-0251 decision 1).
+    let scenes = titles_of(&context_menu(Context::Scenes, &[], &ScenesGrid));
+    let panel = titles_of(&context_menu(
+        Context::Panel,
+        &[("id".into(), "rbs.scenes".into())],
+        &ScenesGrid,
+    ));
+    for menu in [&scenes, &panel] {
+        for want in [
+            "Scenes view",
+            "  List",
+            "  Grid",
+            "Tile size…",
+            "Double-click puts on air",
+        ] {
+            assert!(menu.iter().any(|t| t == want), "{want} in {menu:?}");
+        }
+    }
+    // Another panel's menu does not grow them.
+    let sources = titles_of(&context_menu(
+        Context::Panel,
+        &[("id".into(), "rbs.sources".into())],
+        &ScenesGrid,
+    ));
+    assert!(!sources.iter().any(|t| t == "Scenes view"));
+    let view = CommandId::parse("ui.scenes.view?view=grid").unwrap();
+    assert_eq!(
+        view.resolve().unwrap().unwrap().kind.methods(),
+        ["ui.scenes.set_view"]
+    );
+}
+
 #[test]
 fn default_toolbar_uses_known_commands() {
     let t = default_toolbar();
