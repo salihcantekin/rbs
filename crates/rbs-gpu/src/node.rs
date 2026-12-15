@@ -315,7 +315,7 @@ pub struct LayerList {
 
 /// When a compositor took its newest layer list (ADR-0250 decision 8): the list's
 /// generation, the render tick time it was first drawn at, and whether every layer
-/// was linked then (false when [`HOLD_LIMIT`] ran out). Written by the node only when
+/// was linked then (false when `HOLD_LIMIT` ran out). Written by the node only when
 /// it takes a list, never per tick; read by the control thread.
 #[derive(Debug, Default)]
 pub struct ListTaken {
