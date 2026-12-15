@@ -492,3 +492,5 @@
 "0254" = "not started"
 # Blur decodes its input once and works at quarter size for a large radius
 "0256" = "done"
+# Area mean for a non-integer output downscale
+"0257" = "done"

@@ -411,9 +411,9 @@ impl YuvConverter {
     /// Creates a converter from `src_width x src_height` canvases to `width x height`
     /// planes. Equal sizes are [`YuvConverter::new`] (pixel for pixel, `textureLoad`).
     /// Otherwise the kernel is chosen once from the fitted picture ([`scale_kernel`],
-    /// ADR-0102): an integer downscale of `N >= 2` on both axes is a box average in
-    /// linear light, an upscale is Catmull-Rom, and any other scale is the existing
-    /// bilinear sample. The canvas keeps its aspect ratio and is centred ([`fit_rect`],
+    /// ADR-0102, ADR-0257): an integer downscale of `N >= 2` on both axes is a box
+    /// average in linear light, an upscale is Catmull-Rom, and any other scale is the
+    /// mean of the covered canvas area in linear light. The canvas keeps its aspect ratio and is centred ([`fit_rect`],
     /// ADR-0066); the rest of the output is black. Every size must be even and non-zero.
     pub fn scaled(
         ctx: &GpuContext,
@@ -520,7 +520,7 @@ impl YuvConverter {
         let fit = match kernel {
             ScaleKernel::OneToOne => None,
             ScaleKernel::Box(n) => Some(box_fit(src_width, src_height, width, height, n)),
-            ScaleKernel::CatmullRom | ScaleKernel::Bilinear => {
+            ScaleKernel::CatmullRom | ScaleKernel::Area => {
                 Some(fit_rect(src_width, src_height, width, height))
             }
         };
@@ -783,8 +783,9 @@ pub enum ScaleKernel {
     Box(u32),
     /// Fitted picture is larger than the canvas on both axes. Keys Catmull-Rom.
     CatmullRom,
-    /// Any other scale, including a non-integer downscale. Existing bilinear sample.
-    Bilinear,
+    /// Any other scale: a non-integer downscale, or a letterbox whose picture is not
+    /// scaled. Mean of the covered canvas area, in linear light (ADR-0257).
+    Area,
 }
 
 /// The kernel [`YuvConverter::scaled`] builds for these sizes.
@@ -793,7 +794,7 @@ pub enum ScaleKernel {
 /// picture ([`fit_rect`]): both canvas sides are an integer `N >= 2` times that picture
 /// for [`ScaleKernel::Box`], both fitted sides are larger than the canvas for
 /// [`ScaleKernel::CatmullRom`], and anything else (a non-integer downscale, or a
-/// letterbox whose picture is not scaled) is [`ScaleKernel::Bilinear`].
+/// letterbox whose picture is not scaled) is [`ScaleKernel::Area`].
 pub fn scale_kernel(src_width: u32, src_height: u32, width: u32, height: u32) -> ScaleKernel {
     if src_width == width && src_height == height {
         return ScaleKernel::OneToOne;
@@ -806,7 +807,7 @@ pub fn scale_kernel(src_width: u32, src_height: u32, width: u32, height: u32) ->
     if width > src_width && height > src_height {
         return ScaleKernel::CatmullRom;
     }
-    ScaleKernel::Bilinear
+    ScaleKernel::Area
 }
 
 /// `N >= 2` when the fitted picture is exactly `src / N` on both axes.
@@ -876,7 +877,7 @@ enum ShaderKind {
     OneToOne,
     Box,
     Catmull,
-    Bilinear,
+    Area,
 }
 
 fn shader_kind(kernel: ScaleKernel) -> ShaderKind {
@@ -884,7 +885,7 @@ fn shader_kind(kernel: ScaleKernel) -> ShaderKind {
         ScaleKernel::OneToOne => ShaderKind::OneToOne,
         ScaleKernel::Box(_) => ShaderKind::Box,
         ScaleKernel::CatmullRom => ShaderKind::Catmull,
-        ScaleKernel::Bilinear => ShaderKind::Bilinear,
+        ScaleKernel::Area => ShaderKind::Area,
     }
 }
 
@@ -925,7 +926,9 @@ fn shader_source(kernel: ScaleKernel, screen: bool, open_shadows: bool) -> Strin
         (false, false, ShaderKind::OneToOne) => {
             &["header", "luma", "oetf", "prime", "cs_store", "cs_nv12"]
         }
-        (false, false, ShaderKind::Bilinear) => &["header", "luma", "oetf", "fit", "sample"],
+        (false, false, ShaderKind::Area) => {
+            &["header", "luma", "oetf", "fit", "area_fn", "area_fs"]
+        }
         (false, false, ShaderKind::Box) => {
             &["header", "luma", "oetf", "fit", "box_n", "box_fn", "box_fs"]
         }
@@ -941,9 +944,15 @@ fn shader_source(kernel: ScaleKernel, screen: bool, open_shadows: bool) -> Strin
             "cs_store",
             "cs_nv12_open",
         ],
-        (false, true, ShaderKind::Bilinear) => {
-            &["header", "luma", "oetf", "fit", "open_fn", "open_sample"]
-        }
+        (false, true, ShaderKind::Area) => &[
+            "header",
+            "luma",
+            "oetf",
+            "fit",
+            "area_fn",
+            "open_fn",
+            "open_area",
+        ],
         (false, true, ShaderKind::Box) => &[
             "header", "luma", "oetf", "fit", "box_n", "box_fn", "open_fn", "open_box",
         ],
@@ -964,7 +973,7 @@ fn shader_source(kernel: ScaleKernel, screen: bool, open_shadows: bool) -> Strin
             "cs_store",
             "cs_nv12_srgb",
         ],
-        (true, _, ShaderKind::Bilinear) => &["header", "luma", "fit", "srgb", "srgb_sample"],
+        (true, _, ShaderKind::Area) => &["header", "luma", "fit", "area_fn", "srgb", "srgb_area"],
         (true, _, ShaderKind::Box) => &[
             "header", "luma", "fit", "box_n", "box_fn", "srgb", "srgb_box",
         ],
@@ -1038,17 +1047,17 @@ fn entry_points(
         (true, _, ScaleKernel::OneToOne) => ("fs_luma_srgb", "fs_chroma_srgb"),
         (true, _, ScaleKernel::Box(_)) => ("fs_luma_srgb_box", "fs_chroma_srgb_box"),
         (true, _, ScaleKernel::CatmullRom) => ("fs_luma_srgb_catmull", "fs_chroma_srgb_catmull"),
-        (true, _, ScaleKernel::Bilinear) => ("fs_luma_srgb_scaled", "fs_chroma_srgb_scaled"),
+        (true, _, ScaleKernel::Area) => ("fs_luma_srgb_area", "fs_chroma_srgb_area"),
         (false, true, ScaleKernel::OneToOne) => ("fs_luma_open", "fs_chroma_open"),
         (false, true, ScaleKernel::Box(_)) => ("fs_luma_open_box", "fs_chroma_open_box"),
         (false, true, ScaleKernel::CatmullRom) => {
             ("fs_luma_open_catmull", "fs_chroma_open_catmull")
         }
-        (false, true, ScaleKernel::Bilinear) => ("fs_luma_open_scaled", "fs_chroma_open_scaled"),
+        (false, true, ScaleKernel::Area) => ("fs_luma_open_area", "fs_chroma_open_area"),
         (false, false, ScaleKernel::OneToOne) => ("fs_luma", "fs_chroma"),
         (false, false, ScaleKernel::Box(_)) => ("fs_luma_box", "fs_chroma_box"),
         (false, false, ScaleKernel::CatmullRom) => ("fs_luma_catmull", "fs_chroma_catmull"),
-        (false, false, ScaleKernel::Bilinear) => ("fs_luma_scaled", "fs_chroma_scaled"),
+        (false, false, ScaleKernel::Area) => ("fs_luma_area", "fs_chroma_area"),
     }
 }
 
@@ -1110,10 +1119,11 @@ mod tests {
             (1920, 1080, 640, 360, ScaleKernel::Box(3)),
             (1920, 1080, 3840, 2160, ScaleKernel::CatmullRom),
             (1920, 1080, 2560, 1440, ScaleKernel::CatmullRom),
-            (1920, 1080, 1280, 720, ScaleKernel::Bilinear),
+            (1920, 1080, 1280, 720, ScaleKernel::Area),
+            (2560, 1440, 1920, 1080, ScaleKernel::Area),
             (32, 16, 16, 16, ScaleKernel::Box(2)),
             (1920, 1080, 960, 720, ScaleKernel::Box(2)),
-            (8, 8, 16, 8, ScaleKernel::Bilinear),
+            (8, 8, 16, 8, ScaleKernel::Area),
         ];
         for (sw, sh, dw, dh, want) in samples {
             assert_eq!(scale_kernel(sw, sh, dw, dh), want, "{sw}x{sh} -> {dw}x{dh}");
@@ -1145,7 +1155,7 @@ mod tests {
                             ScaleKernel::CatmullRom => {
                                 assert!(larger, "{sw}x{sh} -> {dw}x{dh}");
                             }
-                            ScaleKernel::Bilinear => {
+                            ScaleKernel::Area => {
                                 assert!(
                                     n_from_fit(sw, sh, dw, dh).is_none(),
                                     "{sw}x{sh} -> {dw}x{dh} fit {fit:?} looked like {:?}",
@@ -1167,7 +1177,7 @@ mod tests {
             ScaleKernel::OneToOne,
             ScaleKernel::Box(2),
             ScaleKernel::CatmullRom,
-            ScaleKernel::Bilinear,
+            ScaleKernel::Area,
         ];
         assert_eq!(
             kernels.map(|k| entry_points(k, false, false)),
@@ -1175,7 +1185,7 @@ mod tests {
                 ("fs_luma", "fs_chroma"),
                 ("fs_luma_box", "fs_chroma_box"),
                 ("fs_luma_catmull", "fs_chroma_catmull"),
-                ("fs_luma_scaled", "fs_chroma_scaled"),
+                ("fs_luma_area", "fs_chroma_area"),
             ]
         );
         for (screen, open) in [(false, false), (false, true), (true, false)] {
@@ -1212,7 +1222,7 @@ mod tests {
             ScaleKernel::Box(2),
             ScaleKernel::Box(4),
             ScaleKernel::CatmullRom,
-            ScaleKernel::Bilinear,
+            ScaleKernel::Area,
         ];
         let modes = [(false, false), (false, true), (true, false), (true, true)];
         let mut all_entries = Vec::new();
