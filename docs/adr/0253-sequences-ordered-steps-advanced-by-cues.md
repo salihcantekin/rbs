@@ -3,6 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-15
 - Deciders: Salih (owner)
+- Parked: 2026-12-15 by the owner: RBS is new; gather what users ask for first, then revisit (possibly with a different design). Do not implement.
 - Builds on: [ADR-0100](0100-configurable-glide-duration-and-easing.md) (glide), [ADR-0105](0105-timed-show.md) (timed show: live state off the undo stack), [ADR-0108](0108-media-file-source.md) (media source and its control handle), [ADR-0200](0200-automation-rules-and-scene-switcher.md) (automation), [ADR-0162](0162-extension-ready-registries-and-plugin-order.md) (registries), [ADR-0213](0213-source-settings-schemas-and-one-source-for-option-lists.md) (`rbs-params`), [ADR-0013](0013-zero-cost-when-unused.md) (zero cost when unused)
 
 ## Context
@@ -68,4 +69,4 @@ Constraints: an unused feature costs nothing (P13); nothing new in audio callbac
 
 ## Review
 
-Independent review per ADR-0014: not yet done.
+Independent review per ADR-0014: not yet done. Parked by the owner on 2026-12-15 before review; the open questions above are unanswered.
