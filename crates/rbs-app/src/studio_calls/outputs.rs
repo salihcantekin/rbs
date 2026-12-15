@@ -61,6 +61,23 @@ fn install_mixer(g: &Mixer<'_>, ctx: &Ctx) {
     });
 }
 
+/// The status bar's expiry step (ADR-0254).
+fn install_bar_tick(g: &Outputs<'_>, ctx: &Ctx) {
+    let ctx = ctx.clone();
+    g.on_bar_tick(move |elapsed, expire, crowded, stream_hidden, held| {
+        ctx.update(move |app: &mut App| {
+            // The views update after every change (`Ctx::update`).
+            app.studio.status_tick(
+                elapsed.max(0) as u32,
+                expire.max(0) as u32,
+                crowded,
+                stream_hidden,
+                held,
+            );
+        });
+    });
+}
+
 /// The `Outputs` global's callbacks.
 fn install_outputs(g: &Outputs<'_>, ctx: &Ctx) {
     macro_rules! on {
@@ -72,6 +89,7 @@ fn install_outputs(g: &Outputs<'_>, ctx: &Ctx) {
     on!(on_add_marker, |app| {
         app.studio.add_marker();
     });
+    install_bar_tick(g, ctx);
     on!(on_hold_stream, |app| {
         app.studio.hold_stream();
     });

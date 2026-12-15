@@ -252,6 +252,7 @@ pub const DURATIONS: &[&str] = &[
     "delay.toast-tick",
     "delay.guest-refresh",
     "delay.toast-undo",
+    "delay.status-item",
     "delay.copied",
     "delay.find-fallback",
     "delay.find-mark",

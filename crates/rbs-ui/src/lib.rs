@@ -40,6 +40,7 @@ pub mod projector;
 pub mod session;
 pub mod settings_index;
 pub mod shortcut;
+pub mod status_bar;
 pub mod store;
 pub mod text;
 pub mod tokens;

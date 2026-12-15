@@ -667,6 +667,19 @@ export global Overlays {
     in-out property <length> live-h;
     in-out property <OverlayCover> live-cover;
 
+    // The status bar's "+N" popover (ADR-0254): the chips that did not fit, as words,
+    // drawn under the pill that opened it and reported as a cover like the hint.
+    // `more-texts` and `more-hidden` are written by the bar, one entry per chip.
+    in-out property <bool> more-open;
+    in-out property <length> more-x;
+    in-out property <length> more-y;
+    in-out property <length> more-w;
+    in-out property <length> more-h;
+    in-out property <int> more-count;
+    in-out property <[string]> more-texts;
+    in-out property <[bool]> more-hidden;
+    in-out property <OverlayCover> more-cover;
+
     // The "Add vertical output" dialog (ADR-0093 decision 8): a small form over the
     // main window. Rust reads the chosen values when `vertical-accepted` fires and
     // sets `vertical-error` when the studio refuses. With a vertical canvas already

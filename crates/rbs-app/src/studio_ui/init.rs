@@ -207,6 +207,7 @@ impl StudioUi {
             rec_file: None,
             rec_note: String::new(),
             rec_note_bad: false,
+            status: Default::default(),
             cannot_record: Some("The studio is starting.".into()),
             encoders: Vec::new(),
             encoders_ready: false,

@@ -414,6 +414,9 @@ pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
     if overlays.get_live_open() {
         out.push(overlay(overlays.get_live_cover()));
     }
+    if overlays.get_more_open() && overlays.get_more_count() > 0 {
+        out.push(overlay(overlays.get_more_cover()));
+    }
     if overlays.get_color_open() {
         out.push(overlay(overlays.get_color_cover()));
     }
