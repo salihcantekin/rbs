@@ -148,9 +148,8 @@ fn bench(c: &mut Criterion) {
             ctx.wait_idle().expect("wait");
         });
     });
-    // Scaled conversion for the virtual camera (ADR-0066): the 1080p canvas to 720p NV12.
-    // 1920×1080 → 1280×720 is not an integer ratio, so it is the widened-cubic entry
-    // (`fs_luma_cubic` / `fs_chroma_cubic`, ADR-0257).
+    // Scaled conversion (ADR-0066): the 1080p canvas to 720p NV12. Not an integer ratio,
+    // so it is the widened-cubic entry (`fs_luma_cubic` / `fs_chroma_cubic`, ADR-0257).
     let mut scaled =
         YuvConverter::scaled(&ctx, YuvFormat::Nv12, W, H, 1280, 720).expect("scaled nv12");
     assert_eq!(scaled.kernel(), ScaleKernel::Cubic);
@@ -168,35 +167,7 @@ fn bench(c: &mut Criterion) {
             ctx.wait_idle().expect("wait");
         });
     });
-    // The widened cubic on larger canvases (ADR-0257): 1440p to 1080p (4/3), 4K to 1440p
-    // (3/2, the most loads per frame) and 4K to 480p (4.5, above the footprint cap).
-    for (sw, sh, dw, dh) in [
-        (2560u32, 1440u32, 1920u32, 1080u32),
-        (3840, 2160, 2560, 1440),
-        (3840, 2160, 854, 480),
-    ] {
-        let big = pool
-            .acquire(&ctx, &TextureDesc::canvas(sw, sh))
-            .expect("big canvas");
-        let mut conv =
-            YuvConverter::scaled(&ctx, YuvFormat::Nv12, sw, sh, dw, dh).expect("scaled big");
-        assert_eq!(conv.kernel(), ScaleKernel::Cubic);
-        let y = pool
-            .acquire(&ctx, &yuv::luma_desc(YuvFormat::Nv12, dw, dh))
-            .expect("luma big");
-        let uv = pool
-            .acquire(&ctx, &yuv::chroma_desc(YuvFormat::Nv12, dw, dh))
-            .expect("chroma big");
-        group.bench_function(format!("nv12_planes_scaled_{sh}p_to_{dh}p"), |b| {
-            b.iter(|| {
-                conv.convert(&ctx, &pool, big, y, uv).expect("convert");
-                ctx.wait_idle().expect("wait");
-            });
-        });
-        for id in [big, y, uv] {
-            pool.release(id).expect("release");
-        }
-    }
+    cubic_large_cases(&mut group, &ctx, &mut pool);
     // Integer 2× box downscale (ADR-0102): the same 1080p canvas to 960×540 NV12.
     // `YuvConverter::scaled` selects `fs_luma_box` / `fs_chroma_box` for this ratio.
     let mut box2 = YuvConverter::scaled(&ctx, YuvFormat::Nv12, W, H, 960, 540).expect("box 2x");
@@ -470,6 +441,43 @@ criterion_main!(benches);
 
 /// The cases measured once, not per layer count: source alpha handling and an occluded
 /// background.
+/// The widened cubic on larger canvases (ADR-0257).
+fn cubic_large_cases(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    ctx: &GpuContext,
+    pool: &mut TexturePool,
+) {
+    // The widened cubic on larger canvases (ADR-0257): 1440p to 1080p (4/3), 4K to 1440p
+    // (3/2, the most loads per frame) and 4K to 480p (4.5, above the footprint cap).
+    for (sw, sh, dw, dh) in [
+        (2560u32, 1440u32, 1920u32, 1080u32),
+        (3840, 2160, 2560, 1440),
+        (3840, 2160, 854, 480),
+    ] {
+        let big = pool
+            .acquire(ctx, &TextureDesc::canvas(sw, sh))
+            .expect("big canvas");
+        let mut conv =
+            YuvConverter::scaled(ctx, YuvFormat::Nv12, sw, sh, dw, dh).expect("scaled big");
+        assert_eq!(conv.kernel(), ScaleKernel::Cubic);
+        let y = pool
+            .acquire(ctx, &yuv::luma_desc(YuvFormat::Nv12, dw, dh))
+            .expect("luma big");
+        let uv = pool
+            .acquire(ctx, &yuv::chroma_desc(YuvFormat::Nv12, dw, dh))
+            .expect("chroma big");
+        group.bench_function(format!("nv12_planes_scaled_{sh}p_to_{dh}p"), |b| {
+            b.iter(|| {
+                conv.convert(ctx, pool, big, y, uv).expect("convert");
+                ctx.wait_idle().expect("wait");
+            });
+        });
+        for id in [big, y, uv] {
+            pool.release(id).expect("release");
+        }
+    }
+}
+
 fn single_cases(
     group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
     ctx: &GpuContext,
