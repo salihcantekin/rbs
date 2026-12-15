@@ -1,6 +1,6 @@
 # ADR-0255: Keep only the two videos after the cursor layer is made, in a folder of their own
 
-- Status: Proposed
+- Status: Accepted (2026-12-15; independent review recorded below, owner approved)
 - Date: 2026-12-15
 - Deciders: Salih (owner)
 - Supersedes: in ADR-0247, the parts of decision 9 that keep the cursor file for later (*Re-render cursor layer* with another style, owed renders found from the cursor file after a successful render), the re-render part of decision 11 (`recording.render_cursor` re-rendering a made layer) and the *Re-render the last recording's layer* row of decision 12; decision 10 (a later layer for the edited timeline) can no longer read a deleted cursor file and needs its own decision when it is built. Decision 6 also replaces where ADR-0089 decision 5 puts a plain take's manifest (next to its file): such a take is now a folder. Every other decision of ADR-0247, ADR-0249 and ADR-0089 stands.
@@ -45,3 +45,7 @@ Accept with changes, no second round needed after them: (1) sync the layer file 
 ### Independent review of decision 6, 2026-12-15 (on 6edfae9)
 
 Accept with changes, no further round: (1) an exact path from `record.start_to_file` is kept (blocking); (2) a half-way move rolls back (blocking); (3) an existing folder is logged and refuses a start into it; (4) the case is host state, not a name comparison; (5) docs: the files spec sentence, ADR-0089's status line, the failure and crash cases. All five are in the text and code.
+
+### Owner approval
+
+Salih accepted ADR-0255 on 2026-12-15 (decision card), after checking the take folder on his Mac build.
