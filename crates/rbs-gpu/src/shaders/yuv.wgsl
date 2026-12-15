@@ -174,11 +174,14 @@ override box_n: i32 = 2;
 // `[a, b)` it overlaps, divided by the footprint (`b - a`, the downscale ratio `r`). So
 // every canvas texel counts with its covered share: none is skipped and a thin line keeps
 // `1 / r` of its light wherever it falls. At an integer ratio this is the box above. A
-// letterbox whose picture is not scaled covers one texel exactly and returns it. Taps
-// clamp to the canvas edge. Outside the fitted picture the result is black. Loads per
-// output pixel are at most `(ceil(r) + 1)^2`; per frame about `W*H*(1 + 1/r)^2` for luma
-// and `W*H*(1 + 1/(2r))^2` for chroma (at most about 4 + 2.25 per canvas texel), so no
-// cap is needed. Time still grows with `r`: fewer, longer serial loops per frame.
+// letterbox whose picture is not scaled covers one texel exactly and returns it.
+// Neighbouring texels are taken in pairs by one filtered fetch placed between them in
+// the ratio of their weights (the linear clamp sampler: edge clamp, and the GPU's
+// sub-texel precision), so a footprint of `n` texels per axis costs `ceil(n / 2)`
+// fetches per axis: 4 per luma pixel at 3/2. Chroma is the same mean over its whole 2x2
+// block (4 fetches at 3/2); a block that crosses the fitted picture's edge falls back to
+// the mean of its four luma values with black outside. Outside the fitted picture the
+// result is black.
 fn area_inside(p: vec2<f32>) -> bool {
     let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
     return all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0));
@@ -190,86 +193,53 @@ fn area_coord(q: vec2<f32>) -> vec2<f32> {
         * vec2<f32>(textureDimensions(canvas));
 }
 
-// Length of `[k, k + 1)` inside `[a, b)`.
+// Length of `[k, k + 1)` inside `[a, b)`; 0 for a texel past either end.
 fn area_overlap(k: i32, a: f32, b: f32) -> f32 {
     let fk = f32(k);
     return max(min(b, fk + 1.0) - max(a, fk), 0.0);
+}
+
+// Mean of the canvas over `[a, b)` (canvas texels), in linear light.
+fn area_mean(a: vec2<f32>, b: vec2<f32>) -> vec3<f32> {
+    let dims = vec2<f32>(textureDimensions(canvas));
+    let first = vec2<i32>(floor(a));
+    let last = vec2<i32>(ceil(b)) - vec2<i32>(1);
+    var acc = vec3<f32>(0.0);
+    for (var y = first.y; y <= last.y; y += 2) {
+        // Texel `y` always overlaps; `y + 1` may be past the end (weight 0).
+        let wy0 = area_overlap(y, a.y, b.y);
+        let wy1 = area_overlap(y + 1, a.y, b.y);
+        let wy = wy0 + wy1;
+        let ty = f32(y) + 0.5 + wy1 / wy;
+        for (var x = first.x; x <= last.x; x += 2) {
+            let wx0 = area_overlap(x, a.x, b.x);
+            let wx1 = area_overlap(x + 1, a.x, b.x);
+            let wx = wx0 + wx1;
+            let tx = f32(x) + 0.5 + wx1 / wx;
+            let t = textureSampleLevel(canvas, unused_sampler, vec2<f32>(tx, ty) / dims, 0.0);
+            acc += t.rgb * (wx * wy);
+        }
+    }
+    let size = b - a;
+    return acc / (size.x * size.y);
 }
 
 fn area_linear(p: vec2<f32>) -> vec3<f32> {
     if (!area_inside(p)) {
         return vec3<f32>(0.0);
     }
-    let dims = vec2<i32>(textureDimensions(canvas));
-    let a = area_coord(p - vec2<f32>(0.5));
-    let b = area_coord(p + vec2<f32>(0.5));
-    let first = vec2<i32>(floor(a));
-    let last = vec2<i32>(ceil(b)) - vec2<i32>(1);
-    var acc = vec3<f32>(0.0);
-    for (var y = first.y; y <= last.y; y++) {
-        let wy = area_overlap(y, a.y, b.y);
-        let sy = clamp(y, 0, dims.y - 1);
-        var row = vec3<f32>(0.0);
-        for (var x = first.x; x <= last.x; x++) {
-            let wx = area_overlap(x, a.x, b.x);
-            row += textureLoad(canvas, vec2<i32>(clamp(x, 0, dims.x - 1), sy), 0).rgb * wx;
-        }
-        acc += row * wy;
-    }
-    let size = b - a;
-    return acc / (size.x * size.y);
+    return area_mean(area_coord(p - vec2<f32>(0.5)), area_coord(p + vec2<f32>(0.5)));
 }
 
-// The four luma pixels of one chroma texel, as `area_linear` would give each of them.
-// Their footprints tile a 2x2 block, so one walk over the block's canvas texels loads
-// each texel once and splits its weight between the two columns and the two rows. A
-// pixel outside the fitted picture is black.
-fn area_quad(c: vec2<f32>) -> array<vec3<f32>, 4> {
-    var out: array<vec3<f32>, 4>;
-    let p0 = c + vec2<f32>(0.5, 0.5);
-    let p1 = c + vec2<f32>(1.5, 1.5);
-    var valid: array<bool, 4>;
-    valid[0] = area_inside(p0);
-    valid[1] = area_inside(vec2<f32>(p1.x, p0.y));
-    valid[2] = area_inside(vec2<f32>(p0.x, p1.y));
-    valid[3] = area_inside(p1);
-    if (!(valid[0] || valid[1] || valid[2] || valid[3])) {
-        return out;
-    }
-    let dims = vec2<i32>(textureDimensions(canvas));
-    // Footprint edges: `a` to `m` is the first pixel, `m` to `b` the second.
-    let a = area_coord(c);
-    let m = area_coord(c + vec2<f32>(1.0));
-    let b = area_coord(c + vec2<f32>(2.0));
-    let first = vec2<i32>(floor(a));
-    let last = vec2<i32>(ceil(b)) - vec2<i32>(1);
-    var top_left = vec3<f32>(0.0);
-    var top_right = vec3<f32>(0.0);
-    var bottom_left = vec3<f32>(0.0);
-    var bottom_right = vec3<f32>(0.0);
-    for (var y = first.y; y <= last.y; y++) {
-        let wy0 = area_overlap(y, a.y, m.y);
-        let wy1 = area_overlap(y, m.y, b.y);
-        let sy = clamp(y, 0, dims.y - 1);
-        var left = vec3<f32>(0.0);
-        var right = vec3<f32>(0.0);
-        for (var x = first.x; x <= last.x; x++) {
-            let t = textureLoad(canvas, vec2<i32>(clamp(x, 0, dims.x - 1), sy), 0).rgb;
-            left += t * area_overlap(x, a.x, m.x);
-            right += t * area_overlap(x, m.x, b.x);
-        }
-        top_left += left * wy0;
-        top_right += right * wy0;
-        bottom_left += left * wy1;
-        bottom_right += right * wy1;
-    }
-    let s0 = m - a;
-    let s1 = b - m;
-    out[0] = select(vec3<f32>(0.0), top_left / (s0.x * s0.y), valid[0]);
-    out[1] = select(vec3<f32>(0.0), top_right / (s1.x * s0.y), valid[1]);
-    out[2] = select(vec3<f32>(0.0), bottom_left / (s0.x * s1.y), valid[2]);
-    out[3] = select(vec3<f32>(0.0), bottom_right / (s1.x * s1.y), valid[3]);
-    return out;
+// True when the four luma pixels of the chroma texel at `c` (its top-left corner in
+// output pixels) are all inside the fitted picture.
+fn area_block_inside(c: vec2<f32>) -> bool {
+    return area_inside(c + vec2<f32>(0.5)) && area_inside(c + vec2<f32>(1.5));
+}
+
+// The block's mean in linear light (all four luma pixels inside the picture).
+fn area_block(c: vec2<f32>) -> vec3<f32> {
+    return area_mean(area_coord(c), area_coord(c + vec2<f32>(2.0)));
 }
 // END area_fn
 
@@ -282,8 +252,16 @@ fn fs_luma_area(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
 
 @fragment
 fn fs_chroma_area(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
-    let q = area_quad(floor(pos.xy) * 2.0);
-    let p = (oetf_video(q[0]) + oetf_video(q[1]) + oetf_video(q[2]) + oetf_video(q[3])) * 0.25;
+    let c = floor(pos.xy) * 2.0;
+    var p: vec3<f32>;
+    if (area_block_inside(c)) {
+        p = oetf_video(area_block(c));
+    } else {
+        p = (oetf_video(area_linear(c + vec2<f32>(0.5, 0.5)))
+            + oetf_video(area_linear(c + vec2<f32>(1.5, 0.5)))
+            + oetf_video(area_linear(c + vec2<f32>(0.5, 1.5)))
+            + oetf_video(area_linear(c + vec2<f32>(1.5, 1.5)))) * 0.25;
+    }
     let yp = luma(p);
     let cb = (p.b - yp) / 1.8556;
     let cr = (p.r - yp) / 1.5748;
@@ -551,9 +529,16 @@ fn fs_luma_open_area(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
 
 @fragment
 fn fs_chroma_open_area(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
-    let q = area_quad(floor(pos.xy) * 2.0);
-    let p = (oetf_video(open_shadows(q[0])) + oetf_video(open_shadows(q[1]))
-        + oetf_video(open_shadows(q[2])) + oetf_video(open_shadows(q[3]))) * 0.25;
+    let c = floor(pos.xy) * 2.0;
+    var p: vec3<f32>;
+    if (area_block_inside(c)) {
+        p = oetf_video(open_shadows(area_block(c)));
+    } else {
+        p = (oetf_video(open_shadows(area_linear(c + vec2<f32>(0.5, 0.5))))
+            + oetf_video(open_shadows(area_linear(c + vec2<f32>(1.5, 0.5))))
+            + oetf_video(open_shadows(area_linear(c + vec2<f32>(0.5, 1.5))))
+            + oetf_video(open_shadows(area_linear(c + vec2<f32>(1.5, 1.5))))) * 0.25;
+    }
     let yp = luma(p);
     let cb = (p.b - yp) / 1.8556;
     let cr = (p.r - yp) / 1.5748;
@@ -708,8 +693,14 @@ fn fs_luma_srgb_area(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
 
 @fragment
 fn fs_chroma_srgb_area(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
-    let q = area_quad(floor(pos.xy) * 2.0);
-    let p = (oetf_srgb(q[0]) + oetf_srgb(q[1]) + oetf_srgb(q[2]) + oetf_srgb(q[3])) * 0.25;
+    let c = floor(pos.xy) * 2.0;
+    if (area_block_inside(c)) {
+        return store_c(oetf_srgb(area_block(c)));
+    }
+    let p = (oetf_srgb(area_linear(c + vec2<f32>(0.5, 0.5)))
+        + oetf_srgb(area_linear(c + vec2<f32>(1.5, 0.5)))
+        + oetf_srgb(area_linear(c + vec2<f32>(0.5, 1.5)))
+        + oetf_srgb(area_linear(c + vec2<f32>(1.5, 1.5)))) * 0.25;
     return store_c(p);
 }
 // END srgb_area

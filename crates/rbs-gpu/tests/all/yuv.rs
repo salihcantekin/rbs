@@ -851,19 +851,21 @@ fn upscale_catmull_rom_keeps_an_edge_sharper_than_bilinear() {
 #[test]
 fn non_integer_downscale_matches_the_area_mean() {
     assert_eq!(yuv::scale_kernel(12, 12, 8, 8), ScaleKernel::Area);
-    // Vertical stripes: even columns black, odd columns white. 12 → 8 is 3/2, the
-    // ratio of a 1080p canvas to a 720p stream.
+    // Vertical stripes: even columns black, odd columns orange (so chroma is tested).
+    // 12 → 8 is 3/2, the ratio of a 1080p canvas to a 720p stream.
+    let colour = [1.0_f32, 0.25, 0.0];
     let sw = 12i32;
     let sh = 12i32;
     let mut src = vec![[0.0_f32; 3]; (sw * sh) as usize];
     for y in 0..sh {
         for x in 0..sw {
             if x % 2 == 1 {
-                src[(y * sw + x) as usize] = [1.0, 1.0, 1.0];
+                src[(y * sw + x) as usize] = colour;
             }
         }
     }
     let fit = fit32(12, 12, 8, 8);
+    let colour_y = reference(YuvFormat::Nv12, colour.map(f64::from))[0];
     let mut blended = false;
     let mut expect_y = Vec::new();
     for row in 0..8u32 {
@@ -877,7 +879,7 @@ fn non_integer_downscale_matches_the_area_mean() {
                     f64::from(linear[2]),
                 ],
             )[0];
-            if code != 16 && code != 235 {
+            if code != 16 && code != colour_y {
                 blended = true;
             }
             expect_y.push(code);
@@ -887,7 +889,7 @@ fn non_integer_downscale_matches_the_area_mean() {
 
     let Some(ctx) = common::gpu() else { return };
     let mut pool = TexturePool::new();
-    let white = solid(ctx, &mut pool, 2, 2, [1.0, 1.0, 1.0, 1.0]);
+    let white = solid(ctx, &mut pool, 2, 2, [colour[0], colour[1], colour[2], 1.0]);
     let layers: Vec<Layer> = (0..6)
         .map(|i| Layer::new(white, (i * 2 + 1) as f32, 0.0, 1.0, 12.0))
         .collect();
@@ -895,10 +897,10 @@ fn non_integer_downscale_matches_the_area_mean() {
     let pixels = readback::read_rgba16f(ctx, &pool, canvas).unwrap();
     for row in 0..12u32 {
         for x in 0..12u32 {
-            let want = if x % 2 == 1 { 1.0 } else { 0.0 };
+            let want = if x % 2 == 1 { colour } else { [0.0; 3] };
             let px = common::at(&pixels, 12, x, row);
             assert!(
-                (px[0] - want).abs() < 0.01 && (px[1] - want).abs() < 0.01,
+                (px[0] - want[0]).abs() < 0.01 && (px[1] - want[1]).abs() < 0.01,
                 "canvas stripe {x},{row}: {px:?}"
             );
         }
@@ -910,7 +912,9 @@ fn non_integer_downscale_matches_the_area_mean() {
     }
     for cy in 0..4u32 {
         for cx in 0..4u32 {
-            let mut mean = [0.0_f64; 3];
+            // The block's mean in linear light (the four footprints tile it), then the
+            // curve: the area chroma of ADR-0257.
+            let mut linear_mean = [0.0_f64; 3];
             for dy in 0..2u32 {
                 for dx in 0..2u32 {
                     let linear = area_at(
@@ -920,19 +924,12 @@ fn non_integer_downscale_matches_the_area_mean() {
                         fit,
                         [(cx * 2 + dx) as f32 + 0.5, (cy * 2 + dy) as f32 + 0.5],
                     );
-                    let prime = [
-                        oetf(f64::from(linear[0])),
-                        oetf(f64::from(linear[1])),
-                        oetf(f64::from(linear[2])),
-                    ];
-                    for (channel, sample) in mean.iter_mut().zip(prime) {
-                        *channel += sample;
+                    for (channel, sample) in linear_mean.iter_mut().zip(linear) {
+                        *channel += f64::from(sample) / 4.0;
                     }
                 }
             }
-            for channel in &mut mean {
-                *channel /= 4.0;
-            }
+            let mean = linear_mean.map(oetf);
             let want = ycbcr_prime(mean);
             let i = ((cy * 4 + cx) * 2) as usize;
             near(uv[i], want[1], &format!("area chroma Cb {cx},{cy}"));
