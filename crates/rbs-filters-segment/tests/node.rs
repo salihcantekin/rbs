@@ -129,7 +129,13 @@ fn a_disabled_filter_holds_no_session() {
 fn stripes(width: u32, height: u32) -> Picture {
     let (a, b) = ([0.25, 0.5, 0.125, 1.0], [0.9, 0.9, 0.9, 1.0]);
     let pixels = (0..width * height)
-        .map(|i| if (i % width / 2) % 2 == 0 { a } else { b })
+        .map(|i| {
+            if (i % width / 2).is_multiple_of(2) {
+                a
+            } else {
+                b
+            }
+        })
         .collect();
     Picture {
         width,
