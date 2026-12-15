@@ -143,7 +143,7 @@ impl Host {
     /// Holds a stream whose hold waits for its recording's pause, once that pause
     /// has begun. Returns how soon to look again while it still waits.
     pub(super) fn drive_hold(&mut self, c: OutputCanvas) -> Option<Duration> {
-        if self.outs[slot(c)].hold.safe_pending {
+        if self.outs[slot(c)].hold.safe_pending.is_some() {
             return self.drive_safe_cut(c);
         }
         let ask = self.outs[slot(c)].hold.pending?;
@@ -469,6 +469,7 @@ impl Host {
                 delay_state: r.delay.map(|_| api::DelayState::Filling),
                 delay_held_ms: 0,
                 delay_shrunk: 0,
+                delay_reason: None,
                 destinations,
             },
         );
@@ -1131,6 +1132,7 @@ impl Host {
         let failure = failure.or(failed.map(|f| Message::output_error_stopped(&f)));
         self.outs[slot(c)].streaming = None;
         self.outs[slot(c)].stream_ending = false;
+        self.outs[slot(c)].safe = Default::default();
         self.outs[slot(c)].destinations.clear();
         if !self.outs[slot(c)].destinations_shown.is_empty() {
             self.outs[slot(c)].destinations_shown.clear();

@@ -910,7 +910,8 @@ impl VideoExportNode {
         // safe cut must drop the program's readbacks: the ring is counted then and only
         // then, so a freeze or black hold pays nothing.
         let scene = matches!(picture, HoldPicture::Scene | HoldPicture::SafeScene);
-        let safe = picture.is_safe();
+        // A safe still that pins the program (Restore delay) takes the freeze path.
+        let safe = picture.drops_program();
         let counted = scene || safe;
         let before = if counted { download.in_flight() } else { 0 };
         let ready = match download.take_ready(gpu) {
@@ -923,7 +924,7 @@ impl VideoExportNode {
         let after = if counted { download.in_flight() } else { 0 };
         let send = match self.held.as_mut() {
             Some(held) => {
-                if safe && !held.picture.is_safe() {
+                if safe && !held.picture.drops_program() {
                     // Into a safe cut from a user's hold: its frozen picture may be the
                     // program, so it goes; every slot in flight is counted as program.
                     held.frozen = None;

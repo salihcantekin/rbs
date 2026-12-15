@@ -24,6 +24,7 @@ pub(super) fn live() -> StreamState {
         delay_state: None,
         delay_held_ms: 0,
         delay_shrunk: 0,
+        delay_reason: None,
         destinations: vec![
             LiveDestination {
                 id: 0,
@@ -73,6 +74,7 @@ fn stream_state_has_a_stable_wire_form() {
         delay_state: None,
         delay_held_ms: 0,
         delay_shrunk: 0,
+        delay_reason: None,
         destinations: Vec::new(),
     };
     // Without destinations (a stream the host tracks as one) the 1.68 form.

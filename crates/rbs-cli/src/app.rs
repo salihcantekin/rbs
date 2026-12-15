@@ -294,6 +294,7 @@ mod tests {
             delay_state: None,
             delay_held_ms: 0,
             delay_shrunk: 0,
+            delay_reason: None,
             destinations: Vec::new(),
         })
         .unwrap();
@@ -321,6 +322,7 @@ mod tests {
             delay_state: None,
             delay_held_ms: 0,
             delay_shrunk: 0,
+            delay_reason: None,
             destinations: Vec::new(),
         })
         .unwrap();
@@ -401,6 +403,7 @@ mod tests {
                         delay_state: None,
                         delay_held_ms: 0,
                         delay_shrunk: 0,
+                        delay_reason: None,
                         destinations: Vec::new(),
                     };
                     Ok(Response::StreamStarted(StreamStarted {

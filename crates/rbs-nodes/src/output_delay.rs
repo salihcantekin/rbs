@@ -15,7 +15,7 @@
 //! would reach viewers one delay late (decision 7). The host leaves it out.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -92,6 +92,8 @@ pub struct DelaySnapshot {
     pub dropped: u64,
     /// Packets freed in `process` because the reaper had no room (should stay 0).
     pub inline_frees: u64,
+    /// Video packets in the stored safe run (decision 9).
+    pub safe_run: u32,
 }
 
 /// The control thread's side of a delay stage.
@@ -108,6 +110,7 @@ pub struct DelayHandle {
     shrunk: AtomicU64,
     dropped: AtomicU64,
     inline_frees: AtomicU64,
+    safe_run: AtomicU32,
     drained: AtomicBool,
 }
 
@@ -125,6 +128,7 @@ impl DelayHandle {
             shrunk: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
             inline_frees: AtomicU64::new(0),
+            safe_run: AtomicU32::new(0),
             drained: AtomicBool::new(false),
         }
     }
@@ -135,9 +139,19 @@ impl DelayHandle {
     pub fn request_safe_cut(&self, at: Timestamp, audio_lead: Duration) {
         let lead = u64::try_from(audio_lead.as_nanos()).unwrap_or(u64::MAX);
         self.audio_lead_ns.store(lead, Ordering::Relaxed);
+        // A Back to program still waiting for its safe run is given up: the new cut
+        // starts another one.
+        self.back_at.store(NONE, Ordering::Relaxed);
         // Released after the lead: the stage reads `cut_at` with Acquire.
         self.cut_at
             .store(at.as_nanos().min(NONE - 1), Ordering::Release);
+    }
+
+    /// The scene target's first step (ADR-0250 decision 8): drop what is queued and
+    /// send nothing until a later [`DelayHandle::request_safe_cut`] names the join
+    /// time, which is known only once the program compositor drew the safe scene.
+    pub fn request_await_join(&self, audio_lead: Duration) {
+        self.request_safe_cut(Timestamp::from_nanos(NONE - 1), audio_lead);
     }
 
     /// Asks for Back to program joining at `at` (`R`, decision 9). The stage applies it
@@ -177,6 +191,7 @@ impl DelayHandle {
             shrunk: self.shrunk.load(Ordering::Relaxed),
             dropped: self.dropped.load(Ordering::Relaxed),
             inline_frees: self.inline_frees.load(Ordering::Relaxed),
+            safe_run: self.safe_run.load(Ordering::Relaxed),
         }
     }
 }
@@ -266,6 +281,10 @@ impl PacketDelay {
         h.shrunk.store(s.shrunk, Ordering::Relaxed);
         h.dropped.store(s.dropped, Ordering::Relaxed);
         h.inline_frees.store(s.inline_frees, Ordering::Relaxed);
+        h.safe_run.store(
+            u32::try_from(s.safe_run).unwrap_or(u32::MAX),
+            Ordering::Relaxed,
+        );
     }
 }
 

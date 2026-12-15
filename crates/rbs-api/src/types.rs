@@ -1140,6 +1140,11 @@ pub enum StreamState {
         /// ADR-0250 decision 4): the delay shrank for a moment. Omitted when 0.
         #[serde(default, skip_serializing_if = "crate::types::is_zero")]
         delay_shrunk: u64,
+        /// Why the last Cut to safe used the still picture instead of the safe scene
+        /// (protocol 1.152, decision 8): no safe scene set, or it was not drawn in
+        /// time. Omitted otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delay_reason: Option<String>,
         /// Each destination of the stream (protocol 1.77, ADR-0127 decision 16), in
         /// the order Go live started them; the top-level `connected`, `connects` and
         /// `reconnect_attempts` sum the running ones.

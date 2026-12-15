@@ -289,6 +289,11 @@ pub enum HoldPicture {
     /// canvas on the export's `hold` input is read back, then that frame, pinned and
     /// repeated. Never the frozen program frame; the studio falls back to `SafeBlack`.
     SafeScene,
+    /// Restore delay's still (ADR-0250 decision 9): the program's newest frame pinned
+    /// and repeated, as [`HoldPicture::Freeze`] sends it. Used only while the program
+    /// is the live safe scene, so the pinned frame is safe; it owns the chain like the
+    /// other safe pictures.
+    SafeFreeze,
 }
 
 impl HoldPicture {
@@ -299,11 +304,19 @@ impl HoldPicture {
             Self::Scene => 3,
             Self::SafeBlack => 4,
             Self::SafeScene => 5,
+            Self::SafeFreeze => 6,
         }
     }
 
-    /// Whether this is a safe cut's picture, which never shows program (ADR-0250).
+    /// Whether this is a safe cut's picture, which owns the chain's hold switch
+    /// (ADR-0250 decision 10).
     pub const fn is_safe(self) -> bool {
+        matches!(self, Self::SafeBlack | Self::SafeScene | Self::SafeFreeze)
+    }
+
+    /// Whether this picture never sends a program frame, not even the newest readback
+    /// (ADR-0250 decision 8): the safe cut's black and scene stills.
+    pub const fn drops_program(self) -> bool {
         matches!(self, Self::SafeBlack | Self::SafeScene)
     }
 
@@ -314,6 +327,7 @@ impl HoldPicture {
             3 => Some(Self::Scene),
             4 => Some(Self::SafeBlack),
             5 => Some(Self::SafeScene),
+            6 => Some(Self::SafeFreeze),
             _ => None,
         }
     }

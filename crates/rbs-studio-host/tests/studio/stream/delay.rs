@@ -123,3 +123,89 @@ pub(super) fn ending_a_delayed_stream_counts_down_and_constant_quality_is_refuse
     c.event("stream.state", |d| d["state"] == "idle");
     drop(api);
 }
+
+/// The next `stream.state` whose data `ok` accepts, advancing the test clock between
+/// looks so the engine draws (bounded: 500 steps of 20 ms of test time).
+fn state_while_ticking(
+    c: &mut Client,
+    clock: &TestClock,
+    ok: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    for _ in 0..500 {
+        let found = c
+            .events
+            .iter()
+            .position(|e| e["params"]["topic"] == "stream.state" && ok(&e["params"]["data"]));
+        if let Some(i) = found {
+            return c.events.remove(i);
+        }
+        clock.advance(Duration::from_millis(20));
+        while let Ok(v) = c.rx.recv_timeout(Duration::from_millis(5)) {
+            c.events.push(v);
+        }
+    }
+    panic!("no stream state as asked: {:?}", c.events);
+}
+
+/// The scene target (decision 8): Cut to safe puts the safe scene on air, the stream
+/// joins it once the compositor drew it and runs `undelayed`; Back to program is then
+/// a conflict and Restore delay rebuilds the delay. Without a safe scene the still is
+/// used and the state says why.
+#[test]
+pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_rebuilds() {
+    let Some(gpu) = gpu() else { return };
+    let keys = Arc::new(MemoryKeyStore::new());
+    keys.write(ACCOUNT, &rbs_transport::Secret::new("live_abc"))
+        .unwrap();
+    let server = Arc::new(Server::default());
+    let clock = TestClock::new();
+    let (host, rx) = host(gpu, keys, Arc::clone(&server), &clock);
+    let (api, mut c) = api_client(&host);
+    c.call(
+        "events.subscribe",
+        serde_json::json!({"topics": ["stream.state", "scene.changed"]}),
+    );
+    add_display(&host, &rx);
+    let added = c.call("scene.add", serde_json::json!({"name": "Camera only"}));
+    let safe = added["result"]["scene"].as_u64().expect("a scene id");
+
+    // No safe scene set: the still is tried, and the test encoder refuses it with the
+    // reason kept for the state.
+    let mut delayed = stream_settings();
+    delayed.stream_delay = Some(1);
+    host.send(Command::SetStreamProfile(delayed.clone()));
+    host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
+    assert!(matches!(stream(&rx), StreamUpdate::Started { .. }));
+    c.event("stream.state", |d| d["state"] == "live");
+    let still = c.call("stream.safe_cut", serde_json::json!({}));
+    assert!(still.to_string().contains("keyframe"), "{still}");
+    host.send(crate::window_call(rbs_api::Command::StreamEndNow(
+        rbs_api::request::OnCanvases::default(),
+    )));
+    c.event("stream.state", |d| d["state"] == "idle");
+
+    delayed.safe_scene = Some(u32::try_from(safe).unwrap());
+    host.send(Command::SetStreamProfile(delayed));
+    host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
+    assert!(matches!(stream(&rx), StreamUpdate::Started { .. }));
+    c.event("stream.state", |d| d["state"] == "live");
+    let cut = c.call("stream.safe_cut", serde_json::json!({}));
+    assert!(cut["result"].is_object(), "{cut}");
+    c.event("scene.changed", |d| d["program"] == safe);
+    let undelayed = state_while_ticking(&mut c, &clock, |d| d["delay_state"] == "undelayed");
+    assert!(
+        undelayed["params"]["data"].get("delay_reason").is_none(),
+        "{undelayed}"
+    );
+    let back = c.call("stream.safe_return", serde_json::json!({}));
+    assert_eq!(back["error"]["data"]["kind"], "conflict", "{back}");
+    let again = c.call("stream.safe_cut", serde_json::json!({}));
+    assert_eq!(again["error"]["data"]["kind"], "conflict", "{again}");
+
+    let restore = c.call("stream.restore_delay", serde_json::json!({}));
+    assert!(restore["result"].is_object(), "{restore}");
+    state_while_ticking(&mut c, &clock, |d| d["delay_state"] == "rebuilding");
+    let twice = c.call("stream.restore_delay", serde_json::json!({}));
+    assert_eq!(twice["error"]["data"]["kind"], "conflict", "{twice}");
+    drop(api);
+}

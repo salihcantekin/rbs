@@ -88,6 +88,9 @@ pub struct DelayStatus {
     pub dropped: u64,
     /// Packets that could not be re-stamped (an inconsistent time; dropped).
     pub unstamped: u64,
+    /// Video packets in the stored safe run (decision 9): Back to program is taken
+    /// once it holds two.
+    pub safe_run: usize,
     /// Packets freed in place because the reaper vector was full.
     pub inline_frees: u64,
 }
@@ -204,6 +207,7 @@ impl DelayQueue {
             shrunk: self.shrunk,
             dropped: self.dropped,
             unstamped: self.unstamped,
+            safe_run: self.run_v.len(),
             inline_frees: self.inline_frees,
         }
     }

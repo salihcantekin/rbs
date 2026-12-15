@@ -284,6 +284,8 @@ pub(super) struct CanvasOutputs {
     /// End stream was asked for on a delayed stream: its queues drain to viewers and
     /// the stream stops once they are empty (ADR-0250 decision 6).
     pub(super) stream_ending: bool,
+    /// The stream delay's safe cut as the host keeps it (ADR-0250).
+    pub(super) safe: super::stream_delay::SafeState,
     /// The destinations of the running stream, the anchor's among them; empty while
     /// nothing streams.
     pub(super) destinations: Vec<LiveDestination>,
@@ -476,9 +478,9 @@ pub(super) struct HoldPlan {
     /// The hold paused the recording: Resume stream resumes it, and never a
     /// recording the user paused.
     pub(super) paused_recording: bool,
-    /// A Cut to safe asked for that waits, like `pending`, for the recording sharing
-    /// the stream's encoder to pause (ADR-0250 decision 9).
-    pub(super) safe_pending: bool,
+    /// A Cut to safe or Restore delay asked for that waits, like `pending`, for the
+    /// recording sharing the stream's encoder to pause (ADR-0250 decision 9).
+    pub(super) safe_pending: Option<super::stream_delay::SafeKind>,
 }
 
 /// A hold as asked for, with the stream settings' defaults filled in.
@@ -497,6 +499,7 @@ impl Default for CanvasOutputs {
             ending: false,
             auto_recording: false,
             stream_ending: false,
+            safe: Default::default(),
             streaming: None,
             destinations: Vec::new(),
             destinations_shown: Vec::new(),

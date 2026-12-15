@@ -11,10 +11,15 @@
 //! - [`Studio::end_now`]: drops what the queues hold (End now).
 //! - [`Studio::output_delay`]: the stage's state for `stream.state`.
 //!
-//! Not built here yet: the scene target (decision 8, the compositor's and mixer's
-//! published apply times), the safe scene as a still (`SafeScene`, binding the hold
-//! scene), and the chain ownership of decision 10 (Hold and Resume refused on a chain
-//! that is safe), which the host enforces for now.
+//! - The scene target (decision 8): [`Studio::safe_cut_scene_begin`] has every delayed
+//!   stream drop what is queued and wait; the host switches the program to the safe
+//!   scene; [`Studio::program_taken`] reports when each canvas's compositor drew it and
+//!   [`Studio::safe_cut_scene_join`] joins the streams of that canvas there, with no
+//!   delay from then on. [`Studio::restore_delay`] starts Restore delay (decision 9).
+//!
+//! Not built here yet: the mixer's published apply time (audio joins at `J` plus
+//! [`AUDIO_JOIN_LEAD`]), and the safe scene as a still (`SafeScene`, binding the
+//! hold scene).
 
 use std::time::Duration;
 
@@ -23,6 +28,8 @@ use rbs_core::time::Timestamp;
 use rbs_core::timing::FrameRate;
 use rbs_nodes::delay::{DelayLimits, DelayMode};
 use rbs_nodes::output_delay::DelaySnapshot;
+
+use rbs_scene::model::CanvasId;
 
 use super::{HoldRefused, OutputId, StreamDelay, Studio};
 
@@ -120,7 +127,9 @@ impl Studio {
             return Err(DelayRefused::Ending);
         }
         let delay = r.delay.clone().ok_or(DelayRefused::NotDelayed)?;
-        if matches!(delay.snapshot().mode, DelayMode::Cutting | DelayMode::Safe) {
+        // A cut still joining (`Cutting`, also a scene cut waiting for its scene) may
+        // be cut again: nothing has gone out since its drop.
+        if delay.snapshot().mode == DelayMode::Safe {
             return Err(DelayRefused::WrongState);
         }
         let video = r.video;
@@ -166,6 +175,97 @@ impl Studio {
         for o in self.outputs.running.iter().filter(|o| o.video == video) {
             if let Some(d) = &o.delay {
                 d.request_back_to_program(at, AUDIO_JOIN_LEAD);
+            }
+        }
+        Ok(at)
+    }
+
+    /// Cut to safe, scene target, first step (decision 8): every delayed stream drops
+    /// what is queued and sends nothing until [`Studio::safe_cut_scene_join`], and each
+    /// one's encoder is asked for a keyframe two render periods ahead. The host then
+    /// switches the program to the safe scene. Returns the streams cut, with their
+    /// canvases. A stream that is ending is left alone.
+    pub fn safe_cut_scene_begin(&mut self) -> Vec<(OutputId, CanvasId)> {
+        let at = self.next_pause_instant();
+        let mut cut = Vec::new();
+        for o in &self.outputs.running {
+            let Some(d) = &o.delay else { continue };
+            if o.ended.is_some() {
+                continue;
+            }
+            d.request_await_join(AUDIO_JOIN_LEAD);
+            if let Some(chain) = o.video.and_then(|v| self.encoders.chains.video[v].as_ref()) {
+                chain.keyframes.request(at);
+            }
+            cut.push((o.id, o.canvas));
+        }
+        cut
+    }
+
+    /// The generation of the last layer list sent to `canvas`'s program compositor,
+    /// `None` for a canvas that does not run (decision 8).
+    pub fn program_generation(&self, canvas: CanvasId) -> Option<u64> {
+        if canvas == self.settings.canvas {
+            return Some(self.layers.generation());
+        }
+        self.canvases
+            .extras
+            .iter()
+            .find(|e| e.canvas == canvas)
+            .map(|e| e.view.layers.generation())
+    }
+
+    /// When `canvas`'s program compositor took its newest list: its generation, the
+    /// render tick time it was first drawn at (`J` for a scene cut) and whether every
+    /// layer was linked then (decision 8).
+    pub fn program_taken(&self, canvas: CanvasId) -> Option<(u64, Timestamp, bool)> {
+        if canvas == self.settings.canvas {
+            return Some(self.layers.taken());
+        }
+        self.canvases
+            .extras
+            .iter()
+            .find(|e| e.canvas == canvas)
+            .map(|e| e.view.layers.taken())
+    }
+
+    /// Cut to safe, scene target, second step: the delayed streams of `canvas` join at
+    /// `at`, the first tick drawn with the safe scene, from their first keyframe at or
+    /// after it, and run with no delay from then on (state `undelayed`, kept by the
+    /// host). A keyframe is asked for at `at`; one already past comes at the next frame.
+    pub fn safe_cut_scene_join(&mut self, canvas: CanvasId, at: Timestamp) {
+        for o in self.outputs.running.iter().filter(|o| o.canvas == canvas) {
+            let Some(d) = &o.delay else { continue };
+            if let Some(chain) = o.video.and_then(|v| self.encoders.chains.video[v].as_ref()) {
+                chain.keyframes.request(at);
+            }
+            d.request_safe_cut(at, AUDIO_JOIN_LEAD);
+        }
+    }
+
+    /// Restore delay (decision 9), first step: the stream's chain holds a pinned frame
+    /// of the program, which is the live safe scene ([`HoldPicture::SafeFreeze`]), and
+    /// every delayed stream on it joins that still at `J`. Once a stream's safe run holds
+    /// two pictures ([`DelaySnapshot::safe_run`]) the host calls
+    /// [`Studio::safe_return`], which rebuilds the delay. Returns `J`.
+    pub fn restore_delay(&mut self, id: OutputId) -> Result<Timestamp, DelayRefused> {
+        let at = self.next_pause_instant();
+        let r = self.attached(id).ok_or(DelayRefused::NotRunning)?;
+        if r.ended.is_some() {
+            return Err(DelayRefused::Ending);
+        }
+        r.delay.as_ref().ok_or(DelayRefused::NotDelayed)?;
+        let video = r.video;
+        let keyframes = video
+            .and_then(|v| self.encoders.chains.video[v].as_ref())
+            .map(|c| std::sync::Arc::clone(&c.keyframes))
+            .ok_or(DelayRefused::NotRunning)?;
+        self.hold_output(id, HoldPicture::SafeFreeze)
+            .map_err(DelayRefused::Hold)?;
+        keyframes.request(at);
+        for o in self.outputs.running.iter().filter(|o| o.video == video) {
+            if let Some(d) = &o.delay {
+                d.request_safe_cut(at, AUDIO_JOIN_LEAD);
             }
         }
         Ok(at)

@@ -6345,6 +6345,13 @@
                     "null"
                   ]
                 },
+                "delay_reason": {
+                  "description": "Why the last Cut to safe used the still picture instead of the safe scene\n(protocol 1.152, decision 8): no safe scene set, or it was not drawn in\ntime. Omitted otherwise.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "delay_shrunk": {
                   "description": "Packets sent early because the delay queue was full (protocol 1.152,\nADR-0250 decision 4): the delay shrank for a moment. Omitted when 0.",
                   "format": "uint64",
@@ -6810,6 +6817,13 @@
                   "minimum": 0,
                   "type": [
                     "integer",
+                    "null"
+                  ]
+                },
+                "delay_reason": {
+                  "description": "Why the last Cut to safe used the still picture instead of the safe scene\n(protocol 1.152, decision 8): no safe scene set, or it was not drawn in\ntime. Omitted otherwise.",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
