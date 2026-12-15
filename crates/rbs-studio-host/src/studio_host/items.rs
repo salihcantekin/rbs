@@ -3,6 +3,11 @@
 use super::*;
 use rbs_ui::text::Message;
 
+/// How long after an applied change the control loop watches cameras for a new shape.
+pub(super) const CAMERA_WATCH: Duration = Duration::from_secs(10);
+/// How often it looks while watching.
+pub(super) const CAMERA_POLL: Duration = Duration::from_millis(250);
+
 impl Host {
     /// The program scene's item that places `id`, and its index (0 is the bottom).
     pub(super) fn item_of(&self, id: SourceId) -> Result<(usize, &SceneItem), Refusal> {
@@ -833,13 +838,72 @@ impl Host {
 
     /// Remembers the picture size of every running video source (ADR-0058 decision 2)
     /// and forgets sources that are gone.
-    pub(super) fn refresh_sizes(&mut self) {
+    ///
+    /// A camera whose picture changes shape (a new mode, another device) gets its
+    /// items re-fitted to the new aspect, so the picture is not stretched. `true` when
+    /// a box was changed.
+    pub(super) fn refresh_sizes(&mut self) -> bool {
         let collection = &self.collection;
         self.sizes.retain(|id, _| collection.source(*id).is_some());
+        let mut reshaped = Vec::new();
         for source in self.collection.sources() {
             if let Some(size) = self.studio.picture_size(source.id) {
-                self.sizes.insert(source.id, size);
+                let old = self.sizes.insert(source.id, size);
+                if old.is_some_and(|old| !same_shape(old, size))
+                    && SourceKind::of(&source.type_id) == Some(SourceKind::Camera)
+                {
+                    reshaped.push(source.id);
+                }
             }
         }
+        reshaped
+            .into_iter()
+            .fold(false, |any, id| self.refit_reshaped(id) || any)
+    }
+
+    /// Re-fits every item of camera `id` to its new picture shape, in its own box
+    /// (ADR-0178), as one undo step. `true` when a box changed.
+    fn refit_reshaped(&mut self, id: SourceId) -> bool {
+        let items: Vec<ItemId> = self
+            .collection
+            .scenes()
+            .flat_map(|scene| scene.items.iter())
+            .filter(|item| item.content == ItemContent::Source(id))
+            .map(|item| item.id)
+            .collect();
+        let steps: Vec<Undo> = items
+            .into_iter()
+            .filter_map(|item| self.fit_item_to_visible(id, Some(item)).ok().flatten())
+            .collect();
+        if steps.is_empty() {
+            return false;
+        }
+        let name = self.name_of(id);
+        self.edits.history.record(EditKind::Region, &name, 0, steps);
+        true
+    }
+}
+
+/// True when two picture sizes have the same shape (aspect ratio within 1 %).
+pub(super) fn same_shape(a: (u32, u32), b: (u32, u32)) -> bool {
+    if a.1 == 0 || b.1 == 0 {
+        return true;
+    }
+    let (ra, rb) = (
+        f64::from(a.0) / f64::from(a.1),
+        f64::from(b.0) / f64::from(b.1),
+    );
+    (ra - rb).abs() <= 0.01 * ra.max(rb)
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::same_shape;
+
+    #[test]
+    fn a_new_camera_mode_with_another_aspect_is_a_new_shape() {
+        assert!(same_shape((1280, 720), (1920, 1080)));
+        assert!(!same_shape((1280, 720), (640, 480)));
+        assert!(same_shape((1280, 720), (1280, 720)));
     }
 }
