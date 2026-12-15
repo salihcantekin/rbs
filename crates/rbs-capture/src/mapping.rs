@@ -542,12 +542,13 @@ mod tests {
         };
         let mut seen = 0;
         let mut last = 0;
-        let guard = std::time::Instant::now();
+        // A hang guard only (the writer died or stopped), not a timing wait: it
+        // restarts at every stable read, so a slow, crowded runner only takes longer.
+        let mut guard = std::time::Instant::now();
         while seen < 2000 {
-            // A hang guard only (the writer died or never ran), not a timing wait.
             assert!(
                 guard.elapsed() < std::time::Duration::from_secs(10),
-                "only {seen} reads in 10 s"
+                "no stable read for 10 s after {seen}"
             );
             if let Some(m) = cell.get() {
                 let t = m.frame_time.as_nanos();
@@ -559,6 +560,7 @@ mod tests {
                 last = t;
                 seen += 1;
                 reads.fetch_add(1, Ordering::Release);
+                guard = std::time::Instant::now();
             }
             std::thread::yield_now();
         }
