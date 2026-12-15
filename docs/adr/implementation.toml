@@ -484,4 +484,4 @@
 # Both sides of a virtual cable pair on Windows
 "0248" = "done"
 # Stream delay with a safe cut
-"0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp) and the output node's delay stage are built (branch); the safe-hold export mode, scene target, rebuild loop, end countdown, host, settings, API and UI are not"
+"0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) and the output node's delay stage are built (branch); the safe-hold export mode, scene target, host, settings, API and UI are not"

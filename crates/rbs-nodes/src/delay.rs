@@ -21,6 +21,15 @@
 //!   at or below their pts. Each audio stream has its own running clock: the first
 //!   packet after a join starts at the end of the last one sent.
 //!
+//! - **Rebuild** (decision 9): while safe, the queue keeps the *safe run*, the original
+//!   packets from the join keyframe up to the next keyframe (one keyframe interval).
+//!   [`DelayQueue::back_to_program`] joins the program at `R` like a cut joins at `J`,
+//!   queues it with the full delay and, until its first packet is due, loops the safe
+//!   run: video passes start with the run's keyframe and are joined by the video rule,
+//!   audio passes are repeated back to back on each audio stream's clock.
+//! - **End** (decision 6): after [`DelayQueue::end_at`], packets past the end time are
+//!   not taken; the stream is done when the queue is empty.
+//!
 //! Real-time contract: [`DelayQueue::new`] reserves all storage; `push`, `release`,
 //! `safe_cut` and `clear` never grow it. Packets dropped in bulk go to a vector the
 //! caller reserved for the reaper; if it is full they are freed in place and counted
@@ -57,6 +66,9 @@ pub enum DelayMode {
     Cutting,
     /// After a safe cut: packets leave at once (the delay is zero).
     Safe,
+    /// Back to program: program packets fill the queue for one delay length while the
+    /// safe run is looped (decision 9).
+    Rebuilding,
 }
 
 /// What the queue holds now, for `stream.state` (ADR-0250 decision 13).
@@ -102,6 +114,13 @@ struct VideoClock {
     join: bool,
 }
 
+/// Entries the safe run may hold, video and audio each; reserved in `new`. Two seconds
+/// of 120 fps video, or of 48 kHz AAC, fit.
+pub const SAFE_RUN_CAPACITY: usize = 256;
+
+/// `end_at` value meaning "not ending".
+const NOT_ENDING: u64 = u64::MAX;
+
 /// The delay queue of one destination output node.
 #[derive(Debug)]
 pub struct DelayQueue {
@@ -125,6 +144,19 @@ pub struct DelayQueue {
     dropped: u64,
     unstamped: u64,
     inline_frees: u64,
+    /// The safe run's original video packets, in decode order.
+    run_v: Vec<RingEntry>,
+    /// The safe run's original audio packets, in arrival order.
+    run_a: Vec<RingEntry>,
+    /// The safe run is still being taken (until the next keyframe or a full run).
+    capturing: bool,
+    /// Loop cursors and the tick times their current passes started.
+    vpos: usize,
+    apos: usize,
+    vbase: Option<u64>,
+    abase: Option<u64>,
+    /// Packets past this pts are not taken (End stream).
+    end_at: u64,
 }
 
 impl DelayQueue {
@@ -147,6 +179,14 @@ impl DelayQueue {
             dropped: 0,
             unstamped: 0,
             inline_frees: 0,
+            run_v: Vec::with_capacity(SAFE_RUN_CAPACITY),
+            run_a: Vec::with_capacity(SAFE_RUN_CAPACITY),
+            capturing: false,
+            vpos: 0,
+            apos: 0,
+            vbase: None,
+            abase: None,
+            end_at: NOT_ENDING,
         }
     }
 
@@ -177,7 +217,9 @@ impl DelayQueue {
         dropped: &mut Vec<RingEntry>,
         sink: &mut impl FnMut(RingEntry),
     ) {
-        if self.mode != DelayMode::Delayed && !self.admit(&entry) {
+        if entry.packet.pts().as_nanos() > self.end_at
+            || (self.mode != DelayMode::Delayed && !self.admit(&entry))
+        {
             self.drop_one(entry, dropped);
             return;
         }
@@ -195,12 +237,30 @@ impl DelayQueue {
 
     /// **Hot.** Releases every packet that is due at `now`, oldest first.
     pub fn release(&mut self, now: Timestamp, sink: &mut impl FnMut(RingEntry)) {
+        let now = now.as_nanos();
+        let delay = duration_nanos(self.limits.delay);
         let offset = match self.mode {
-            DelayMode::Delayed => duration_nanos(self.limits.delay),
+            DelayMode::Delayed => delay,
             DelayMode::Cutting => return,
             DelayMode::Safe => 0,
+            DelayMode::Rebuilding => {
+                let due = self
+                    .entries
+                    .front()
+                    .is_some_and(|h| h.packet.dts().as_nanos().saturating_add(delay) <= now);
+                if !due {
+                    self.play_loop(now, sink);
+                    return;
+                }
+                // The program's first packet is due: join it and leave the loop.
+                self.mode = DelayMode::Delayed;
+                self.vclock.join = true;
+                for clock in &mut self.aclocks {
+                    clock.join = true;
+                }
+                delay
+            }
         };
-        let now = now.as_nanos();
         while let Some(head) = self.entries.front() {
             if head.packet.dts().as_nanos().saturating_add(offset) > now {
                 break;
@@ -229,6 +289,130 @@ impl DelayQueue {
             clock.join = true;
             clock.open = false;
         }
+        self.run_v.clear();
+        self.run_a.clear();
+        self.capturing = true;
+    }
+
+    /// Back to program joining at `back_at` (`R`, decision 9): program packets before
+    /// the first keyframe at or after `R` are dropped, later ones wait for the full
+    /// delay while the safe run is looped. Returns `false`, changing nothing, unless
+    /// the queue is safe and its safe run holds at least two pictures (a lone IDR
+    /// repeated back to back would repeat its `idr_pic_id`); the caller asks again.
+    pub fn back_to_program(&mut self, back_at: Timestamp, audio_lead: Duration) -> bool {
+        if self.mode != DelayMode::Safe || self.run_v.len() < 2 {
+            return false;
+        }
+        self.mode = DelayMode::Rebuilding;
+        self.capturing = false;
+        self.cut_at = back_at.as_nanos();
+        self.audio_lead = duration_nanos(audio_lead);
+        self.video_open = false;
+        for clock in &mut self.aclocks {
+            clock.open = false;
+        }
+        self.vpos = 0;
+        self.apos = 0;
+        self.vbase = None;
+        self.abase = None;
+        true
+    }
+
+    /// From now on packets with pts past `at` are not taken (End stream, decision 6).
+    pub fn end_at(&mut self, at: Timestamp) {
+        self.end_at = at.as_nanos();
+    }
+
+    /// Whether nothing is left to send.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Releases the safe run's packets due at `now`: video passes paced by the run's
+    /// dts, audio passes back to back by its pts and durations.
+    fn play_loop(&mut self, now: u64, sink: &mut impl FnMut(RingEntry)) {
+        let frame = duration_nanos(self.limits.frame);
+        let run_v = std::mem::take(&mut self.run_v);
+        if let (Some(first), Some(last)) = (run_v.first(), run_v.last()) {
+            let start = first.packet.dts().as_nanos();
+            let span = last.packet.dts().as_nanos().saturating_sub(start) + frame;
+            let base = *self.vbase.get_or_insert(now);
+            while let Some(e) = run_v.get(self.vpos) {
+                let at = base + e.packet.dts().as_nanos().saturating_sub(start);
+                if at > now {
+                    break;
+                }
+                if self.vpos == 0 {
+                    self.vclock.join = true;
+                }
+                match self.restamp(e) {
+                    Some(out) => sink(out),
+                    None => self.unstamped += 1,
+                }
+                self.vpos += 1;
+                if self.vpos == run_v.len() {
+                    self.vpos = 0;
+                    self.vbase = Some(base + span);
+                    break;
+                }
+            }
+        }
+        self.run_v = run_v;
+        let run_a = std::mem::take(&mut self.run_a);
+        if let Some(first) = run_a.first() {
+            let start = first.packet.pts().as_nanos();
+            let span = run_a
+                .iter()
+                .map(|e| audio_end(e.packet.pts().as_nanos(), e.packet.duration()))
+                .max()
+                .unwrap_or(start)
+                .saturating_sub(start)
+                .max(1);
+            let base = *self.abase.get_or_insert(now);
+            while let Some(e) = run_a.get(self.apos) {
+                let at = base + e.packet.pts().as_nanos().saturating_sub(start);
+                if at > now {
+                    break;
+                }
+                if self.apos == 0 {
+                    for clock in &mut self.aclocks {
+                        clock.join = true;
+                    }
+                }
+                match self.restamp(e) {
+                    Some(out) => sink(out),
+                    None => self.unstamped += 1,
+                }
+                self.apos += 1;
+                if self.apos == run_a.len() {
+                    self.apos = 0;
+                    self.abase = Some(base + span);
+                    break;
+                }
+            }
+        }
+        self.run_a = run_a;
+    }
+
+    /// Keeps a released original packet in the safe run while it is being taken.
+    fn capture(&mut self, entry: &RingEntry) {
+        if !self.capturing || self.mode != DelayMode::Safe {
+            return;
+        }
+        if entry.stream == self.video {
+            if entry.packet.keyframe() && !self.run_v.is_empty() {
+                // The next keyframe ends the run: one keyframe interval.
+                self.capturing = false;
+                return;
+            }
+            if self.run_v.len() < self.run_v.capacity() {
+                self.run_v.push(entry.clone());
+            } else {
+                self.capturing = false;
+            }
+        } else if !self.run_v.is_empty() && self.run_a.len() < self.run_a.capacity() {
+            self.run_a.push(entry.clone());
+        }
     }
 
     /// Drops every queued packet into `dropped` (End now, and the start of a safe cut).
@@ -248,7 +432,9 @@ impl DelayQueue {
                     return false;
                 }
                 self.video_open = true;
-                self.mode = DelayMode::Safe;
+                if self.mode == DelayMode::Cutting {
+                    self.mode = DelayMode::Safe;
+                }
             }
             // Leading pictures after the join keyframe show before it: program content.
             return pts >= self.cut_at;
@@ -285,6 +471,7 @@ impl DelayQueue {
             sink(entry);
             return;
         }
+        self.capture(&entry);
         match self.restamp(&entry) {
             Some(out) => sink(out),
             None => self.unstamped += 1,

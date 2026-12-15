@@ -98,6 +98,8 @@ pub struct DelaySnapshot {
 #[derive(Debug)]
 pub struct DelayHandle {
     cut_at: AtomicU64,
+    back_at: AtomicU64,
+    end_at: AtomicU64,
     audio_lead_ns: AtomicU64,
     end_now: AtomicBool,
     mode: AtomicU8,
@@ -106,12 +108,15 @@ pub struct DelayHandle {
     shrunk: AtomicU64,
     dropped: AtomicU64,
     inline_frees: AtomicU64,
+    drained: AtomicBool,
 }
 
 impl DelayHandle {
     fn new() -> Self {
         Self {
             cut_at: AtomicU64::new(NONE),
+            back_at: AtomicU64::new(NONE),
+            end_at: AtomicU64::new(NONE),
             audio_lead_ns: AtomicU64::new(0),
             end_now: AtomicBool::new(false),
             mode: AtomicU8::new(mode_code(DelayMode::Delayed)),
@@ -120,6 +125,7 @@ impl DelayHandle {
             shrunk: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
             inline_frees: AtomicU64::new(0),
+            drained: AtomicBool::new(false),
         }
     }
 
@@ -132,6 +138,29 @@ impl DelayHandle {
         // Released after the lead: the stage reads `cut_at` with Acquire.
         self.cut_at
             .store(at.as_nanos().min(NONE - 1), Ordering::Release);
+    }
+
+    /// Asks for Back to program joining at `at` (`R`, decision 9). The stage applies it
+    /// once the safe run holds two pictures; until then the request waits. Also used
+    /// by Restore delay after a still safe cut. `audio_lead` as for a cut.
+    pub fn request_back_to_program(&self, at: Timestamp, audio_lead: Duration) {
+        let lead = u64::try_from(audio_lead.as_nanos()).unwrap_or(u64::MAX);
+        self.audio_lead_ns.store(lead, Ordering::Relaxed);
+        self.back_at
+            .store(at.as_nanos().min(NONE - 1), Ordering::Release);
+    }
+
+    /// Ends the stream at `at` (decision 6): later packets are not taken; the output's
+    /// tail is done when [`DelayHandle::drained`] says so.
+    pub fn request_end(&self, at: Timestamp) {
+        self.end_at
+            .store(at.as_nanos().min(NONE - 1), Ordering::Release);
+    }
+
+    /// Whether an ended stream has sent everything up to its end (published by the
+    /// stage each tick; `false` until an end was requested and applied).
+    pub fn drained(&self) -> bool {
+        self.drained.load(Ordering::Acquire)
     }
 
     /// Asks the stage to drop what is queued (End now).
@@ -157,6 +186,7 @@ fn mode_code(mode: DelayMode) -> u8 {
         DelayMode::Delayed => 0,
         DelayMode::Cutting => 1,
         DelayMode::Safe => 2,
+        DelayMode::Rebuilding => 3,
     }
 }
 
@@ -164,6 +194,7 @@ fn mode_from(code: u8) -> DelayMode {
     match code {
         1 => DelayMode::Cutting,
         2 => DelayMode::Safe,
+        3 => DelayMode::Rebuilding,
         _ => DelayMode::Delayed,
     }
 }
@@ -179,6 +210,8 @@ pub struct PacketDelay {
     to_reaper: Option<SyncSender<Batch>>,
     from_reaper: Option<Receiver<Batch>>,
     reaper: Option<JoinHandle<()>>,
+    /// An end time was applied to the queue.
+    ending: bool,
 }
 
 impl PacketDelay {
@@ -192,6 +225,7 @@ impl PacketDelay {
             to_reaper: None,
             from_reaper: None,
             reaper: None,
+            ending: false,
         }
     }
 
@@ -296,6 +330,21 @@ impl DelayPolicy for PacketDelay {
             let lead = Duration::from_nanos(h.audio_lead_ns.load(Ordering::Relaxed));
             q.safe_cut(Timestamp::from_nanos(cut), lead, &mut self.dropped);
         }
+        let back = h.back_at.load(Ordering::Acquire);
+        if back != NONE {
+            let lead = Duration::from_nanos(h.audio_lead_ns.load(Ordering::Relaxed));
+            if q.back_to_program(Timestamp::from_nanos(back), lead) {
+                // Only clears the request this stage applied; a newer one stays.
+                let _ = h
+                    .back_at
+                    .compare_exchange(back, NONE, Ordering::AcqRel, Ordering::Relaxed);
+            }
+        }
+        let end = h.end_at.load(Ordering::Acquire);
+        if end != NONE && !self.ending {
+            q.end_at(Timestamp::from_nanos(end));
+            self.ending = true;
+        }
         q.release(now, &mut |r| {
             if out.len() < out.capacity() {
                 out.push(r);
@@ -303,10 +352,13 @@ impl DelayPolicy for PacketDelay {
         });
         self.hand_off();
         self.publish();
+        if self.ending && self.queue.as_ref().is_some_and(DelayQueue::is_empty) {
+            self.handle.drained.store(true, Ordering::Release);
+        }
     }
 
     fn drained(&self) -> bool {
-        self.queue.as_ref().is_none_or(|q| q.status().packets == 0)
+        self.queue.as_ref().is_none_or(DelayQueue::is_empty)
     }
 
     fn release(&mut self) {

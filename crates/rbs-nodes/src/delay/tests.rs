@@ -358,3 +358,121 @@ fn a_full_reaper_vector_frees_in_place_and_counts_it() {
     assert_eq!(dropped.len(), 1);
     assert_eq!(q.status().inline_frees, 1);
 }
+
+/// A safe queue whose safe run is the keyframe at 100 ms and three pictures after it,
+/// with audio; one tick per 20 ms. Returns what left during the safe part.
+fn safe_with_run(q: &mut DelayQueue, dropped: &mut Vec<RingEntry>) -> Vec<RingEntry> {
+    q.safe_cut(ms(100), Duration::ZERO, dropped);
+    let mut out = Vec::new();
+    for i in 0..6 {
+        let t = 100 + i * FRAME_MS;
+        // A keyframe at 180 ms ends the run (one keyframe interval: 100..=160).
+        out.extend(tick(
+            q,
+            t,
+            vec![video(t, i == 0 || i == 4), audio(t)],
+            dropped,
+        ));
+    }
+    out
+}
+
+#[test]
+fn back_to_program_waits_until_the_safe_run_has_two_pictures() {
+    let mut q = queue(1_000, 256, 1 << 20);
+    let mut dropped = Vec::with_capacity(256);
+    q.safe_cut(ms(100), Duration::ZERO, &mut dropped);
+    tick(&mut q, 100, vec![video(100, true)], &mut dropped);
+    assert!(!q.back_to_program(ms(200), Duration::ZERO));
+    tick(&mut q, 120, vec![video(120, false)], &mut dropped);
+    assert!(q.back_to_program(ms(200), Duration::ZERO));
+    assert_eq!(q.status().mode, DelayMode::Rebuilding);
+}
+
+#[test]
+fn the_rebuild_loops_the_safe_run_until_the_program_is_due() {
+    let mut q = queue(1_000, 512, 1 << 20);
+    let mut dropped = Vec::with_capacity(512);
+    let safe = safe_with_run(&mut q, &mut dropped);
+    assert_eq!(
+        q.run_v.len(),
+        4,
+        "100, 120, 140, 160: up to the next keyframe"
+    );
+    assert!(q.back_to_program(ms(220), Duration::ZERO));
+    let mut looped = Vec::new();
+    // Program from 220 ms (keyframe at 220) is due at 1220 ms; the last tick here is
+    // at 1200 ms.
+    for i in 0..50 {
+        let t = 220 + i * FRAME_MS;
+        let out = tick(&mut q, t, vec![video(t, i == 0), audio(t)], &mut dropped);
+        looped.extend(out);
+    }
+    assert_eq!(
+        q.status().mode,
+        DelayMode::Rebuilding,
+        "1 s has not passed yet"
+    );
+    let keys = looped
+        .iter()
+        .filter(|e| e.stream == V && e.packet.keyframe())
+        .count();
+    assert!(
+        keys >= 10,
+        "about one pass per 80 ms, each starting with the run's keyframe"
+    );
+    // The whole output so far keeps dts strictly increasing with no gap over a frame.
+    let all: Vec<_> = safe.iter().chain(looped.iter()).cloned().collect();
+    let v = times(&all, V);
+    for w in v.windows(2) {
+        assert!(w[1].1 > w[0].1, "dts must increase: {w:?}");
+        assert!(w[1].1 - w[0].1 <= FRAME_MS, "no gap: {w:?}");
+    }
+    let a = times(&all, A);
+    for w in a.windows(2) {
+        assert_eq!(w[1].0, w[0].0 + FRAME_MS, "audio back to back: {w:?}");
+    }
+    // The program arrives and goes out with the full delay, joined.
+    let out = tick(&mut q, 1_240, vec![], &mut dropped);
+    assert_eq!(q.status().mode, DelayMode::Delayed);
+    let first = out.iter().find(|e| e.stream == V).unwrap();
+    assert!(first.packet.keyframe());
+    assert!(first.packet.dts().as_nanos() / 1_000_000 > v.last().unwrap().1);
+    assert_eq!(q.status().unstamped, 0);
+}
+
+#[test]
+fn program_before_the_return_keyframe_is_dropped() {
+    let mut q = queue(1_000, 512, 1 << 20);
+    let mut dropped = Vec::with_capacity(512);
+    safe_with_run(&mut q, &mut dropped);
+    assert!(q.back_to_program(ms(260), Duration::ZERO));
+    let before = q.status().dropped;
+    // 220 and 240 are safe pictures still in the encoder, 260 is not a keyframe.
+    tick(
+        &mut q,
+        260,
+        vec![video(220, false), video(240, false), video(260, false)],
+        &mut dropped,
+    );
+    assert_eq!(q.status().dropped, before + 3);
+    assert_eq!(q.status().packets, 0);
+}
+
+#[test]
+fn after_the_end_time_nothing_new_is_taken_and_the_queue_drains() {
+    let mut q = queue(100, 64, 1 << 20);
+    let mut dropped = Vec::with_capacity(64);
+    tick(
+        &mut q,
+        0,
+        vec![video(0, true), video(20, false)],
+        &mut dropped,
+    );
+    q.end_at(ms(20));
+    tick(&mut q, 40, vec![video(40, false), audio(40)], &mut dropped);
+    assert_eq!(q.status().packets, 2);
+    let out = tick(&mut q, 200, vec![], &mut dropped);
+    assert_eq!(times(&out, V), vec![(0, 0), (20, 20)]);
+    assert!(q.is_empty());
+}
