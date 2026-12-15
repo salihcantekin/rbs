@@ -1610,10 +1610,11 @@ fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
         Update::Failed(e) => panic!("{e}"),
         _ => None,
     });
+    // No layer: its worker would remove the manifest this test reads (ADR-0255).
     let mut api = ApiClient::attach(&host);
     let on = api.call(
         "settings.set",
-        serde_json::json!({"cursor_track": {"enabled": true, "render_at_stop": true}}),
+        serde_json::json!({"cursor_track": {"enabled": true, "render_at_stop": false}}),
     );
     assert!(on.get("error").is_none(), "{on}");
 

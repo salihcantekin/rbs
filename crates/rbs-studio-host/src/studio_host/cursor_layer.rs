@@ -219,7 +219,9 @@ impl Host {
 
 /// The worker: render, then the manifest entry, then the editor project, which the
 /// stop left to it so the layer has its lane. The project is written whatever the
-/// render's outcome; a stopped or failed render leaves it without the lane.
+/// render's outcome; a stopped or failed render leaves it without the lane. Only
+/// when all of it succeeded are the files that served to make the layer removed
+/// (ADR-0255).
 fn render(
     job: &LayerJob,
     order: &LayerOrder,
@@ -241,7 +243,35 @@ fn render(
             }
         }
     }
-    made
+    let (out, keep_manifest) = made?;
+    clean_up(job, order, keep_manifest);
+    Ok(out)
+}
+
+/// Removes the cursor file, the shapes folder and, when it carries nothing else,
+/// the manifest (ADR-0255). A removal that fails is logged and left.
+fn clean_up(job: &LayerJob, order: &LayerOrder, keep_manifest: bool) {
+    let mut gone = vec![
+        std::fs::remove_file(&job.cursor_file),
+        std::fs::remove_dir_all(&job.shapes),
+    ];
+    if !keep_manifest {
+        gone.push(std::fs::remove_file(order.dir.join(&order.manifest_name)));
+    }
+    for e in gone.into_iter().filter_map(Result::err) {
+        rbs_core::warn!(Area::Record, "cursor data not removed: {e}");
+    }
+}
+
+/// Whether the manifest carries more than the layer needs: an editor project, a
+/// marker or a file besides the master and the layer (ADR-0255 decision 2).
+fn keeps_manifest(manifest: &rbs_manifest::RecordingManifest, project: bool) -> bool {
+    project
+        || !manifest.markers.is_empty()
+        || manifest
+            .files
+            .iter()
+            .any(|f| f.role != "master" && f.role != rbs_manifest::CURSOR_LAYER)
 }
 
 fn make(
@@ -249,7 +279,7 @@ fn make(
     order: &LayerOrder,
     write: impl FnOnce(&mut Layer, &std::path::Path, &Gate) -> Result<Rendered, RenderError>,
     gate: &Gate,
-) -> Result<PathBuf, String> {
+) -> Result<(PathBuf, bool), String> {
     let mut layer = job
         .load(Style::default())
         .map_err(|e| format!("The cursor layer was not made: {e}"))?;
@@ -257,42 +287,17 @@ fn make(
         .map_err(|e| format!("The cursor layer was not made: {e}"))?;
     let mut manifest = order.manifest.clone();
     manifest.files.push(job.entry(&rendered));
+    let keep = keeps_manifest(&manifest, order.project.is_some());
+    if keep {
+        // The cursor file goes after the render (ADR-0255): no reader looks for it.
+        for f in manifest.files.iter_mut().filter(|f| f.role == "master") {
+            f.cursor = None;
+        }
+    }
     rbs_manifest::write(&order.dir, &order.manifest_name, &manifest)
         .map_err(|e| format!("The cursor layer was made but not listed in the manifest: {e}"))?;
-    Ok(job.out.clone())
+    Ok((job.out.clone(), keep))
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-    use std::sync::atomic::Ordering;
-
-    use rbs_cursor_render::Control;
-
-    use super::Gate;
-
-    #[test]
-    fn the_gate_reports_progress_in_per_mille_and_stops_when_asked() {
-        let gate = Gate::default();
-        gate.progress(1, 4);
-        assert_eq!(gate.per_mille.load(Ordering::Relaxed), 250);
-        gate.progress(9, 0);
-        assert_eq!(gate.per_mille.load(Ordering::Relaxed), 1000);
-        assert!(gate.keep_going());
-        gate.stop.store(true, Ordering::Release);
-        assert!(!gate.keep_going());
-    }
-
-    #[test]
-    fn a_live_output_holds_the_render_until_it_ends() {
-        let gate = Arc::new(Gate::default());
-        gate.live.store(true, Ordering::Release);
-        let worker = Arc::clone(&gate);
-        let handle = std::thread::spawn(move || worker.keep_going());
-        // The worker waits; ending the output lets it go on (no sleep for timing:
-        // the join is the condition, its bound is the test runner's).
-        gate.live.store(false, Ordering::Release);
-        handle.thread().unpark();
-        assert!(handle.join().unwrap_or(false));
-    }
-}
+mod tests;
