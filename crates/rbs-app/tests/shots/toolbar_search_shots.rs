@@ -7,7 +7,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)] // A tool run by hand.
 
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
-use rbs_app_ui::{MainWindow, Outputs, Shell, Studio, Theme, ToolbarData, Tokens};
+use rbs_app_ui::{MainWindow, Outputs, Shell, Studio, Theme, Tokens, ToolbarData};
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -33,12 +33,23 @@ fn shot(file: &TokenFile, width: f32, state: u8, name: &str, dir: &std::path::Pa
     let w = MainWindow::new().expect("the main window");
     let theme = file.resolve(&ThemeBody::new(Base::Dark)).expect("theme");
     let s = slot(&theme, "").expect("a slot");
-    apply_tokens(&w.global::<Theme>(), &w.global::<Tokens>(), file, [s.clone(), s])
-        .expect("the tokens apply");
+    apply_tokens(
+        &w.global::<Theme>(),
+        &w.global::<Tokens>(),
+        file,
+        [s.clone(), s],
+    )
+    .expect("the tokens apply");
     let sh = w.global::<Shell>();
     sh.set_toolbar_visible(true);
-    let ws = ToolbarData { kind: 1, ..item("workspace", "Workspace", false, "") };
-    sh.set_toolbar(model(vec![ws, item("source.add", "Add source", false, "plus")]));
+    let ws = ToolbarData {
+        kind: 1,
+        ..item("workspace", "Workspace", false, "")
+    };
+    sh.set_toolbar(model(vec![
+        ws,
+        item("source.add", "Add source", false, "plus"),
+    ]));
     sh.set_toolbar_end(model(vec![]));
     let rec = state >= 1;
     let live = state >= 2;
@@ -99,7 +110,13 @@ fn toolbar_search_screenshots() {
     let file = TokenFile::built_in().unwrap();
     for width in [1500.0_f32, 1100.0] {
         for (state, label) in [(0, "idle"), (1, "rec"), (2, "live")] {
-            shot(&file, width, state, &format!("bar-{width}-{label}-dark"), &dir);
+            shot(
+                &file,
+                width,
+                state,
+                &format!("bar-{width}-{label}-dark"),
+                &dir,
+            );
         }
     }
 }
