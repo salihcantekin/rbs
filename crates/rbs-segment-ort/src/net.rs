@@ -232,7 +232,10 @@ mod tests {
         assert!(choices(&spec, true, |_| false).is_empty());
         // The other networks have no half copy.
         let low = spec_of(LevelId::Low).unwrap();
-        assert_eq!(names(choices(&low, true, all)), vec![("mediapipe-selfie-256", false)]);
+        assert_eq!(
+            names(choices(&low, true, all)),
+            vec![("mediapipe-selfie-256", false)]
+        );
     }
 
     #[test]

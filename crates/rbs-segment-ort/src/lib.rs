@@ -81,9 +81,7 @@ impl PersonMaskBackend for OrtBackend {
         let levels: Vec<QualityLevel> = [LevelId::Low, LevelId::Medium, LevelId::High]
             .into_iter()
             .filter_map(spec_of)
-            .filter(|spec| {
-                !choices(spec, PREFER_HALF, |name| self.models.exists(name)).is_empty()
-            })
+            .filter(|spec| !choices(spec, PREFER_HALF, |name| self.models.exists(name)).is_empty())
             .map(|spec| {
                 QualityLevel::new(
                     spec.level,

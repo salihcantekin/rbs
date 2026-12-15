@@ -360,8 +360,7 @@ impl Engine {
                 }
                 States::Half(states) => {
                     net::to_half(&self.input, &mut self.input_half);
-                    let src =
-                        Tensor::from_array((shape, self.input_half.clone())).map_err(lost)?;
+                    let src = Tensor::from_array((shape, self.input_half.clone())).map_err(lost)?;
                     let pha = run_rvm(&mut self.session, src, states, ratio)?;
                     let mut alpha = Vec::with_capacity(pha.len());
                     net::from_half(&pha, &mut alpha);
