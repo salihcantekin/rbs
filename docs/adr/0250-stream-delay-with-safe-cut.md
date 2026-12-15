@@ -55,13 +55,13 @@ Facts that shape the design:
 
 ### Owner answers
 
-Owner (need check, 2026-12-15): build it with the recommendations, with a still safe picture and the delay rebuilt after Back to program, so a stream can be cut as many times as needed.
+Owner (need check, 2026-12-15): build it with the recommendations, with a still safe picture and the delay rebuilt after Back to program, so a stream can be cut as many times as needed. Owner (thread, 2026-12-15 10:35Z): the recommendations for Q1, Q4 and Q5 are confirmed.
 
-- **Q1 Range.** Off by default, 1 to 120 s, 10 s when turned on (recommended; decision 5 may lower the maximum).
+- **Q1 Range.** Off by default, 1 to 120 s, 10 s when turned on (decided; decision 5 may lower the maximum).
 - **Q2 Safe picture.** Decided: still and silent only (decision 8).
 - **Q3 Back to program.** Decided: the delay is rebuilt; viewers see the safe picture for one delay length, then the program with the full delay (decision 9).
-- **Q4 Ending.** End stream sends the rest of the queue, with *End now* (recommended).
-- **Q5 Delayed monitor.** Not in v1; a projector option later could show what viewers see (recommended).
+- **Q4 Ending.** End stream sends the rest of the queue, with *End now* (decided).
+- **Q5 Delayed monitor.** Not in v1; a projector option later could show what viewers see (decided).
 
 ## Consequences
 
