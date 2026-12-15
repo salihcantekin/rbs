@@ -256,10 +256,15 @@ impl Studio {
         }
         r.delay.as_ref().ok_or(DelayRefused::NotDelayed)?;
         let video = r.video;
-        let keyframes = video
+        let chain = video
             .and_then(|v| self.encoders.chains.video[v].as_ref())
-            .map(|c| std::sync::Arc::clone(&c.keyframes))
             .ok_or(DelayRefused::NotRunning)?;
+        // The rebuild loops a run that starts at a keyframe made on request: without
+        // one the stream would stay on the still for good.
+        if !chain.keyframe_capable {
+            return Err(DelayRefused::KeyframeUnsupported);
+        }
+        let keyframes = std::sync::Arc::clone(&chain.keyframes);
         self.hold_output(id, HoldPicture::SafeFreeze)
             .map_err(DelayRefused::Hold)?;
         keyframes.request(at);

@@ -605,11 +605,8 @@ impl Host {
                 .encoder
                 .clone()
                 .filter(|id| self.recording.encoders.iter().any(|e| e.id == *id));
-            let request = StreamRequest::from_settings(&profile, encoder).map_err(|_| {
-                failed(format!(
-                    "the saved stream settings{which} cannot be used: see Settings, Stream"
-                ))
-            })?;
+            let request = StreamRequest::from_settings(&profile, encoder)
+                .map_err(|e| saved_refused(e, which))?;
             return Ok((request, Vec::new()));
         }
         // The saved servers are settings (`admin`): a `control` caller never gets one
@@ -642,11 +639,8 @@ impl Host {
             .encoder
             .clone()
             .filter(|id| self.recording.encoders.iter().any(|e| e.id == *id));
-        let request = StreamRequest::from_profile(&profile, encoder).map_err(|_| {
-            failed(format!(
-                "the saved stream settings{which} cannot be used: see Settings, Stream"
-            ))
-        })?;
+        let request =
+            StreamRequest::from_profile(&profile, encoder).map_err(|e| saved_refused(e, which))?;
         Ok((request, hidden))
     }
 
@@ -1346,5 +1340,19 @@ impl StreamState {
             destinations: Destinations::default(),
             destinations_unloaded: false,
         }
+    }
+}
+
+/// The answer when the saved stream settings cannot be used. A delay with constant
+/// quality says so (ADR-0250 decision 4: the user changes one setting); any other
+/// problem sends the user to Settings without repeating the saved server.
+fn saved_refused(e: Refusal, which: &str) -> ApiError {
+    match e {
+        Refusal::Invalid(m) if m == Message::stream_delay_needs_bitrate() => {
+            ApiError::new(ErrorKind::InvalidParams, m.english())
+        }
+        _ => failed(format!(
+            "the saved stream settings{which} cannot be used: see Settings, Stream"
+        )),
     }
 }

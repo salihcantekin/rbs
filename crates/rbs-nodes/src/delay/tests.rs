@@ -289,14 +289,14 @@ fn the_join_continues_the_timeline_with_no_gap() {
 fn the_join_keeps_pts_above_every_pts_already_sent_with_b_frames() {
     let mut q = queue(0, 64, 1 << 20);
     let mut dropped = Vec::with_capacity(64);
-    // Decode order with one B-frame: I(pts 0), P(pts 40, dts 20), B(pts 20, dts 30).
+    // Decode order with one B-frame: I(pts 20, dts 0), P(pts 60, dts 20), B(pts 40, dts 40).
     let sent = tick(
         &mut q,
         100,
         vec![
-            video_at(0, 0, true),
-            video_at(40, 20, false),
-            video_at(20, 30, false),
+            video_at(20, 0, true),
+            video_at(60, 20, false),
+            video_at(40, 40, false),
         ],
         &mut dropped,
     );
@@ -308,14 +308,19 @@ fn the_join_keeps_pts_above_every_pts_already_sent_with_b_frames() {
         vec![video_at(500, 500, true), video_at(540, 510, false)],
         &mut dropped,
     );
-    let v = times(&out, V);
+    // In nanoseconds: the join may sit only 1 ns above the highest pts sent.
+    let v: Vec<(u64, u64)> = out
+        .iter()
+        .filter(|e| e.stream == V)
+        .map(|e| (e.packet.pts().as_nanos(), e.packet.dts().as_nanos()))
+        .collect();
     assert!(
-        v[0].0 > 40,
+        v[0].0 > ms(60).as_nanos(),
         "pts {} must stay above the highest pts sent",
         v[0].0
     );
     assert!(
-        v[0].1 > 30,
+        v[0].1 > ms(40).as_nanos(),
         "dts {} must stay above the last dts sent",
         v[0].1
     );

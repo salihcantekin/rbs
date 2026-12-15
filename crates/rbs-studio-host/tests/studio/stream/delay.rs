@@ -38,7 +38,7 @@ pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
 
     // Without a delay the stream state has no delay fields and the commands refuse.
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
-    assert!(matches!(stream(&rx), StreamUpdate::Started { .. }));
+    started(&rx);
     let live = c.event("stream.state", |d| d["state"] == "live");
     assert!(live["params"]["data"].get("delay_ms").is_none(), "{live}");
     let plain = c.call("stream.safe_cut", main.clone());
@@ -52,7 +52,7 @@ pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
     delayed.stream_delay = Some(1);
     host.send(Command::SetStreamProfile(delayed));
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
-    assert!(matches!(stream(&rx), StreamUpdate::Started { .. }));
+    started(&rx);
     let live = c.event("stream.state", |d| {
         d["state"] == "live" && d["delay_ms"] == 1000
     });
@@ -94,6 +94,8 @@ pub(super) fn ending_a_delayed_stream_counts_down_and_constant_quality_is_refuse
     quality.stream_delay = Some(1);
     quality.encoding.rate_control = rbs_studio_host::record_profile::RateMode::ConstantQuality;
     host.send(Command::SetStreamProfile(quality));
+    // A round trip through the window's queue: the profile is in before the call.
+    crate::listed(&host, &rx, SourceKind::Screen);
     let refused = c.call("stream.start", serde_json::json!({}));
     assert_eq!(
         refused["error"]["data"]["kind"], "invalid_params",
@@ -105,7 +107,7 @@ pub(super) fn ending_a_delayed_stream_counts_down_and_constant_quality_is_refuse
     delayed.stream_delay = Some(1);
     host.send(Command::SetStreamProfile(delayed));
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
-    assert!(matches!(stream(&rx), StreamUpdate::Started { .. }));
+    started(&rx);
     c.event("stream.state", |d| d["state"] == "live");
     let stop = c.call("stream.stop", serde_json::json!({}));
     assert!(stop["result"].is_object(), "{stop}");
@@ -149,10 +151,10 @@ fn state_while_ticking(
 
 /// The scene target (decision 8): Cut to safe puts the safe scene on air, the stream
 /// joins it once the compositor drew it and runs `undelayed`; Back to program is then
-/// a conflict and Restore delay rebuilds the delay. Without a safe scene the still is
+/// a conflict and Restore delay needs a keyframe on request. Without a safe scene the still is
 /// used and the state says why.
 #[test]
-pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_rebuilds() {
+pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_needs_a_keyframe() {
     let Some(gpu) = gpu() else { return };
     let keys = Arc::new(MemoryKeyStore::new());
     keys.write(ACCOUNT, &rbs_transport::Secret::new("live_abc"))
@@ -175,7 +177,7 @@ pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_rebuilds
     delayed.stream_delay = Some(1);
     host.send(Command::SetStreamProfile(delayed.clone()));
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
-    assert!(matches!(stream(&rx), StreamUpdate::Started { .. }));
+    started(&rx);
     c.event("stream.state", |d| d["state"] == "live");
     let still = c.call("stream.safe_cut", serde_json::json!({}));
     assert!(still.to_string().contains("keyframe"), "{still}");
@@ -187,7 +189,7 @@ pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_rebuilds
     delayed.safe_scene = Some(u32::try_from(safe).unwrap());
     host.send(Command::SetStreamProfile(delayed));
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
-    assert!(matches!(stream(&rx), StreamUpdate::Started { .. }));
+    started(&rx);
     c.event("stream.state", |d| d["state"] == "live");
     let cut = c.call("stream.safe_cut", serde_json::json!({}));
     assert!(cut["result"].is_object(), "{cut}");
@@ -202,10 +204,28 @@ pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_rebuilds
     let again = c.call("stream.safe_cut", serde_json::json!({}));
     assert_eq!(again["error"]["data"]["kind"], "conflict", "{again}");
 
+    // The rebuild starts at a keyframe made on request, which the test encoder cannot
+    // make: Restore delay says so and the stream stays undelayed (the rebuild itself
+    // is covered in rbs-record's tests/all/stream_delay.rs).
     let restore = c.call("stream.restore_delay", serde_json::json!({}));
-    assert!(restore["result"].is_object(), "{restore}");
-    state_while_ticking(&mut c, &clock, |d| d["delay_state"] == "rebuilding");
-    let twice = c.call("stream.restore_delay", serde_json::json!({}));
-    assert_eq!(twice["error"]["data"]["kind"], "conflict", "{twice}");
+    assert_eq!(restore["error"]["data"]["kind"], "conflict", "{restore}");
+    assert!(restore.to_string().contains("keyframe"), "{restore}");
+    let status = c.call("stream.status", serde_json::json!({}));
+    assert_eq!(
+        status["result"]["data"]["delay_state"], "undelayed",
+        "{status}"
+    );
     drop(api);
+}
+
+/// Waits for the next stream start, past the end and link updates of a stream
+/// stopped before it.
+fn started(rx: &Receiver<Update>) {
+    loop {
+        match stream(rx) {
+            StreamUpdate::Started { .. } => return,
+            StreamUpdate::Ended { .. } | StreamUpdate::Link(_) => {}
+            other => panic!("expected a start, got {other:?}"),
+        }
+    }
 }
