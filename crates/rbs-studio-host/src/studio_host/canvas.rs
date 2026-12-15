@@ -498,6 +498,7 @@ impl Host {
         self.restart_interacts();
         self.restart_studio_grab();
         self.restart_screenshot();
+        self.restart_scene_grabs();
         // The camera keeps sending across a canvas change; when it cannot, the next
         // round says so.
         if let Some(settings) = self.vcam.camera.take()

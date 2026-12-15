@@ -17,6 +17,19 @@ impl StudioUi {
             &self.scene_pictures,
         )
     }
+
+    /// A scene's shrunk picture is ready (ADR-0251): kept, and the rows show it. A
+    /// picture of a scene removed meanwhile is dropped.
+    pub(crate) fn scene_picture_ready(&mut self, scene: u32, picture: slint::Image) {
+        let Some(list) = self.scene_list.take() else {
+            return;
+        };
+        if list.scenes.iter().any(|s| s.id.get() == scene) {
+            self.scene_pictures.put(scene, picture);
+            set_rows(&self.scenes, self.scene_rows(&list));
+        }
+        self.scene_list = Some(list);
+    }
 }
 
 /// The rows the Scenes panel lists: every active scene, the inactive ones when they

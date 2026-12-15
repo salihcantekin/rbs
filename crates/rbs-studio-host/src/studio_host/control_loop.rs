@@ -246,6 +246,9 @@ pub(super) fn round(
     if let Some(left) = host.drive_screenshot(notify) {
         arm(&mut wait, &mut armed, left);
     }
+    if let Some(left) = host.drive_scene_grabs(host.clock.now(), notify) {
+        arm(&mut wait, &mut armed, left);
+    }
     if host.texts.fonts_wanted {
         host.list_text_fonts(notify);
         if host.texts.fonts_wanted {

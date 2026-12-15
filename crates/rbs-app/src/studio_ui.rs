@@ -4862,6 +4862,7 @@ impl StudioUi {
             | Update::ReplaySetup(_)
             | Update::SwapAfterTransition(_) => out.shell.push(u),
             Update::Stats(stats) => self.show_stats(stats),
+            Update::ScenePicture { scene, frame } => scene_pictures::arrived(scene.get(), frame),
             Update::Problems(problems) => self.problems.list = problems,
         }
         out

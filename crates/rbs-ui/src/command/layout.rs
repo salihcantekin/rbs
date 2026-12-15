@@ -210,6 +210,10 @@ pub const NOT_IN_MENU: &[&str] = &[
     // The Preview panel's own menu (view guides over the picture, ADR-0226).
     "ui.preview.guide",
     "ui.preview.zoom",
+    // The Scenes panel's own menus only (owner, 2026-12-15; ADR-0251 decision 1).
+    "ui.scenes.view",
+    "ui.scenes.tile_size",
+    "ui.scenes.double_click_air",
     "ui.layout.rail_size",
     // The panel commands name a panel (`id`): they run from the panel menu and the
     // control API, not from a menu bar menu.

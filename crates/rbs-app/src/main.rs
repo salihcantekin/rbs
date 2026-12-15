@@ -2279,12 +2279,16 @@ impl Ctx {
         let main_wanted = picture_main.is_some() || scene_main.is_some();
         let wanted = (shown && main_wanted, shown && vertical_wanted);
 
+        // The Scenes grid's pictures (ADR-0251): while a shown Scenes panel is a Grid.
+        let scenes =
+            (shown && in_main("rbs.scenes").is_some()) || (!app.hidden && float_has("rbs.scenes"));
+        let grid = scenes && app.session.workspace().scenes_view() == rbs_ui::ScenesView::Grid;
         // The meter layer (ADR-0035) serves the Mixer in the main window only.
         let mixer_main = in_main("rbs.mixer").is_some() && shown;
         meter_bridge::set_wanted(&app.main, meter_bridge::Which::Mixer, mixer_main);
         // The meter timers: the Mixer's, and the gate bar's on its layer.
         meters_ui::sync(self, app, mixer_shown);
-        pictures_ui::send(app, wanted.0, wanted.1);
+        pictures_ui::send(app, wanted.0, wanted.1, grid);
 
         #[cfg(any(target_os = "macos", windows))]
         {

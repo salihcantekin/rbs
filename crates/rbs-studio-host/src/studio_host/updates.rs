@@ -346,6 +346,14 @@ pub enum Update {
     ReplaySaved(Result<std::path::PathBuf, String>),
     /// A screenshot's file, or why it could not be taken (protocol 1.120).
     ScreenshotSaved(Result<std::path::PathBuf, String>),
+    /// A scene's picture for the Scenes grid (ADR-0251 decision 6): the raw program
+    /// frame (RGBA, canvas size), moved to the window, which shrinks and keeps it.
+    ScenePicture {
+        /// The scene it shows.
+        scene: SceneId,
+        /// The frame, shared so the update stays cheap to clone.
+        frame: Arc<rbs_core::media::VideoFrame>,
+    },
     /// The running recordings' manual marker counts (main, vertical; `None` while
     /// that canvas does not record), after a marker was added or removed through the
     /// window or the control API. `placed` is the marker just added (ADR-0089
