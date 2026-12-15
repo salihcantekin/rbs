@@ -1030,6 +1030,9 @@ impl Host {
         };
         self.studio
             .set_scene_origins(scene_origins(self.program.held.as_ref()));
+        // Echo cancellation runs only while a guest return plays here (ADR-0207).
+        let resting = self.studio_resting_types();
+        self.studio.set_resting_filter_types(resting);
         let running = run.as_ref().unwrap_or(&self.collection);
         let program = running
             .canvas(self.canvas)
@@ -1057,9 +1060,6 @@ impl Host {
                 .map(|s| s.id)
                 .collect(),
         );
-        // Echo cancellation runs only while a guest return plays here (ADR-0207).
-        let resting = self.studio_resting_types();
-        self.studio.set_resting_filter_types(resting);
         let same = same_picture(self.program.ran_program, program);
         let updated = if same {
             self.studio
