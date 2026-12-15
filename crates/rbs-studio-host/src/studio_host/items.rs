@@ -856,9 +856,12 @@ impl Host {
                 }
             }
         }
-        reshaped
-            .into_iter()
-            .fold(false, |any, id| self.refit_reshaped(id) || any)
+        // Every camera is re-fitted: no short circuit.
+        let mut changed = false;
+        for id in reshaped {
+            changed |= self.refit_reshaped(id);
+        }
+        changed
     }
 
     /// Re-fits every item of camera `id` to its new picture shape, in its own box
