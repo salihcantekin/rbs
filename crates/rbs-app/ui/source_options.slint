@@ -68,6 +68,13 @@ export component SourceOptions inherits Rectangle {
     property <bool> timed: data.picture && Experience.advanced;
     property <bool> recording: data.picture && Experience.advanced;
     property <bool> glide: data.picture && data.places > 1 && Experience.expert;
+    // Appear and Disappear (ADR-0252): one motion changed, the other kept.
+    function set-appear(kind: int, ms: int, dir: int, ease: int) {
+        Sources.set-item-show-style(data.item-id, kind, ms, dir, ease, data.show-out-kind, data.show-out-ms, data.show-out-dir, data.show-out-ease);
+    }
+    function set-disappear(kind: int, ms: int, dir: int, ease: int) {
+        Sources.set-item-show-style(data.item-id, data.show-in-kind, data.show-in-ms, data.show-in-dir, data.show-in-ease, kind, ms, dir, ease);
+    }
     // What is on, in a few words, for the closed line.
     property <string> s-scene: data.global ? @tr("Every scene") : "";
     property <string> s-record: root.recording && data.record-separately ? @tr("Separate file") : "";
@@ -184,7 +191,7 @@ export component SourceOptions inherits Rectangle {
                 if root.timed: OptionRow {
                     label: @tr("Timed show");
                     summary: data.cue-remaining-ms > 0 ? @tr("{} left on Program", Sources.cue-left-text(data.cue-remaining-ms)) : @tr("Shows for a set time, then hides");
-                    hint: @tr("Hide with the hourglass in Sources if you need to, or press Show now here. It appears for the duration and hides again without Undo. Leave Show duration at 0 and use the eye in Sources for a lasting show.");
+                    hint: @tr("Hide with the hourglass in Sources if you need to, or press Show now here. It appears for the duration and hides again without Undo. Leave Show duration at 0 and use the eye in Sources for a lasting show. Appear and Disappear also play when the eye is turned on or off; pressing Show again while it shows makes it disappear now.");
                 }
                 if root.timed: Field {
                     label: @tr("Show for");
@@ -212,6 +219,91 @@ export component SourceOptions inherits Rectangle {
                             enabled: data.show-for-ms > 0;
                             clicked => { Sources.set-item-show-for(data.item-id, 0); }
                         }
+                    }
+                }
+                // Appear and Disappear (ADR-0252): how Show and the eye bring the item in and out.
+                if root.timed: Field {
+                    label: @tr("Appear");
+                    HorizontalLayout {
+                        spacing: Tokens.size-field-gap;
+                        Select {
+                            horizontal-stretch: 1;
+                            label: @tr("How {} appears", data.name);
+                            options: Studio.show-motion-options;
+                            index: data.show-in-kind;
+                            selected(i) => { root.set-appear(i, data.show-in-ms, data.show-in-dir, data.show-in-ease); }
+                        }
+                        NumberField {
+                            horizontal-stretch: 1;
+                            minimum: Sources.limit-min("duration-ms");
+                            maximum: Sources.limit-max("duration-ms");
+                            live: false;
+                            enabled: data.show-in-kind > 0;
+                            label: @tr("Appear duration of {} in milliseconds", data.name);
+                            unit: @tr("ms");
+                            value: data.show-in-ms;
+                            edited(v) => { root.set-appear(data.show-in-kind, round(v), data.show-in-dir, data.show-in-ease); }
+                        }
+                    }
+                }
+                if root.timed && data.show-in-kind == Studio.show-motion-slide: Field {
+                    label: @tr("Moves towards");
+                    SegmentedControl {
+                        label: @tr("Direction {} moves in", data.name);
+                        options: Studio.swipe-direction-options;
+                        index: data.show-in-dir;
+                        selected(i) => { root.set-appear(data.show-in-kind, data.show-in-ms, i, data.show-in-ease); }
+                    }
+                }
+                if root.timed && Experience.expert && data.show-in-kind > 0: Field {
+                    label: @tr("Appear easing");
+                    SegmentedControl {
+                        label: @tr("Appear easing of {}", data.name);
+                        options: Studio.easing-options;
+                        index: data.show-in-ease;
+                        selected(i) => { root.set-appear(data.show-in-kind, data.show-in-ms, data.show-in-dir, i); }
+                    }
+                }
+                if root.timed: Field {
+                    label: @tr("Disappear");
+                    HorizontalLayout {
+                        spacing: Tokens.size-field-gap;
+                        Select {
+                            horizontal-stretch: 1;
+                            label: @tr("How {} disappears", data.name);
+                            options: Studio.show-motion-options;
+                            index: data.show-out-kind;
+                            selected(i) => { root.set-disappear(i, data.show-out-ms, data.show-out-dir, data.show-out-ease); }
+                        }
+                        NumberField {
+                            horizontal-stretch: 1;
+                            minimum: Sources.limit-min("duration-ms");
+                            maximum: Sources.limit-max("duration-ms");
+                            live: false;
+                            enabled: data.show-out-kind > 0;
+                            label: @tr("Disappear duration of {} in milliseconds", data.name);
+                            unit: @tr("ms");
+                            value: data.show-out-ms;
+                            edited(v) => { root.set-disappear(data.show-out-kind, round(v), data.show-out-dir, data.show-out-ease); }
+                        }
+                    }
+                }
+                if root.timed && data.show-out-kind == Studio.show-motion-slide: Field {
+                    label: @tr("Leaves towards");
+                    SegmentedControl {
+                        label: @tr("Direction {} leaves in", data.name);
+                        options: Studio.swipe-direction-options;
+                        index: data.show-out-dir;
+                        selected(i) => { root.set-disappear(data.show-out-kind, data.show-out-ms, i, data.show-out-ease); }
+                    }
+                }
+                if root.timed && Experience.expert && data.show-out-kind > 0: Field {
+                    label: @tr("Disappear easing");
+                    SegmentedControl {
+                        label: @tr("Disappear easing of {}", data.name);
+                        options: Studio.easing-options;
+                        index: data.show-out-ease;
+                        selected(i) => { root.set-disappear(data.show-out-kind, data.show-out-ms, data.show-out-dir, i); }
                     }
                 }
                 // Custom glide (ADR-0100): only for a picture source with more than one place.

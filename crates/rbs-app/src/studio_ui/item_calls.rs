@@ -257,6 +257,17 @@ impl StudioUi {
         }));
     }
 
+    /// Stored Appear and Disappear of an item (ADR-0252) from the Timed show rows'
+    /// indexes; both Cut clears the style.
+    pub fn set_item_show_style(&mut self, item: i32, enter: [i32; 4], exit: [i32; 4]) {
+        self.call(C::ItemSetShowStyle(rq::SetItemShowStyle {
+            item: item as u32,
+            show_style: super::source_rows::show_style::style_of(enter, exit)
+                .as_ref()
+                .map(rbs_app::studio_host::show_style_for_api),
+        }));
+    }
+
     /// Live timed show for a hidden item (ADR-0105).
     pub fn show_item(&mut self, item: i32) {
         self.call(C::ItemShow(rq::ShowItem { item: item as u32 }));

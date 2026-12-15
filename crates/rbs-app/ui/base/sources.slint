@@ -350,6 +350,9 @@ export global Sources {
     // Timed show (ADR-0105): `show_for_ms` 0 clears; `show-item` is live.
     callback set-item-show-for(int /* item */, int /* show_for_ms */);
     callback show-item(int /* item */);
+    // Appear and Disappear (ADR-0252): kind index in `Studio.show-motion-options`, ms,
+    // direction index in `swipe-direction-options`, easing index; both kinds Cut clears.
+    callback set-item-show-style(int /* item */, int /* in kind */, int /* in ms */, int /* in direction */, int /* in easing */, int /* out kind */, int /* out ms */, int /* out direction */, int /* out easing */);
     // 0 flip horizontally, 1 flip vertically, 2 turn 90 clockwise, 3 turn 90 counter-clockwise,
     // 4 reserved (was 180°; use two 90° turns), 5 fit, 6 fill, 7 stretch, 8 centre, 9 reset (ADR-0084).
     callback transform-source(int /* id */, int /* op */);

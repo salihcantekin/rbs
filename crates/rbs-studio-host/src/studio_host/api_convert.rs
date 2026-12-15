@@ -518,7 +518,7 @@ pub(super) fn api_transition_kind(k: rbs_scene::TransitionKind) -> api::Transiti
 }
 
 /// An item's show style as the API shows it (protocol 1.151, ADR-0252).
-pub(super) fn api_show_style(s: &rbs_scene::ShowStyle) -> api::ShowStyle {
+pub fn api_show_style(s: &rbs_scene::ShowStyle) -> api::ShowStyle {
     let motion = |m: &rbs_scene::ShowMotion| api::ShowMotion {
         kind: m.kind.clone(),
         duration_ms: m.duration_ms,

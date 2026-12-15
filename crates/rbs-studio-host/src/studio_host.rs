@@ -131,8 +131,8 @@ use api_answers::*;
 use api_convert::*;
 /// The API forms of a style and a scroll, for the window's calls (ADR-0164).
 pub use api_convert::{
-    api_kind as kind_for_api, api_scroll as scroll_for_api, api_style as style_for_api,
-    app_kind as kind_from_api,
+    api_kind as kind_for_api, api_scroll as scroll_for_api, api_show_style as show_style_for_api,
+    api_style as style_for_api, app_kind as kind_from_api,
 };
 pub use command::*;
 pub use command_path::{CommandPath, WindowReason};

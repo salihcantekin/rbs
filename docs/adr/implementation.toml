@@ -484,4 +484,4 @@
 # Both sides of a virtual cable pair on Windows
 "0248" = "done"
 # Timed show and the eye with enter and exit motion
-"0252" = "partial: format 37, item.set_show_style, cue phases, studio motions and eye hook (rbs-record); not yet the Properties rows, take_list delay rule, Leaving label"
+"0252" = "partial: format 37, item.set_show_style, cue phases, studio motions, eye hook, Properties Appear/Disappear rows; not yet the take_list delay rule, the Leaving label, hot-path numbers"
