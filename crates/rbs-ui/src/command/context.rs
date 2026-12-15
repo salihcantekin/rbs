@@ -169,7 +169,16 @@ pub const CONTEXT_LAYOUT: &[(Context, &[&str])] = &[
             "scene.remove",
         ],
     ),
-    (Context::Scenes, &["scene.add"]),
+    (
+        Context::Scenes,
+        &[
+            "scene.add",
+            "|",
+            "ui.scenes.view",
+            "ui.scenes.tile_size",
+            "ui.scenes.double_click_air",
+        ],
+    ),
     // The filter types that fit the source, as items of the menu itself.
     (Context::AddFilter, &["*filter.add"]),
     // The source types (and "Existing source" when other scenes have sources), as
@@ -417,6 +426,15 @@ fn collect_context_ids(
     if context == Context::Panel && target.iter().any(|(k, v)| k == "id" && v == "rbs.mixer") {
         ids.push("ui.mixer.orientation");
         ids.push("|");
+    }
+    // The Scenes panel's "..." holds its view options too (ADR-0251 decision 1).
+    if context == Context::Panel && target.iter().any(|(k, v)| k == "id" && v == "rbs.scenes") {
+        ids.extend_from_slice(&[
+            "ui.scenes.view",
+            "ui.scenes.tile_size",
+            "ui.scenes.double_click_air",
+            "|",
+        ]);
     }
     if matches!(context, Context::Panel | Context::Preview)
         && target.iter().any(|(k, v)| k == "id" && v == VERTICAL_PANEL)

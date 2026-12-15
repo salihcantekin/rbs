@@ -51,4 +51,6 @@ pub use layout::{Axis, Edge, Node, Rect};
 pub use live::{LiveState, LiveStatus};
 pub use panel::{PanelId, UpdateRate};
 pub use session::{LayoutCommand, LayoutSession, Origin, Toast};
-pub use workspace::{MixerOrientation, Window, WindowContent, Workspace, WorkspaceError};
+pub use workspace::{
+    MixerOrientation, ScenesView, Window, WindowContent, Workspace, WorkspaceError,
+};
