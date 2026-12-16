@@ -175,13 +175,24 @@ fn maximize_names_its_panel_and_the_default_toolbar_has_no_add_source_or_studio_
     assert!(!items.contains(&ToolbarItem::Command("canvas.studio_mode.toggle".into())));
 }
 
+/// The area toggles follow the Workspace picker on the left, where the row has room,
+/// and Settings is not a toolbar item: the frame draws its button before the window
+/// buttons (owner, 2026-12-16).
 #[test]
-fn settings_is_last_on_the_default_toolbar_as_an_icon() {
+fn area_toggles_follow_the_workspace_and_settings_is_the_frames_button() {
     let t = default_toolbar();
+    let cmd = |s: &str| ToolbarItem::Command(s.into());
     assert_eq!(
-        t.items.last(),
-        Some(&ToolbarItem::Command("ui.settings.open".into()))
+        t.items[..4],
+        [
+            cmd("ui.workspace.select"),
+            cmd("ui.area.toggle?area=left"),
+            cmd("ui.area.toggle?area=bottom"),
+            cmd("ui.area.toggle?area=right"),
+        ]
     );
+    assert_eq!(t.items.last(), Some(&ToolbarItem::Space));
+    assert!(!t.items.contains(&cmd("ui.settings.open")));
     let id = CommandId::parse("ui.settings.open").unwrap();
     let e = id.resolve().unwrap().unwrap();
     assert_eq!(icon(&id, e), Some("gear"));

@@ -17,6 +17,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 | --- | --- | --- | --- |
 | Every window fits its screen | Mac | Open Settings from the menu; scroll to the last card | `44251c5f` |
 | Voice check | Mac (SC-PC done) | Settings › Audio › Voice check on the global microphone; Apply | ADR-0236 |
+| Toolbar room | Mac, SC-PC | Area toggles after Workspace; gear last before minimize, Settings › General › Toolbar hides it; Record then hover Stop for its tooltip; Ctrl+, on SC-PC opens Settings | toolbar room PR (owner, 2026-12-16) |
 | Problem warnings | Mac, SC-PC | Record with a source that fails; the Program panel names it | ADR-0237 |
 | Stinger sample | Mac, SC-PC | Add sample scenes › Starter show; switch scenes | ADR-0238 |
 | Scenes grid pictures | Mac, SC-PC | Scenes panel › … › Scenes view › Grid; switch scenes: each tile gets its picture; move a box: the tile follows about half a second later; minimise RBS and switch from a hotkey: no picture, no source opens | ADR-0251 |

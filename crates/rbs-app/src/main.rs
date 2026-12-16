@@ -68,6 +68,7 @@ mod section_keys;
 mod sections_sync;
 mod settings_find;
 use settings_find::settings_search;
+mod settings_sections;
 mod shared_levels;
 mod shortcuts_page;
 mod single;
@@ -189,6 +190,7 @@ fn same_tabs(a: &ModelRc<TabData>, b: &ModelRc<TabData>) -> bool {
 }
 
 use picture_area::below_strip;
+use settings_sections::SETTINGS_SECTIONS;
 use studio_ui::set_rows;
 
 /// One floating OS window. `panels` are the panels it showed at the last sync,
@@ -2551,6 +2553,7 @@ impl Ctx {
         let exclude = app.bg.exclude_own_window;
         let warn_silent = app.bg.warn_silent;
         let show_problems = app.bg.show_problems;
+        let settings_button = app.bg.settings_button;
         let push = |g: Studio<'_>| {
             g.set_platform(platform);
             g.set_on_close(on_close);
@@ -2559,6 +2562,7 @@ impl Ctx {
             g.set_exclude_own_window(exclude);
             g.set_warn_silent(warn_silent);
             g.set_show_problems(show_problems);
+            g.set_show_settings_button(settings_button);
             g.set_way_back(Self::way_back());
         };
         push(app.main.global::<Studio>());
@@ -3270,60 +3274,6 @@ fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
 /// The AI tools section of Settings (ADR-0134) is shown: its server side is in.
 pub(crate) const AI_TOOLS_READY: bool = true;
 
-/// Every folding Settings card (ADR-0078), for "Collapse all"; a test checks it with `ui/*.slint`.
-const SETTINGS_SECTIONS: [&str; 50] = [
-    "settings.add-ons.list",
-    "settings.advanced.logging",
-    "settings.advanced.ndi",
-    "settings.advanced.second-copy",
-    "settings.advanced.report",
-    "settings.ai-tools.access",
-    "settings.ai-tools.actions",
-    "settings.ai-tools.connect",
-    "settings.ai-tools.status",
-    "settings.appearance.theme-in-use",
-    "settings.audio.monitor",
-    "settings.audio.silence",
-    "settings.audio.loudness",
-    "settings.audio.voice-check",
-    "settings.audio.device-send",
-    "settings.appearance.themes",
-    "settings.general.capture",
-    "settings.general.experience",
-    "settings.general.closing",
-    "settings.general.glide",
-    "settings.general.import",
-    "settings.general.problems",
-    "settings.general.studio",
-    "settings.permissions.devices",
-    "settings.permissions.holder",
-    "settings.recording.files",
-    "settings.recording.separate",
-    "settings.recording.cursor",
-    "settings.recording.markers",
-    "settings.recording.encoding",
-    "settings.recording.replay",
-    "settings.remote.access-tokens",
-    "settings.guests.add",
-    "settings.guests.host-sound",
-    "settings.guests.pairing",
-    "settings.guests.share",
-    "settings.remote.other-computers",
-    "settings.remote.this-computer",
-    "settings.sources.add-global",
-    "settings.sources.global-sources",
-    "settings.stream.connection",
-    "settings.stream.delay",
-    "settings.stream.destinations",
-    "settings.stream.encoding",
-    "settings.stream.while-live",
-    "settings.vcam.camera",
-    "settings.vcam.picture",
-    "settings.vcam.removal",
-    "settings.vcam.sending",
-    "settings.video.canvas",
-];
-
 /// Connects one window's `Sections` global to the workspace's closed sections.
 fn install_sections(g: &Sections<'_>, ctx: &Ctx) {
     // Pure: Slint asks again when `rev` changes; while the app is busy the section is open.
@@ -3912,34 +3862,6 @@ fn primary_button_up() -> bool {
     rbs_app::shell::current()
         .primary_button_up()
         .unwrap_or(false)
-}
-
-#[cfg(test)]
-mod section_tests {
-    use super::SETTINGS_SECTIONS;
-
-    /// "Collapse all" works from a Rust list: it names every Settings card (ADR-0078).
-    #[test]
-    fn settings_sections_list_matches_the_cards_in_the_ui_files() {
-        let mut found = Vec::new();
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
-        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("ui dir: {e}")) {
-            let path = entry.unwrap_or_else(|e| panic!("ui entry: {e}")).path();
-            if path.extension().is_none_or(|e| e != "slint") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
-            for line in text.lines() {
-                if let Some(id) = line.trim().strip_prefix("id: \"settings.") {
-                    found.push(format!("settings.{}", id.trim_end_matches("\";")));
-                }
-            }
-        }
-        found.sort();
-        let mut listed: Vec<String> = SETTINGS_SECTIONS.iter().map(|s| (*s).to_owned()).collect();
-        listed.sort();
-        assert_eq!(found, listed);
-    }
 }
 
 #[cfg(test)]

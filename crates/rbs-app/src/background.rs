@@ -137,6 +137,10 @@ pub struct AppSettings {
     /// (ADR-0237 decision 9). On when the key is absent.
     #[serde(default = "yes")]
     pub show_problems: bool,
+    /// The toolbar row shows the Settings button before the window buttons (owner,
+    /// 2026-12-16). On when the key is absent.
+    #[serde(default = "yes")]
+    pub settings_button: bool,
     /// Which section levels are drawn (ADR-0113 decision 2). Absent in files from
     /// older builds: [`AppSettings::settle`] fills it at the first start of this build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -237,6 +241,7 @@ impl Default for AppSettings {
             exclude_own_window: false,
             warn_silent: true,
             show_problems: true,
+            settings_button: true,
             experience: None,
             first_run_done: None,
             pause_release_s: None,
@@ -572,6 +577,8 @@ mod tests {
         assert!(!load(&d).0.show_tbar);
         // Nor the silent output warning: it stays on.
         assert!(load(&d).0.warn_silent);
+        // Nor the Settings button: it shows (owner, 2026-12-16).
+        assert!(load(&d).0.settings_button);
         let quiet = AppSettings {
             warn_silent: false,
             ..AppSettings::default()

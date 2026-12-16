@@ -1974,6 +1974,15 @@ component ToolbarCell inherits HorizontalLayout {
     // (ADR-0124, owner approval 2026-11-16).
     property <bool> holdable: item.id == "stream.toggle" && item.live && Outputs.st-holdable;
     property <bool> split: vertical-menu || pausable || holdable;
+    // A running Go live or Record says only End or Stop, as wide as Go live and Record,
+    // so the row does not grow; the full words are its accessible name and tooltip
+    // (owner, 2026-12-16).
+    property <bool> short-run: item.live && (item.id == "stream.toggle" || item.id == "record.toggle");
+    property <string> shown-title: !short-run ? item.title : item.id == "stream.toggle" ? @tr("End") : @tr("Stop");
+    property <string> tip: !short-run ? ""
+        : item.id == "stream.toggle" ? @tr("End the stream")
+        : Shell.audio-only ? @tr("Stop the audio recording")
+        : @tr("Stop the recording");
     // A position that opts in keeps the halo's clear zone round its button (ADR-0122
     // decision 8): the cell pads its sides so that, with the row's `space.2`, nothing
     // lies within `Theme.halo-clear + size.focus-ring` of the button. The zone belongs to
@@ -1985,7 +1994,9 @@ component ToolbarCell inherits HorizontalLayout {
     padding-right: halo-pad;
     horizontal-stretch: item.kind == 3 ? 1 : 0;
     if (item.kind == 0 || item.kind == 4) && item.icon-only: Button {
-        // Round, like every icon-only button (ADR-0118).
+        // Round, like every icon-only button (ADR-0118), and dense, so a group of
+        // area toggles takes little room (owner, 2026-12-16).
+        dense: true;
         width: self.height;
         accessible-name: item.title;
         lead: Icons.named(item.icon);
@@ -1998,7 +2009,9 @@ component ToolbarCell inherits HorizontalLayout {
         clicked => { if item.id == "source.add" { root.open-add-source(self.absolute-position.x); } else { Menus.run(item.id); } }
     }
     if (item.kind == 0 || item.kind == 4) && !item.icon-only && !split: Button {
-        text: item.title;
+        text: shown-title;
+        accessible-name: item.title;
+        tooltip: tip;
         lead: Icons.named(item.icon);
         // Record's dot, and the stop square of a running output, in the live colour.
         lead-ink: (record || item.live) && self.enabled ? Theme.state-live : self.ink;
@@ -2010,8 +2023,9 @@ component ToolbarCell inherits HorizontalLayout {
         clicked => { if item.id == "source.add" { root.open-add-source(self.absolute-position.x); } else { Menus.run(item.id); } }
     }
     if (item.kind == 0 || item.kind == 4) && !item.icon-only && split: SplitButton {
-        text: pausable ? @tr("Stop") : item.title;
+        text: shown-title;
         accessible-name: item.title;
+        tooltip: tip;
         menu: vertical-menu;
         action-icon: holdable ? (Outputs.st-held ? IconName.play : IconName.hold)
             : !pausable ? IconName.none : Outputs.rec-paused ? IconName.play : IconName.pause;
@@ -2287,7 +2301,7 @@ component FrameBar inherits Rectangle {
             if Shell.live-state != 0 || Shell.live-camera: LiveIndicator { horizontal-stretch: 0; }
             // Settings, last before the window buttons, unless the user turned it off
             // (owner, 2026-12-16).
-            if Shell.settings-button: Button {
+            if Studio.show-settings-button: Button {
                 width: self.height;
                 kind: "ghost";
                 lead: IconName.gear;

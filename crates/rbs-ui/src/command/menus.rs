@@ -273,17 +273,17 @@ pub fn menus(state: &dyn CommandState) -> Vec<(Menu, Vec<MenuItem>)> {
 }
 
 /// The default toolbar (Edit's, and that of user workspaces without one). Only
-/// commands the registry has; items join as their commands do.
+/// commands the registry has; items join as their commands do. The area toggles sit
+/// on the left, after the Workspace picker, where the row has room; Settings is the
+/// frame's own button before the window buttons (owner, 2026-12-16).
 pub fn default_toolbar() -> Toolbar {
     let items = [
         "ui.workspace.select",
-        "~",
         "ui.area.toggle?area=left",
         "ui.area.toggle?area=bottom",
         "ui.area.toggle?area=right",
         "canvas.vertical_preview.toggle",
-        "|",
-        "ui.settings.open",
+        "~",
     ];
     Toolbar {
         style: ToolbarStyle::IconsText,

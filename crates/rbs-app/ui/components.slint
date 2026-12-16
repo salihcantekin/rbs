@@ -770,6 +770,9 @@ export component SplitButton inherits Rectangle {
     // The command part's accessible name, when its text is a short form of it (Stop
     // for Stop recording).
     in property <string> accessible-name: text;
+    // The command part's tooltip, such as "End the stream" beside a short "End"; none
+    // while empty.
+    in property <string> tooltip;
     // An optional second command between the command and the ▾ part, drawn as its
     // icon alone (ADR-0124: Pause or Resume beside Stop): its icon, and its accessible
     // name and tooltip. No part while `action-icon` is none.
@@ -968,6 +971,15 @@ export component SplitButton inherits Rectangle {
             main-touch := TouchArea {
                 enabled: root.enabled;
                 clicked => { main-focus.focus-pointer(); root.clicked(); }
+            }
+            property <bool> tip-wanted: main-touch.has-hover || main-focus.keyed;
+            changed tip-wanted => {
+                if root.tooltip == "" { return; }
+                if self.tip-wanted {
+                    root.tip-owner = Overlays.tip-enter(root.tooltip, self.absolute-position.x, self.absolute-position.y, self.width, self.height, main-focus.keyed && !main-touch.has-hover);
+                } else {
+                    Overlays.tip-leave(root.tip-owner);
+                }
             }
         }
         Rectangle {

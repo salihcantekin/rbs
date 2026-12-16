@@ -82,6 +82,19 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
             }
         }
     });
+    // Settings › General › Toolbar: the Settings button (owner, 2026-12-16).
+    on!(on_set_show_settings_button, |app, on: bool| {
+        if app.bg.settings_button != on {
+            app.bg.settings_button = on;
+            app.main.globals().set_show_settings_button(on);
+            if let Some(w) = &app.settings {
+                w.globals().set_show_settings_button(on);
+            }
+            if let Err(e) = background::save(&app.config, &app.bg) {
+                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+            }
+        }
+    });
     on!(on_set_rc_enabled, |app, on: bool| {
         app.studio.set_remote_enabled(on);
     });

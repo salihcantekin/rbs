@@ -663,6 +663,11 @@ pub const MAC_DEFAULT_SHORTCUTS: &[(&str, &str)] = &[
     ("ui.window.full_screen", "Ctrl+Meta+F"),
 ];
 
+/// Defaults on Windows and Linux only, in app scope: Ctrl+, opens Settings there (owner,
+/// 2026-12-16). macOS keeps Cmd+, for the system's own Settings item, so it is reserved
+/// there.
+pub const OTHER_DEFAULT_SHORTCUTS: &[(&str, &str)] = &[("ui.settings.open", "Ctrl+Comma")];
+
 /// Every default binding with its scope on this platform ([`defaults_on`]).
 pub fn defaults() -> Vec<(String, Chord, Scope)> {
     defaults_on(Platform::current())
@@ -670,7 +675,7 @@ pub fn defaults() -> Vec<(String, Chord, Scope)> {
 
 /// Every default binding with its scope on `platform`, in a stable order: registry
 /// entries first (app scope), then [`DEFAULT_SHORTCUTS`], then on macOS
-/// [`MAC_DEFAULT_SHORTCUTS`]. Ids whose entry is not in the registry are left out, so
+/// [`MAC_DEFAULT_SHORTCUTS`] (elsewhere [`OTHER_DEFAULT_SHORTCUTS`]). Ids whose entry is not in the registry are left out, so
 /// a default never names a command this build does not have. On a platform without
 /// global shortcuts a global default works in app scope ([`Keymap::resolve`]).
 pub fn defaults_on(platform: Platform) -> Vec<(String, Chord, Scope)> {
@@ -695,6 +700,14 @@ pub fn defaults_on(platform: Platform) -> Vec<(String, Chord, Scope)> {
     }
     if platform == Platform::MacOs {
         for (id, text) in MAC_DEFAULT_SHORTCUTS {
+            if entry(id).is_some()
+                && let Ok(c) = Chord::parse(text)
+            {
+                out.push(((*id).to_owned(), c, Scope::App));
+            }
+        }
+    } else {
+        for (id, text) in OTHER_DEFAULT_SHORTCUTS {
             if entry(id).is_some()
                 && let Ok(c) = Chord::parse(text)
             {
@@ -1323,6 +1336,20 @@ mod tests {
             CommandId::parse(id).unwrap();
             Chord::parse(text).unwrap();
         }
+    }
+
+    /// Ctrl+, opens Settings on Windows and Linux; macOS keeps Cmd+, for itself
+    /// (owner, 2026-12-16).
+    #[test]
+    fn settings_has_ctrl_comma_except_on_macos() {
+        let has = |p| {
+            defaults_on(p)
+                .iter()
+                .any(|(id, ch, _)| id == "ui.settings.open" && *ch == c("Ctrl+Comma"))
+        };
+        assert!(has(Platform::Windows));
+        assert!(has(Platform::Linux));
+        assert!(!has(Platform::MacOs));
     }
 
     #[test]
