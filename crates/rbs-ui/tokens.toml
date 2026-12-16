@@ -188,6 +188,8 @@ format = 4
 "size.icon.stroke" = 1.25
 "size.menu.sm" = 220
 "size.menu.md" = 300
+# The widest the toolbar's workspace name gets; a longer one is cut short (owner, 2026-12-16).
+"size.toolbar.workspace-max" = 120
 # A setting row narrower than this puts its control under its name (ADR-0114).
 "size.row.stack-below" = 280
 # Properties: the narrowest and widest one column of its fields gets. The panel shows two

@@ -79,6 +79,7 @@ use Level::{Advanced, Expert, Simple};
 
 const GENERAL_EXPERIENCE: &[Place] = &[at("general", "settings.general.experience")];
 const GENERAL_CLOSING: &[Place] = &[at("general", "settings.general.closing")];
+const GENERAL_TOOLBAR: &[Place] = &[at("general", "settings.general.toolbar")];
 const GENERAL_CAPTURE: &[Place] = &[at("general", "settings.general.capture")];
 const GENERAL_STUDIO: &[Place] = &[at("general", "settings.general.studio")];
 const GENERAL_PROBLEMS: &[Place] = &[at("general", "settings.general.problems")];
@@ -157,6 +158,19 @@ pub const SETTINGS: &[Setting] = &[
         "When I close the main window",
         "quit exit tray background minimize keep running",
         GENERAL_CLOSING,
+        Simple,
+    ),
+    c(
+        "settings.general.toolbar",
+        "Toolbar",
+        "title bar top row buttons",
+        GENERAL_TOOLBAR,
+    ),
+    row(
+        "general.settings-button",
+        "Show the Settings button",
+        "gear preferences toolbar icon hide",
+        GENERAL_TOOLBAR,
         Simple,
     ),
     c(
