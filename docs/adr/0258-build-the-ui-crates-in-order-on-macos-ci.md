@@ -52,6 +52,10 @@ A developer's Mac has the memory for the parallel build (ADR-0240: about 110 s s
 - **Fewer build jobs on macOS (`--build-jobs 1` or 2).** One job serialises the whole workspace. Two still let the two largest crates meet, about 12.5 GB on a 7.5 GB machine.
 - **A larger macOS runner.** Larger runners are paid. The standard runners are free for the public repository.
 
+## Measured
+
+The PR run of this change (run 49763548055, 2026-12-16, same runner type) had no cache for the new key, so it also built every third-party crate (604 units). The UI crates now ran one after another: settings 78 s, main 112 s, dialogs 46 s, probes 58 s, from 164 s to 404 s into the build (about 4 minutes, against about 23). The whole test build took 449 s (7.5 minutes, against 29 with a warm cache). Swap stayed at 0 for the whole job, against up to 1.9 GB before. The ordered chain avoided the swap that Consequences expected might remain.
+
 ## Implementation
 
 The edges, the check and the CI flag are on the branch of this ADR. They reach `main` only after the owner accepts it, and `implementation.toml` is set to done then.
