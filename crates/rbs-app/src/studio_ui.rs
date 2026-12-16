@@ -902,11 +902,7 @@ impl StudioUi {
             m.set_meter_scenes((self.meters.row_count() - globals) as i32);
             m.set_scene_levels(self.scene_levels().unwrap_or_default().into());
         }
-        g.set_program_scene(
-            self.scene_list
-                .as_ref()
-                .map_or(-1, |l| l.program.get() as i32),
-        );
+        self.push_scene_marks(g);
         let (kind, name) = step_view(self.next_undo.as_ref());
         g.set_undo_kind(kind);
         g.set_undo_name(name.into());

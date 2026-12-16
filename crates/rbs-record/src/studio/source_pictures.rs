@@ -206,8 +206,35 @@ impl Studio {
         collection: &SceneCollection,
         sources: &SourceTypes,
     ) -> Result<(PictureId, Arc<GrabSlot>), RecordError> {
+        let compositor = self.program_compositor(self.settings.canvas)?;
+        self.add_compositor_grab(compositor, "program grab", collection, sources)
+    }
+
+    /// Adds a one-frame grab of the studio-mode preview scene's picture (the Scenes
+    /// grid in studio mode, ADR-0251 decision 6), as [`Studio::add_program_grab`] does
+    /// for the program. `NotBound` while the preview scene's compositor does not run:
+    /// the grab is never its only reader.
+    pub fn add_preview_grab(
+        &mut self,
+        collection: &SceneCollection,
+        sources: &SourceTypes,
+    ) -> Result<(PictureId, Arc<GrabSlot>), RecordError> {
+        let compositor = self
+            .scene_preview
+            .as_ref()
+            .map(|sp| sp.compositor)
+            .ok_or(RecordError::NotBound("no preview scene picture runs"))?;
+        self.add_compositor_grab(compositor, "preview grab", collection, sources)
+    }
+
+    fn add_compositor_grab(
+        &mut self,
+        compositor: NodeId,
+        what: &str,
+        collection: &SceneCollection,
+        sources: &SourceTypes,
+    ) -> Result<(PictureId, Arc<GrabSlot>), RecordError> {
         let canvas = self.settings.canvas;
-        let compositor = self.program_compositor(canvas)?;
         let followed = with_followers(collection, &mut self.canvases.last_follow.clone());
         self.check_collection_shape(&followed)?;
         let grab = SourceGrabNode::new(self.size.0, self.size.1).waking(self.control_wake());
@@ -256,7 +283,7 @@ impl Studio {
                 self.drop_picture(picture);
                 let _ = self.update_with(collection, sources, None);
                 Err(RecordError::Start(vec![StartFailure {
-                    node: "program grab".to_owned(),
+                    node: what.to_owned(),
                     reason: why,
                 }]))
             }

@@ -600,7 +600,7 @@ impl App {
         // Save first, so loading the workspace already shown reads the latest copy.
         self.flush();
         match self.store.load(name) {
-            Ok(ws) => self.command(LayoutCommand::Switch(ws), Origin::Command),
+            Ok(ws) => self.switch_loaded(ws),
             Err(e) => self.show_error(UiError::Other(e.to_string())),
         }
     }
@@ -1733,13 +1733,8 @@ impl Ctx {
             if let Some(endpoint) = applied.preview {
                 pictures_ui::replace(&ctx, app, endpoint);
             }
-            // Entering studio mode opens a closed Preview panel where it opens by
-            // default, the only layout change studio mode makes (ADR-0061).
-            if applied.studio_mode_started
-                && let Some(p) = panel("rbs.preview")
-                && !app.session.workspace().is_open(&p)
-            {
-                app.command(LayoutCommand::OpenPanel(p), Origin::Command);
+            if applied.studio_mode_started {
+                app.studio_mode_layout();
             }
             if let Some(endpoint) = applied.scene_preview {
                 #[cfg(any(target_os = "macos", windows))]

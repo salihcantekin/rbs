@@ -20,6 +20,7 @@ use crate::panel::PanelId;
 mod full_height;
 mod scenes_view;
 mod spots;
+mod studio_rail;
 
 pub use scenes_view::{SCENE_TILE_DEFAULT, SCENE_TILE_MAX, SCENE_TILE_MIN, ScenesView};
 

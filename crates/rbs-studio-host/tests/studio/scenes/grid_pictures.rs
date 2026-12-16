@@ -25,12 +25,20 @@ type Started = (
 
 /// A started host on a `W x H` canvas, with its engine clock.
 fn started() -> Option<Started> {
+    started_with(false)
+}
+
+/// [`started`], with the platform's preview pictures (studio mode's preview scene
+/// runs only with one) when `preview`.
+fn started_with(preview: bool) -> Option<Started> {
     let gpu = gpu()?;
     let clock = Arc::new(TestClock::new());
     let engine_clock = Arc::clone(&clock);
     let (tx, updates) = mpsc::channel();
     let mut config = HostConfig::canvas(Size::new(W, H), FrameRate::FPS_30);
-    config.preview = None;
+    if !preview {
+        config.preview = None;
+    }
     let host = StudioHost::spawn(
         config,
         || {
@@ -176,6 +184,53 @@ fn a_scene_picture_is_the_scene_at_its_own_layout_not_the_glide_to_it() {
         screen_colour,
         "the picture shows the screen still on its way from the whole canvas"
     );
+    drop(c);
+    drop(host);
+}
+
+/// In studio mode the grid follows the preview scene, grabbed from its own picture,
+/// so a scene has its picture before it goes on air, and once more from the program
+/// when it goes on air (owner, 2026-12-16).
+#[test]
+fn in_studio_mode_the_preview_scene_gets_its_picture() {
+    if !cfg!(any(target_os = "macos", windows)) {
+        return; // No preview pictures elsewhere, so no preview scene picture.
+    }
+    let Some((host, rx, _api, mut c, clock)) = started_with(true) else {
+        return;
+    };
+    let (w, h) = (W as f32, H as f32);
+    let full = scenes(&mut c)["program"].as_u64().unwrap();
+    let screen = add(&mut c, "screen", "Screen");
+    set_box(&mut c, screen, [0.0, 0.0], [w, h]);
+    let small = ok(&c.call("scene.add", json!({"name": "Small"})))["scene"]
+        .as_u64()
+        .unwrap();
+    ok(&c.call("item.add", json!({"source": screen, "scene": small})));
+    switch(&mut c, small, "cut");
+    set_box(&mut c, screen, [0.0, 0.0], [w / 4.0, h / 4.0]);
+    switch(&mut c, full, "cut");
+    host.send(Command::SetPictures {
+        main: true,
+        vertical: false,
+        grid: true,
+    });
+    let whole = picture_of(&rx, &clock, full);
+    let screen_colour = pixel(&whole, 0.75, 0.75);
+
+    // Studio mode with the small scene in Preview: its picture comes, the program
+    // stays the full scene.
+    ok(&c.call("canvas.set_preview", json!({"scene": small})));
+    let quarter = picture_of(&rx, &clock, small);
+    assert_eq!(pixel(&quarter, 0.1, 0.1), screen_colour);
+    assert_ne!(pixel(&quarter, 0.75, 0.75), screen_colour);
+    assert_eq!(scenes(&mut c)["program"], full);
+
+    // On air by the transition: its tile is taken once more, from the program.
+    ok(&c.call("canvas.transition", json!({"kind": "cut"})));
+    let aired = picture_of(&rx, &clock, small);
+    assert_eq!(pixel(&aired, 0.1, 0.1), screen_colour);
+    assert_ne!(pixel(&aired, 0.75, 0.75), screen_colour);
     drop(c);
     drop(host);
 }

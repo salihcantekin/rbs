@@ -12,8 +12,11 @@
 //! by [`SHOW_GRAB_WAIT`] on the host's injected clock); removed when its frame is
 //! taken, and dropped when the program moves to another scene before it was.
 //!
-//! Not yet built: the preview-scene grab in studio mode (`add_preview_grab`); in studio
-//! mode a scene's picture is taken when it reaches the program.
+//! In studio mode the scene followed is the preview scene, grabbed from its own
+//! picture (`add_preview_grab`): every scene passes through Preview before it goes on
+//! air, and a held program (ADR-0063) no longer blocks the pictures. A scene that
+//! reaches the program there is grabbed once more from the program, so its tile is
+//! the picture on air (owner, 2026-12-16).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +42,8 @@ const GRAB_POLL: Duration = Duration::from_millis(100);
 /// The grab in flight.
 struct Pending {
     scene: SceneId,
+    /// Grabbed from the preview scene's picture (studio mode), else the program's.
+    preview: bool,
     picture: PictureId,
     slot: Arc<GrabSlot>,
     until: Timestamp,
@@ -63,6 +68,10 @@ pub(super) struct SceneGrabs {
     /// after the Grid opened, so the scene on air gets its picture at once.
     seen: Option<(SceneId, u64)>,
     want: Option<Want>,
+    /// The program scene the last round saw, and in studio mode the program picture
+    /// wanted for a scene that just reached it.
+    on_air: Option<SceneId>,
+    aired: Option<Want>,
     pending: Option<Pending>,
     /// A grab left in the studio that could not be removed yet; removed on a later round.
     leftover: Option<PictureId>,
@@ -78,6 +87,8 @@ impl Host {
         self.scene_grabs.grid = open;
         self.scene_grabs.seen = None;
         self.scene_grabs.want = None;
+        self.scene_grabs.on_air = None;
+        self.scene_grabs.aired = None;
         if !open {
             self.drop_scene_grab();
         }
@@ -90,6 +101,8 @@ impl Host {
         self.scene_grabs.leftover = None;
         self.scene_grabs.want = None;
         self.scene_grabs.seen = None;
+        self.scene_grabs.on_air = None;
+        self.scene_grabs.aired = None;
     }
 
     /// One look at the remembered pictures: notices a shown or edited scene, adds the
@@ -103,44 +116,65 @@ impl Host {
         if let Some(picture) = self.scene_grabs.leftover.take() {
             self.remove_scene_grab(picture);
         }
-        // Never the only reader: no Grid, a resting picture or a held program (its
-        // picture is of another collection) takes nothing.
-        if !self.scene_grabs.grid || !self.studio.picture_awake() || self.program.held.is_some() {
+        // Never the only reader: no Grid or a resting picture takes nothing.
+        if !self.scene_grabs.grid || !self.studio.picture_awake() {
             self.drop_scene_grab();
             self.scene_grabs.want = None;
             self.scene_grabs.seen = None;
+            self.scene_grabs.on_air = None;
+            self.scene_grabs.aired = None;
             return self.scene_grabs.leftover.map(|_| GRAB_POLL);
         }
-        let program = self
-            .collection
-            .canvas(self.canvas)
-            .and_then(|c| c.program)?;
+        // The scene shown: the preview scene in studio mode, else the program.
+        let canvas = self.collection.canvas(self.canvas)?;
+        let studio = canvas.preview.is_some();
+        let on_air = canvas.program?;
+        let shown = canvas.preview.unwrap_or(on_air);
+        // In studio mode a scene that reaches the program is grabbed there once more.
+        let last_air = self.scene_grabs.on_air.replace(on_air);
+        self.scene_grabs.aired = match self.scene_grabs.aired {
+            _ if !studio => None,
+            _ if last_air.is_some_and(|s| s != on_air) => Some(Want {
+                scene: on_air,
+                from: now,
+                until: now + SHOW_GRAB_WAIT,
+                shown: true,
+            }),
+            aired => aired.filter(|a| a.scene == on_air),
+        };
         let generation = self.collection.generation();
         self.scene_grabs.want = next_want(
             self.scene_grabs.seen,
             self.scene_grabs.want,
-            (program, generation),
+            (shown, generation),
             now,
         );
-        self.scene_grabs.seen = Some((program, generation));
-        // A grab still in flight for a scene that left the program would bring that
+        self.scene_grabs.seen = Some((shown, generation));
+        // A grab still in flight for a scene that left its picture would bring that
         // other scene's picture (or the glide between them) under the old name.
         if self
             .scene_grabs
             .pending
             .as_ref()
-            .is_some_and(|p| p.scene != program)
+            .is_some_and(|p| p.scene != if p.preview { shown } else { on_air })
         {
             self.drop_scene_grab();
         }
         if let Some(left) = self.take_scene_grab(notify) {
             return Some(left);
         }
-        let want = self.scene_grabs.want?;
-        if want.scene != program {
-            self.scene_grabs.want = None;
-            return None;
-        }
+        // The program's picture of a scene that just went on air comes first.
+        let (want, preview) = match self.scene_grabs.aired {
+            Some(a) => (a, false),
+            None => {
+                let want = self.scene_grabs.want?;
+                if want.scene != shown {
+                    self.scene_grabs.want = None;
+                    return None;
+                }
+                (want, studio)
+            }
+        };
         if now < want.from {
             return Some(want.from.saturating_since(now));
         }
@@ -153,12 +187,18 @@ impl Host {
         ) {
             return Some(GRAB_POLL);
         }
-        let delivered = self.studio.sources_delivered(&self.scene_sources(program));
+        let delivered = self
+            .studio
+            .sources_delivered(&self.scene_sources(want.scene));
         if !delivered && now < want.until {
             return Some(GRAB_POLL);
         }
-        self.scene_grabs.want = None;
-        self.add_scene_grab(program, now);
+        if self.scene_grabs.aired.is_some() {
+            self.scene_grabs.aired = None;
+        } else {
+            self.scene_grabs.want = None;
+        }
+        self.add_scene_grab(want.scene, preview, now);
         self.scene_grabs.pending.as_ref().map(|_| GRAB_POLL)
     }
 
@@ -188,19 +228,24 @@ impl Host {
         None
     }
 
-    fn add_scene_grab(&mut self, scene: SceneId, now: Timestamp) {
+    fn add_scene_grab(&mut self, scene: SceneId, preview: bool, now: Timestamp) {
         let Ok(col) = self.auxiliary_run_collection() else {
             return;
         };
         let running = col.as_ref().unwrap_or(&self.collection);
-        let added = self
-            .studio
-            .add_program_grab(running, &self.adapters.sources);
+        let added = if preview {
+            self.studio
+                .add_preview_grab(running, &self.adapters.sources)
+        } else {
+            self.studio
+                .add_program_grab(running, &self.adapters.sources)
+        };
         self.waiting = self.studio.waiting();
         match added {
             Ok((picture, slot)) => {
                 self.scene_grabs.pending = Some(Pending {
                     scene,
+                    preview,
                     picture,
                     slot,
                     until: now + SHOW_GRAB_WAIT,

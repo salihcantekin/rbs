@@ -66,9 +66,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      # The binary, not the Docker action: pulling its image failed on Docker Hub's
+      # login limit (401 then 429 on a shared runner IP, 2026-12-16).
+      - uses: taiki-e/install-action@v2
         with:
-          command: check bans licenses
+          tool: cargo-deny
+      - run: cargo deny check bans licenses
 
   # Tests and lints run as separate jobs per platform so they run side by side: the test
   # job is the critical path and no longer waits for clippy and rustdoc. The job id

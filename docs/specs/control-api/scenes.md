@@ -121,7 +121,11 @@ to `invalid_params` with the message below.
   selects the preview instead of switching). `conflict` with no other active scene.
 - **`scene.position {n}`** goes to the scene in slot `n` (1-based) of the full
   scene list: `not_found` past the end, `conflict` when it is inactive.
-- `scene.switch`, `scene.select` and `canvas.set_preview` still accept any scene.
+- `scene.select` and `canvas.set_preview` accept any scene. An inactive scene never goes
+  to program (owner, 2026-12-16): `scene.switch` to it, and `canvas.transition` or
+  `canvas.transition_progress` while the preview scene is inactive and not the program,
+  answer `conflict` ("The scene is inactive."). `scene.remove` of the scene on air
+  switches to the nearest active scene (a neighbour only when none is active).
 - An undo or redo that would make an on-air scene inactive is refused with
   `undo_conflict`, and the history is left untouched.
 
