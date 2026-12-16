@@ -14,8 +14,8 @@ pub use group_scroll::{
     GroupRuns, GroupScrollFinished,
 };
 use rbs_audio::{
-    AudioGraphConfig, InputParams, InputStats, LevelMeter, LevelTapNode, MeterSinkNode, MixerNode,
-    MixerParams, MixerStats, Strip,
+    AudioGraphConfig, InputParams, InputStats, LevelMeter, LevelTapNode, MeterSinkNode, MixSender,
+    MixerNode, MixerParams, MixerStats, Strip,
 };
 use rbs_audio_filters::{AudioFilterNode, AudioFilterType, DspSetup, FilterMeter};
 use rbs_codec::{EncoderTuning, VideoEncoderConfig};
@@ -814,7 +814,9 @@ struct Mixer {
     node: NodeId,
     /// The meter sinks on `main` and the buses, left out of the engine's graph while resting.
     sinks: meters::Sinks,
-    params: ParamSender<MixerParams>,
+    /// Counts what it sends, so a cut to the safe scene knows when its mix is heard
+    /// (ADR-0250 decision 8).
+    params: MixSender,
     stats: Arc<MixerStats>,
     master: Arc<LevelMeter>,
 }

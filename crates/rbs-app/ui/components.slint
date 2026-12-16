@@ -422,6 +422,9 @@ export component Button inherits Rectangle {
     // ("Workspace" before the current one's name), and a hint after it in `text.secondary`
     // at caption size (a bound shortcut).
     in property <string> caption;
+    // The widest the text may be; longer text is cut short with an ellipsis. 0px: no
+    // limit.
+    in property <length> text-max: 0px;
     in property <string> hint;
     // The app's mark before the text, on the button's own fill (the RBS button).
     in property <bool> brand: false;
@@ -694,6 +697,8 @@ export component Button inherits Rectangle {
         }
         if root.text != "": Text {
             text: root.text;
+            width: root.text-max > 0px ? min(self.preferred-width, root.text-max) : self.preferred-width;
+            overflow: elide;
             color: root.ink;
             font-size: root.small ? Tokens.type-caption-size : Tokens.type-label-size;
             font-weight: root.small ? Tokens.type-caption-weight : Tokens.type-label-weight;
@@ -765,6 +770,9 @@ export component SplitButton inherits Rectangle {
     // The command part's accessible name, when its text is a short form of it (Stop
     // for Stop recording).
     in property <string> accessible-name: text;
+    // The command part's tooltip, such as "End the stream" beside a short "End"; none
+    // while empty.
+    in property <string> tooltip;
     // An optional second command between the command and the ▾ part, drawn as its
     // icon alone (ADR-0124: Pause or Resume beside Stop): its icon, and its accessible
     // name and tooltip. No part while `action-icon` is none.
@@ -963,6 +971,15 @@ export component SplitButton inherits Rectangle {
             main-touch := TouchArea {
                 enabled: root.enabled;
                 clicked => { main-focus.focus-pointer(); root.clicked(); }
+            }
+            property <bool> tip-wanted: main-touch.has-hover || main-focus.keyed;
+            changed tip-wanted => {
+                if root.tooltip == "" { return; }
+                if self.tip-wanted {
+                    root.tip-owner = Overlays.tip-enter(root.tooltip, self.absolute-position.x, self.absolute-position.y, self.width, self.height, main-focus.keyed && !main-touch.has-hover);
+                } else {
+                    Overlays.tip-leave(root.tip-owner);
+                }
             }
         }
         Rectangle {

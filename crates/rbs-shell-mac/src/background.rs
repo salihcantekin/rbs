@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 /// The app's show path, set once by [`route_show`].
 static SHOW: OnceLock<fn()> = OnceLock::new();
@@ -22,6 +23,11 @@ static SHOW: OnceLock<fn()> = OnceLock::new();
 static HIDDEN: AtomicBool = AtomicBool::new(false);
 /// RBS stopped being the active app while hidden: its next activation shows the window.
 static LEFT: AtomicBool = AtomicBool::new(false);
+
+/// The Dock icon's PNG, kept by [`set_icon`] so [`set_paused`] can draw on it.
+static ICON_PNG: OnceLock<&'static [u8]> = OnceLock::new();
+/// The pause sign is drawn on the Dock icon now.
+static PAUSED_SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// `NSRequestUserAttentionType.informationalRequest`: the Dock icon bounces once.
 const INFORMATIONAL_REQUEST: isize = 10;
@@ -235,29 +241,108 @@ pub fn set_badge(text: Option<&CStr>) {
 /// RBS runs as a bare executable (`cargo run`, no `.app` bundle). Returns false when
 /// the image could not be made. Main thread only.
 pub fn set_icon(png: &'static [u8]) -> bool {
+    let _ = ICON_PNG.set(png);
+    set_icon_image(png, None)
+}
+
+/// An owned NSImage decoded from `png`, or null. Main thread.
+///
+/// # Safety
+///
+/// The caller releases a non-null result once.
+unsafe fn icon_image(png: &[u8]) -> *mut AnyObject {
+    // SAFETY: `dataWithBytes:length:` copies `png.len()` bytes from a live slice;
+    // `initWithData:` takes that NSData and returns an owned NSImage or nil (an
+    // undecodable image).
+    unsafe {
+        let data: *mut AnyObject = msg_send![class!(NSData), dataWithBytes: png.as_ptr().cast::<std::ffi::c_void>(), length: png.len()];
+        if data.is_null() {
+            return std::ptr::null_mut();
+        }
+        let image: *mut AnyObject = msg_send![class!(NSImage), alloc];
+        msg_send![image, initWithData: data]
+    }
+}
+
+/// Sets the Dock icon to `png`, with the pause sign in `pause`'s colours (pill, bars;
+/// sRGB) drawn at the top right when given. Main thread only.
+fn set_icon_image(png: &[u8], pause: Option<([u8; 3], [u8; 3])>) -> bool {
     let app = app();
     if app.is_null() {
         return false;
     }
-    // SAFETY: `dataWithBytes:length:` copies `png.len()` bytes from a live slice;
-    // `initWithData:` takes that NSData and returns an owned NSImage or nil (an
-    // undecodable image); `setApplicationIconImage:` retains the image, so the one `alloc`
-    // reference is released after it. All on the non-null shared application on the
-    // main thread.
+    // SAFETY: `icon_image` returns an owned image or null; drawing happens between
+    // `lockFocus` and `unlockFocus` on that image; `setApplicationIconImage:` retains
+    // it, so the one `alloc` reference is released after. All on the non-null shared
+    // application on the main thread.
     unsafe {
-        let data: *mut AnyObject = msg_send![class!(NSData), dataWithBytes: png.as_ptr().cast::<std::ffi::c_void>(), length: png.len()];
-        if data.is_null() {
-            return false;
-        }
-        let image: *mut AnyObject = msg_send![class!(NSImage), alloc];
-        let image: *mut AnyObject = msg_send![image, initWithData: data];
+        let image = icon_image(png);
         if image.is_null() {
             return false;
+        }
+        if let Some((fill, ink)) = pause {
+            draw_pause(image, fill, ink);
         }
         let _: () = msg_send![app, setApplicationIconImage: image];
         let _: () = msg_send![image, release];
     }
     true
+}
+
+/// Draws the pause sign on `image`: a disc a third of the icon wide at the top right
+/// and two bars, the proportions of the Windows taskbar badge (`rbs_shell::tray`).
+///
+/// # Safety
+///
+/// `image` is a live NSImage; main thread.
+unsafe fn draw_pause(image: *mut AnyObject, fill: [u8; 3], ink: [u8; 3]) {
+    let c = |v: u8| f64::from(v) / 255.0;
+    // SAFETY: `size` is a getter; `lockFocus` makes the image the drawing target until
+    // `unlockFocus`; the colours and paths are autoreleased objects used only here;
+    // `setFill` and `fill` draw into the focused image. Coordinates start bottom left.
+    unsafe {
+        let size: CGSize = msg_send![image, size];
+        let (w, h) = (size.width, size.height);
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let d = w * 0.32;
+        let (cx, cy) = (w - d / 2.0, h - d / 2.0);
+        let bar_h = d / 1.8;
+        let bar_w = bar_h * 0.3;
+        let _: () = msg_send![image, lockFocus];
+        let colour: *mut AnyObject = msg_send![class!(NSColor), colorWithSRGBRed: c(fill[0]), green: c(fill[1]), blue: c(fill[2]), alpha: 1.0f64];
+        let _: () = msg_send![colour, setFill];
+        let disc = CGRect::new(CGPoint::new(w - d, h - d), CGSize::new(d, d));
+        let oval: *mut AnyObject = msg_send![class!(NSBezierPath), bezierPathWithOvalInRect: disc];
+        let _: () = msg_send![oval, fill];
+        let colour: *mut AnyObject = msg_send![class!(NSColor), colorWithSRGBRed: c(ink[0]), green: c(ink[1]), blue: c(ink[2]), alpha: 1.0f64];
+        let _: () = msg_send![colour, setFill];
+        for x in [cx - 1.5 * bar_w, cx + 0.5 * bar_w] {
+            let bar = CGRect::new(CGPoint::new(x, cy - bar_h / 2.0), CGSize::new(bar_w, bar_h));
+            let r = bar_w * 0.25;
+            let path: *mut AnyObject = msg_send![class!(NSBezierPath), bezierPathWithRoundedRect: bar, xRadius: r, yRadius: r];
+            let _: () = msg_send![path, fill];
+        }
+        let _: () = msg_send![image, unlockFocus];
+    }
+}
+
+/// Draws (`Some` colours: pill, bars) or removes (`None`) the pause sign on the Dock
+/// icon set by [`set_icon`]; only a change touches AppKit. False when no icon was set
+/// or the image could not be made. Main thread only.
+pub fn set_paused(pause: Option<([u8; 3], [u8; 3])>) -> bool {
+    if PAUSED_SHOWN.load(Ordering::Relaxed) == pause.is_some() {
+        return true;
+    }
+    let Some(png) = ICON_PNG.get() else {
+        return false;
+    };
+    let done = set_icon_image(png, pause);
+    if done {
+        PAUSED_SHOWN.store(pause.is_some(), Ordering::Relaxed);
+    }
+    done
 }
 
 /// Sets the application name macOS shows (menu bar, About, Dock) to `name`. A bare

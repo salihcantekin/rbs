@@ -2,7 +2,8 @@
 //! delay stage (`rbs_nodes::output_delay`).
 //!
 //! - [`Studio::safe_cut`]: the still target. Puts the stream's chain on a safe hold
-//!   ([`HoldPicture::SafeBlack`]), asks its video encoder for a keyframe at `J`, a render
+//!   ([`HoldPicture::SafeBlack`], or the hold scene pinned with
+//!   [`Studio::safe_cut_hold_scene`], [`HoldPicture::SafeScene`]), asks its video encoder for a keyframe at `J`, a render
 //!   tick two render periods ahead, and tells every delayed stream on the chain to drop
 //!   what is queued and join at `J`.
 //! - [`Studio::safe_return`]: Back to program (and Restore delay after a scene cut).
@@ -17,9 +18,8 @@
 //!   [`Studio::safe_cut_scene_join`] joins the streams of that canvas there, with no
 //!   delay from then on. [`Studio::restore_delay`] starts Restore delay (decision 9).
 //!
-//! Not built here yet: the mixer's published apply time (audio joins at `J` plus
-//! [`AUDIO_JOIN_LEAD`]), and the safe scene as a still (`SafeScene`, binding the
-//! hold scene).
+//! - The mixer reports when it first mixed a mix ([`Studio::mix_taken`]): a scene cut's
+//!   audio joins from there when that is later than `J`, plus [`AUDIO_JOIN_LEAD`].
 
 use std::time::Duration;
 
@@ -31,7 +31,10 @@ use rbs_nodes::output_delay::DelaySnapshot;
 
 use rbs_scene::model::CanvasId;
 
-use super::{HoldRefused, OutputId, StreamDelay, Studio};
+use rbs_scene::model::SceneId;
+use rbs_sources::SourceTypes;
+
+use super::{HoldRefused, HoldSound, OutputId, StreamDelay, Studio};
 
 /// The audio codec delay a join allows for: AAC priming and one frame of overlap
 /// (about 21 to 45 ms), rounded up, so no program sound leaks past `J` or `R`.
@@ -121,6 +124,28 @@ impl Studio {
     /// sends from that keyframe at once. Returns `J`. A recording sharing the chain
     /// must be paused first, as for a hold (ADR-0124 decision 14).
     pub fn safe_cut(&mut self, id: OutputId) -> Result<Timestamp, DelayRefused> {
+        self.safe_cut_with(id, None)
+    }
+
+    /// [`Studio::safe_cut`] with the hold scene `scene` as the still (decision 8): the
+    /// chain sends black until the scene's first picture is read back, then that
+    /// picture pinned, with silence. When the scene cannot be bound (not showable on
+    /// the stream's canvas, its sources failed) the still is black, as when no picture
+    /// arrives in time ([`Studio::output_hold`] says why then).
+    pub fn safe_cut_hold_scene(
+        &mut self,
+        id: OutputId,
+        scene: SceneId,
+        sources: &SourceTypes,
+    ) -> Result<Timestamp, DelayRefused> {
+        self.safe_cut_with(id, Some((scene, sources)))
+    }
+
+    fn safe_cut_with(
+        &mut self,
+        id: OutputId,
+        scene: Option<(SceneId, &SourceTypes)>,
+    ) -> Result<Timestamp, DelayRefused> {
         let at = self.next_pause_instant();
         let r = self.attached(id).ok_or(DelayRefused::NotRunning)?;
         if r.ended.is_some() {
@@ -140,8 +165,24 @@ impl Studio {
             return Err(DelayRefused::KeyframeUnsupported);
         }
         let keyframes = std::sync::Arc::clone(&chain.keyframes);
-        self.hold_output(id, HoldPicture::SafeBlack)
-            .map_err(DelayRefused::Hold)?;
+        let held = match scene {
+            Some((scene, sources)) => {
+                match self.hold_with_scene(
+                    id,
+                    scene,
+                    HoldSound::Silence,
+                    sources,
+                    HoldPicture::SafeScene,
+                ) {
+                    // A refusal that is about the chain, not the scene, stands.
+                    Err(e @ (HoldRefused::SharedWithRecording | HoldRefused::Ending)) => Err(e),
+                    Err(_) => self.hold_output(id, HoldPicture::SafeBlack),
+                    held => held,
+                }
+            }
+            None => self.hold_output(id, HoldPicture::SafeBlack),
+        };
+        held.map_err(DelayRefused::Hold)?;
         keyframes.request(at);
         for o in self.outputs.running.iter().filter(|o| o.video == video) {
             if let Some(d) = &o.delay {
@@ -229,17 +270,31 @@ impl Studio {
             .map(|e| e.view.layers.taken())
     }
 
+    /// The generation of the last mix sent to the main canvas's mixer, `None` without
+    /// a mixer (decision 8).
+    pub fn mix_generation(&self) -> Option<u64> {
+        self.mixer.as_ref().map(|m| m.params.generation())
+    }
+
+    /// When the main canvas's mixer applied its newest mix: its generation and the
+    /// time of the first block mixed with it (decision 8). `None` without a mixer.
+    pub fn mix_taken(&self) -> Option<(u64, Timestamp)> {
+        self.mixer.as_ref().map(|m| m.params.taken())
+    }
+
     /// Cut to safe, scene target, second step: the delayed streams of `canvas` join at
     /// `at`, the first tick drawn with the safe scene, from their first keyframe at or
     /// after it, and run with no delay from then on (state `undelayed`, kept by the
-    /// host). A keyframe is asked for at `at`; one already past comes at the next frame.
-    pub fn safe_cut_scene_join(&mut self, canvas: CanvasId, at: Timestamp) {
+    /// host). Their audio joins from `audio_from` (the first block mixed with the safe
+    /// scene's sound) when that is later than `at`, plus the codec delay. A keyframe is
+    /// asked for at `at`; one already past comes at the next frame.
+    pub fn safe_cut_scene_join(&mut self, canvas: CanvasId, at: Timestamp, audio_from: Timestamp) {
         for o in self.outputs.running.iter().filter(|o| o.canvas == canvas) {
             let Some(d) = &o.delay else { continue };
             if let Some(chain) = o.video.and_then(|v| self.encoders.chains.video[v].as_ref()) {
                 chain.keyframes.request(at);
             }
-            d.request_safe_cut(at, AUDIO_JOIN_LEAD);
+            d.request_safe_cut_av(at, audio_from, AUDIO_JOIN_LEAD);
         }
     }
 

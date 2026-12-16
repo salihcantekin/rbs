@@ -384,9 +384,12 @@ fn a_failed_open_reports_its_fault() {
     };
     let stats = Arc::clone(&rig.stats);
     let guard = Instant::now();
+    // Ticks without moving the clock: the open runs on a real thread, and a clock
+    // moved one frame per look would pass START_LIMIT on a busy machine and report
+    // the start timeout (`Other`) instead of the open's own fault.
     while stats.fault().is_none() {
         assert!(guard.elapsed() < HANG_GUARD, "no fault");
-        rig.tick();
+        rig.tick_now();
         std::thread::yield_now();
     }
     assert_eq!(stats.fault(), Some(SourceFault::TargetGone));

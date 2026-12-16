@@ -103,6 +103,8 @@ pub struct DelayHandle {
     back_at: AtomicU64,
     end_at: AtomicU64,
     audio_lead_ns: AtomicU64,
+    /// The earliest audio time of the next cut's join (0: the join time itself).
+    audio_from_ns: AtomicU64,
     end_now: AtomicBool,
     mode: AtomicU8,
     held_ns: AtomicU64,
@@ -121,6 +123,7 @@ impl DelayHandle {
             back_at: AtomicU64::new(NONE),
             end_at: AtomicU64::new(NONE),
             audio_lead_ns: AtomicU64::new(0),
+            audio_from_ns: AtomicU64::new(0),
             end_now: AtomicBool::new(false),
             mode: AtomicU8::new(mode_code(DelayMode::Delayed)),
             held_ns: AtomicU64::new(0),
@@ -137,8 +140,17 @@ impl DelayHandle {
     /// periods ahead); `audio_lead` is the audio codec's delay. A request not yet
     /// served is replaced.
     pub fn request_safe_cut(&self, at: Timestamp, audio_lead: Duration) {
+        self.request_safe_cut_av(at, at, audio_lead);
+    }
+
+    /// [`DelayHandle::request_safe_cut`] whose audio joins from `audio_from` when that
+    /// is later than `at`: the time the mixer first mixed the safe scene's sound, so no
+    /// sound of the scene cut away from reaches viewers (ADR-0250 decision 8).
+    pub fn request_safe_cut_av(&self, at: Timestamp, audio_from: Timestamp, audio_lead: Duration) {
         let lead = u64::try_from(audio_lead.as_nanos()).unwrap_or(u64::MAX);
         self.audio_lead_ns.store(lead, Ordering::Relaxed);
+        self.audio_from_ns
+            .store(audio_from.as_nanos(), Ordering::Relaxed);
         // A Back to program still waiting for its safe run is given up: the new cut
         // starts another one.
         self.back_at.store(NONE, Ordering::Relaxed);
@@ -348,6 +360,9 @@ impl DelayPolicy for PacketDelay {
         if cut != NONE {
             let lead = Duration::from_nanos(h.audio_lead_ns.load(Ordering::Relaxed));
             q.safe_cut(Timestamp::from_nanos(cut), lead, &mut self.dropped);
+            q.audio_from(Timestamp::from_nanos(
+                h.audio_from_ns.load(Ordering::Relaxed),
+            ));
         }
         let back = h.back_at.load(Ordering::Acquire);
         if back != NONE {
