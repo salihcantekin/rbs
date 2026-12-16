@@ -84,9 +84,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # The macOS runner (3 cores, 7.5 GB) compiled three Slint UI crates at once and
-      # swapped: 21 minutes for those crates against under 5 on Linux (2026-12-15).
+      # swapped: about 23 minutes for those crates against under 5 on Linux (2026-12-15).
       # `rbs_ui_order` makes Cargo build them one after another (ADR-0258). Set for the
-      # whole job, so every step shares one build and one cache key.
+      # whole job, so every step shares one build and one cache key. Keep `-D warnings`
+      # in sync with the workflow's `env` (a job's env cannot read it).
       RUSTFLAGS: ${{ matrix.os == 'macos-latest' && '-D warnings --cfg rbs_ui_order' || '-D warnings' }}
     # A hung test is killed by nextest after 60 s; this bounds everything else. A cold
     # cache on macOS (tests, clippy and both doc builds on one runner) took over 60.
@@ -164,7 +165,7 @@ jobs:
         name: which tests
         shell: bash
         run: bash .github/scripts/test-filter.sh
-      # The macOS runner (3 cores, 7 GB) builds the test binaries in 25 to 40 minutes
+      # The macOS runner (3 cores, 7.5 GB) builds the test binaries in 25 to 40 minutes
       # where Linux takes 6 (2026-12-15), while no cargo unit starts for 10 to 27 minutes
       # as the Slint UI crates compile. This samples swap and free memory every 15 s
       # until the job ends, so the log shows whether the build runs out of memory.

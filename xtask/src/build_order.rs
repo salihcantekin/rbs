@@ -7,8 +7,8 @@
 //! after dialogs), under the `rbs_ui_order` cfg that only the macOS CI job sets: its
 //! 7.5 GB runner otherwise compiles three UI crates at once and swaps. The edges order
 //! the build and nothing else, so each stays in its own target table and a crate's code
-//! never names the crate it waits for. The split of ADR-0138 decision 8 removes the
-//! edges and deletes this module.
+//! never names the crate it waits for. The split that ADR-0241 decision 5 leaves to a
+//! Slint upgrade removes the edges and deletes this module.
 
 use std::fs;
 use std::path::Path;
