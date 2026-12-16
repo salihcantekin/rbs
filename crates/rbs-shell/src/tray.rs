@@ -13,6 +13,8 @@ pub struct LiveState {
     pub problem: bool,
     /// Every running recording is paused (ADR-0124).
     pub paused: bool,
+    /// The stream is on hold (ADR-0124).
+    pub held: bool,
 }
 
 /// What the app's icon shows (ADR-0056 decision 7 and its 2026-12-16 addition).
@@ -20,16 +22,22 @@ pub struct LiveState {
 pub enum Badge {
     /// Words on a red pill: [`badge_text`].
     Text(&'static str),
-    /// A pause sign on a yellow disc: the recording is paused and nothing streams.
+    /// A pause sign on a yellow disc: everything that runs is paused or on hold.
     Paused,
 }
 
-/// The badge for `state`, `None` for the plain icon. A stream wins over a paused
-/// recording ("LIVE"); a problem shows as words with "!" ("REC !" also while paused),
-/// so it is never hidden behind the pause sign.
+/// The badge for `state`, `None` for the plain icon. A stream that is not on hold
+/// shows "LIVE", else a recording that is not paused "REC"; when every running output
+/// is paused or on hold, the pause sign. A problem shows as words with "!" ("REC !"
+/// also while paused), so it is never hidden behind the pause sign.
 pub fn badge(state: LiveState) -> Option<Badge> {
-    if state.recording && state.paused && !state.streaming && !state.problem {
+    let flowing = (state.streaming && !state.held) || (state.recording && !state.paused);
+    if (state.streaming || state.recording) && !flowing && !state.problem {
         return Some(Badge::Paused);
+    }
+    if !state.problem && state.streaming && state.held {
+        // On hold, with a recording that runs: the recording is what is live.
+        return Some(Badge::Text("REC"));
     }
     badge_text(state).map(Badge::Text)
 }
@@ -312,12 +320,15 @@ mod tests {
             for recording in [false, true] {
                 for problem in [false, true] {
                     for paused in [false, true] {
-                        all.push(LiveState {
-                            streaming,
-                            recording,
-                            problem,
-                            paused,
-                        });
+                        for held in [false, true] {
+                            all.push(LiveState {
+                                streaming,
+                                recording,
+                                problem,
+                                paused,
+                                held,
+                            });
+                        }
                     }
                 }
             }
@@ -349,6 +360,7 @@ mod tests {
             recording,
             problem,
             paused: false,
+            held: false,
         };
         assert_eq!(badge_text(s(false, false, false)), None);
         assert_eq!(badge_text(s(false, true, false)), Some("REC"));
@@ -360,7 +372,7 @@ mod tests {
         // 7 of the 8 states without the pause flag have words.
         let words = every_state()
             .into_iter()
-            .filter(|s| !s.paused && badge_text(*s).is_some())
+            .filter(|s| !s.paused && !s.held && badge_text(*s).is_some())
             .count();
         assert_eq!(words, 7);
     }
@@ -372,6 +384,7 @@ mod tests {
             recording,
             problem,
             paused,
+            held: false,
         };
         assert_eq!(badge(s(false, true, false, true)), Some(Badge::Paused));
         // A stream wins, a problem shows its words, no recording means no pause.
@@ -385,6 +398,31 @@ mod tests {
             badge(s(false, true, false, false)),
             Some(Badge::Text("REC"))
         );
+        // Stream on hold.
+        let h = |recording, paused| LiveState {
+            streaming: true,
+            recording,
+            paused,
+            held: true,
+            problem: false,
+        };
+        assert_eq!(badge(h(false, false)), Some(Badge::Paused));
+        assert_eq!(badge(h(true, true)), Some(Badge::Paused));
+        assert_eq!(badge(h(true, false)), Some(Badge::Text("REC")));
+        assert_eq!(
+            badge(LiveState {
+                problem: true,
+                ..h(false, false)
+            }),
+            Some(Badge::Text("LIVE !"))
+        );
+        // Stopped: nothing, whatever stale pause or hold flags say.
+        for st in every_state()
+            .into_iter()
+            .filter(|s| !s.streaming && !s.recording)
+        {
+            assert_eq!(badge(st).is_some(), st.problem, "{st:?}");
+        }
         assert_eq!(BadgeLook::of(Badge::Paused), BadgeLook::PAUSED);
         assert_eq!(BadgeLook::of(Badge::Text("REC")), BadgeLook::TEXT);
         assert_ne!(BadgeLook::PAUSED.fill, BadgeLook::TEXT.fill);

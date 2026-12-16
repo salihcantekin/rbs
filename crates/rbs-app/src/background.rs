@@ -421,6 +421,7 @@ mod tests {
                         recording,
                         problem,
                         paused: false,
+                        held: false,
                     });
                 }
             }
@@ -443,6 +444,7 @@ mod tests {
             recording,
             problem: true,
             paused: false,
+            held: false,
         };
         assert_eq!(Ending::of(s(false, false)), None);
         assert_eq!(Ending::of(s(true, false)), Some(Ending::Stream));
@@ -528,6 +530,7 @@ mod tests {
             recording,
             problem,
             paused: false,
+            held: false,
         };
         assert_eq!(badge_text(s(false, false, false)), None);
         assert_eq!(badge_text(s(false, true, false)), Some("REC"));

@@ -28,7 +28,7 @@ Thread: **main** is the macOS main thread (the toolkit's event loop thread), **w
 | --- | --- | --- | --- | --- |
 | `set_app_name` | `CFBundleName` and process name | `NotYet` | main | Before the event loop starts. |
 | `set_icon` | Dock icon from PNG | `NotYet` | main | |
-| `set_badge` | Dock tile badge text (`tray::badge`); a paused recording draws a yellow pause disc on the Dock icon instead | the window's large and small icons (`WM_SETICON`) become the RBS icon with the badge text on a red pill at the top right, or the pause disc (`tray::badge_pixels`); its own icons come back when the state is empty | main (macOS), window (Windows) | macOS ignores the window. Not `ITaskbarList3::SetOverlayIcon`: Windows fixes the overlay at the bottom right. |
+| `set_badge` | Dock tile badge text (`tray::badge`); everything paused or on hold draws a yellow pause disc on the Dock icon instead | the window's large and small icons (`WM_SETICON`) become the RBS icon with the badge text on a red pill at the top right, or the pause disc (`tray::badge_pixels`); the plain RBS icon when the state is empty | main (macOS), window (Windows) | macOS ignores the window. Not `ITaskbarList3::SetOverlayIcon`: Windows fixes the overlay at the bottom right. |
 | `request_attention` | one Dock bounce | `NotYet` | main | |
 | `set_hidden` | flag for the way back | no-op | any | No OS call. |
 | `begin_quit_activity` | `beginActivityWithOptions` (ADR-0156) | `NotYet` | main | Token kept until the process ends. |

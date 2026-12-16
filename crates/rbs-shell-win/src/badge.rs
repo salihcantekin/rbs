@@ -2,22 +2,20 @@
 //! of 2026-12-16), the Dock badge's counterpart: the window's own icons (`WM_SETICON`,
 //! large and small) become the RBS icon with the badge text, drawn in Segoe UI
 //! Semibold by GDI, on a red pill at the top right, or a pause sign on a yellow disc
-//! while the recording is paused ([`rbs_shell::tray::badge_pixels`]). Windows' overlay icon
+//! while everything running is paused or on hold ([`rbs_shell::tray::badge_pixels`]). Windows' overlay icon
 //! (`ITaskbarList3::SetOverlayIcon`) is not used: Windows always puts it at the bottom
 //! right, and the owner asked for the top right with the Dock's words.
 //!
 //! The base picture is the executable's icon (resource 1, embedded by `rbs-app`'s build
 //! script) at the size the system asks for the window's DPI. Nothing is made before a
-//! state with something to show arrives (P13); the window's own icons from before are
-//! kept and put back when the state is empty again. A window icon stays across hide
-//! and show, so nothing has to be put back when Explorer makes the button again.
-//! The icons are drawn for the window's DPI when the state changes; after a move to a
-//! display with another scale Windows scales them until the next change.
-//!
-//! The icons from before are winit's (Slint sets the window icon once). Should the
-//! toolkit set the icon again, winit destroys those and the window stops showing
-//! RBS's badge: each call checks that the window still shows the badge icons and
-//! otherwise forgets them without putting anything back.
+//! state with something to show arrives (P13). When the state is empty again the
+//! window gets the plain RBS icon, made the same way: giving it back its icons from
+//! before (often none) left Explorer showing the last badge (owner test, 2026-12-16).
+//! A window icon stays across hide and show, so nothing has to be put back when
+//! Explorer makes the button again. The icons are drawn for the window's DPI when the
+//! state changes; after a move to a display with another scale Windows scales them
+//! until the next change. Should the toolkit set the window icon again, its icon
+//! shows until the next state change.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -34,8 +32,7 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateIconIndirect, DestroyIcon, GetIconInfo, HICON, ICON_BIG, ICON_SMALL, ICONINFO,
-    IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, SM_CXICON, SM_CXSMICON, SendMessageW, WM_GETICON,
-    WM_SETICON,
+    IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, SM_CXICON, SM_CXSMICON, SendMessageW, WM_SETICON,
 };
 
 use rbs_shell::tray::{
@@ -56,23 +53,22 @@ impl Drop for Icon {
     }
 }
 
-/// The badge on one window.
+/// The icons RBS gave one window.
 struct Shown {
     hwnd: HWND,
     state: LiveState,
-    /// The window's large and small icons before the first badge, put back after.
-    before: (isize, isize),
-    /// The large and small icons the window shows now, held so they live while it does.
+    /// The large and small icons given to the window, held so they live while it may
+    /// show them.
     _icons: (Icon, Icon),
 }
 
 thread_local! {
-    /// The window with a badge, if any.
+    /// The window RBS gave icons to, if any.
     static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };
 }
 
-/// Shows `state` on `hwnd`'s icons, or gives the window its own icons back when the
-/// state has nothing to show. `hwnd` is a window of the calling thread.
+/// Shows `state` on `hwnd`'s icons: the badge, or the plain RBS icon when the state
+/// has nothing to show. `hwnd` is a window of the calling thread.
 pub fn set(hwnd: HWND, state: LiveState) -> Result<(), String> {
     SHOWN.with(|s| {
         let mut shown = s.try_borrow_mut().map_err(|_| "badge busy".to_owned())?;
@@ -80,45 +76,27 @@ pub fn set(hwnd: HWND, state: LiveState) -> Result<(), String> {
         if shown.as_ref().is_some_and(|s| s.hwnd != hwnd) {
             *shown = None;
         }
-        // The toolkit set the window icon again: its icons from before are gone, and
-        // the window no longer shows ours.
-        if shown.as_ref().is_some_and(|s| !still_shown(hwnd, s)) {
-            *shown = None;
-        }
         if shown.as_ref().is_some_and(|s| s.state == state) {
             return Ok(());
         }
-        if badge(state).is_none() {
-            if let Some(old) = shown.take() {
-                set_icons(hwnd, old.before);
-                // `old._icons` drops here, after the window let go of them.
-            }
+        let kind = badge(state);
+        if kind.is_none() && shown.is_none() {
+            // Never badged: the window keeps its own icon (P13).
             return Ok(());
         }
         // SAFETY: a plain read of a live window of this thread.
         let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
-        let big = badge_icon(state, metric(SM_CXICON, dpi))?;
-        let small = badge_icon(state, metric(SM_CXSMICON, dpi))?;
-        let before = match shown.as_ref() {
-            Some(s) => s.before,
-            None => (get_icon(hwnd, ICON_BIG), get_icon(hwnd, ICON_SMALL)),
-        };
+        let big = icon_for(kind, metric(SM_CXICON, dpi))?;
+        let small = icon_for(kind, metric(SM_CXSMICON, dpi))?;
         set_icons(hwnd, (big.0 as isize, small.0 as isize));
-        // The previous badge icons drop here, after the window let go of them.
+        // The previous icons drop here, after the window let go of them.
         *shown = Some(Shown {
             hwnd,
             state,
-            before,
             _icons: (big, small),
         });
         Ok(())
     })
-}
-
-/// Whether `hwnd` still shows the badge icons of `s`.
-fn still_shown(hwnd: HWND, s: &Shown) -> bool {
-    get_icon(hwnd, ICON_BIG) == s._icons.0.0 as isize
-        && get_icon(hwnd, ICON_SMALL) == s._icons.1.0 as isize
 }
 
 /// A system icon size for `dpi`, kept to what the drawing handles.
@@ -128,35 +106,31 @@ fn metric(index: i32, dpi: u32) -> u32 {
     px.clamp(16, 256) as u32
 }
 
-fn get_icon(hwnd: HWND, kind: u32) -> isize {
-    // SAFETY: `hwnd` is a live window of this thread; WM_GETICON only reads.
-    unsafe { SendMessageW(hwnd, WM_GETICON, kind as usize, 0) }
-}
-
 fn set_icons(hwnd: HWND, (big, small): (isize, isize)) {
-    // SAFETY: `hwnd` is a live window of this thread; each icon is null (the class
-    // icon then) or alive: a badge icon `Shown` keeps until it is replaced, or the
-    // window's icon from before, which winit keeps while the toolkit has not set the
-    // icon again (`still_shown` checked that just before a restore).
+    // SAFETY: `hwnd` is a live window of this thread; both icons are live, and `Shown`
+    // keeps them until the next call replaces them on the window.
     unsafe {
         SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, big);
         SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, small);
     }
 }
 
-/// The RBS icon at `size` with `state`'s badge.
-fn badge_icon(state: LiveState, size: u32) -> Result<Icon, String> {
-    let kind = badge(state).ok_or("no badge for this state")?;
+/// The RBS icon at `size`, with `kind`'s badge when there is one.
+fn icon_for(kind: Option<Badge>, size: u32) -> Result<Icon, String> {
     let base = app_icon_pixels(size).ok_or("the RBS icon could not be read")?;
-    let mark = match kind {
-        Badge::Text(text) => {
-            text_mask(text, badge_font_px(size)).ok_or("the badge text could not be drawn")?
+    let px = match kind {
+        None => base,
+        Some(kind) => {
+            let mark = match kind {
+                Badge::Text(text) => text_mask(text, badge_font_px(size))
+                    .ok_or("the badge text could not be drawn")?,
+                Badge::Paused => pause_mask(size),
+            };
+            badge_pixels(&base, size, &mark, BadgeLook::of(kind))
+                .ok_or("the badge could not be drawn")?
         }
-        Badge::Paused => pause_mask(size),
     };
-    let px = badge_pixels(&base, size, &mark, BadgeLook::of(kind))
-        .ok_or("the badge could not be drawn")?;
-    make_icon(&px, size).ok_or_else(|| "the badge icon could not be made".to_owned())
+    make_icon(&px, size).ok_or_else(|| "the icon could not be made".to_owned())
 }
 
 /// The font of Windows' own interface.

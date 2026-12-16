@@ -2306,15 +2306,15 @@ impl Ctx {
         }
     }
 
-    /// The live state on the app's icon (the Dock tile on macOS, the taskbar button on
-    /// Windows), and a problem added to it while no window shows it (ADR-0056
-    /// decisions 7 and 8). Changes only what differs.
+    /// The live state on the app's icon (Dock, taskbar), plus a problem while hidden
+    /// (ADR-0056 decisions 7 and 8). Changes only what differs.
     fn sync_background(app: &mut App) {
         let state = background::LiveState {
             streaming: app.studio.streaming_for().is_some(),
             recording: app.studio.recording_for().is_some(),
             problem: app.hidden && app.error.is_some(),
             paused: app.studio.record_paused(),
+            held: app.studio.stream_held(),
         };
         if state == app.bg_state {
             return;

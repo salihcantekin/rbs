@@ -105,6 +105,7 @@ fn live_state(s: &studio_ui::StudioUi) -> LiveState {
         recording: s.rec_state != rec_state::OFF || s.vertical_rec != VerticalOut::Off,
         problem: false,
         paused: false,
+        held: false,
     }
 }
 
