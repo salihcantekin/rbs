@@ -51,6 +51,10 @@ name = "output"
 harness = false
 
 [[bench]]
+name = "delay"
+harness = false
+
+[[bench]]
 name = "encoder"
 harness = false
 

@@ -61,8 +61,8 @@ pub use loudness::{
 pub use meter::{LevelMeter, Levels};
 pub use mixer::{
     BUS_PINS, BusOutput, DEFAULT_RAMP, MAX_BUS_OUTPUTS, MAX_RETURN_TAPS, MAX_SEND_TAPS,
-    MIXER_NODE_TYPE, MixerNode, MixerParams, MixerStats, MonitorMode, RETURN_PINS, SEND_PINS,
-    Strip, mixer_descriptor,
+    MIXER_NODE_TYPE, MixSender, MixerNode, MixerParams, MixerStats, MonitorMode, RETURN_PINS,
+    SEND_PINS, Strip, mixer_descriptor,
 };
 pub use output::{
     DEFAULT_OUTPUT_TARGET, MAX_OUTPUT_VOLUME, OUTPUT_COPY_BAND, OUTPUT_NODE_TYPE,

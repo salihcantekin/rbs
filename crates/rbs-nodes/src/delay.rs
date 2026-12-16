@@ -19,14 +19,18 @@
 //!   new dts is one frame after the last dts sent, its pts stays above the highest pts
 //!   sent, and later dts values are clamped above the last one written while they stay
 //!   at or below their pts. Each audio stream has its own running clock: the first
-//!   packet after a join starts at the end of the last one sent.
+//!   packet after a join starts at the end of the last one sent. Neither kind joins
+//!   more than half a second behind the other's last packet: it jumps ahead to it
+//!   and leaves a gap, so a loop without sound or a late keyframe cannot put sound
+//!   and picture seconds apart for the rest of the stream.
 //!
 //! - **Rebuild** (decision 9): while safe, the queue keeps the *safe run*, the original
 //!   packets from the join keyframe up to the next keyframe (one keyframe interval).
 //!   [`DelayQueue::back_to_program`] joins the program at `R` like a cut joins at `J`,
 //!   queues it with the full delay and, until its first packet is due, loops the safe
 //!   run: video passes start with the run's keyframe and are joined by the video rule,
-//!   audio passes are repeated back to back on each audio stream's clock.
+//!   audio passes are repeated back to back on each audio stream's clock. Audio up to
+//!   the run's end is taken even when it arrives after the next keyframe.
 //! - **End** (decision 6): after [`DelayQueue::end_at`], packets past the end time are
 //!   not taken; the stream is done when the queue is empty.
 //!
@@ -121,6 +125,12 @@ struct VideoClock {
 /// of 120 fps video, or of 48 kHz AAC, fit.
 pub const SAFE_RUN_CAPACITY: usize = 256;
 
+/// How far behind the other kind of stream a join may land, in nanoseconds, before it
+/// jumps ahead to it (leaving a gap) instead of continuing back to back: the streams'
+/// encoder delays differ by less, and a skew of seconds makes players lose sync and
+/// transports drop the newer media (ADR-0250 decision 8).
+const ALIGN_SLACK: i64 = 500_000_000;
+
 /// `end_at` value meaning "not ending".
 const NOT_ENDING: u64 = u64::MAX;
 
@@ -135,6 +145,9 @@ pub struct DelayQueue {
     cut_at: u64,
     /// The codec delay added to `J` for audio joins.
     audio_lead: u64,
+    /// The earliest audio time a join takes before the codec delay: `J`, or later when
+    /// the mixer first mixed the safe scene's sound after `J` (decision 8).
+    audio_from: u64,
     /// The join keyframe has arrived.
     video_open: bool,
     /// At least one join happened, so packets are re-stamped on release.
@@ -151,8 +164,11 @@ pub struct DelayQueue {
     run_v: Vec<RingEntry>,
     /// The safe run's original audio packets, in arrival order.
     run_a: Vec<RingEntry>,
-    /// The safe run is still being taken (until the next keyframe or a full run).
+    /// The safe run's video is still being taken (until the next keyframe or a full run).
     capturing: bool,
+    /// The pts where the safe run's video ended; audio before it is taken even when it
+    /// arrives after the video run closed, so the loop has its sound.
+    run_end: u64,
     /// Loop cursors and the tick times their current passes started.
     vpos: usize,
     apos: usize,
@@ -173,6 +189,7 @@ impl DelayQueue {
             mode: DelayMode::Delayed,
             cut_at: 0,
             audio_lead: 0,
+            audio_from: 0,
             video_open: false,
             joined: false,
             vclock: VideoClock::default(),
@@ -185,6 +202,7 @@ impl DelayQueue {
             run_v: Vec::with_capacity(SAFE_RUN_CAPACITY),
             run_a: Vec::with_capacity(SAFE_RUN_CAPACITY),
             capturing: false,
+            run_end: u64::MAX,
             vpos: 0,
             apos: 0,
             vbase: None,
@@ -286,6 +304,7 @@ impl DelayQueue {
         self.mode = DelayMode::Cutting;
         self.cut_at = cut_at.as_nanos();
         self.audio_lead = duration_nanos(audio_lead);
+        self.audio_from = self.cut_at;
         self.video_open = false;
         self.joined = true;
         self.vclock.join = true;
@@ -296,6 +315,7 @@ impl DelayQueue {
         self.run_v.clear();
         self.run_a.clear();
         self.capturing = true;
+        self.run_end = u64::MAX;
     }
 
     /// Back to program joining at `back_at` (`R`, decision 9): program packets before
@@ -311,6 +331,7 @@ impl DelayQueue {
         self.capturing = false;
         self.cut_at = back_at.as_nanos();
         self.audio_lead = duration_nanos(audio_lead);
+        self.audio_from = self.cut_at;
         self.video_open = false;
         for clock in &mut self.aclocks {
             clock.open = false;
@@ -320,6 +341,14 @@ impl DelayQueue {
         self.vbase = None;
         self.abase = None;
         true
+    }
+
+    /// Audio of the join in progress passes only from `at` (plus the codec delay) when
+    /// that is later than the join time: the safe scene's sound was first mixed then
+    /// (ADR-0250 decision 8). An earlier `at` changes nothing; so does a stream that
+    /// already joined. Does not allocate.
+    pub fn audio_from(&mut self, at: Timestamp) {
+        self.audio_from = self.audio_from.max(at.as_nanos());
     }
 
     /// From now on packets with pts past `at` are not taken (End stream, decision 6).
@@ -400,21 +429,32 @@ impl DelayQueue {
 
     /// Keeps a released original packet in the safe run while it is being taken.
     fn capture(&mut self, entry: &RingEntry) {
-        if !self.capturing || self.mode != DelayMode::Safe {
+        if self.mode != DelayMode::Safe {
             return;
         }
+        let pts = entry.packet.pts().as_nanos();
         if entry.stream == self.video {
+            if !self.capturing {
+                return;
+            }
             if entry.packet.keyframe() && !self.run_v.is_empty() {
                 // The next keyframe ends the run: one keyframe interval.
                 self.capturing = false;
+                self.run_end = pts;
                 return;
             }
             if self.run_v.len() < self.run_v.capacity() {
                 self.run_v.push(entry.clone());
             } else {
                 self.capturing = false;
+                self.run_end = pts;
             }
-        } else if !self.run_v.is_empty() && self.run_a.len() < self.run_a.capacity() {
+        } else if !self.run_v.is_empty()
+            && pts < self.run_end
+            && self.run_a.len() < self.run_a.capacity()
+        {
+            // Audio can arrive later than the video of the same time: it is taken up
+            // to the run's end even after the video run closed.
             self.run_a.push(entry.clone());
         }
     }
@@ -447,7 +487,7 @@ impl DelayQueue {
             return true;
         };
         if !clock.open {
-            if pts < self.cut_at.saturating_add(self.audio_lead) {
+            if pts < self.audio_from.saturating_add(self.audio_lead) {
                 return false;
             }
             clock.open = true;
@@ -514,6 +554,15 @@ impl DelayQueue {
                 if let Some(max) = v.max_pts {
                     shift = shift.min(signed(pts) - signed(max) - 1);
                 }
+                // Never join far behind the sound sent meanwhile (a late keyframe).
+                if let Some(sound) = self
+                    .aclocks
+                    .iter()
+                    .filter_map(|c| c.last_end.map(|end| (end, c.shift)))
+                    .max()
+                {
+                    shift = catch_up(shift, dts, sound);
+                }
                 v.shift = shift;
             }
             let new_pts = apply(pts, v.shift)?;
@@ -531,7 +580,14 @@ impl DelayQueue {
             let clock = self.aclocks.get_mut(usize::from(entry.stream.0))?;
             if clock.join {
                 clock.join = false;
-                clock.shift = clock.last_end.map_or(0, |end| signed(pts) - signed(end));
+                let mut shift = clock.last_end.map_or(0, |end| signed(pts) - signed(end));
+                // Never join far behind the video sent meanwhile: a gap in the sound
+                // (a loop without sound, a late join) would otherwise put the sound
+                // behind the picture for the rest of the stream.
+                if let Some(at) = self.vclock.last_dts {
+                    shift = catch_up(shift, pts, (at, self.vclock.shift));
+                }
+                clock.shift = shift;
             }
             let new_pts = apply(pts, clock.shift)?;
             let new_dts = apply(dts, clock.shift)?.min(new_pts);
@@ -563,6 +619,26 @@ fn duration_nanos(d: Duration) -> u64 {
 
 fn signed(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// The shift for a join of a packet at `t` that would continue back to back with
+/// `shift`, given the other kind of stream's last time sent and current shift
+/// (`other`): unchanged unless that lands more than [`ALIGN_SLACK`] behind it; then
+/// the other stream's shift when that lands within the slack of it (the same mapping,
+/// so sound and picture stay in sync), else exactly at its last time. Never later than
+/// back to back, so a stream never overlaps itself.
+fn catch_up(shift: i64, t: u64, other: (u64, i64)) -> i64 {
+    let (at, other_shift) = other;
+    let level = signed(t) - signed(at);
+    let floor = level.saturating_add(ALIGN_SLACK);
+    if shift <= floor {
+        return shift;
+    }
+    if (level.saturating_sub(ALIGN_SLACK)..=floor).contains(&other_shift) {
+        other_shift
+    } else {
+        level
+    }
 }
 
 /// `t - shift`, or `None` below zero.

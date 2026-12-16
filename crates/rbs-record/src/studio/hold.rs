@@ -492,8 +492,9 @@ impl Studio {
     }
 
     /// Falls a canvas's scene hold back to the frozen frame and silence: every chain
-    /// of the canvas held with the scene changes to [`HoldPicture::Freeze`]; the
-    /// scene's parts leave at the next sync.
+    /// of the canvas held with the scene changes to [`HoldPicture::Freeze`], or to
+    /// [`HoldPicture::SafeBlack`] when held with it as a safe cut's still (never the
+    /// program, ADR-0250 decision 8); the scene's parts leave at the next sync.
     pub(super) fn fall_back(&mut self, canvas: CanvasId, why: HoldFallback) {
         let Some(run) = self.hold_scenes.get_mut(&canvas) else {
             return;
@@ -505,18 +506,18 @@ impl Studio {
         for chain in self.encoders.chains.video.iter().flatten() {
             if chain.canvas == canvas
                 && let Some((hold, _)) = &chain.hold
-                && hold.switch().held() == Some(HoldPicture::Scene)
+                && let Some(to) = fallback_of(hold.switch().held())
             {
-                hold.switch().hold(HoldPicture::Freeze);
+                hold.switch().hold(to);
             }
         }
         for a in self.audio_chains_of(canvas) {
             if let Some(switch) = self.encoders.chains.audio[a]
                 .as_ref()
                 .and_then(|c| c.hold.as_ref())
-                && switch.held() == Some(HoldPicture::Scene)
+                && let Some(to) = fallback_of(switch.held())
             {
-                switch.hold(HoldPicture::Freeze);
+                switch.hold(to);
             }
         }
     }
@@ -630,6 +631,20 @@ impl Studio {
         sound: HoldSound,
         sources: &SourceTypes,
     ) -> Result<Timestamp, HoldRefused> {
+        self.hold_with_scene(id, scene, sound, sources, HoldPicture::Scene)
+    }
+
+    /// Binds `scene` as the hold scene of `id`'s canvas and holds with `picture`:
+    /// [`HoldPicture::Scene`] (a user's hold) or [`HoldPicture::SafeScene`] (a safe
+    /// cut's still, ADR-0250 decision 8).
+    pub(super) fn hold_with_scene(
+        &mut self,
+        id: OutputId,
+        scene: SceneId,
+        sound: HoldSound,
+        sources: &SourceTypes,
+        picture: HoldPicture,
+    ) -> Result<Timestamp, HoldRefused> {
         let r = self.attached(id).ok_or(HoldRefused::NotRunning)?;
         let canvas = r
             .video
@@ -657,7 +672,7 @@ impl Studio {
             _ => true,
         };
         // The same checks as any hold, before anything is bound.
-        self.check_holdable(id, HoldPicture::Scene)?;
+        self.check_holdable(id, picture)?;
         if fresh {
             let now = self.engine.clock().now();
             let frames_at = self.scene_frames(canvas);
@@ -689,7 +704,7 @@ impl Studio {
                 return Err(HoldRefused::NotBound);
             }
         }
-        self.hold_output(id, HoldPicture::Scene)
+        self.hold_output(id, picture)
     }
 
     /// [`Studio::release_hold`], then the next sync at once: the hold scene's
@@ -738,7 +753,7 @@ impl Studio {
         let video_hold = video_chain.and_then(|c| c.hold.as_ref());
         let audio_hold = audio_chain.and_then(|c| c.hold.as_ref());
         let canvas = video_chain.map(|c| c.canvas);
-        if picture == HoldPicture::Scene
+        if matches!(picture, HoldPicture::Scene | HoldPicture::SafeScene)
             && !canvas
                 .and_then(|c| self.hold_scenes.get(&c))
                 .is_some_and(|r| r.fallback.is_none() && !r.released && r.view.is_some())
@@ -835,9 +850,12 @@ impl Studio {
         };
         let used = self.encoders.chains.video.iter().flatten().any(|c| {
             c.canvas == canvas
-                && c.hold
-                    .as_ref()
-                    .is_some_and(|(h, _)| h.switch().held() == Some(HoldPicture::Scene))
+                && c.hold.as_ref().is_some_and(|(h, _)| {
+                    matches!(
+                        h.switch().held(),
+                        Some(HoldPicture::Scene | HoldPicture::SafeScene)
+                    )
+                })
         });
         let fell_back_and_free = self.hold_scenes.get(&canvas).is_some_and(|r| {
             r.fallback.is_some()
@@ -896,7 +914,7 @@ impl Studio {
             return None;
         }
         let mut state = r.hold.state(self.engine.clock().now());
-        if state.picture == Some(HoldPicture::Scene)
+        if let Some(picture @ (HoldPicture::Scene | HoldPicture::SafeScene)) = state.picture
             && let Some(run) = r
                 .video
                 .and_then(|v| self.encoders.chains.video[v].as_ref())
@@ -907,7 +925,7 @@ impl Studio {
             state.fallback = run.fallback;
             state.sound_fallback = run.sound_fallback;
             if run.fallback.is_some() {
-                state.picture = Some(HoldPicture::Freeze);
+                state.picture = fallback_of(Some(picture));
             }
         }
         Some(state)
@@ -940,6 +958,16 @@ impl Studio {
 
 /// True when `o` takes packets from the video chain in slot `video` or the audio
 /// chain in slot `audio`.
+/// The picture a scene hold falls back to: the frozen frame for a user's hold, black
+/// for a safe cut's still. `None` for any other picture.
+fn fallback_of(held: Option<HoldPicture>) -> Option<HoldPicture> {
+    match held? {
+        HoldPicture::Scene => Some(HoldPicture::Freeze),
+        HoldPicture::SafeScene => Some(HoldPicture::SafeBlack),
+        _ => None,
+    }
+}
+
 fn shares(o: &Attached, video: Option<usize>, audio: Option<usize>) -> bool {
     (video.is_some() && o.video == video) || (audio.is_some() && o.audio == audio)
 }

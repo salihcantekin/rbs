@@ -54,10 +54,13 @@ fn gpu() -> Option<Arc<GpuContext>> {
     crate::gpu()
 }
 
-/// H.264 from system NV12; a `broken` one probes but cannot open a session.
+/// H.264 from system NV12; a `broken` one probes but cannot open a session. With
+/// `keyframe` it declares `codec.reconfigure: keyframe` (every packet it makes is one
+/// anyway), as a delayed stream needs (ADR-0250 decision 8).
 struct FakeVideoFactory {
     id: &'static str,
     broken: bool,
+    keyframe: bool,
 }
 
 fn set(values: &[&str]) -> CapabilityValue {
@@ -72,10 +75,15 @@ impl AdapterFactory for FakeVideoFactory {
         self.id
     }
     fn probe(&self) -> Result<CapabilitySet, ProbeError> {
-        Ok(CapabilitySet::new()
+        let caps = CapabilitySet::new()
             .with(codec_caps::VIDEO_ENCODE, set(&["h264"]))
             .with(codec_caps::INPUT_MEMORY, set(&["system"]))
-            .with(codec_caps::INPUT_PIXEL_FORMAT, set(&["nv12"])))
+            .with(codec_caps::INPUT_PIXEL_FORMAT, set(&["nv12"]));
+        Ok(if self.keyframe {
+            caps.with(codec_caps::RECONFIGURE, set(&["keyframe"]))
+        } else {
+            caps
+        })
     }
 }
 
@@ -261,6 +269,31 @@ fn host_early(
     clock: &TestClock,
     fault: Option<Fault>,
 ) -> (StudioHost, Receiver<Update>) {
+    host_early_with(gpu, keys, server, clock, fault, false)
+}
+
+/// [`host`] whose video encoder makes a keyframe on request (ADR-0250 decision 8).
+fn host_with_keyframes(
+    gpu: Arc<GpuContext>,
+    keys: Arc<dyn KeyStore>,
+    server: Arc<Server>,
+    clock: &TestClock,
+) -> (StudioHost, Receiver<Update>) {
+    let (host, rx) = host_early_with(gpu, keys, server, clock, None, true);
+    host.send(Command::SetStreamProfile(stream_settings()));
+    (host, rx)
+}
+
+/// [`host_early`], with a video encoder that makes a keyframe on request when
+/// `keyframe` is set.
+fn host_early_with(
+    gpu: Arc<GpuContext>,
+    keys: Arc<dyn KeyStore>,
+    server: Arc<Server>,
+    clock: &TestClock,
+    fault: Option<Fault>,
+    keyframe: bool,
+) -> (StudioHost, Receiver<Update>) {
     let clock = clock.clone();
     let (tx, rx) = mpsc::channel();
     let mut config = HostConfig::desktop();
@@ -281,6 +314,7 @@ fn host_early(
                 .register(Arc::new(FakeVideoFactory {
                     id: WORKING,
                     broken: false,
+                    keyframe,
                 }))
                 .unwrap();
             a.audio_encoders

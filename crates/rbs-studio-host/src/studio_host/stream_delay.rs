@@ -26,6 +26,9 @@ pub(super) enum SafeKind {
 pub(super) struct SceneCutWait {
     /// The first layer list generation that shows the safe scene.
     pub(super) generation: u64,
+    /// The first mix generation with the safe scene's sound, when the switch changed
+    /// the mix; `None` when the mix stayed the same (decision 8).
+    pub(super) mix: Option<u64>,
     /// When the cut was asked for (host clock).
     pub(super) asked: Timestamp,
 }
@@ -107,6 +110,12 @@ impl Host {
         let mut reason = None;
         if target == SafeCutTarget::Scene {
             match scene.filter(|s| self.listed(*s)) {
+                Some(scene) if !self.safe_scene_shown_everywhere(scene) => {
+                    reason = Some(
+                        "the safe scene is not shown on every canvas that streams: the still picture was used"
+                            .into(),
+                    );
+                }
                 Some(scene) => match self.safe_cut_to_scene(scene, notify) {
                     Ok(()) => return Ok(()),
                     Err(why) => reason = Some(why),
@@ -116,6 +125,21 @@ impl Host {
         }
         self.outs[slot(c)].safe.reason = reason;
         self.safe_cut_still(c)
+    }
+
+    /// Whether a program switch to `scene` shows it, not a fallback, on every canvas
+    /// with a delayed live stream (decision 8): the main canvas, and each other one
+    /// that follows the main canvas's program and may show `scene` (ADR-0093). A canvas
+    /// with a program of its own, or one that would show its fallback, keeps showing
+    /// what may be the accident, so the still picture is used instead.
+    pub(super) fn safe_scene_shown_everywhere(&self, scene: SceneId) -> bool {
+        self.output_canvases().into_iter().all(|c| {
+            let delayed = self.outs[slot(c)]
+                .streaming
+                .as_ref()
+                .is_some_and(|s| self.studio.output_delay(s.2).is_some());
+            !delayed || shown_on(&self.collection, self.canvas, self.canvas_id_of(c), scene)
+        })
     }
 
     /// The scene target (decision 8): every delayed stream drops what is queued and
@@ -128,6 +152,7 @@ impl Host {
             return Err("the safe scene's texts were not ready: the still picture was used".into());
         }
         let cut = self.studio.safe_cut_scene_begin();
+        let mix_before = self.studio.mix_generation();
         let changed = if self.scene == scene {
             false
         } else {
@@ -142,6 +167,12 @@ impl Host {
             ));
             self.apply(notify);
         }
+        // The safe scene's sound is heard from the first block mixed with the mix this
+        // switch sent; an unchanged mix is the safe scene's already.
+        let mix = self
+            .studio
+            .mix_generation()
+            .filter(|g| Some(*g) != mix_before);
         let now = self.clock.now();
         for c in self.output_canvases() {
             let canvas = self.canvas_id_of(c);
@@ -154,6 +185,7 @@ impl Host {
             safe.reason = None;
             safe.scene_cut = Some(SceneCutWait {
                 generation,
+                mix,
                 asked: now,
             });
             self.refresh_stream_delay(c);
@@ -194,14 +226,10 @@ impl Host {
         id: OutputId,
         kind: SafeKind,
     ) -> Result<(), ApiError> {
-        let run = |studio: &mut rbs_record::Studio, id| match kind {
-            SafeKind::Cut => studio.safe_cut(id),
-            SafeKind::Restore => studio.restore_delay(id),
-        };
-        match run(&mut self.studio, id) {
+        match self.safe_step(c, id, kind) {
             Ok(_) => {
                 for other in self.own_encodings(c) {
-                    let _ = run(&mut self.studio, other);
+                    let _ = self.safe_step(c, other, kind);
                 }
                 self.safe_applied(c, kind);
             }
@@ -220,6 +248,32 @@ impl Host {
             Err(e) => return Err(delay_error(e)),
         }
         Ok(())
+    }
+
+    /// One still cut or Restore delay's still on `id`. The still cut's picture is the
+    /// hold scene, pinned, when "While on hold" shows a scene and one is set, else
+    /// black (decision 8); the scene's sources then open at once.
+    fn safe_step(
+        &mut self,
+        c: OutputCanvas,
+        id: OutputId,
+        kind: SafeKind,
+    ) -> Result<Timestamp, DelayRefused> {
+        if kind == SafeKind::Restore {
+            return self.studio.restore_delay(id);
+        }
+        let scene = self
+            .stream_profile_of(c)
+            .filter(|p| p.hold_picture == rbs_api::request::HoldPicture::Scene)
+            .and_then(|p| p.hold_scene);
+        match scene {
+            Some(scene) => self.studio.safe_cut_hold_scene(
+                id,
+                SceneId::from_raw(scene),
+                &self.adapters.sources,
+            ),
+            None => self.studio.safe_cut(id),
+        }
     }
 
     /// What follows a still cut or Restore delay's still taking effect.
@@ -250,10 +304,7 @@ impl Host {
     pub(super) fn drive_safe_cut(&mut self, c: OutputCanvas) -> Option<Duration> {
         let kind = self.outs[slot(c)].hold.safe_pending?;
         let id = self.outs[slot(c)].streaming.as_ref()?.2;
-        let result = match kind {
-            SafeKind::Cut => self.studio.safe_cut(id),
-            SafeKind::Restore => self.studio.restore_delay(id),
-        };
+        let result = self.safe_step(c, id, kind);
         match result {
             Err(DelayRefused::Hold(HoldRefused::SharedWithRecording)) => {
                 let paused = self.outs[slot(c)]
@@ -271,10 +322,7 @@ impl Host {
             Ok(_) => {
                 self.outs[slot(c)].hold.safe_pending = None;
                 for other in self.own_encodings(c) {
-                    let _ = match kind {
-                        SafeKind::Cut => self.studio.safe_cut(other),
-                        SafeKind::Restore => self.studio.restore_delay(other),
-                    };
+                    let _ = self.safe_step(c, other, kind);
                 }
                 self.safe_applied(c, kind);
             }
@@ -293,8 +341,20 @@ impl Host {
         if let Some(wait) = self.outs[slot(c)].safe.scene_cut {
             let canvas = self.canvas_id_of(c);
             let (generation, at, linked) = self.studio.program_taken(canvas)?;
-            if generation >= wait.generation && linked {
-                self.studio.safe_cut_scene_join(canvas, at);
+            // The audio joins where the mixer first mixed the safe scene's sound.
+            let heard = match wait.mix {
+                None => Some(at),
+                Some(g) => self
+                    .studio
+                    .mix_taken()
+                    .filter(|(taken, _)| *taken >= g)
+                    .map(|(_, from)| from),
+            };
+            if generation >= wait.generation
+                && linked
+                && let Some(audio_from) = heard
+            {
+                self.studio.safe_cut_scene_join(canvas, at, audio_from);
                 let safe = &mut self.outs[slot(c)].safe;
                 safe.scene_cut = None;
                 safe.undelayed = true;
@@ -302,7 +362,7 @@ impl Host {
                 return None;
             }
             let late = self.clock.now().saturating_since(wait.asked) >= SCENE_CUT_WAIT;
-            if late || generation >= wait.generation {
+            if late || generation >= wait.generation && !linked {
                 // Not drawn whole in time: the still picture, at once.
                 let reason = "the safe scene was not ready in time: the still picture was used";
                 self.outs[slot(c)].safe.reason = Some(reason.into());
@@ -361,6 +421,8 @@ impl Host {
         for other in self.stream_outputs(c).into_iter().skip(1) {
             let _ = self.studio.safe_return(other);
         }
+        // A hold scene the still showed leaves now.
+        self.studio.settle_hold_scenes(&self.adapters.sources);
         if std::mem::take(&mut self.outs[slot(c)].hold.paused_recording) {
             // Ended meanwhile, or already resumed: nothing to resume.
             let _ = self.pause_recording(c, Some(false));
@@ -666,5 +728,61 @@ mod tests {
         assert_eq!(e.message, DelayRefused::NotDelayed.to_string());
         let e = delay_error(DelayRefused::Hold(HoldRefused::UnknownScene));
         assert_eq!(e.kind, ErrorKind::NotFound);
+    }
+}
+
+/// Whether switching the program of `main` to `scene` puts it on `canvas` too: the
+/// main canvas itself, or a canvas that follows it and may show the scene (ADR-0093).
+/// A canvas that does not follow, or one that shows its fallback instead, keeps
+/// showing what it showed, which a safe cut to the scene must not let through
+/// (ADR-0250 decision 8).
+fn shown_on(
+    collection: &rbs_scene::SceneCollection,
+    main: CanvasId,
+    canvas: CanvasId,
+    scene: SceneId,
+) -> bool {
+    canvas == main
+        || collection.canvas(canvas).is_some_and(|k| {
+            k.follow == Some(main)
+                && collection
+                    .showable_scenes(canvas)
+                    .iter()
+                    .any(|s| s.id == scene)
+        })
+}
+
+#[cfg(test)]
+mod shown_tests {
+    use super::shown_on;
+    use rbs_core::media::Size;
+    use rbs_core::timing::FrameRate;
+    use rbs_scene::SceneCollection;
+    use rbs_scene::model::{Fallback, SceneScope};
+
+    /// The vertical check of a cut to the safe scene: a following canvas shows a
+    /// shared safe scene, not one only the main canvas may show; a canvas that does
+    /// not follow never shows it.
+    #[test]
+    fn the_safe_scene_is_shown_on_canvases_that_follow_and_may_show_it() {
+        let mut col = SceneCollection::new();
+        let (main, _) = col
+            .add_canvas("Main", Size::new(1920, 1080), FrameRate::FPS_30)
+            .unwrap();
+        let (vertical, _) = col
+            .add_canvas("Vertical", Size::new(1080, 1920), FrameRate::FPS_30)
+            .unwrap();
+        let (shared, _) = col.add_scene("Be right back", SceneScope::Shared).unwrap();
+        let (only_main, _) = col.add_scene("Desk", SceneScope::Canvas(main)).unwrap();
+
+        assert!(shown_on(&col, main, main, only_main));
+        assert!(!shown_on(&col, main, vertical, shared), "not following");
+        col.set_canvas_follow(vertical, Some(main), Fallback::default())
+            .unwrap();
+        assert!(shown_on(&col, main, vertical, shared));
+        assert!(
+            !shown_on(&col, main, vertical, only_main),
+            "the fallback shows"
+        );
     }
 }

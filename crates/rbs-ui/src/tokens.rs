@@ -144,6 +144,7 @@ pub const LENGTHS: &[&str] = &[
     "size.icon.stroke",
     "size.menu.sm",
     "size.menu.md",
+    "size.toolbar.workspace-max",
     "size.row.stack-below",
     "size.props.column-min",
     "size.props.column-max",

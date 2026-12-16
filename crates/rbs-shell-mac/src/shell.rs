@@ -69,11 +69,26 @@ impl PlatformShell for MacShell {
         main()?;
         done(background::set_icon(png), "the Dock icon could not be made")
     }
-    fn set_badge(&self, text: Option<&str>) -> Result<(), ShellError> {
+    fn set_badge(&self, _window: WindowHandle<'_>, state: LiveState) -> Result<(), ShellError> {
         main()?;
-        let text = text.map(c_string).transpose()?;
+        use rbs_shell::tray::{Badge, BadgeLook, badge};
+        let kind = badge(state);
+        // The Dock's own badge is always red: the pause sign is drawn on the icon.
+        let pause = (kind == Some(Badge::Paused))
+            .then_some((BadgeLook::PAUSED.fill, BadgeLook::PAUSED.ink));
+        let paused_ok = background::set_paused(pause);
+        let text = match kind {
+            Some(Badge::Text(t)) => Some(c_string(t)?),
+            _ => None,
+        };
         background::set_badge(text.as_deref());
-        Ok(())
+        if paused_ok {
+            Ok(())
+        } else {
+            Err(ShellError::Os(
+                "the pause sign could not be drawn on the Dock icon".into(),
+            ))
+        }
     }
     fn request_attention(&self) -> Result<(), ShellError> {
         main()?;

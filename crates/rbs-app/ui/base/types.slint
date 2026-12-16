@@ -1921,6 +1921,10 @@ export global Studio {
     // T-bar. Off by default.
     in property <bool> show-tbar;
     callback set-show-tbar(bool);
+    // Settings › General › Toolbar: the Settings button at the toolbar row's right
+    // end, before the window buttons (owner, 2026-12-16). On by default.
+    in property <bool> show-settings-button: true;
+    callback set-show-settings-button(bool);
 
     // Remote control (Settings, Remote control): other apps control RBS through the
     // control API. Off by default.
