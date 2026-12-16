@@ -194,3 +194,46 @@ fn a_rotated_box_uses_its_canvas_bounding_box() {
     assert_eq!(layer_box(&t), [0.0, 0.0, 100.0, 200.0]);
     let _ = Affine2::IDENTITY;
 }
+
+fn slide_towards(direction: SwipeDirection) -> ShowMotion {
+    ShowMotion {
+        direction,
+        ..linear("slide", 400)
+    }
+}
+
+#[test]
+fn an_exit_after_a_finished_appear_leaves_towards_its_own_direction() {
+    // Device bug (main 87a72de): Disappear slide always left to the right, because
+    // the finished Appear's hidden edge was inherited.
+    let directions = [
+        SwipeDirection::Up,
+        SwipeDirection::Down,
+        SwipeDirection::Left,
+        SwipeDirection::Right,
+    ];
+    for appear in [linear("fade", 300), slide_towards(SwipeDirection::Left)] {
+        let enter = ShowMotionRun::enter(&appear, ms(0), None);
+        for direction in directions {
+            let exit = ShowMotionRun::exit(&slide_towards(direction), ms(1000), Some(&enter));
+            assert_eq!(exit.hidden_edge, direction, "after {}", appear.kind);
+            assert!((exit.p_from - 1.0).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn an_enter_after_a_finished_disappear_comes_from_its_own_side() {
+    let exit = ShowMotionRun::exit(&slide_towards(SwipeDirection::Right), ms(0), None);
+    let enter = ShowMotionRun::enter(&slide_towards(SwipeDirection::Down), ms(1000), Some(&exit));
+    assert_eq!(enter.hidden_edge, SwipeDirection::Up);
+    assert!(enter.p_from.abs() < 1e-6);
+}
+
+#[test]
+fn a_slide_exit_that_interrupts_a_fade_uses_its_own_direction() {
+    let enter = ShowMotionRun::enter(&linear("fade", 300), ms(0), None);
+    let exit = ShowMotionRun::exit(&slide_towards(SwipeDirection::Up), ms(150), Some(&enter));
+    assert_eq!(exit.hidden_edge, SwipeDirection::Up);
+    assert!((exit.p_from - 0.5).abs() < 1e-6);
+}
