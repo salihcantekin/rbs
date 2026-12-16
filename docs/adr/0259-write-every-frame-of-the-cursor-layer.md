@@ -15,34 +15,44 @@ The test failed. The owner stacked a 20 s take (1080p30, Windows SC-PC, main bui
 - Resolve's own clip properties (scripting API): master 30 fps, 599 frames, 19:29 (seconds:frames); layer **14 fps, 286 frames**, 20:06. Resolve takes the sample count over the duration as a constant rate and reads sample *n* as frame *n*. So the layer plays at the wrong times, runs longer on a 30 fps timeline and has frames with no sample behind them (offline).
 - The layer had 600 frames' worth of length against the master's 599: the length rounded the master's 19.978 s up to whole frames.
 
-Editors expect a constant frame rate in an intermediate file. A layer whose every frame is a full PNG would be constant rate but large: a transparent 1080p frame is about 8.5 KB, so about 30 MB a minute at 60 fps (4 times that at 4K) where the changing pictures alone are a fraction of it.
+Editors expect a constant frame rate in an intermediate file. A layer whose every frame is a whole RGBA PNG is constant rate but large: a transparent 1080p frame is about 8 KB (deflate cannot go much below 1/1032 of the 8.3 MB raw frame), about 15 MB a minute at 30 fps and 29 MB at 60 fps, 4 times that at 4K.
 
 ## Decision
 
-1. **One sample per frame.** The layer has exactly one sample for every frame of its length, at the master's frame rate, each one frame long. The renderer hands every frame to the MOV writer; a frame whose picture did not change is the same `Bytes` again and is not encoded again.
-2. **A still picture is stored once.** In the MOV writer (`rbs-mux-fmp4`, `Kind::Image`), a sample whose bytes equal the sample before it in the fragment is a *repeat*: it gets its own `trun` with one row whose data offset points at the copy already in that fragment's `mdat`, and adds no bytes to `mdat`. Each picture track `traf` has one `trun` per sample (a data offset is per `trun`; the rows of one `trun` are laid end to end). A repeat stays in its copy's fragment when the picture track is the file's only track: neither the keyframe rule nor the interleaving bound ends the fragment before it; the sample-count bound (65 536) still does, and the next fragment then stores the picture again. A fragment therefore starts at each change. A repeat costs 36 bytes of `moof` per frame (about 7.8 MB for an hour at 60 fps).
+1. **One sample per frame.** The layer has exactly one sample for every frame of its length, at the master's frame rate, each one frame long, and every sample holds its own copy of its picture. The renderer encodes a picture only when the layer's state changes; an unchanged frame hands the same `Bytes` to the MOV writer again, which writes it again. The MOV writer (`rbs-mux-fmp4`) is unchanged.
+2. **Indexed PNG.** A picture with at most 256 colours (a cursor and its click rings nearly always) is written as PNG colour type 3: a palette with `tRNS` alpha, one byte a pixel, every fully transparent pixel index 0. A transparent 1080p frame is about 2 KB instead of about 8 KB. A picture with more colours is written as 8-bit RGBA as before. The decoded pixels are exactly the RGBA picture's (no quantising). It is still PNG in MOV, the owner's format decision.
 3. **The layer's length is the master's frame count**: the master's duration in whole frames rounded to the nearest, not up.
-4. `Rendered` reports `samples` (every frame) and `pictures` (encoded and stored).
-
-Overlapping data references are allowed by ISO/IEC 14496-12 (a data offset is just a position) and read by FFmpeg. The fixed file imports in Resolve Studio on Windows as 30 fps with all its frames (Review). The full import check of ADR-0247 decision 9 (Resolve on macOS, Premiere, Final Cut) still runs before the feature is announced.
+4. `Rendered` reports `samples` (every frame) and `pictures` (encoded).
 
 ## Consequences
 
-- Resolve lines the layer up with the master frame for frame. Players and editors that index frames by sample (most of them) see a constant-rate clip.
-- File size stays close to the changing pictures; a still hour adds about 8 MB of `moof` rows at 60 fps.
-- Render time is unchanged: equal pictures are compared by their state, not by pixels, and encoded once. The MOV writer compares a picture's bytes with the one before it only in an image track (a length check first, then a memory compare of a few kilobytes), off any hot path (offline render).
+- Resolve lines the layer up with the master frame for frame (timeline check, Review). Players and editors that index frames by sample see a constant-rate clip.
+- Size: about 2.5 KB a frame at 1080p for a typical layer, so about 4.5 MB a minute at 30 fps, 9 MB at 60 fps (about 540 MB an hour at 1080p60), about 4 times that at 4K; small against a master (a 50 Mbit/s master is about 22 GB an hour).
+- Render time is unchanged: equal pictures are compared by their state, not by pixels, and encoded once; building the palette scans only the drawn area. The renderer is offline on its own thread, off the hot paths.
 - A layer made before this change keeps the old layout; *Re-render cursor layer* (not built yet) or a new take makes the new one.
-- Tests: `rbs-mux-fmp4` `a_constant_rate_picture_track_stores_a_still_picture_once` (60 frames, three pictures: 60 samples on the grid, each one frame, each picture stored once); `rbs-cursor-render` render tests (a still cursor writes every frame with one picture, motion encodes a picture per change) and the nearest-frame length (the owner's 599-frame take).
+- If a master drops or repeats frames (encoder overload), its sample count can differ from its duration times its rate; the layer still matches the master's time, which is what an editor uses after it conforms the master. A truly variable-rate master would need the master's own sample times; RBS masters are written at a nominal constant rate.
+- Tests: `rbs-mux-fmp4` `a_constant_rate_picture_track_has_a_whole_sample_per_frame`; `rbs-cursor-render` render tests (a still cursor writes every frame with one picture, motion encodes a picture per change), the indexed and RGBA encodes (exact decode, buffer cleared between pictures), the nearest-frame length (the owner's 599-frame take) and the frame count of a paused take.
 
 ## Alternatives considered
 
-- **Every frame a full PNG.** Simplest and certainly read everywhere, but about 30 MB a minute at 1080p60 and 120 MB at 4K60 for a layer that is mostly transparent.
-- **QuickTime Animation (`qtrle`) instead of PNG.** Resolve reads it with alpha and an unchanged frame is a few bytes, but it needs a new codec and encoder, a change to a decision the owner made (one PNG-in-MOV file) and a new import test.
-- **A non-fragmented MOV whose `stco` repeats chunk offsets.** Same idea with classic sample tables, but needs a second muxer mode; the fragmented writer already exists.
+- **Repeat samples that point at one stored copy** (one `trun` per sample with backward data offsets in fragmented MOV). Legal in ISO/IEC 14496-12 and read by FFmpeg, and Resolve's clip information showed 30 fps and 600 frames, but its timeline still showed Media Offline gaps (owner, 2026-12-16). Rejected.
+- **A non-fragmented MOV whose `stco` repeats chunk offsets.** Same idea with classic sample tables; FFmpeg decoded it frame-identical, but Resolve's timeline showed gaps too (owner, 2026-12-16). Rejected.
+- **Every frame a whole RGBA PNG.** Passed the timeline check, but about 4 times larger than indexed.
+- **QuickTime Animation (`qtrle`).** An unchanged frame is a few bytes and Resolve reads it with alpha, but it needs a new codec and encoder and changes the owner's PNG-in-MOV decision: a separate ADR if size ever matters more.
 - **Keep variable durations and set an edit list or `mdhd` rate.** Resolve ignores both for the rate; it counts samples.
 
 ## Review
 
-Pending: independent review (ADR-0014) and the owner's approval.
+Independent review round 1 (independent AI session, 2026-12-16, `/mnt/project-files/cursor-track/adr-0259-review.md`): changes requested. Decisions on constant rate and nearest-frame length approved; shared samples to be dropped unless they pass a Resolve timeline check; recommended indexed PNG; spec and a paused-take count test. All applied: shared samples dropped (both layouts failed the timeline check below), indexed PNG is decision 2, spec updated, test added. Round 2 pending, then the owner's approval.
 
-Import check on the owner's SC-PC, 2026-12-16 (Resolve Studio scripting API, file from this change's renderer, 1920 x 1080 at 30 fps, 20 s, 600 frames, 420 changed pictures): Resolve reports 30 fps, 600 frames, 00:00:20:00, Video Codec PNG, Alpha mode Straight, Online. `ffprobe -count_frames`: 600 frames, `avg_frame_rate` 30/1. The owner's visual check in a timeline is owed on the next device build.
+Checks on the owner's SC-PC, Resolve Studio 21, 2026-12-16, a renderer test file of 1920 x 1080 at 30 fps, 20 s, 600 frames, 420 changed pictures, stacked over a master in a timeline:
+
+| File | Clip information (scripting API, metadata only) | Timeline playback (owner) |
+| --- | --- | --- |
+| The take as built before this change (286 samples) | 14 fps, 286 frames | Media Offline gaps |
+| Repeat samples, fragmented MOV | 30 fps, 600 frames | Media Offline gaps |
+| Repeat chunk offsets, classic MOV | not read | Media Offline gaps |
+| Whole RGBA PNG per frame | not read | no gaps |
+| Whole indexed PNG per frame (decision 2) | not read | no gaps |
+
+`ffprobe -count_frames` on the indexed file: 600 frames, `avg_frame_rate` 30/1; its decoded RGBA frames are identical (framemd5) to the whole RGBA file's. 1.5 MB against 5.1 MB.

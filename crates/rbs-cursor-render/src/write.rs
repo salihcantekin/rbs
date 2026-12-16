@@ -44,8 +44,8 @@ pub struct Rendered {
     pub frames: u64,
     /// Samples written: one per picture, as many as `frames` (ADR-0259).
     pub samples: u64,
-    /// Pictures encoded and stored: one per change. The other samples repeat the
-    /// stored picture before them and add no picture bytes to the file.
+    /// Pictures encoded: one per change. The other samples carry a copy of the
+    /// picture before them.
     pub pictures: u64,
     /// File size in bytes.
     pub bytes: u64,
@@ -162,7 +162,8 @@ fn render(
     // Every picture of the layer is a sample, so the file has a constant frame rate
     // and exactly the master's frame count: an editor that reads the rate from the
     // sample count (Resolve, 2026-12-16) lines it up frame for frame (ADR-0259). An
-    // unchanged picture is the same `Bytes` again; the MOV writer stores it once.
+    // unchanged picture is the same `Bytes` again (not encoded again); the MOV writer
+    // stores a whole copy for every frame, which Resolve needs.
     let size = *layer.size();
     let mut last: Option<(State, Bytes)> = None;
     let mut samples = 0u64;

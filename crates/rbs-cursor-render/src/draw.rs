@@ -165,7 +165,15 @@ pub(crate) struct Canvas {
     rgba: Vec<u8>,
     /// The area drawn since the last clear: x0, y0, x1, y1 (exclusive).
     dirty: Option<[u32; 4]>,
+    /// Palette indices of the picture for [`Canvas::encode`], all 0 (transparent)
+    /// outside `dirty`; one byte per pixel, reused.
+    indices: Vec<u8>,
+    /// The area of `indices` written by the last indexed encode, cleared at the next.
+    indexed: Option<[u32; 4]>,
 }
+
+/// Colours of an indexed picture: index 0 is transparent.
+const PALETTE: usize = 256;
 
 impl Canvas {
     pub(crate) fn new(width: u32, height: u32) -> Self {
@@ -174,6 +182,8 @@ impl Canvas {
             height,
             rgba: vec![0; width as usize * height as usize * 4],
             dirty: None,
+            indices: vec![0; width as usize * height as usize],
+            indexed: None,
         }
     }
 
@@ -278,21 +288,86 @@ impl Canvas {
         }
     }
 
-    /// The picture as a PNG: 8-bit RGBA, deflate level 2 without row filters. A layer
-    /// is mostly transparent rows; the fast (fdeflate) mode left a 1080p picture at
-    /// about 43 KB, level 2 makes it about 8 KB in about 12 ms (owner's take,
-    /// 2026-12-15: a 12 MB layer beside a 16 MB master).
-    pub(crate) fn encode(&self) -> Result<Vec<u8>, png::EncodingError> {
+    /// The picture as a PNG, deflate level 2 without row filters. Every frame of the
+    /// layer is a whole picture (ADR-0259), so it is written **indexed** (colour type
+    /// 3, a palette with `tRNS` alpha, one byte a pixel) when it has at most 256
+    /// colours, as a cursor and its click rings nearly always do: a transparent
+    /// 1080p picture is about 2 KB instead of about 8 KB as RGBA. A picture with more
+    /// colours is written as 8-bit RGBA, unchanged. Every fully transparent pixel is
+    /// index 0, whatever its colour channels hold (straight alpha: it shows nothing).
+    /// Level 2: the fast (fdeflate) mode left an RGBA 1080p picture at about 43 KB
+    /// (owner's take, 2026-12-15).
+    pub(crate) fn encode(&mut self) -> Result<Vec<u8>, png::EncodingError> {
+        if let Some([x0, y0, x1, y1]) = self.indexed.take() {
+            for y in y0..y1 {
+                let row = y as usize * self.width as usize;
+                self.indices[row + x0 as usize..row + x1 as usize].fill(0);
+            }
+        }
+        let palette = self.index_dirty();
         let mut out = Vec::new();
         let mut encoder = png::Encoder::new(&mut out, self.width, self.height);
-        encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_deflate_compression(png::DeflateCompression::Level(2));
         encoder.set_filter(png::Filter::NoFilter);
-        let mut writer = encoder.write_header()?;
-        writer.write_image_data(&self.rgba)?;
-        writer.finish()?;
+        match palette {
+            Some(colours) => {
+                encoder.set_color(png::ColorType::Indexed);
+                let rgb: Vec<u8> = colours.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
+                let alpha: Vec<u8> = colours.iter().map(|c| c[3]).collect();
+                encoder.set_palette(rgb);
+                encoder.set_trns(alpha);
+                let mut writer = encoder.write_header()?;
+                writer.write_image_data(&self.indices)?;
+                writer.finish()?;
+            }
+            None => {
+                encoder.set_color(png::ColorType::Rgba);
+                let mut writer = encoder.write_header()?;
+                writer.write_image_data(&self.rgba)?;
+                writer.finish()?;
+            }
+        }
         Ok(out)
+    }
+
+    /// Writes the palette index of every pixel in the drawn area into `indices` and
+    /// returns the palette (index 0 transparent), or `None` when the area has more
+    /// than 256 colours.
+    fn index_dirty(&mut self) -> Option<Vec<[u8; 4]>> {
+        let mut colours: Vec<[u8; 4]> = vec![[0; 4]];
+        let Some(area @ [x0, y0, x1, y1]) = self.dirty else {
+            return Some(colours);
+        };
+        self.indexed = Some(area);
+        let mut lookup: std::collections::HashMap<[u8; 4], u8> = std::collections::HashMap::new();
+        let width = self.width as usize;
+        for y in y0 as usize..y1 as usize {
+            for x in x0 as usize..x1 as usize {
+                let i = (y * width + x) * 4;
+                let c = [
+                    self.rgba[i],
+                    self.rgba[i + 1],
+                    self.rgba[i + 2],
+                    self.rgba[i + 3],
+                ];
+                let index = if c[3] == 0 {
+                    0
+                } else if let Some(&index) = lookup.get(&c) {
+                    index
+                } else if colours.len() < PALETTE {
+                    // Below PALETTE (256), so it fits a byte.
+                    let index = colours.len() as u8;
+                    colours.push(c);
+                    lookup.insert(c, index);
+                    index
+                } else {
+                    return None;
+                };
+                self.indices[y * width + x] = index;
+            }
+        }
+        Some(colours)
     }
 
     #[cfg(test)]
@@ -315,12 +390,56 @@ mod size_tests {
     #[test]
     fn a_mostly_transparent_1080p_picture_stays_small() {
         let mut canvas = Canvas::new(1920, 1080);
+        canvas.clip(900.0, 500.0, 930.0, 540.0);
         for y in 500..540 {
             for x in 900..930 {
                 canvas.over(x, y, [1.0, 1.0, 1.0, 1.0]);
             }
         }
         let png = canvas.encode().unwrap();
-        assert!(png.len() < 16 * 1024, "{} bytes", png.len());
+        assert!(png.len() < 4 * 1024, "{} bytes", png.len());
+        let image = super::Image::decode_png(&png).unwrap();
+        let at = |x: usize, y: usize| &image.rgba[(y * 1920 + x) * 4..(y * 1920 + x) * 4 + 4];
+        assert_eq!(at(910, 520), [255, 255, 255, 255]);
+        assert_eq!(at(10, 10), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_picture_with_few_colours_is_indexed_and_decodes_exactly() {
+        let mut canvas = Canvas::new(64, 32);
+        canvas.clip(0.0, 0.0, 64.0, 4.0);
+        // 200 colours, partly transparent: indexed, every pixel back as drawn.
+        for i in 0..200u32 {
+            let v = f64::from(i) / 255.0;
+            canvas.over(i % 64, i / 64, [v * 0.5, v * 0.5, v * 0.5, 0.5]);
+        }
+        let png = canvas.encode().unwrap();
+        assert_eq!(png[25], 3, "colour type 3 (indexed)");
+        let image = super::Image::decode_png(&png).unwrap();
+        for i in 0..200u32 {
+            let (x, y) = (i % 64, i / 64);
+            let j = ((y * 64 + x) * 4) as usize;
+            assert_eq!(image.rgba[j..j + 4], canvas.pixel(x, y), "pixel {x},{y}");
+        }
+        // The next picture: index buffer cleared, nothing left of the first.
+        canvas.clear();
+        canvas.clip(63.0, 31.0, 64.0, 32.0);
+        canvas.over(63, 31, [1.0, 1.0, 1.0, 1.0]);
+        let image = super::Image::decode_png(&canvas.encode().unwrap()).unwrap();
+        assert_eq!(image.rgba[..4], [0, 0, 0, 0], "first picture gone");
+    }
+
+    #[test]
+    fn a_picture_with_many_colours_stays_rgba() {
+        let mut canvas = Canvas::new(32, 32);
+        canvas.clip(0.0, 0.0, 32.0, 10.0);
+        for i in 0..300u32 {
+            let v = f64::from(i) / 300.0;
+            canvas.over(i % 32, i / 32, [v, 1.0 - v, 0.25, 1.0]);
+        }
+        let png = canvas.encode().unwrap();
+        assert_eq!(png[25], 6, "colour type 6 (RGBA)");
+        let image = super::Image::decode_png(&png).unwrap();
+        assert_eq!(image.rgba[..4], canvas.pixel(0, 0));
     }
 }
