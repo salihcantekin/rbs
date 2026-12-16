@@ -1,6 +1,6 @@
 # Control API: Clients, sessions and the window
 
-Part of the [control API spec](../control-api.md): `session.*`, `api.*`, `studio.*`, `events.*`, `tokens.*`, the client-scoped `ui.*` commands and `automation.*`. The wire protocol, scopes, errors and versioning are in the main file; what is built is in [Implementation status](../control-api/implementation-status.md).
+Part of the [control API spec](../control-api.md): `session.*`, `api.*`, `studio.*`, `system.*`, `events.*`, `tokens.*`, the client-scoped `ui.*` commands and `automation.*`. The wire protocol, scopes, errors and versioning are in the main file; what is built is in [Implementation status](../control-api/implementation-status.md).
 
 ## Methods
 
@@ -9,6 +9,7 @@ Part of the [control API spec](../control-api.md): `session.*`, `api.*`, `studio
 | `session.hello`, `session.authenticate` | none | Handshake |
 | `api.describe` | `read` | Protocol version, methods with scope and effect; JSON Schema for the methods asked for (1.110) |
 | `studio.get` | `read` | Canvas size and rate, encoders, whether recording is possible |
+| `system.info` | `control` | This computer: OS and release, CPU cores and architecture, physical memory and the GPU the studio renders on (protocol 1.154, ADR-0262). A starting point for suggesting settings: encoders are in `studio.get`, and `record.estimate` (after Test this computer) says whether a profile fits |
 | `events.subscribe`, `events.unsubscribe` | `read` | Topics `monitor.changed` (protocol 1.30), `replay.changed` (protocol 1.27), `source.changed`, `record.state`, `stream.state` (protocol 1.1), `record.canvas_state` and `stream.canvas_state` (protocol 1.29), `canvas.changed`, `settings.changed`, `audio.levels`, `scene.changed` (protocol 1.6), `vcam.changed` (protocol 1.12), `calibration.state` (protocol 1.55); `source.changed` rows carry `filters` and `sync_offset_ms` (protocol 1.8) |
 | `tokens.list` | `tokens` | Access tokens: name and scopes, never the token or its hash |
 | `tokens.create {name, scopes}` | `tokens` | Make a named token; the answer holds the token, the only time it exists in readable form. `scopes` is one of the desktop app's access levels: `["read"]`, `["read", "control"]` or `["read", "control", "admin"]`; other sets, an empty, too long or taken name, or a name with control characters are refused (`invalid_params`, `conflict` for a taken name) |
@@ -104,6 +105,21 @@ Client-scoped like every `ui.*` method, scope `control`; routed, so not in the s
 - `invalid_params` for an unknown content or size, or `fullscreen` without `display`; `not_found` for an unknown id or display; `conflict` past the limits (four projectors, and a surface budget that lets two 2160p projectors open but not a third). Protocol version: the next free one when the routing is built.
 
 ## Protocol notes
+
+### Protocol 1.154: `system.info` (ADR-0262)
+
+- **`system.info {}`** (`control`, effect `read`): `{os, cpu, memory?, gpu?}`.
+  - `os`: `{family, version?}`. `family` is `windows`, `macos` or `linux`; `version` is the OS's own release (`10.0.26100` on Windows 11, which reports major 10; `15.2` on macOS; the kernel release on Linux).
+  - `cpu`: `{logical_cores?, arch}`: the hardware threads this process may use and the instruction set (`x86_64`, `aarch64`). No CPU model.
+  - `memory`: `{total_bytes}`, the physical memory the OS reports (on Windows and Linux a little less than installed, after firmware and integrated-GPU reservations). No available memory: it changes all the time, and `protection.status` covers it during a take.
+  - `gpu`: the adapter the studio renders on now: `{name, vendor_id, device_id, kind, backend}`. `name` is display text, never compared; `vendor_id` and `device_id` are PCI ids, 0 where the platform reports none (always on macOS). `kind` is `discrete`, `integrated`, `virtual`, `software` or `unknown`; `backend` is `d3d12`, `vulkan`, `metal` or `other`.
+  - A client reads an unknown `family`, `kind` or `backend` as `other`. A member the platform cannot read is left out, never guessed; the call never fails because one is missing.
+- **Facts, not decisions (P3).** RBS never branches on these values. Clients compare `kind` and the numeric ids, not `name`. Whether a profile fits this computer is `record.estimate`'s answer, best after *Test this computer* (`calibration.run`).
+- **Privacy.** No host name, user name, serial number, MAC address, PCI bus id, path, driver version or display name. A `read` token gets `scope_denied`; an AI tools token set to View only does not see the method. The answer is never written to the diagnostics log.
+- **Cost.** The OS release and memory are read once by the composition root before the studio starts; the CPU and GPU facts are read when the method is called. Nothing is cached or polled for it.
+- **Errors.** While the studio has stopped (a failed start), the method answers like every other method then.
+- **Older clients and servers.** A 1.153 server answers `method_not_found`. Nothing changes for older clients.
+- **Rust crate.** `Command::SystemInfo`, `Response::SystemInfo` and the types `SystemInfo`, `SystemOs`, `OsFamily`, `SystemCpu`, `SystemMemory`, `SystemGpu`, `GpuKind`, `GpuBackend`. Exhaustive matches on `Command` and `Response` must add the variants (a breaking change of the crate, not of the protocol).
 
 ### Protocol 1.138: NDI source (ADR-0229)
 

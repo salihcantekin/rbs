@@ -129,11 +129,24 @@ pub(crate) fn start_capturing(
     foreground: Option<Arc<dyn rbs_input::ForegroundWatch>>,
     capture: Arc<TestCaptureFactory>,
 ) -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
+    start_edited(input, store, tokens, foreground, capture, |_| {})
+}
+
+/// [`start_capturing`] with `edit` applied to the host's configuration last.
+pub(crate) fn start_edited(
+    input: Option<rbs_input::InputMonitor>,
+    store: TokenStore,
+    tokens: impl FnOnce(&ApiServer) -> Option<rbs_studio_host::api_tokens::ApiTokens>,
+    foreground: Option<Arc<dyn rbs_input::ForegroundWatch>>,
+    capture: Arc<TestCaptureFactory>,
+    edit: impl FnOnce(&mut HostConfig),
+) -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
     let gpu = gpu()?;
     let (tx, updates) = mpsc::channel();
     let mut config = HostConfig::desktop();
     config.preview = None;
     config.foreground = foreground;
+    edit(&mut config);
     let host = StudioHost::spawn(
         config,
         || {

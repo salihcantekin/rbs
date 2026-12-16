@@ -218,7 +218,8 @@ use ui_routing::PendingUi;
 /// `safe_scene` in the stream settings.
 /// 1.153: `scene.remove` also deletes the sources the scene leaves placed nowhere and
 /// answers `deleted_sources` (ADR-0260).
-pub const PROTOCOL_VERSION: &str = "1.153";
+/// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
+pub const PROTOCOL_VERSION: &str = "1.154";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

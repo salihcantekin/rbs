@@ -1,0 +1,237 @@
+{
+  "system.info": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "GpuBackend": {
+          "description": "A graphics API.",
+          "oneOf": [
+            {
+              "const": "d3d12",
+              "description": "Direct3D 12.",
+              "type": "string"
+            },
+            {
+              "const": "vulkan",
+              "description": "Vulkan.",
+              "type": "string"
+            },
+            {
+              "const": "metal",
+              "description": "Metal.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "Another one, or one this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "GpuKind": {
+          "description": "What kind of adapter.",
+          "oneOf": [
+            {
+              "const": "discrete",
+              "description": "A separate GPU.",
+              "type": "string"
+            },
+            {
+              "const": "integrated",
+              "description": "A GPU that shares the CPU's memory.",
+              "type": "string"
+            },
+            {
+              "const": "virtual",
+              "description": "A GPU of a virtual machine.",
+              "type": "string"
+            },
+            {
+              "const": "software",
+              "description": "Drawn by the CPU.",
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "description": "The driver does not say.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A kind this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "OsFamily": {
+          "description": "An operating system.",
+          "oneOf": [
+            {
+              "const": "windows",
+              "description": "Windows.",
+              "type": "string"
+            },
+            {
+              "const": "macos",
+              "description": "macOS.",
+              "type": "string"
+            },
+            {
+              "const": "linux",
+              "description": "Linux.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "Another one, or one this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "SystemCpu": {
+          "description": "The processor.",
+          "properties": {
+            "arch": {
+              "description": "The instruction set (`x86_64`, `aarch64`).",
+              "type": "string"
+            },
+            "logical_cores": {
+              "description": "Logical cores (hardware threads) this process may use; absent when unreadable.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "arch"
+          ],
+          "type": "object"
+        },
+        "SystemGpu": {
+          "description": "A GPU adapter.",
+          "properties": {
+            "backend": {
+              "$ref": "#/$defs/GpuBackend",
+              "description": "The graphics API the studio draws through."
+            },
+            "device_id": {
+              "description": "The PCI device id, 0 where the platform reports none (always on macOS).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "$ref": "#/$defs/GpuKind",
+              "description": "Discrete, integrated, virtual or software."
+            },
+            "name": {
+              "description": "Its name: display text, never compared.",
+              "type": "string"
+            },
+            "vendor_id": {
+              "description": "The PCI vendor id, 0 where the platform reports none (always on macOS).",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name",
+            "vendor_id",
+            "device_id",
+            "kind",
+            "backend"
+          ],
+          "type": "object"
+        },
+        "SystemMemory": {
+          "description": "Physical memory.",
+          "properties": {
+            "total_bytes": {
+              "description": "The physical memory the OS reports, in bytes (on Windows and Linux a little\nless than installed).",
+              "format": "uint64",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total_bytes"
+          ],
+          "type": "object"
+        },
+        "SystemOs": {
+          "description": "The operating system.",
+          "properties": {
+            "family": {
+              "$ref": "#/$defs/OsFamily",
+              "description": "Which operating system."
+            },
+            "version": {
+              "description": "Its own release (`10.0.26100`, `15.2`, a Linux kernel release); absent when\nunreadable.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "family"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The answer of `system.info`. A member the platform cannot read is left out.",
+      "properties": {
+        "cpu": {
+          "$ref": "#/$defs/SystemCpu",
+          "description": "The processor."
+        },
+        "gpu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemGpu"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The GPU adapter the studio renders on."
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemMemory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Physical memory; absent when unreadable."
+        },
+        "os": {
+          "$ref": "#/$defs/SystemOs",
+          "description": "The operating system."
+        }
+      },
+      "required": [
+        "os",
+        "cpu"
+      ],
+      "title": "SystemInfo",
+      "type": "object"
+    }
+  }
+}

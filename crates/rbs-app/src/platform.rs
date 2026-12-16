@@ -65,6 +65,7 @@ pub fn host_seams(config: &mut crate::studio_host::HostConfig) {
     // `app-focus` automation rules (ADR-0200 decision 7); started only while one runs.
     config.foreground = rbs_platform::foreground_watch();
     config.os_version = crate::system_probe::os_version();
+    config.system = crate::system_probe::system_facts();
     config.chapters = Some(std::sync::Arc::new(crate::chapters::MatroskaChapters));
     config.main_display = Some(main_display);
     config.browser = Some(std::sync::Arc::new(

@@ -403,6 +403,8 @@ pub(crate) enum WireRequest {
     ReplayStatus(Empty),
     #[serde(rename = "protection.status")]
     ProtectionStatus(Empty),
+    #[serde(rename = "system.info")]
+    SystemInfo(Empty),
     #[serde(rename = "calibration.run")]
     CalibrationRun(CalibrationRun),
     #[serde(rename = "calibration.cancel")]
@@ -594,6 +596,7 @@ wire_conversions! {
         WireRequest::OutputBreakToggle(_) => Request::Command(C::OutputBreakToggle),
         WireRequest::ReplayStatus(_) => Request::Command(C::ReplayStatus),
         WireRequest::ProtectionStatus(_) => Request::Command(C::ProtectionStatus),
+        WireRequest::SystemInfo(_) => Request::Command(C::SystemInfo),
         WireRequest::CalibrationCancel(_) => Request::Command(C::CalibrationCancel),
         WireRequest::CalibrationStatus(_) => Request::Command(C::CalibrationStatus),
         WireRequest::MonitorStatus(_) => Request::Command(C::MonitorStatus),
@@ -680,6 +683,7 @@ wire_conversions! {
         C::OutputBreakToggle => WireRequest::OutputBreakToggle(Empty {}),
         C::ReplayStatus => WireRequest::ReplayStatus(Empty {}),
         C::ProtectionStatus => WireRequest::ProtectionStatus(Empty {}),
+        C::SystemInfo => WireRequest::SystemInfo(Empty {}),
         C::CalibrationCancel => WireRequest::CalibrationCancel(Empty {}),
         C::CalibrationStatus => WireRequest::CalibrationStatus(Empty {}),
         C::MonitorStatus => WireRequest::MonitorStatus(Empty {}),

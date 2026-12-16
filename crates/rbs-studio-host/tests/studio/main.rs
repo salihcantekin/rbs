@@ -29,6 +29,7 @@ mod source_types;
 mod stacks;
 mod stream;
 mod sync_offset;
+mod system_info;
 mod vcam;
 mod voice_check;
 mod watch;

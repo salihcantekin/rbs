@@ -128,6 +128,7 @@ const SHARDS: &[(&str, &str)] = &[
     ("stream", include_str!("../schemas/stream.json")),
     ("studio", include_str!("../schemas/studio.json")),
     ("sync", include_str!("../schemas/sync.json")),
+    ("system", include_str!("../schemas/system.json")),
     ("text", include_str!("../schemas/text.json")),
     ("tokens", include_str!("../schemas/tokens.json")),
     ("vcam", include_str!("../schemas/vcam.json")),
@@ -1282,6 +1283,10 @@ fn list_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
         (
             "text.fonts".into(),
             pair::<Empty, TextFonts>(WireRequest::TextFonts)?,
+        ),
+        (
+            "system.info".into(),
+            pair::<Empty, crate::types::SystemInfo>(WireRequest::SystemInfo)?,
         ),
         (
             "addon.list".into(),

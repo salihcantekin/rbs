@@ -31,18 +31,102 @@ pub(crate) fn volume_space(folder: &Path) -> Result<Space, ProbeError> {
 #[cfg(target_os = "linux")]
 pub(crate) fn available_memory() -> Result<u64, ProbeError> {
     let text = std::fs::read_to_string("/proc/meminfo").map_err(ProbeError::Failed)?;
-    parse_mem_available(&text).ok_or(ProbeError::Unsupported)
+    parse_meminfo(&text, "MemAvailable:").ok_or(ProbeError::Unsupported)
 }
 
-/// `MemAvailable` in bytes from the text of `/proc/meminfo` (given in KiB).
+#[cfg(target_os = "linux")]
+pub(crate) fn total_memory() -> Result<u64, ProbeError> {
+    let text = std::fs::read_to_string("/proc/meminfo").map_err(ProbeError::Failed)?;
+    parse_meminfo(&text, "MemTotal:").ok_or(ProbeError::Unsupported)
+}
+
+/// A `/proc/meminfo` line's value in bytes (the file gives KiB).
 #[cfg(any(target_os = "linux", test))]
-fn parse_mem_available(text: &str) -> Option<u64> {
-    let line = text.lines().find(|l| l.starts_with("MemAvailable:"))?;
+fn parse_meminfo(text: &str, key: &str) -> Option<u64> {
+    let line = text.lines().find(|l| l.starts_with(key))?;
     let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
     Some(kib.saturating_mul(1024))
 }
 
+/// `uname().release` alone (the kernel release, `6.8.0-45-generic`).
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn kernel_release() -> Result<String, ProbeError> {
+    uname().map(|u| c_field(&u.release))
+}
+
+/// A string `sysctl` value by name.
+#[cfg(target_os = "macos")]
+pub(crate) fn sysctl_string(name: &std::ffi::CStr) -> Result<String, ProbeError> {
+    let mut len: libc::size_t = 0;
+    // SAFETY: `name` is NUL-terminated; a null output buffer asks only for the size,
+    // written to `len`; no new value is set (null, 0).
+    let rc = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return Err(ProbeError::Failed(std::io::Error::last_os_error()));
+    }
+    let mut buf = vec![0u8; len];
+    // SAFETY: `buf` is writable for `len` bytes, the length passed; no new value is set.
+    let rc = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return Err(ProbeError::Failed(std::io::Error::last_os_error()));
+    }
+    buf.truncate(len);
+    let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+    Ok(String::from_utf8_lossy(&buf[..end]).into_owned())
+}
+
+/// A 64-bit integer `sysctl` value by name.
+#[cfg(target_os = "macos")]
+pub(crate) fn sysctl_u64(name: &std::ffi::CStr) -> Result<u64, ProbeError> {
+    let mut value: u64 = 0;
+    let mut len: libc::size_t = std::mem::size_of::<u64>();
+    // SAFETY: `name` is NUL-terminated; `value` is writable for `len` bytes, the size
+    // passed; no new value is set (null, 0).
+    let rc = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            (&mut value as *mut u64).cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return Err(ProbeError::Failed(std::io::Error::last_os_error()));
+    }
+    if len != std::mem::size_of::<u64>() {
+        return Err(ProbeError::Unsupported);
+    }
+    Ok(value)
+}
+
 pub(crate) fn os_version() -> Result<String, ProbeError> {
+    let u = uname()?;
+    Ok(format!(
+        "{} {} {}",
+        c_field(&u.sysname),
+        c_field(&u.release),
+        c_field(&u.version)
+    ))
+}
+
+fn uname() -> Result<libc::utsname, ProbeError> {
     let mut u = std::mem::MaybeUninit::<libc::utsname>::zeroed();
     // SAFETY: `u` points to writable memory the size of `utsname`, which the call
     // fills on success.
@@ -51,23 +135,19 @@ pub(crate) fn os_version() -> Result<String, ProbeError> {
         return Err(ProbeError::Failed(std::io::Error::last_os_error()));
     }
     // SAFETY: `uname` returned 0, so it initialised `u`.
-    let u = unsafe { u.assume_init() };
-    let field = |f: &[libc::c_char]| {
-        // `c_char` is `i8` or `u8` by platform; each is one byte of the C string.
-        #[allow(clippy::unnecessary_cast)]
-        let bytes: Vec<u8> = f
-            .iter()
-            .take_while(|c| **c != 0)
-            .map(|c| *c as u8)
-            .collect();
-        String::from_utf8_lossy(&bytes).into_owned()
-    };
-    Ok(format!(
-        "{} {} {}",
-        field(&u.sysname),
-        field(&u.release),
-        field(&u.version)
-    ))
+    Ok(unsafe { u.assume_init() })
+}
+
+/// A NUL-terminated `utsname` field as text.
+fn c_field(f: &[libc::c_char]) -> String {
+    // `c_char` is `i8` or `u8` by platform; each is one byte of the C string.
+    #[allow(clippy::unnecessary_cast)]
+    let bytes: Vec<u8> = f
+        .iter()
+        .take_while(|c| **c != 0)
+        .map(|c| *c as u8)
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// The executables of the parent processes, nearest first, at most `max`; stops at
@@ -181,7 +261,13 @@ mod tests {
     #[test]
     fn mem_available_is_read_in_bytes() {
         let text = "MemTotal:       16000000 kB\nMemFree:  100 kB\nMemAvailable:    2048 kB\n";
-        assert_eq!(parse_mem_available(text), Some(2048 * 1024));
-        assert_eq!(parse_mem_available("MemTotal: 1 kB\n"), None);
+        assert_eq!(parse_meminfo(text, "MemAvailable:"), Some(2048 * 1024));
+        assert_eq!(parse_meminfo("MemTotal: 1 kB\n", "MemAvailable:"), None);
+    }
+
+    #[test]
+    fn mem_total_is_read_in_bytes() {
+        let text = "MemTotal:       16000000 kB\nMemAvailable:    2048 kB\n";
+        assert_eq!(parse_meminfo(text, "MemTotal:"), Some(16_000_000 * 1024));
     }
 }

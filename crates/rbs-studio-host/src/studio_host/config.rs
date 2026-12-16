@@ -61,6 +61,9 @@ pub struct HostConfig {
     pub chapters: Option<Arc<dyn ChapterWriter>>,
     /// The OS name and version in the calibration key; always pass it (ADR-0159).
     pub os_version: Option<String>,
+    /// This computer's OS release and memory for `system.info` (ADR-0262); the
+    /// default leaves them out of the answer.
+    pub system: super::SystemFacts,
     /// The main display for the Video settings row at start (ADR-0102 decision 8);
     /// `None`: unknown. Off macOS, roots pass [`display_from_default_screen`].
     pub main_display: Option<MainDisplayProbe>,
@@ -152,6 +155,7 @@ impl HostConfig {
             read_free_space: None,
             chapters: None,
             os_version: None,
+            system: Default::default(),
             main_display: None,
             calibration_setup: None,
             add_ons: None,

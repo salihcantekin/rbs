@@ -55,7 +55,7 @@ pub(crate) fn volume_space(folder: &Path) -> Result<Space, ProbeError> {
     })
 }
 
-pub(crate) fn available_memory() -> Result<u64, ProbeError> {
+fn memory_status() -> Result<MEMORYSTATUSEX, ProbeError> {
     // SAFETY: MEMORYSTATUSEX is plain data; all zeros is a valid value.
     let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
@@ -65,7 +65,29 @@ pub(crate) fn available_memory() -> Result<u64, ProbeError> {
     if ok == 0 {
         return Err(ProbeError::Failed(std::io::Error::last_os_error()));
     }
-    Ok(status.ullAvailPhys)
+    Ok(status)
+}
+
+pub(crate) fn available_memory() -> Result<u64, ProbeError> {
+    memory_status().map(|s| s.ullAvailPhys)
+}
+
+pub(crate) fn total_memory() -> Result<u64, ProbeError> {
+    memory_status().map(|s| s.ullTotalPhys)
+}
+
+/// `major.minor.build` from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
+/// (`10.0.26100` on Windows 11, which still reports major 10).
+pub(crate) fn os_release() -> Result<String, ProbeError> {
+    use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+    const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let major = reg_u32(HKEY_LOCAL_MACHINE, KEY, "CurrentMajorVersionNumber");
+    let minor = reg_u32(HKEY_LOCAL_MACHINE, KEY, "CurrentMinorVersionNumber");
+    let build = reg_string(HKEY_LOCAL_MACHINE, KEY, "CurrentBuildNumber");
+    match (major, minor, build) {
+        (Some(major), Some(minor), Some(build)) => Ok(format!("{major}.{minor}.{build}")),
+        _ => Err(ProbeError::Unsupported),
+    }
 }
 
 /// The four privacy switch values of `kind` (ADR-0141 decision 6); `None` for any

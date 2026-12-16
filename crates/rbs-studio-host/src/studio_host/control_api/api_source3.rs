@@ -1,4 +1,4 @@
-//! Control API answers, from `SourceResetChrome` on (ADR-0159 decision 8; routed by `ApiTarget::run`).
+//! Control API answers, from `SourceResetChrome` on, and `system.info` (ADR-0159 decision 8; routed by `ApiTarget::run`).
 
 use super::*;
 
@@ -11,6 +11,8 @@ impl ApiTarget<'_> {
         let notify = self.notify;
         let host = &mut *self.host;
         match command {
+            // ADR-0262: the root's OS facts and the live adapter.
+            C::SystemInfo => Ok(Response::SystemInfo(host.seams.system_info(&host.gpu))),
             C::SourceResetChrome(p) => {
                 if host
                     .reset_display_chrome(SourceId::from_raw(p.source))
