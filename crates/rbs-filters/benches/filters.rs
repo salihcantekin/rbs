@@ -4,7 +4,9 @@
 //! submit. `frame`: the same tick and a wait for the GPU. The values alternate between
 //! two sets every tick so the filter renders each time; `unchanged_input` is a tick on
 //! the same input and values (the skip path: one `touch` per target). Skips without
-//! an adapter.
+//! an adapter. `blur/frame_large_srgb`: blur at radius 56 and 64 (quarter size, ADR-0256)
+//! on an 8-bit sRGB input, the decode-heavy case. `RBS_BENCH_POWER=low` prefers the
+//! integrated adapter.
 //!
 //! `pointer/idle` and `pointer/drawing`: a type with `Needs::POINTER` (spec "Host
 //! service: pointer") on an unchanged input, with no live effect (pass-through) and
@@ -293,9 +295,14 @@ fn built_in_pointer_types(c: &mut Criterion, ctx: &Arc<GpuContext>, (w, h): (u32
 }
 
 fn bench(c: &mut Criterion) {
+    // `RBS_BENCH_POWER=low` measures on the integrated GPU of a hybrid machine.
+    let power = match std::env::var("RBS_BENCH_POWER").as_deref() {
+        Ok("low") => rbs_gpu::context::PowerPreference::LowPower,
+        _ => rbs_gpu::context::PowerPreference::HighPerformance,
+    };
     let ctx = match GpuContext::new(&GpuRequest {
         allow_software: true,
-        ..GpuRequest::default()
+        power,
     }) {
         Ok(ctx) => Arc::new(ctx),
         Err(GpuError::NoAdapter) => {
@@ -357,6 +364,36 @@ fn bench(c: &mut Criterion) {
             });
         });
     }
+    blur_large(c, &ctx, (w, h));
+}
+
+/// Blur at a large radius (56 and 64 alternating), where it works at quarter size
+/// (ADR-0256); `blur/frame` above stays at half size (8 and 32).
+fn blur_large(c: &mut Criterion, ctx: &Arc<GpuContext>, (w, h): (u32, u32)) {
+    let ty = rbs_filters::registry()
+        .find(rbs_filters::catalogue::BLUR)
+        .unwrap();
+    let at = |r: f32| {
+        Values::defaults(ty)
+            .with(ty, [("radius", Value::Number(r))])
+            .unwrap()
+    };
+    let (a, b) = (at(56.0), at(64.0));
+    let mut flip = false;
+    let mut rig = Rig::new(Arc::clone(ctx), Arc::new(ty), a, Some([w, h])).unwrap();
+    rig.set_input(Picture::solid(w, h, [0.2, 0.6, 0.3, 1.0]).encoded());
+    for _ in 0..3 {
+        rig.tick();
+    }
+    ctx.wait_idle().unwrap();
+    c.bench_function("blur/frame_large_srgb", |bench| {
+        bench.iter(|| {
+            flip = !flip;
+            rig.set_values(0, if flip { b } else { a }).unwrap();
+            rig.tick();
+            ctx.wait_idle().unwrap();
+        });
+    });
 }
 
 criterion_group! {

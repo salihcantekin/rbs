@@ -873,6 +873,49 @@ impl SeparateFiles {
     }
 }
 
+/// The output profile section of the Cursor as a separate track settings (ADR-0247
+/// decision 2, ADR-0249), kept apart from `recording` like `recording.iso`.
+pub const CURSOR_TRACK_SECTION: &str = "recording.cursor";
+
+/// The section's own format version; a higher one was written by a newer RBS.
+pub const CURSOR_TRACK_FORMAT: u32 = 1;
+
+/// Cursor as a separate track (Settings › Recording): the main recording writes a
+/// cursor file, and the cursor layer is rendered when it stops.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CursorTrack {
+    /// The section's format version.
+    pub format_version: u32,
+    /// The feature is on: the cursor is off in every output (ADR-0249 decision 1)
+    /// and the main recording writes a cursor track.
+    pub enabled: bool,
+    /// Render the cursor layer in the background when the recording stops (ADR-0247
+    /// decision 6).
+    pub render_at_stop: bool,
+}
+
+impl Default for CursorTrack {
+    fn default() -> Self {
+        Self {
+            format_version: CURSOR_TRACK_FORMAT,
+            enabled: false,
+            render_at_stop: true,
+        }
+    }
+}
+
+impl CursorTrack {
+    /// The settings a saved section gives: the defaults when it is absent, does not
+    /// load, or was written by a newer RBS.
+    pub fn from_section<E>(saved: Result<Option<Self>, E>) -> Self {
+        match saved {
+            Ok(Some(s)) if s.format_version <= CURSOR_TRACK_FORMAT => s,
+            _ => Self::default(),
+        }
+    }
+}
+
 /// What [`RecordProfile::recording_start`] asks a recording to open.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordingStart {

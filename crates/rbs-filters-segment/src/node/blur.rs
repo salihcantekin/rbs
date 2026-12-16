@@ -1,4 +1,5 @@
-//! The composite pass and the blurred background (child of `node`).
+//! The composite pass and the blurred background (child of `node`). The composite
+//! reads the matte refined by the guided filter (`guided.rs`).
 //!
 //! Blur mode draws the room in three small passes at 1/8 size: an 8x8 average weighted by
 //! the background (no person colour in the room), then a Gaussian along x and along y.
@@ -79,7 +80,7 @@ pub(super) fn write(
 }
 
 /// One full-target pass with bind groups 0, 1, ... in the order given.
-fn pass(
+pub(super) fn pass(
     encoder: &mut wgpu::CommandEncoder,
     pipeline: &wgpu::RenderPipeline,
     target: &wgpu::TextureView,
@@ -108,14 +109,15 @@ fn pass(
     rp.draw(0..3, 0..1);
 }
 
-/// Draws the input times the matte into `output`; with `room`, the blurred room of the
-/// input (in the first of the two small textures) shows behind the person.
+/// Draws the input times the refined matte into `output` (the guided filter runs in the
+/// two matte-size textures `guided` first); with `room`, the blurred room of the input
+/// (in the first of the two small textures) shows behind the person.
 fn composite(
     gpu: &GpuContext,
     pool: &TexturePool,
     prepared: &Prepared,
     (input, matte): (TextureId, TextureId),
-    output: TextureId,
+    (output, guided): (TextureId, (TextureId, TextureId)),
     room: Option<(TextureId, TextureId)>,
 ) -> Result<(), GpuError> {
     let sampled = |id: TextureId| {
@@ -130,6 +132,20 @@ fn composite(
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("rbs-filters-segment composite"),
         });
+    let view = |id: TextureId| {
+        pool.get(id)
+            .map(|t| t.view())
+            .ok_or(GpuError::StaleTexture(id))
+    };
+    let (a, b) = guided;
+    let refined = sampled(a)?;
+    super::guided::record(
+        &mut encoder,
+        prepared,
+        (src, mask),
+        (view(a)?, refined),
+        (view(b)?, sampled(b)?),
+    );
     let blur = &prepared.blur;
     let mut behind = mask;
     if let Some((a, b)) = room {
@@ -156,7 +172,7 @@ fn composite(
         &mut encoder,
         &prepared.comp,
         target.view(),
-        &[&prepared.comp_group, src, mask, behind],
+        &[&prepared.comp_group, src, refined, behind],
     );
     gpu.queue().submit(Some(encoder.finish()));
     Ok(())
@@ -169,7 +185,7 @@ pub(super) fn render_output(
     gpu: &GpuContext,
     pool: &mut TexturePool,
     prepared: &Prepared,
-    (input, matte): (TextureId, TextureId),
+    (input, matte, matte_size): (TextureId, TextureId, [u32; 2]),
     size: [u32; 2],
     time: Timestamp,
     blurred: bool,
@@ -177,6 +193,13 @@ pub(super) fn render_output(
     let output = pool
         .acquire(gpu, &TextureDesc::canvas(size[0], size[1]))
         .map_err(backend)?;
+    let guided = match take_pair(gpu, pool, matte_size) {
+        Ok(pair) => pair,
+        Err(e) => {
+            pool.release(output).map_err(backend)?;
+            return Err(e);
+        }
+    };
     let mut room = None;
     if blurred {
         let small = small_size(size);
@@ -189,12 +212,15 @@ pub(super) fn render_output(
                 for id in [first, second].into_iter().flatten() {
                     let _ = pool.release(id);
                 }
+                let _ = pool.release(guided.0);
+                let _ = pool.release(guided.1);
                 pool.release(output).map_err(backend)?;
                 return Err(NodeError::Backend("texture pool full"));
             }
         }
     }
-    let result = composite(gpu, pool, prepared, (input, matte), output, room).and_then(|()| {
+    let targets = (output, guided);
+    let result = composite(gpu, pool, prepared, (input, matte), targets, room).and_then(|()| {
         let format = VideoFormat::new(
             Size::new(size[0], size[1]),
             PixelFormat::Rgba16Float,
@@ -206,6 +232,26 @@ pub(super) fn render_output(
         let _ = pool.release(a);
         let _ = pool.release(b);
     }
+    let _ = pool.release(guided.0);
+    let _ = pool.release(guided.1);
     pool.release(output).map_err(backend)?;
     Ok(result.map(|frame| (output, frame)))
+}
+
+/// Two canvas textures of `size` for one draw, or none: the first is given back when the
+/// second cannot be had.
+fn take_pair(
+    gpu: &GpuContext,
+    pool: &mut TexturePool,
+    size: [u32; 2],
+) -> Result<(TextureId, TextureId), NodeError> {
+    let desc = TextureDesc::canvas(size[0].max(1), size[1].max(1));
+    let first = pool.acquire(gpu, &desc).map_err(backend)?;
+    match pool.acquire(gpu, &desc) {
+        Ok(second) => Ok((first, second)),
+        Err(e) => {
+            let _ = pool.release(first);
+            Err(backend(e))
+        }
+    }
 }

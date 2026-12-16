@@ -85,21 +85,17 @@ impl Studio {
         if settings.audio {
             binder = binder.with_audio(parts.audio);
         }
+        binder.set_resting_filter_types(settings.resting_filter_types.clone());
         let (held_cues, items, report) =
             cues::initial_bind(&mut binder, &mut graph, collection, settings, &engine)?;
         if strictness == Strictness::Strict {
-            let shown = collection
-                .visible_sources_cued(canvas_id, program, &items)
-                .map_err(|_| RecordError::NoProgram(canvas_id))?;
-            let fatal: Vec<BindProblem> = report
-                .problems
-                .iter()
-                .filter(|p| is_fatal(collection, &shown, settings.audio, p))
-                .cloned()
-                .collect();
-            if !fatal.is_empty() {
-                return Err(RecordError::Problems(fatal));
-            }
+            check_fatal(
+                collection,
+                (canvas_id, program),
+                &items,
+                &report,
+                settings.audio,
+            )?;
         }
         let compositor_id = binder
             .compositor(canvas_id, Role::Program)
@@ -233,6 +229,8 @@ impl Studio {
             voice_check_next_id: 0,
             iso_audio: None,
             iso_video: None,
+            cursor: None,
+            cursor_override: None,
             iso_ended: Vec::new(),
             solo: BTreeSet::new(),
             browser_budget: BrowserBudget::shared(),
@@ -302,5 +300,30 @@ impl Studio {
             });
         }
         RecordError::Start(failed)
+    }
+}
+
+/// A strict start's check: fails with the bind problems that leave a source shown in
+/// `program` on `canvas_id` out of the graph ([`is_fatal`]).
+fn check_fatal(
+    collection: &SceneCollection,
+    (canvas_id, program): (CanvasId, SceneId),
+    items: &BTreeSet<ItemId>,
+    report: &BindReport,
+    audio: bool,
+) -> Result<(), RecordError> {
+    let shown = collection
+        .visible_sources_cued(canvas_id, program, items)
+        .map_err(|_| RecordError::NoProgram(canvas_id))?;
+    let fatal: Vec<BindProblem> = report
+        .problems
+        .iter()
+        .filter(|p| is_fatal(collection, &shown, audio, p))
+        .cloned()
+        .collect();
+    if fatal.is_empty() {
+        Ok(())
+    } else {
+        Err(RecordError::Problems(fatal))
     }
 }

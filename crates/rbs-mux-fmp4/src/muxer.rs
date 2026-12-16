@@ -62,6 +62,9 @@ enum Kind {
     },
     /// AV1 temporal unit, copied as OBUs.
     Obu,
+    /// One whole still image per sample (PNG in MOV, ADR-0247 decision 9): every
+    /// sample is a sync sample and lasts until the next one.
+    Image,
     Audio,
     /// Interleaved little-endian PCM (MOV only). Each packet is a run of frames of
     /// `frame_bytes` (channels x bytes per sample); in the file every frame is one
@@ -73,7 +76,7 @@ enum Kind {
 
 impl Kind {
     fn is_video(&self) -> bool {
-        matches!(self, Kind::Video { .. } | Kind::Obu)
+        matches!(self, Kind::Video { .. } | Kind::Obu | Kind::Image)
     }
 
     /// Bytes of this track's `traf` for `samples` packets.
@@ -257,6 +260,80 @@ fn avc1_entry(out: &mut Vec<u8>, width: u16, height: u16, avcc: &[u8]) {
 /// `hvc1` sample entry with its `hvcC` box. Parameter sets live in the entry.
 fn hvc1_entry(out: &mut Vec<u8>, width: u16, height: u16, hvcc: &[u8]) {
     visual_entry(out, b"hvc1", b"hvcC", width, height, hvcc);
+}
+
+/// QuickTime `png ` sample entry (ADR-0247 decision 9): 32-bit depth, so editors
+/// read the alpha channel; no configuration box.
+fn png_entry(out: &mut Vec<u8>, width: u16, height: u16) {
+    let entry = boxes::open(out, b"png ");
+    boxes::zeros(out, 6);
+    boxes::u16(out, 1); // data_reference_index
+    boxes::zeros(out, 16); // version, revision, vendor, temporal and spatial quality
+    boxes::u16(out, width);
+    boxes::u16(out, height);
+    boxes::u32(out, 0x0048_0000); // 72 dpi
+    boxes::u32(out, 0x0048_0000);
+    boxes::u32(out, 0);
+    boxes::u16(out, 1); // frame_count
+    let mut name = [0u8; 32];
+    name[0] = 3;
+    name[1..4].copy_from_slice(b"PNG");
+    out.extend_from_slice(&name); // compressorname (Pascal string)
+    boxes::u16(out, 0x0020); // depth: 32, with alpha
+    boxes::u16(out, 0xffff); // pre_defined = -1
+    boxes::close(out, entry);
+}
+
+/// The cursor layer's track (ADR-0247): PNG pictures with alpha, MOV only.
+fn png_track(
+    traks: &mut Vec<u8>,
+    container: ContainerId,
+    id: u32,
+    stream: &StreamDescriptor,
+    several_audio: bool,
+) -> Result<Track, CreateError> {
+    let StreamParams::Video {
+        format, frame_rate, ..
+    } = stream.params
+    else {
+        return Err(CreateError::InvalidConfig(
+            "PNG needs a picture stream".into(),
+        ));
+    };
+    let (Ok(width), Ok(height)) = (
+        u16::try_from(format.size.width),
+        u16::try_from(format.size.height),
+    ) else {
+        return Err(CreateError::InvalidConfig("picture size".into()));
+    };
+    let mut track = Track {
+        id,
+        codec: CodecId::Png,
+        bitstream: stream.bitstream,
+        kind: Kind::Image,
+        timescale: VIDEO_TIMESCALE,
+        nominal: frame_rate.frame_duration(),
+        samples: Vec::new(),
+        staging: Vec::new(),
+        committed: 0,
+        parameter_sets: Vec::new(),
+        set_key: Bytes::new(),
+        last_dts: None,
+        duration_at: 0,
+        present_end: None,
+        pcm_bytes: 0,
+        pcm_end: 0,
+    };
+    track.duration_at = trak(
+        traks,
+        container,
+        &track,
+        Label::of(stream, several_audio),
+        &|out| png_entry(out, width, height),
+        width,
+        height,
+    );
+    Ok(track)
 }
 
 fn visual_entry(
@@ -560,6 +637,15 @@ impl Fmp4Muxer {
         let several_audio = several_audio(&config.streams);
         for (i, stream) in config.streams.iter().enumerate() {
             let id = i as u32 + 1;
+            if matches!(stream.params, StreamParams::Video { .. })
+                && tracks.iter().any(|t: &Track| t.kind.is_video())
+            {
+                // A keyframe chunk must be an entry point for every stream; with
+                // two video tracks whose GOPs differ, fragments rarely are.
+                return Err(CreateError::Unsupported {
+                    what: format!("more than one video stream in {name}"),
+                });
+            }
             match (stream.codec, stream.params) {
                 (
                     codec @ (CodecId::H264 | CodecId::Hevc),
@@ -567,13 +653,6 @@ impl Fmp4Muxer {
                         format, frame_rate, ..
                     },
                 ) => {
-                    if tracks.iter().any(|t: &Track| t.kind.is_video()) {
-                        // A keyframe chunk must be an entry point for every stream; with
-                        // two video tracks whose GOPs differ, fragments rarely are.
-                        return Err(CreateError::Unsupported {
-                            what: format!("more than one video stream in {name}"),
-                        });
-                    }
                     let (config, length_size, parameter_sets, hevc) = if codec == CodecId::Hevc {
                         let (hvcc, length_size) = hvcc_for(stream)?;
                         let parameter_sets = Hvcc::parse(&hvcc)
@@ -644,6 +723,9 @@ impl Fmp4Muxer {
                     );
                     tracks.push(track);
                 }
+                (CodecId::Png, StreamParams::Video { .. }) if qt => {
+                    tracks.push(png_track(&mut traks, container, id, stream, several_audio)?);
+                }
                 (CodecId::Av1, _) if qt => {
                     return Err(CreateError::Unsupported {
                         what: "av1 in MOV".into(),
@@ -655,11 +737,6 @@ impl Fmp4Muxer {
                         format, frame_rate, ..
                     },
                 ) => {
-                    if tracks.iter().any(|t: &Track| t.kind.is_video()) {
-                        return Err(CreateError::Unsupported {
-                            what: format!("more than one video stream in {name}"),
-                        });
-                    }
                     if stream.bitstream != BitstreamFormat::Obu {
                         return Err(CreateError::InvalidConfig(format!(
                             "AV1 in {:?} framing",
@@ -1156,7 +1233,7 @@ impl Muxer for Fmp4Muxer {
                     }
                 }
             }
-            Kind::Obu => data.len(),
+            Kind::Obu | Kind::Image => data.len(),
             Kind::Audio => data.len(),
             Kind::Pcm { frame_bytes } => {
                 if !data.len().is_multiple_of(frame_bytes as usize) {

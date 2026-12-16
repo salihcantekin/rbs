@@ -9,6 +9,7 @@ mod background_removal;
 mod buses;
 mod calibration;
 mod calibration_export;
+mod cursor_track;
 mod destinations;
 mod device_send;
 mod disk_full;

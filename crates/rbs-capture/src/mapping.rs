@@ -350,6 +350,14 @@ impl MappingCell {
         inner.seq.store(seq + 2, Ordering::Release);
     }
 
+    /// How many publishes the cell has taken (it moves by two per publish and is odd
+    /// while one runs). A cold reader tells a scheduled source from a stopped one by
+    /// it changing: a republish on a frame-less tick keeps the last frame's
+    /// `frame_time` (ADR-0247 decision 6). Never waits.
+    pub fn generation(&self) -> u64 {
+        self.inner.seq.load(Ordering::Acquire)
+    }
+
     /// The newest published mapping (any thread; real-time). `None` when none was
     /// published, the last publish was `None`, or a publish kept the read from a
     /// stable copy `CELL_READ_TRIES` times in a row.

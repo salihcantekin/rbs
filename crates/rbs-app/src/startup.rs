@@ -234,7 +234,12 @@ pub(crate) fn install_main_window_handlers(main: &MainWindow, ctx: &Ctx) {
         main.global::<Shell>().on_quit_keep(move || {
             entry::guard(|| {
                 if let Ok(app) = ctx.app.try_borrow() {
-                    app.main.global::<Shell>().set_quit_confirm(false);
+                    let shell = app.main.global::<Shell>();
+                    // Wait on the cursor layer's question: quit once it is done.
+                    if shell.get_quit_ending() == crate::quit::LAYER_ENDING {
+                        crate::quit::wait_for_layer();
+                    }
+                    shell.set_quit_confirm(false);
                 }
             });
         });

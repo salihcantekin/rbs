@@ -14,10 +14,13 @@ rbs-segment = { path = "../rbs-segment" }
 
 # ONNX Runtime through its C API, loaded from a library file at run time (no download at
 # build time, nothing loaded until a session opens). MIT OR Apache-2.0.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "ndarray"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "ndarray", "half"] }
+# 16-bit floats for the half-precision RVM model's tensors (already in the tree through
+# wgpu). MIT OR Apache-2.0.
+half = { version = "2", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "ndarray", "directml"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "ndarray", "half", "directml"] }
 
 [lints]
 workspace = true

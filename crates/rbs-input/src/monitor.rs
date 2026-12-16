@@ -10,6 +10,7 @@ use rbs_core::capability::{CapabilityKey, CapabilitySet, CapabilityValue};
 use rbs_core::time::Timestamp;
 
 use crate::caps;
+use crate::cursor::CursorShape;
 use crate::error::InputError;
 use crate::event::{EventMask, Permission, PointerSample, TimedEvent};
 use crate::ring::{EventRing, PointerHistory};
@@ -38,6 +39,23 @@ pub trait InputBackend: Send + Sync + 'static {
     /// UI or a real-time thread. The default returns [`permission`](Self::permission).
     fn request_permission(&self) -> Permission {
         self.permission()
+    }
+    /// The system cursor's current image (ADR-0247 decision 7), for adapters that
+    /// declare [`caps::CURSOR_SHAPE`]. Cold path: the cursor track's writer thread
+    /// only, at most 30 times a second. The default is `None`.
+    fn current_cursor(&self) -> Option<CursorShape> {
+        None
+    }
+    /// The current shape's [`CursorShape::key`] without reading its image, so a known
+    /// shape costs no copy. The default reads the whole shape.
+    fn current_cursor_key(&self) -> Option<u64> {
+        self.current_cursor().map(|shape| shape.key)
+    }
+    /// Whether the OS hides the cursor now, for adapters that declare
+    /// [`caps::CURSOR_HIDDEN`]. Same thread rules as `current_cursor`. The default is
+    /// `None` (not known).
+    fn cursor_hidden(&self) -> Option<bool> {
+        None
     }
 }
 
@@ -181,6 +199,26 @@ impl InputMonitor {
     /// Never takes the monitor's lock.
     pub fn request_permission(&self) -> Permission {
         self.inner.backend.request_permission()
+    }
+
+    /// The system cursor's current image, when the backend declares
+    /// [`caps::CURSOR_SHAPE`] (ADR-0247). Cold path; never a real-time thread.
+    pub fn current_cursor(&self) -> Option<CursorShape> {
+        self.inner
+            .backend
+            .current_cursor()
+            .filter(CursorShape::is_well_formed)
+    }
+
+    /// The current cursor shape's key, without its image (ADR-0247). Cold path.
+    pub fn current_cursor_key(&self) -> Option<u64> {
+        self.inner.backend.current_cursor_key()
+    }
+
+    /// Whether the OS hides the cursor now, when the backend declares
+    /// [`caps::CURSOR_HIDDEN`] (ADR-0247). Cold path.
+    pub fn cursor_hidden(&self) -> Option<bool> {
+        self.inner.backend.cursor_hidden()
     }
 
     /// Whether the OS listener runs now.

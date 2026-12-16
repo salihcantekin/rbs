@@ -19,6 +19,11 @@
 //! Raw Input needs no permission. It sees neither the secure desktop (UAC, sign-in)
 //! nor, from a process that is not elevated, input to an elevated window (UIPI).
 //!
+//! The cursor shape (ADR-0247): `current_cursor` reads the shown `HCURSOR` with
+//! `GetCursorInfo` and its image with `GetIconInfo`/`GetDIBits` on the caller's thread
+//! (the cursor track's writer), never on the input thread; inverting pixels become
+//! black with a white outline (`cursor_model`).
+//!
 //! `WinForeground` is the foreground watch (ADR-0200 decision 7): an out-of-context
 //! `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` on its own thread, which blocks in
 //! `GetMessageW` with no timeout.
@@ -26,8 +31,12 @@
 //! On other platforms this crate is empty, so the workspace builds everywhere.
 
 #[cfg_attr(not(windows), allow(dead_code))]
+mod cursor_model;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod model;
 
+#[cfg(windows)]
+mod cursor;
 #[cfg(windows)]
 mod foreground;
 #[cfg(windows)]

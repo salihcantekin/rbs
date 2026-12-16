@@ -204,6 +204,7 @@ impl StudioUi {
             separate_counts: String::new(),
             separate_videos: 0,
             separate_files: init.separate_files,
+            cursor_track: super::cursor_track::load(&user),
             rec_file: None,
             rec_note: String::new(),
             rec_note_bad: false,

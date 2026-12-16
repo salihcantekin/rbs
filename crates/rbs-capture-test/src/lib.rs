@@ -107,6 +107,8 @@ pub struct TestCaptureFactory {
     next_watch: AtomicU64,
     /// The options of the last `open` (ADR-0212), for tests.
     last_options: std::sync::Mutex<Option<CaptureOptions>>,
+    /// The cursor flag of the last `open` (ADR-0249), for tests.
+    last_cursor: std::sync::Mutex<Option<bool>>,
     opens: AtomicUsize,
     /// `region_grab_shown` calls (ADR-0212).
     shown_grabs: AtomicUsize,
@@ -206,6 +208,7 @@ impl TestCaptureFactory {
             returns: Arc::new(std::sync::Mutex::new(Vec::new())),
             next_watch: AtomicU64::new(0),
             last_options: std::sync::Mutex::new(None),
+            last_cursor: std::sync::Mutex::new(None),
             opens: AtomicUsize::new(0),
             shown_grabs: AtomicUsize::new(0),
             window_areas: None,
@@ -301,6 +304,11 @@ impl TestCaptureFactory {
     /// The options the last `open` was given (ADR-0212).
     pub fn last_options(&self) -> Option<CaptureOptions> {
         self.last_options.lock().ok().and_then(|o| *o)
+    }
+
+    /// Whether the last `open` asked for the cursor (ADR-0249); `None` before any.
+    pub fn last_cursor(&self) -> Option<bool> {
+        self.last_cursor.lock().ok().and_then(|c| *c)
     }
 
     /// Makes every `region_grab` fail with a recoverable backend error, as a real
@@ -644,6 +652,9 @@ impl CaptureFactory for TestCaptureFactory {
         let (size, pixel_format, rate) = negotiate(&target.info, current, request)?;
         if let Ok(mut last) = self.last_options.lock() {
             *last = Some(request.options);
+        }
+        if let Ok(mut last) = self.last_cursor.lock() {
+            *last = Some(request.cursor);
         }
         let color = if pixel_format.is_yuv() {
             // The user's colour space and range win over the device's (ADR-0175).

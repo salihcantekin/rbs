@@ -37,6 +37,9 @@ pub const FORMAT: u32 = 1;
 pub const FOLDER_MANIFEST: &str = "recording.rbs.toml";
 /// What a plain recording appends to its file stem.
 pub const FILE_SUFFIX: &str = ".rbs.toml";
+/// The role of a rendered cursor layer (ADR-0247 decision 9): a transparent picture
+/// file that belongs to the master named by its `of` key.
+pub const CURSOR_LAYER: &str = "cursor-layer";
 /// Largest manifest read, in bytes (10 000 markers of 200 characters fit).
 pub const MAX_SIZE: u64 = 8 * 1024 * 1024;
 
@@ -131,6 +134,12 @@ pub struct ManifestFile {
     pub images: Vec<ImageEntry>,
     /// An image track's counters, written at stop.
     pub image_counts: Option<ImageCounts>,
+    /// The master's cursor file (`cursor = "<name>"`, ADR-0247): the cursor track
+    /// recorded beside it. `None` for every other role and a take without one.
+    pub cursor: Option<String>,
+    /// The file this one belongs to (`of = "<name>"`): the master a `cursor-layer`
+    /// was rendered for (ADR-0247 decision 9). `None` for every other role.
+    pub of: Option<String>,
 }
 
 impl ManifestFile {
@@ -144,6 +153,8 @@ impl ManifestFile {
             timing: None,
             images: Vec::new(),
             image_counts: None,
+            cursor: None,
+            of: None,
         }
     }
 }
@@ -186,11 +197,11 @@ pub struct RecordingManifest {
 /// A marked source a take left without its file (`[[skipped]]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedEntry {
-    /// The source.
-    pub source: SourceRef,
+    /// The source; `None` for a feed of no source (the cursor track, ADR-0247).
+    pub source: Option<SourceRef>,
     /// The source's name when the take started.
     pub source_name: Option<String>,
-    /// The feed that was not written: `video`, `image` or `audio`.
+    /// The feed that was not written: `video`, `image`, `audio` or `cursor`.
     pub role: String,
     /// Why, as `record.status` names it (`limit`, `no_picture`, `open_failed`, ...).
     pub reason: String,
@@ -302,6 +313,12 @@ impl RecordingManifest {
             if let Some(name) = &file.source_name {
                 text.push_str(&format!("source_name = {}\n", toml_string(name)));
             }
+            if let Some(cursor) = &file.cursor {
+                text.push_str(&format!("cursor = {}\n", toml_string(cursor)));
+            }
+            if let Some(of) = &file.of {
+                text.push_str(&format!("of = {}\n", toml_string(of)));
+            }
             if let Some(t) = &file.timing {
                 text.push_str(&format!("start_offset_ns = {}\n", t.start_offset_ns));
                 text.push_str(&format!("duration_ns = {}\n", t.duration_ns));
@@ -327,7 +344,9 @@ impl RecordingManifest {
         }
         for s in &self.skipped {
             text.push_str("\n[[skipped]]\n");
-            text.push_str(&format!("source = {}\n", s.source.get()));
+            if let Some(source) = s.source {
+                text.push_str(&format!("source = {}\n", source.get()));
+            }
             if let Some(name) = &s.source_name {
                 text.push_str(&format!("source_name = {}\n", toml_string(name)));
             }
@@ -405,7 +424,18 @@ impl std::error::Error for WriteError {
 pub fn write(dir: &Path, name: &str, manifest: &RecordingManifest) -> Result<(), WriteError> {
     let path = dir.join(name);
     let tmp = dir.join(format!(".{name}.tmp"));
-    std::fs::write(&tmp, manifest.to_toml()).map_err(WriteError)?;
+    {
+        use std::io::Write as _;
+        // On disk before the rename, so a crash never leaves an empty manifest in
+        // place of the old one (the cursor data may be removed right after, ADR-0255).
+        let mut file = std::fs::File::create(&tmp).map_err(WriteError)?;
+        file.write_all(manifest.to_toml().as_bytes())
+            .and_then(|()| file.sync_all())
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                WriteError(e)
+            })?;
+    }
     std::fs::rename(&tmp, &path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         WriteError(e)
@@ -534,16 +564,23 @@ mod tests {
         let mut m = complete();
         m.skipped = vec![
             SkippedEntry {
-                source: SourceRef::new(4),
+                source: Some(SourceRef::new(4)),
                 source_name: Some("Cam \"4\"".into()),
                 role: "video".into(),
                 reason: "limit".into(),
             },
             SkippedEntry {
-                source: SourceRef::new(7),
+                source: Some(SourceRef::new(7)),
                 source_name: None,
                 role: "audio".into(),
                 reason: "open_failed".into(),
+            },
+            // The cursor track names no source (ADR-0247 decision 4).
+            SkippedEntry {
+                source: None,
+                source_name: None,
+                role: "cursor".into(),
+                reason: "input_permission".into(),
             },
         ];
         let text = m.to_toml();
@@ -554,6 +591,10 @@ mod tests {
             back.files
                 .iter()
                 .all(|f| f.source.map(SourceRef::get) != Some(4))
+        );
+        assert!(
+            text.contains("\n[[skipped]]\nrole = \"cursor\"\nreason = \"input_permission\"\n"),
+            "{text}"
         );
     }
 
@@ -568,6 +609,37 @@ mod tests {
         let back = RecordingManifest::from_toml(&text).unwrap();
         assert!(!back.is_complete());
         assert_eq!(back, m);
+    }
+
+    #[test]
+    fn the_master_names_its_cursor_file_and_reads_it_back() {
+        let mut m = RecordingManifest::new("t", 1);
+        let mut master = ManifestFile::listed("master", "master.mp4");
+        master.cursor = Some("master.cursor.jsonl".to_owned());
+        m.files.push(master);
+        let text = m.to_toml();
+        assert!(
+            text.contains("name = \"master.mp4\"\ncursor = \"master.cursor.jsonl\"\n"),
+            "{text}"
+        );
+        let back = RecordingManifest::from_toml(&text).unwrap();
+        assert_eq!(back, m);
+        // A take without a cursor track writes no key.
+        let plain = RecordingManifest::new("t", 1);
+        assert!(!plain.to_toml().contains("cursor"));
+
+        // The rendered layer names its master.
+        let mut layer = ManifestFile::listed("cursor-layer", "master.cursor.mov");
+        layer.of = Some("master.mp4".to_owned());
+        m.files.push(layer);
+        let text = m.to_toml();
+        assert!(
+            text.contains(
+                "role = \"cursor-layer\"\nname = \"master.cursor.mov\"\nof = \"master.mp4\"\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(RecordingManifest::from_toml(&text).unwrap(), m);
     }
 
     #[test]

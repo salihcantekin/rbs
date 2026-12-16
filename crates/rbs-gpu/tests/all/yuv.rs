@@ -555,7 +555,8 @@ fn sample_clamped(src: &[[f32; 3]], sw: i32, sh: i32, x: i32, y: i32) -> [f32; 3
     src[(y * sw + x) as usize]
 }
 
-/// Bilinear in linear light at an output pixel centre, matching `fs_luma_scaled`.
+/// Bilinear in linear light at an output pixel centre (the comparison baseline; the
+/// non-integer downscale used it before ADR-0257).
 fn bilinear_at(src: &[[f32; 3]], sw: i32, sh: i32, fit: [f32; 4], p: [f32; 2]) -> [f32; 3] {
     let uvx = (p[0] - fit[0]) / fit[2];
     let uvy = (p[1] - fit[1]) / fit[3];
@@ -608,6 +609,38 @@ fn catmull_at(src: &[[f32; 3]], sw: i32, sh: i32, fit: [f32; 4], p: [f32; 2]) ->
     }
     acc
 }
+
+/// Mean of the covered canvas area (ADR-0257) in linear light for the output pixel
+/// centred at `p`, matching `fs_luma_area`: texel `k` spans `[k, k + 1)`, its weight is
+/// its overlap with the pixel's footprint over the footprint, taps clamped to the edge.
+fn area_at(src: &[[f32; 3]], sw: i32, sh: i32, fit: [f32; 4], p: [f32; 2]) -> [f32; 3] {
+    let uvx = (p[0] - fit[0]) / fit[2];
+    let uvy = (p[1] - fit[1]) / fit[3];
+    if uvx < 0.0 || uvy < 0.0 || uvx > 1.0 || uvy > 1.0 {
+        return [0.0, 0.0, 0.0];
+    }
+    let to_x = |q: f32| (q - fit[0]) / fit[2] * sw as f32;
+    let to_y = |q: f32| (q - fit[1]) / fit[3] * sh as f32;
+    let (ax, bx) = (to_x(p[0] - 0.5), to_x(p[0] + 0.5));
+    let (ay, by) = (to_y(p[1] - 0.5), to_y(p[1] + 0.5));
+    let overlap = |k: i32, a: f32, b: f32| (b.min(k as f32 + 1.0) - a.max(k as f32)).max(0.0);
+    let mut acc = [0.0_f32; 3];
+    for y in ay.floor() as i32..by.ceil() as i32 {
+        let wy = overlap(y, ay, by);
+        for x in ax.floor() as i32..bx.ceil() as i32 {
+            let wx = overlap(x, ax, bx);
+            let tex = sample_clamped(src, sw, sh, x, y);
+            for (channel, sample) in acc.iter_mut().zip(tex) {
+                *channel += sample * wx * wy;
+            }
+        }
+    }
+    let size = (bx - ax) * (by - ay);
+    acc.map(|v| v / size)
+}
+
+/// A CPU reference kernel: canvas, size, fit rectangle, output point.
+type ReferenceKernel = fn(&[[f32; 3]], i32, i32, [f32; 4], [f32; 2]) -> [f32; 3];
 
 fn fit32(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> [f32; 4] {
     yuv::fit_rect(src_w, src_h, dst_w, dst_h).map(|v| v as f32)
@@ -816,25 +849,28 @@ fn upscale_catmull_rom_keeps_an_edge_sharper_than_bilinear() {
 }
 
 #[test]
-fn non_integer_downscale_matches_bilinear() {
-    assert_eq!(yuv::scale_kernel(8, 8, 6, 6), ScaleKernel::Bilinear);
-    // Vertical stripes: even columns black, odd columns white. 8 → 6 is 4/3.
-    let sw = 8i32;
-    let sh = 8i32;
+fn non_integer_downscale_matches_the_area_mean() {
+    assert_eq!(yuv::scale_kernel(12, 12, 8, 8), ScaleKernel::Area);
+    // Vertical stripes: even columns black, odd columns orange (so chroma is tested).
+    // 12 → 8 is 3/2, the ratio of a 1080p canvas to a 720p stream.
+    let colour = [1.0_f32, 0.25, 0.0];
+    let sw = 12i32;
+    let sh = 12i32;
     let mut src = vec![[0.0_f32; 3]; (sw * sh) as usize];
     for y in 0..sh {
         for x in 0..sw {
             if x % 2 == 1 {
-                src[(y * sw + x) as usize] = [1.0, 1.0, 1.0];
+                src[(y * sw + x) as usize] = colour;
             }
         }
     }
-    let fit = fit32(8, 8, 6, 6);
+    let fit = fit32(12, 12, 8, 8);
+    let colour_y = reference(YuvFormat::Nv12, colour.map(f64::from))[0];
     let mut blended = false;
     let mut expect_y = Vec::new();
-    for row in 0..6u32 {
-        for x in 0..6u32 {
-            let linear = bilinear_at(&src, sw, sh, fit, [x as f32 + 0.5, row as f32 + 0.5]);
+    for row in 0..8u32 {
+        for x in 0..8u32 {
+            let linear = area_at(&src, sw, sh, fit, [x as f32 + 0.5, row as f32 + 0.5]);
             let code = reference(
                 YuvFormat::Nv12,
                 [
@@ -843,7 +879,7 @@ fn non_integer_downscale_matches_bilinear() {
                     f64::from(linear[2]),
                 ],
             )[0];
-            if code != 16 && code != 235 {
+            if code != 16 && code != colour_y {
                 blended = true;
             }
             expect_y.push(code);
@@ -853,56 +889,164 @@ fn non_integer_downscale_matches_bilinear() {
 
     let Some(ctx) = common::gpu() else { return };
     let mut pool = TexturePool::new();
-    let white = solid(ctx, &mut pool, 2, 2, [1.0, 1.0, 1.0, 1.0]);
-    let layers: Vec<Layer> = (0..4)
-        .map(|i| Layer::new(white, (i * 2 + 1) as f32, 0.0, 1.0, 8.0))
+    let white = solid(ctx, &mut pool, 2, 2, [colour[0], colour[1], colour[2], 1.0]);
+    let layers: Vec<Layer> = (0..6)
+        .map(|i| Layer::new(white, (i * 2 + 1) as f32, 0.0, 1.0, 12.0))
         .collect();
-    let canvas = paint(ctx, &mut pool, 8, 8, &layers);
+    let canvas = paint(ctx, &mut pool, 12, 12, &layers);
     let pixels = readback::read_rgba16f(ctx, &pool, canvas).unwrap();
-    for row in 0..8u32 {
-        for x in 0..8u32 {
-            let want = if x % 2 == 1 { 1.0 } else { 0.0 };
-            let px = common::at(&pixels, 8, x, row);
+    for row in 0..12u32 {
+        for x in 0..12u32 {
+            let want = if x % 2 == 1 { colour } else { [0.0; 3] };
+            let px = common::at(&pixels, 12, x, row);
             assert!(
-                (px[0] - want).abs() < 0.01 && (px[1] - want).abs() < 0.01,
+                (px[0] - want[0]).abs() < 0.01 && (px[1] - want[1]).abs() < 0.01,
                 "canvas stripe {x},{row}: {px:?}"
             );
         }
     }
-    let (kernel, y, uv) = scaled_nv12(ctx, &mut pool, canvas, 8, 8, 6, 6);
-    assert_eq!(kernel, ScaleKernel::Bilinear);
+    let (kernel, y, uv) = scaled_nv12(ctx, &mut pool, canvas, 12, 12, 8, 8);
+    assert_eq!(kernel, ScaleKernel::Area);
     for (i, want) in expect_y.iter().enumerate() {
-        near(y[i], *want, &format!("bilinear luma {i}"));
+        near(y[i], *want, &format!("area luma {i}"));
     }
-    for cy in 0..3u32 {
-        for cx in 0..3u32 {
-            let mut mean = [0.0_f64; 3];
+    for cy in 0..4u32 {
+        for cx in 0..4u32 {
+            // The block's mean in linear light (the four footprints tile it), then the
+            // curve: the area chroma of ADR-0257.
+            let mut linear_mean = [0.0_f64; 3];
             for dy in 0..2u32 {
                 for dx in 0..2u32 {
-                    let linear = bilinear_at(
+                    let linear = area_at(
                         &src,
                         sw,
                         sh,
                         fit,
                         [(cx * 2 + dx) as f32 + 0.5, (cy * 2 + dy) as f32 + 0.5],
                     );
-                    let prime = [
-                        oetf(f64::from(linear[0])),
-                        oetf(f64::from(linear[1])),
-                        oetf(f64::from(linear[2])),
-                    ];
-                    for (channel, sample) in mean.iter_mut().zip(prime) {
-                        *channel += sample;
+                    for (channel, sample) in linear_mean.iter_mut().zip(linear) {
+                        *channel += f64::from(sample) / 4.0;
                     }
                 }
             }
-            for channel in &mut mean {
-                *channel /= 4.0;
-            }
+            let mean = linear_mean.map(oetf);
             let want = ycbcr_prime(mean);
-            let i = ((cy * 3 + cx) * 2) as usize;
-            near(uv[i], want[1], &format!("bilinear chroma Cb {cx},{cy}"));
-            near(uv[i + 1], want[2], &format!("bilinear chroma Cr {cx},{cy}"));
+            let i = ((cy * 4 + cx) * 2) as usize;
+            near(uv[i], want[1], &format!("area chroma Cb {cx},{cy}"));
+            near(uv[i + 1], want[2], &format!("area chroma Cr {cx},{cy}"));
+        }
+    }
+}
+
+#[test]
+fn non_integer_downscale_thin_white_line_on_black() {
+    // One white canvas column on black, 12 → 8: the worst case for the paired fetches'
+    // sub-texel precision (a full-range step inside one fetch). Every output luma code
+    // stays within one code of the exact area mean, at each line position.
+    let (sw, sh) = (12i32, 12i32);
+    let fit = fit32(12, 12, 8, 8);
+    let Some(ctx) = common::gpu() else { return };
+    let mut pool = TexturePool::new();
+    let white = solid(ctx, &mut pool, 2, 2, [1.0, 1.0, 1.0, 1.0]);
+    for line in 0..12usize {
+        let mut src = vec![[0.0_f32; 3]; (sw * sh) as usize];
+        for y in 0..sh as usize {
+            src[y * sw as usize + line] = [1.0, 1.0, 1.0];
+        }
+        let canvas = paint(
+            ctx,
+            &mut pool,
+            12,
+            12,
+            &[Layer::new(white, line as f32, 0.0, 1.0, 12.0)],
+        );
+        let (kernel, y, _) = scaled_nv12(ctx, &mut pool, canvas, 12, 12, 8, 8);
+        assert_eq!(kernel, ScaleKernel::Area);
+        for row in 0..8u32 {
+            for x in 0..8u32 {
+                let linear = area_at(&src, sw, sh, fit, [x as f32 + 0.5, row as f32 + 0.5]);
+                let want = reference(YuvFormat::Nv12, linear.map(f64::from))[0];
+                near(
+                    luma_at(&y, 8, x, row),
+                    want,
+                    &format!("line {line}, pixel {x},{row}"),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn non_integer_downscale_keeps_every_thin_line() {
+    // A one-texel line at each position of a 12-wide canvas, downscaled to 8 (3/2).
+    // Bilinear skips texels at this ratio, so some lines keep three quarters of their
+    // light and others half: thin text strokes come out uneven. The area mean weighs
+    // every texel by its covered share, so each line keeps the same total light (1/r of
+    // it) wherever it falls, at 3/2 and at 4.5 (a 4K canvas to 480p). Reference math
+    // only: the GPU entry point is held to this reference by
+    // `non_integer_downscale_matches_the_area_mean`.
+    let spread = |v: &[f32]| {
+        let max = v.iter().copied().fold(f32::MIN, f32::max);
+        let min = v.iter().copied().fold(f32::MAX, f32::min);
+        max - min
+    };
+    for (sw, dw, fit_h) in [(12i32, 8u32, 2u32), (36, 8, 8)] {
+        let fit = fit32(sw as u32, fit_h, dw, 2);
+        let r = sw as f32 / dw as f32;
+        let mut area_light = Vec::new();
+        let mut bilinear_light = Vec::new();
+        for line in 2..(sw as usize - 2) {
+            let mut src = vec![[0.0_f32; 3]; sw as usize];
+            src[line] = [1.0, 1.0, 1.0];
+            let total = |at: ReferenceKernel| {
+                (0..dw)
+                    .map(|x| at(&src, sw, 1, fit, [x as f32 + 0.5, 0.5])[0])
+                    .sum::<f32>()
+            };
+            area_light.push(total(area_at));
+            bilinear_light.push(total(bilinear_at));
+        }
+        for light in &area_light {
+            assert!(
+                (light - 1.0 / r).abs() < 1e-4,
+                "area line light {light} at r = {r}: {area_light:?}"
+            );
+        }
+        assert!(
+            spread(&bilinear_light) > 0.2,
+            "bilinear reference should drop texels at r = {r}: {bilinear_light:?}"
+        );
+    }
+}
+
+#[test]
+fn area_mean_keeps_flat_fields_and_unscaled_texels() {
+    // The covered shares add up to the footprint, so a flat field stays exactly that
+    // colour at any ratio, including footprints that reach past the canvas edge.
+    let flat = vec![[0.25_f32, 0.5, 0.75]; 30 * 30];
+    for (dw, dh) in [(20u32, 20u32), (22, 22), (16, 16), (28, 28), (7, 7), (4, 4)] {
+        let fit = fit32(30, 30, dw, dh);
+        for y in 0..dh {
+            for x in 0..dw {
+                let got = area_at(&flat, 30, 30, fit, [x as f32 + 0.5, y as f32 + 0.5]);
+                for (g, w) in got.iter().zip([0.25_f32, 0.5, 0.75]) {
+                    assert!((g - w).abs() < 1e-5, "{dw}x{dh} at {x},{y}: {got:?}");
+                }
+            }
+        }
+    }
+    // A letterbox whose picture is not scaled (8x8 into 16x8) is r = 1: each output
+    // pixel covers exactly one texel and returns it unchanged.
+    assert_eq!(yuv::scale_kernel(8, 8, 16, 8), ScaleKernel::Area);
+    let src: Vec<[f32; 3]> = (0..64).map(|i| [i as f32 / 63.0, 0.0, 1.0]).collect();
+    let fit = fit32(8, 8, 16, 8);
+    for y in 0..8u32 {
+        for x in 0..8u32 {
+            let got = area_at(&src, 8, 8, fit, [fit[0] + x as f32 + 0.5, y as f32 + 0.5]);
+            let want = src[(y * 8 + x) as usize];
+            for (g, w) in got.iter().zip(want) {
+                assert!((g - w).abs() < 1e-5, "texel {x},{y}: {got:?} vs {want:?}");
+            }
         }
     }
 }
@@ -916,10 +1060,10 @@ fn scaled_colour_modes_build_the_matching_kernel() {
     let cases = [
         (4u32, 2u32, false, true, dark, ScaleKernel::Box(2)),
         (4, 8, false, true, dark, ScaleKernel::CatmullRom),
-        (8, 6, false, true, dark, ScaleKernel::Bilinear),
+        (8, 6, false, true, dark, ScaleKernel::Area),
         (4, 2, true, false, red, ScaleKernel::Box(2)),
         (4, 8, true, false, red, ScaleKernel::CatmullRom),
-        (8, 6, true, false, red, ScaleKernel::Bilinear),
+        (8, 6, true, false, red, ScaleKernel::Area),
     ];
     for (src, dst, _, _, _, want_kernel) in cases {
         assert_eq!(

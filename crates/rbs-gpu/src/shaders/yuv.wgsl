@@ -19,7 +19,8 @@ override c_range: f32 = 224.0;
 override code_scale: f32 = 0.00392156862745098;
 
 @group(0) @binding(0) var canvas: texture_2d<f32>;
-@group(0) @binding(1) var unused_sampler: sampler;
+// The context's linear clamp sampler; only the area kernel samples through it.
+@group(0) @binding(1) var linear_clamp: sampler;
 
 @vertex
 fn vs_fullscreen(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
@@ -150,11 +151,12 @@ fn cs_nv12(@builtin(global_invocation_id) gid: vec3<u32>) {
 // END cs_nv12
 
 // BEGIN fit
-// Scaled conversion (ADR-0066 decision 4, kernels in ADR-0102). The canvas is fitted
-// into the output with its aspect ratio kept; the rest of the output is black. The
-// one-to-one entries above are unchanged and do not sample. This bilinear pair is the
-// non-integer (and any other non-box, non-upscale) path. Integer downscale and upscale
-// are the box and Catmull-Rom entries further down; a pipeline is built for one pair.
+// Scaled conversion (ADR-0066 decision 4, kernels in ADR-0102 and ADR-0257). The canvas
+// is fitted into the output with its aspect ratio kept; the rest of the output is black.
+// The one-to-one entries above are unchanged and do not sample. Integer downscale is the
+// box pair, upscale the Catmull-Rom pair, and every other scale (a non-integer downscale,
+// or a letterbox whose picture is not scaled) the area pair; a pipeline is built for one
+// pair.
 // The picture's rectangle in output pixels, set per pipeline.
 override fit_x: f32 = 0.0;
 override fit_y: f32 = 0.0;
@@ -166,38 +168,112 @@ override fit_h: f32 = 1.0;
 override box_n: i32 = 2;
 // END box_n
 
-// BEGIN sample
-fn sample_prime(p: vec2<f32>) -> vec3<f32> {
+// BEGIN area_fn
+// Non-integer downscale (ADR-0257, refines ADR-0102 decision 5): each output pixel is
+// the mean of the canvas area it covers, in linear light. A canvas texel `k` occupies
+// `[k, k + 1)` on each axis; its weight is how much of the output pixel's footprint
+// `[a, b)` it overlaps, divided by the footprint (`b - a`, the downscale ratio `r`). So
+// every canvas texel counts with its covered share: none is skipped and a thin line keeps
+// `1 / r` of its light wherever it falls. At an integer ratio this is the box above. A
+// letterbox whose picture is not scaled covers one texel exactly and returns it.
+// Neighbouring texels are taken in pairs by one filtered fetch placed between them in
+// the ratio of their weights (the linear clamp sampler: edge clamp, and the GPU's
+// sub-texel precision), so a footprint of `n` texels per axis costs `ceil(n / 2)`
+// fetches per axis: 4 per luma pixel at 3/2. Chroma is the same mean over its whole 2x2
+// block (4 fetches at 3/2); a block that crosses the fitted picture's edge falls back to
+// the mean of its four luma values with black outside. Outside the fitted picture the
+// result is black.
+fn area_inside(p: vec2<f32>) -> bool {
     let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
-        return vec3<f32>(0.0);
-    }
-    return oetf_video(textureSampleLevel(canvas, unused_sampler, uv, 0.0).rgb);
+    return all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0));
 }
 
+// Canvas coordinate of output coordinate `q` (texel `k` spans `[k, k + 1)`).
+fn area_coord(q: vec2<f32>) -> vec2<f32> {
+    return (q - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h)
+        * vec2<f32>(textureDimensions(canvas));
+}
+
+// Length of `[k, k + 1)` inside `[a, b)`; 0 for a texel past either end.
+fn area_overlap(k: i32, a: f32, b: f32) -> f32 {
+    let fk = f32(k);
+    return max(min(b, fk + 1.0) - max(a, fk), 0.0);
+}
+
+// Mean of the canvas over `[a, b)` (canvas texels), in linear light.
+fn area_mean(a: vec2<f32>, b: vec2<f32>) -> vec3<f32> {
+    let dims = vec2<f32>(textureDimensions(canvas));
+    let first = vec2<i32>(floor(a));
+    let last = vec2<i32>(ceil(b)) - vec2<i32>(1);
+    var acc = vec3<f32>(0.0);
+    for (var y = first.y; y <= last.y; y += 2) {
+        // Texel `y` always overlaps; `y + 1` may be past the end (weight 0).
+        let wy0 = area_overlap(y, a.y, b.y);
+        let wy1 = area_overlap(y + 1, a.y, b.y);
+        let wy = wy0 + wy1;
+        let ty = f32(y) + 0.5 + wy1 / wy;
+        for (var x = first.x; x <= last.x; x += 2) {
+            let wx0 = area_overlap(x, a.x, b.x);
+            let wx1 = area_overlap(x + 1, a.x, b.x);
+            let wx = wx0 + wx1;
+            let tx = f32(x) + 0.5 + wx1 / wx;
+            let t = textureSampleLevel(canvas, linear_clamp, vec2<f32>(tx, ty) / dims, 0.0);
+            acc += t.rgb * (wx * wy);
+        }
+    }
+    let size = b - a;
+    return acc / (size.x * size.y);
+}
+
+fn area_linear(p: vec2<f32>) -> vec3<f32> {
+    if (!area_inside(p)) {
+        return vec3<f32>(0.0);
+    }
+    return area_mean(area_coord(p - vec2<f32>(0.5)), area_coord(p + vec2<f32>(0.5)));
+}
+
+// True when the four luma pixels of the chroma texel at `c` (its top-left corner in
+// output pixels) are all inside the fitted picture.
+fn area_block_inside(c: vec2<f32>) -> bool {
+    return area_inside(c + vec2<f32>(0.5)) && area_inside(c + vec2<f32>(1.5));
+}
+
+// The block's mean in linear light (all four luma pixels inside the picture).
+fn area_block(c: vec2<f32>) -> vec3<f32> {
+    return area_mean(area_coord(c), area_coord(c + vec2<f32>(2.0)));
+}
+// END area_fn
+
+// BEGIN area_fs
 @fragment
-fn fs_luma_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    let p = sample_prime(pos.xy);
+fn fs_luma_area(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    let p = oetf_video(area_linear(pos.xy));
     return round(y_black + y_range * luma(p)) * code_scale;
 }
 
 @fragment
-fn fs_chroma_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
-    // The four luma pixel centres of this chroma sample's 2x2 block.
+fn fs_chroma_area(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
     let c = floor(pos.xy) * 2.0;
-    let p = (sample_prime(c + vec2<f32>(0.5, 0.5)) + sample_prime(c + vec2<f32>(1.5, 0.5))
-        + sample_prime(c + vec2<f32>(0.5, 1.5)) + sample_prime(c + vec2<f32>(1.5, 1.5))) * 0.25;
+    var p: vec3<f32>;
+    if (area_block_inside(c)) {
+        p = oetf_video(area_block(c));
+    } else {
+        p = (oetf_video(area_linear(c + vec2<f32>(0.5, 0.5)))
+            + oetf_video(area_linear(c + vec2<f32>(1.5, 0.5)))
+            + oetf_video(area_linear(c + vec2<f32>(0.5, 1.5)))
+            + oetf_video(area_linear(c + vec2<f32>(1.5, 1.5)))) * 0.25;
+    }
     let yp = luma(p);
     let cb = (p.b - yp) / 1.8556;
     let cr = (p.r - yp) / 1.5748;
     return round(vec2<f32>(c_mid) + c_range * vec2<f32>(cb, cr)) * code_scale;
 }
-// END sample
+// END area_fs
 
 // BEGIN box_fn
 // Integer downscale (ADR-0102): each output pixel is the equal-weight mean of its
 // N×N canvas texels in linear light. N and the fit rectangle are pipeline constants.
-// Outside the fitted picture the result is black, as on the bilinear path.
+// Outside the fitted picture the result is black, as on the other scaled paths.
 fn box_linear(ix: i32, iy: i32) -> vec3<f32> {
     let cx = f32(ix) + 0.5;
     let cy = f32(iy) + 0.5;
@@ -445,33 +521,31 @@ fn cs_nv12_open(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 // END cs_nv12_open
 
-// BEGIN open_sample
-fn sample_open(p: vec2<f32>) -> vec3<f32> {
-    let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
-        return vec3<f32>(0.0);
-    }
-    return oetf_video(open_shadows(textureSampleLevel(canvas, unused_sampler, uv, 0.0).rgb));
-}
-
+// BEGIN open_area
 @fragment
-fn fs_luma_open_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    let p = sample_open(pos.xy);
+fn fs_luma_open_area(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    let p = oetf_video(open_shadows(area_linear(pos.xy)));
     return round(y_black + y_range * luma(p)) * code_scale;
 }
 
 @fragment
-fn fs_chroma_open_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
+fn fs_chroma_open_area(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
     let c = floor(pos.xy) * 2.0;
-    let p = (sample_open(c + vec2<f32>(0.5, 0.5)) + sample_open(c + vec2<f32>(1.5, 0.5))
-        + sample_open(c + vec2<f32>(0.5, 1.5)) + sample_open(c + vec2<f32>(1.5, 1.5)))
-        * 0.25;
+    var p: vec3<f32>;
+    if (area_block_inside(c)) {
+        p = oetf_video(open_shadows(area_block(c)));
+    } else {
+        p = (oetf_video(open_shadows(area_linear(c + vec2<f32>(0.5, 0.5))))
+            + oetf_video(open_shadows(area_linear(c + vec2<f32>(1.5, 0.5))))
+            + oetf_video(open_shadows(area_linear(c + vec2<f32>(0.5, 1.5))))
+            + oetf_video(open_shadows(area_linear(c + vec2<f32>(1.5, 1.5))))) * 0.25;
+    }
     let yp = luma(p);
     let cb = (p.b - yp) / 1.8556;
     let cr = (p.r - yp) / 1.5748;
     return round(vec2<f32>(c_mid) + c_range * vec2<f32>(cb, cr)) * code_scale;
 }
-// END open_sample
+// END open_area
 
 // BEGIN open_box
 @fragment
@@ -612,29 +686,25 @@ fn cs_nv12_srgb(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 // END cs_nv12_srgb
 
-// BEGIN srgb_sample
-fn sample_srgb(p: vec2<f32>) -> vec3<f32> {
-    let uv = (p - vec2<f32>(fit_x, fit_y)) / vec2<f32>(fit_w, fit_h);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
-        return vec3<f32>(0.0);
-    }
-    return oetf_srgb(textureSampleLevel(canvas, unused_sampler, uv, 0.0).rgb);
+// BEGIN srgb_area
+@fragment
+fn fs_luma_srgb_area(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    return store_y(oetf_srgb(area_linear(pos.xy)));
 }
 
 @fragment
-fn fs_luma_srgb_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    return store_y(sample_srgb(pos.xy));
-}
-
-@fragment
-fn fs_chroma_srgb_scaled(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
+fn fs_chroma_srgb_area(@builtin(position) pos: vec4<f32>) -> @location(0) vec2<f32> {
     let c = floor(pos.xy) * 2.0;
-    let p = (sample_srgb(c + vec2<f32>(0.5, 0.5)) + sample_srgb(c + vec2<f32>(1.5, 0.5))
-        + sample_srgb(c + vec2<f32>(0.5, 1.5)) + sample_srgb(c + vec2<f32>(1.5, 1.5)))
-        * 0.25;
+    if (area_block_inside(c)) {
+        return store_c(oetf_srgb(area_block(c)));
+    }
+    let p = (oetf_srgb(area_linear(c + vec2<f32>(0.5, 0.5)))
+        + oetf_srgb(area_linear(c + vec2<f32>(1.5, 0.5)))
+        + oetf_srgb(area_linear(c + vec2<f32>(0.5, 1.5)))
+        + oetf_srgb(area_linear(c + vec2<f32>(1.5, 1.5)))) * 0.25;
     return store_c(p);
 }
-// END srgb_sample
+// END srgb_area
 
 // BEGIN srgb_box
 @fragment

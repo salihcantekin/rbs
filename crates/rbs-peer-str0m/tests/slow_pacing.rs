@@ -182,6 +182,9 @@ fn slow_pictures_at_12_mbit_keep_up_with_the_sound() {
     let (video, audio, pictures) = worst_delays(12_000_000, 50_000, 3);
     // Before the fix: about 20 pictures in 3 s, the last ones 7 s late.
     assert_eq!(pictures, 90, "every picture arrives");
+    // The bounds catch the regression (seconds late), not network jitter: a shared CI
+    // runner running other slow tests at the same time once put a sound 109 ms late
+    // (2026-12-16), so sound gets the same 250 ms headroom as the pictures.
     assert!(video < 250, "worst picture {video} ms after capture");
-    assert!(audio < 100, "worst sound {audio} ms after capture");
+    assert!(audio < 250, "worst sound {audio} ms after capture");
 }

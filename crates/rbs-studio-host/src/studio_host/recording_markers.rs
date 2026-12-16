@@ -246,11 +246,60 @@ impl RecordingMarkers {
         self.dirty = true;
     }
 
+    /// Names the master's cursor file (ADR-0247 decision 5); a plain recording then
+    /// writes its manifest at stop like one with markers.
+    pub(super) fn set_cursor(&mut self, name: String) {
+        if let Some(master) = self.manifest.files.iter_mut().find(|f| f.role == "master") {
+            master.cursor = Some(name);
+            self.dirty = true;
+        }
+    }
+
+    /// The take has no cursor track: `[[skipped]] role = "cursor"` with `reason`
+    /// (ADR-0247 decision 4), so the manifest is written at stop.
+    pub(super) fn skip_cursor(&mut self, reason: &str) {
+        self.manifest.skipped.push(rbs_manifest::SkippedEntry {
+            source: None,
+            source_name: None,
+            role: "cursor".to_owned(),
+            reason: reason.to_owned(),
+        });
+        self.dirty = true;
+    }
+
+    /// What the cursor layer of this stopped recording needs, when its master names
+    /// a cursor file (ADR-0247 decision 9). After [`Self::write`].
+    pub(super) fn layer_order(&self) -> Option<super::cursor_layer::LayerOrder> {
+        self.has_cursor().then(|| super::cursor_layer::LayerOrder {
+            dir: self.dir.clone(),
+            manifest_name: self.name.clone(),
+            manifest: self.manifest.clone(),
+            project: self.project.map(|p| match p {
+                crate::record_profile::EditorProject::Fcpxml => rbs_project::Format::Fcpxml,
+                crate::record_profile::EditorProject::Xmeml => rbs_project::Format::Xmeml,
+            }),
+            pause_markers: self.settings.pause_markers,
+        })
+    }
+
+    /// The master names a cursor file.
+    fn has_cursor(&self) -> bool {
+        self.manifest
+            .files
+            .iter()
+            .any(|f| f.role == "master" && f.cursor.is_some())
+    }
+
     /// Writes the manifest with the markers, at stop. Nothing to write is `Ok`.
     pub(super) fn write(&mut self) -> Result<(), Refusal> {
         // A plain recording writes a manifest only when it has markers or writes an
         // editor project (ADR-0089 decision 5, owner choice 1).
-        if !self.folder && self.log.markers().is_empty() && self.project.is_none() {
+        if !self.folder
+            && self.log.markers().is_empty()
+            && self.project.is_none()
+            && !self.has_cursor()
+            && self.manifest.skipped.is_empty()
+        {
             // A flush wrote one for markers since taken back: it goes.
             if self.flushed {
                 self.flushed = false;

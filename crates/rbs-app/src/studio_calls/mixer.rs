@@ -57,6 +57,12 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(outputs.on_set_separate_files, |app, on: bool| {
         app.studio.set_separate_files(on);
     });
+    on!(outputs.on_set_cursor_track, |app, on: bool| {
+        app.studio.set_cursor_track(on);
+    });
+    on!(outputs.on_set_cursor_render, |app, on: bool| {
+        app.studio.set_cursor_render(on);
+    });
     on!(on_open_permission_settings, |app| {
         app.run_command("ui.settings.open?section=permissions");
     });

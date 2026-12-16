@@ -16,12 +16,14 @@
 #![forbid(unsafe_code)]
 
 pub mod caps;
+mod cursor;
 mod error;
 mod event;
 mod foreground;
 mod monitor;
 mod ring;
 
+pub use cursor::CursorShape;
 pub use error::InputError;
 pub use event::{
     Button, DesktopPoint, EventMask, InputEvent, Permission, PointerSample, TimedEvent,

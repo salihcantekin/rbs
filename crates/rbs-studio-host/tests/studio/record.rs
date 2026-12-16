@@ -45,6 +45,8 @@ use rbs_studio_host::studio_host::{
 
 /// Hang guard only: every wait ends as soon as its update arrives.
 const LIMIT: Duration = Duration::from_secs(20);
+/// The clock's step while a test waits for a recording's first packets ([`written_some`]).
+const WRITE_STEP: Duration = Duration::from_millis(50);
 
 fn gpu() -> Option<Arc<GpuContext>> {
     crate::gpu()
@@ -261,10 +263,29 @@ fn spawn_host(
 fn spawn_host_hw(
     gpu: Arc<GpuContext>,
     clock: &TestClock,
-    mut config: HostConfig,
+    config: HostConfig,
     broken_hardware: bool,
     matroska: bool,
     capture: Arc<TestCaptureFactory>,
+) -> (StudioHost, Receiver<Update>) {
+    spawn_host_input(
+        gpu,
+        clock,
+        config,
+        (broken_hardware, matroska),
+        capture,
+        None,
+    )
+}
+
+/// [`spawn_host_hw`] with the process's input monitor (the cursor track, ADR-0247).
+fn spawn_host_input(
+    gpu: Arc<GpuContext>,
+    clock: &TestClock,
+    mut config: HostConfig,
+    (broken_hardware, matroska): (bool, bool),
+    capture: Arc<TestCaptureFactory>,
+    input: Option<rbs_input::InputMonitor>,
 ) -> (StudioHost, Receiver<Update>) {
     let (tx, rx) = mpsc::channel();
     let clock = clock.clone();
@@ -310,6 +331,9 @@ fn spawn_host_hw(
             a.transports
                 .register(Arc::new(rbs_transport_file::FileTransportFactory))
                 .unwrap();
+            if let Some(m) = input {
+                a.sources.set_input(m);
+            }
             (a, Vec::new())
         },
         move || Ok(gpu),
@@ -1762,12 +1786,14 @@ impl ApiClient {
     }
 }
 
-/// Moves the clock in frame-sized steps until the running recording's output took
-/// packets (the Stats update counts them), so its file has a span.
+/// Moves the clock until the running recording's output took packets (the Stats update
+/// counts them), so its file has a span. Stats come once a second of clock time, so the
+/// step sets how many waits that takes: 5 ms steps took 200 (20 s on macOS CI,
+/// 2026-12-15); 50 ms steps take 20 and still render several frames.
 fn written_some(rx: &Receiver<Update>, clock: &TestClock) {
     next_while(
         rx,
-        || clock.advance(Duration::from_millis(5)),
+        || clock.advance(WRITE_STEP),
         |u| match u {
             Update::Stats(s) if s.recording.is_some_and(|r| r.packets >= 4) => Some(()),
             _ => None,

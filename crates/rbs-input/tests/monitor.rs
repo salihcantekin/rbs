@@ -323,3 +323,56 @@ fn reader_calls_do_not_allocate() {
         assert_eq!(info.count_total, 0, "read {ms} allocated");
     }
 }
+
+#[test]
+fn cursor_shape_is_forwarded_and_a_malformed_one_is_dropped() {
+    struct Cursor {
+        bytes: usize,
+    }
+    impl InputBackend for Cursor {
+        fn name(&self) -> &'static str {
+            "cursor"
+        }
+        fn capabilities(&self) -> CapabilitySet {
+            CapabilitySet::new().with(caps::CURSOR_SHAPE, CapabilityValue::Flag(true))
+        }
+        fn start(
+            &self,
+            _mask: EventMask,
+            _sink: InputSink,
+        ) -> Result<Box<dyn RunningInput>, InputError> {
+            Err(InputError::Backend { code: 1 })
+        }
+        fn current_cursor(&self) -> Option<rbs_input::CursorShape> {
+            Some(rbs_input::CursorShape {
+                key: 7,
+                size_pt: [1.0, 2.0],
+                hot_pt: [0.0, 0.0],
+                scale: 2.0,
+                width: 2,
+                height: 4,
+                rgba: vec![0; self.bytes],
+                name: Some("arrow"),
+                invert: false,
+            })
+        }
+        fn cursor_hidden(&self) -> Option<bool> {
+            Some(true)
+        }
+    }
+    let good = InputMonitor::new(Box::new(Cursor { bytes: 32 }));
+    assert_eq!(good.current_cursor().map(|s| s.key), Some(7));
+    assert_eq!(good.current_cursor_key(), Some(7));
+    assert_eq!(good.cursor_hidden(), Some(true));
+    assert!(!good.is_running(), "reading the cursor starts nothing");
+    let bad = InputMonitor::new(Box::new(Cursor { bytes: 31 }));
+    assert_eq!(bad.current_cursor(), None);
+}
+
+#[test]
+fn a_backend_without_cursor_support_answers_none() {
+    let (monitor, _script) = monitor();
+    assert_eq!(monitor.current_cursor(), None);
+    assert_eq!(monitor.current_cursor_key(), None);
+    assert_eq!(monitor.cursor_hidden(), None);
+}

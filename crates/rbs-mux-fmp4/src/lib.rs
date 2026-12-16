@@ -107,6 +107,8 @@ impl AdapterFactory for Fmp4MuxerFactory {
                     "mov.hevc",
                     "mov.aac",
                     "mov.pcm",
+                    // The cursor layer's pictures (ADR-0247 decision 9).
+                    "mov.png",
                 ]),
             )
             .with(caps::LIVE, CapabilityValue::Flag(true))

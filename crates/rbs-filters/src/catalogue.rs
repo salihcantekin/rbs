@@ -127,24 +127,37 @@ impl FilterType for ChromaKey {
     }
 }
 
-/// Blur: a separable Gaussian at half size, horizontal then vertical, then a bilinear
-/// upsample back to full size (perf audit R-14).
+/// Blur: the input decoded once at a working size (half, or a quarter for a large
+/// radius), a separable Gaussian along x then y on that size, then a bilinear upsample
+/// back to full size (perf audit R-14, ADR-0224, ADR-0256).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Blur;
 
 /// Taps on each side of the centre, at most.
 pub const MAX_BLUR_TAPS: usize = 31;
 
-/// Fetches on each side of the centre in the vertical pass: two taps share one bilinear
-/// fetch.
+/// From this radius (source pixels) on, blur works at a quarter of the input's size.
+/// Below it the half-size kernel needs at most 30 taps on each side, above it the
+/// quarter-size one at most 24, so the 31-tap cut never trims either; the kernel gives
+/// back the extra spread of the 4x4 averaging and the coarser upsample (ADR-0256
+/// decision 3). Above the slider's midpoint (32), so a radius moved around the middle
+/// keeps one working size.
+pub const BLUR_QUARTER_FROM: f32 = 40.0;
+
+/// Fetches on each side of the centre in a blur pass: two taps share one bilinear fetch.
 const MAX_BLUR_PAIRS: usize = MAX_BLUR_TAPS.div_ceil(2);
 
 static BLUR_FIELDS: [Field; 1] = [Field::number("radius", "Radius", 0.0, 64.0, 8.0, 1.0, "px")];
-static BLUR_PASSES: [Pass; 3] = [
+static BLUR_PASSES: [Pass; 4] = [
     Pass {
-        shader: Cow::Borrowed(include_str!("shaders/blur.wgsl")),
+        shader: Cow::Borrowed(include_str!("shaders/blur_reduce.wgsl")),
         target: Scale::Half,
         source: PassSource::Input,
+    },
+    Pass {
+        shader: Cow::Borrowed(include_str!("shaders/blur_paired.wgsl")),
+        target: Scale::Half,
+        source: PassSource::Previous,
     },
     Pass {
         shader: Cow::Borrowed(include_str!("shaders/blur_paired.wgsl")),
@@ -157,6 +170,38 @@ static BLUR_PASSES: [Pass; 3] = [
         source: PassSource::Previous,
     },
 ];
+
+/// The working size of a blur of `radius` source pixels.
+fn blur_scale(radius: f32) -> Scale {
+    if radius >= BLUR_QUARTER_FROM {
+        Scale::Quarter
+    } else {
+        Scale::Half
+    }
+}
+
+/// The Gaussian's sigma in working-size texels for `radius` source pixels (sigma =
+/// radius / 2 source pixels). At quarter size the 4x4 averaging and the upsample spread
+/// about 3 square source pixels more than at half size, so the kernel gives that back
+/// and both sizes spread the same (ADR-0256 decision 3).
+fn blur_sigma(radius: f32) -> f32 {
+    let sigma = radius / 2.0;
+    match blur_scale(radius) {
+        Scale::Quarter => (sigma * sigma - 3.0).max(0.0).sqrt() / 4.0,
+        _ => sigma / 2.0,
+    }
+}
+
+/// Writes one paired blur pass's block: pairs, step in uv and centre weight.
+fn paired_block(u: &mut Uniforms, weights: &[f32; MAX_BLUR_TAPS + 1], n: usize, step: [f32; 2]) {
+    let mut pairs = [(0.0, 0.0); MAX_BLUR_PAIRS];
+    let m = paired(weights, n, &mut pairs);
+    for (k, (w, o)) in pairs.iter().enumerate() {
+        u.0[k / 4][k % 4] = *w;
+        u.0[4 + k / 4][k % 4] = *o;
+    }
+    u.0[8] = [m as f32, step[0], step[1], weights[0]];
+}
 
 /// Normalised one-sided Gaussian weights for `sigma` (in half-size texels) and the
 /// number of taps on each side.
@@ -218,32 +263,31 @@ impl FilterType for Blur {
     fn passes(&self) -> &[Pass] {
         &BLUR_PASSES
     }
+    fn target(&self, values: &Values, pass: usize) -> Scale {
+        if pass + 1 < BLUR_PASSES.len() {
+            blur_scale(values.number(0))
+        } else {
+            Scale::Full
+        }
+    }
     fn uniforms(&self, values: &Values, input: [u32; 2], out: &mut [Uniforms]) {
-        // sigma = radius / 2 source pixels, in half-size texels.
-        let sigma = values.number(0) / 4.0;
+        let radius = values.number(0);
+        let scale = blur_scale(radius);
         let mut weights = [0.0; MAX_BLUR_TAPS + 1];
-        let n = gaussian(sigma, &mut weights);
-        let half = Scale::Half.of(input);
-        // Pass 1: every tap along x, sampling the input at half-size spacing.
+        let n = gaussian(blur_sigma(radius), &mut weights);
+        let work = scale.of(input);
+        // Pass 1: decode and average the input once at the working size.
         if let Some(u) = out.first_mut() {
-            for (i, chunk) in weights.chunks(4).enumerate() {
-                for (j, w) in chunk.iter().enumerate() {
-                    u.0[i][j] = *w;
-                }
-            }
-            u.0[8] = [n as f32, 1.0 / half[0] as f32, 0.0, 0.0];
+            u.0[0][0] = if scale == Scale::Quarter { 1.0 } else { 0.0 };
         }
-        // Pass 2: along y on pass 1's texels, taps merged in pairs.
+        // Passes 2 and 3: along x, then along y, taps merged in pairs.
         if let Some(u) = out.get_mut(1) {
-            let mut pairs = [(0.0, 0.0); MAX_BLUR_PAIRS];
-            let m = paired(&weights, n, &mut pairs);
-            for (k, (w, o)) in pairs.iter().enumerate() {
-                u.0[k / 4][k % 4] = *w;
-                u.0[4 + k / 4][k % 4] = *o;
-            }
-            u.0[8] = [m as f32, 0.0, 1.0 / half[1] as f32, weights[0]];
+            paired_block(u, &weights, n, [1.0 / work[0] as f32, 0.0]);
         }
-        // Pass 3 (the upsample) has no settings.
+        if let Some(u) = out.get_mut(2) {
+            paired_block(u, &weights, n, [0.0, 1.0 / work[1] as f32]);
+        }
+        // Pass 4 (the upsample) has no settings.
     }
 }
 
@@ -311,6 +355,89 @@ mod tests {
                 let a = (2 * j + 1) as f32;
                 assert!(*o >= a && *o <= a + 1.0, "{sigma}: offset {o}");
             }
+        }
+    }
+
+    #[test]
+    fn blur_works_at_quarter_size_only_for_a_large_radius() {
+        use crate::types::Value;
+
+        let ty: &dyn FilterType = &Blur;
+        let at = |radius: f32| {
+            let Ok(v) = Values::defaults(ty).with(ty, [("radius", Value::Number(radius))]) else {
+                panic!("in-range radius {radius}");
+            };
+            v
+        };
+        for (radius, want) in [
+            (0.0, Scale::Half),
+            (8.0, Scale::Half),
+            (32.0, Scale::Half),
+            (39.0, Scale::Half),
+            (40.0, Scale::Quarter),
+            (64.0, Scale::Quarter),
+        ] {
+            let v = at(radius);
+            for pass in 0..3 {
+                assert_eq!(ty.target(&v, pass), want, "radius {radius}, pass {pass}");
+            }
+            assert_eq!(ty.target(&v, 3), Scale::Full, "radius {radius}");
+        }
+    }
+
+    #[test]
+    fn blur_kernel_is_never_cut_and_fits_the_pair_slots() {
+        // ADR-0256 decision 3: neither working size needs the 31-tap cut, so the
+        // whole radius range keeps its Gaussian.
+        let mut w = [0.0; MAX_BLUR_TAPS + 1];
+        for step in 0..=128 {
+            let radius = step as f32 * 0.5;
+            let sigma = blur_sigma(radius);
+            let n = gaussian(sigma, &mut w);
+            if sigma >= 0.25 {
+                assert_eq!(n, (3.0 * sigma).ceil() as usize, "radius {radius}: cut");
+            }
+            assert!(n <= 30, "radius {radius}: {n} taps");
+            assert!(n.div_ceil(2) <= MAX_BLUR_PAIRS);
+        }
+    }
+
+    #[test]
+    fn blur_spreads_about_the_same_on_both_sides_of_the_switch() {
+        // Spread in square source pixels: kernel, plus the averaging under one texel
+        // and the bilinear upsample (ADR-0256 decision 3).
+        let spread = |radius: f32| {
+            let (k, extra) = match blur_scale(radius) {
+                Scale::Quarter => (4.0_f32, 1.25 + 16.0 / 6.0),
+                _ => (2.0_f32, 0.25 + 4.0 / 6.0),
+            };
+            let s = blur_sigma(radius) * k;
+            s * s + extra
+        };
+        let below = spread(BLUR_QUARTER_FROM - 0.01);
+        let above = spread(BLUR_QUARTER_FROM);
+        assert!(
+            (below.sqrt() - above.sqrt()).abs() < 0.05,
+            "below {below}, above {above}"
+        );
+    }
+
+    #[test]
+    fn blur_uniforms_step_along_x_then_y_at_the_working_size() {
+        use crate::types::Value;
+
+        let ty: &dyn FilterType = &Blur;
+        let mut out = [Uniforms::default(); 4];
+        for (radius, div, quarter) in [(8.0, 2, 0.0), (48.0, 4, 1.0)] {
+            let Ok(v) = Values::defaults(ty).with(ty, [("radius", Value::Number(radius))]) else {
+                panic!("in-range radius");
+            };
+            ty.uniforms(&v, [1920, 1080], &mut out);
+            assert_eq!(out[0].0[0][0], quarter, "radius {radius}");
+            let (w, h) = ((1920 / div) as f32, (1080 / div) as f32);
+            assert_eq!(out[1].0[8][1..3], [1.0 / w, 0.0], "radius {radius}");
+            assert_eq!(out[2].0[8][1..3], [0.0, 1.0 / h], "radius {radius}");
+            assert_eq!(out[1].0[..8], out[2].0[..8], "same pairs both ways");
         }
     }
 

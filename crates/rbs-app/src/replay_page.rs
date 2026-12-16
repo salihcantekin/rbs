@@ -151,6 +151,7 @@ pub fn update(app: &mut App, u: &Update) {
             }));
         }
         Update::ScreenshotSaved(result) => crate::screenshot_notice::saved(app, result),
+        Update::CursorLayer(u) => crate::screenshot_notice::cursor_layer(app, u),
         _ => {}
     }
 }

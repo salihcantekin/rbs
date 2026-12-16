@@ -17,7 +17,7 @@ mod xmeml;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use rbs_manifest::RecordingManifest;
+use rbs_manifest::{FileTiming, ManifestFile, RecordingManifest};
 
 pub use url::MediaFolder;
 
@@ -36,6 +36,34 @@ impl Default for Options {
         Self {
             pause_markers: true,
         }
+    }
+}
+
+/// The role of a rendered cursor layer, placed on the lane directly above the master
+/// (ADR-0247 decision 9).
+pub use rbs_manifest::CURSOR_LAYER;
+
+/// The order files take their lanes: cursor layers first, so they sit directly above
+/// the master, then every other file in manifest order.
+pub(crate) fn lane_order(manifest: &RecordingManifest) -> Vec<usize> {
+    let files = &manifest.files;
+    let cursor = (0..files.len()).filter(|&i| files[i].role == CURSOR_LAYER);
+    let rest = (0..files.len()).filter(|&i| files[i].role != CURSOR_LAYER);
+    cursor.chain(rest).collect()
+}
+
+/// A file's timing, refused when the file cannot be placed: a role this build does
+/// not know, no timing, a picture track (`video`, `cursor-layer`) without a picture
+/// or an `audio` track without sound.
+pub(crate) fn placeable(file: &ManifestFile) -> Result<&FileTiming, ProjectError> {
+    let missing = || ProjectError::MissingTiming(file.file_name.clone());
+    let t = file.timing.as_ref().ok_or_else(missing)?;
+    match file.role.as_str() {
+        "master" => Ok(t),
+        "video" | CURSOR_LAYER if t.picture.is_some() => Ok(t),
+        "audio" if t.sound.is_some() => Ok(t),
+        "video" | "audio" | CURSOR_LAYER => Err(missing()),
+        other => Err(ProjectError::UnknownRole(other.to_owned())),
     }
 }
 

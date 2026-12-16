@@ -1476,16 +1476,16 @@ mod tests {
         assert_eq!(one.frame_format().size, Size::new(64, 36));
 
         // Integer 2× downscale: box. A non-integer downscale, including 1080p to 720p,
-        // stays bilinear. An upscale is Catmull-Rom. A different aspect is not refused
-        // here; the scaled download letterboxes it.
+        // is the area mean (ADR-0257). An upscale is Catmull-Rom. A different aspect is
+        // not refused here; the scaled download letterboxes it.
         let half = VideoExportNode::new(YuvFormat::Nv12, 64, 36, 32, 18);
         assert_eq!(half.kernel(), ScaleKernel::Box(2));
         assert_eq!(half.frame_format().size, Size::new(32, 18));
         let hd = VideoExportNode::new(YuvFormat::Nv12, 1920, 1080, 1280, 720);
-        assert_eq!(hd.kernel(), ScaleKernel::Bilinear);
+        assert_eq!(hd.kernel(), ScaleKernel::Area);
         let up = VideoExportNode::new(YuvFormat::Nv12, 1280, 720, 1920, 1080);
         assert_eq!(up.kernel(), ScaleKernel::CatmullRom);
         let bars = VideoExportNode::new(YuvFormat::Nv12, 64, 36, 64, 64);
-        assert_eq!(bars.kernel(), ScaleKernel::Bilinear);
+        assert_eq!(bars.kernel(), ScaleKernel::Area);
     }
 }

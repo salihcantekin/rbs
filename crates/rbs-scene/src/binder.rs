@@ -651,8 +651,15 @@ struct State {
     /// Cued items drawn but not heard: an eye-off exit motion (ADR-0252 decision 15).
     /// Empty unless an exit runs.
     silent_cues: BTreeSet<ItemId>,
+    /// Filter types that rest (ADR-0207 decision 2): their filters stay in the
+    /// collection but get no node, so nothing of them is scheduled or held. Empty
+    /// unless the host says a type has nothing to do.
+    resting_types: BTreeSet<NodeTypeId>,
     /// The sources a shown layer drew after the last sync (for `turned_on_filters`).
     drawn: BTreeSet<SourceId>,
+    /// Sources the next sync gives a new node although their settings did not change
+    /// ([`SceneBinder::rebuild_sources`]).
+    rebuild: BTreeSet<SourceId>,
 }
 
 impl fmt::Debug for SceneBinder {
@@ -730,6 +737,15 @@ impl SceneBinder {
         self
     }
 
+    /// Gives `sources` a new node at the next sync, as if their settings had changed
+    /// (reported in `retired_sources`, `created_sources` and `replaced_sources`): the
+    /// application instantiates them again with what it passes besides the settings,
+    /// such as the cursor track's override (ADR-0249 decision 2). A source not bound
+    /// at that sync is ignored.
+    pub fn rebuild_sources(&mut self, sources: impl IntoIterator<Item = SourceId>) {
+        self.state.rebuild.extend(sources);
+    }
+
     /// Sets the sources sound-level rules listen to (ADR-0231). Takes effect at the
     /// next sync. A listened source is Active at the warm level whatever its `run`
     /// is, is never linked to a compositor, and does not start or extend a linger;
@@ -743,6 +759,20 @@ impl SceneBinder {
     /// stops at once. Takes effect at the next sync.
     pub fn set_silent_cues(&mut self, items: BTreeSet<ItemId>) {
         self.state.silent_cues = items;
+    }
+
+    /// Sets the filter types that rest (ADR-0207 decision 2): a filter of such a type
+    /// stays in the collection, enabled or not, but is bound like a removed one: no
+    /// node, not in its source's chain, nothing scheduled or held. The host decides
+    /// when a type has nothing to do (echo cancellation while no return plays); the
+    /// binder knows no type. Takes effect at the next sync. A repeat of the current set
+    /// returns false.
+    pub fn set_resting_filter_types(&mut self, types: BTreeSet<NodeTypeId>) -> bool {
+        if self.state.resting_types == types {
+            return false;
+        }
+        self.state.resting_types = types;
+        true
     }
 
     /// When the soonest linger ends; `None` while no source lingers, so the host arms

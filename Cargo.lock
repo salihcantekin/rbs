@@ -4561,6 +4561,7 @@ version = "2.0.0-rc.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "37c87aa7a90b7ff3e0fe36cccd475df8d67f15f07f4d6c370c4b38464232813c"
 dependencies = [
+ "half",
  "libloading 0.9.1",
  "ndarray",
  "ort-sys",
@@ -5900,6 +5901,24 @@ name = "rbs-crash"
 version = "0.1.0-beta.2"
 
 [[package]]
+name = "rbs-cursor"
+version = "0.1.0-beta.2"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "rbs-cursor-render"
+version = "0.1.0-beta.2"
+dependencies = [
+ "png",
+ "rbs-core",
+ "rbs-cursor",
+ "rbs-manifest",
+ "rbs-mux",
+]
+
+[[package]]
 name = "rbs-denoise"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -6393,10 +6412,12 @@ dependencies = [
  "rbs-audio-io",
  "rbs-audio-io-test",
  "rbs-browser-ipc",
+ "rbs-capture",
  "rbs-capture-test",
  "rbs-codec",
  "rbs-codec-mf",
  "rbs-core",
+ "rbs-cursor",
  "rbs-engine",
  "rbs-filters",
  "rbs-filters-segment",
@@ -6447,6 +6468,7 @@ dependencies = [
 name = "rbs-segment-ort"
 version = "0.1.0-beta.2"
 dependencies = [
+ "half",
  "ort",
  "rbs-core",
  "rbs-segment",
@@ -6553,6 +6575,7 @@ dependencies = [
  "rbs-codec-pcm",
  "rbs-core",
  "rbs-crash",
+ "rbs-cursor-render",
  "rbs-engine",
  "rbs-filters",
  "rbs-gpu",

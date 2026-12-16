@@ -19,6 +19,7 @@ pub(super) fn plain(
         replay: None,
         vertical_profile: None,
         vertical_stream: None,
+        cursor_track: None,
     }
 }
 
@@ -51,6 +52,10 @@ pub(super) fn patch_rest() -> SettingsPatch {
         replay: Some(Box::new(replay(Some("/clips")))),
         vertical_profile: Some(Some(Box::new(profile()))),
         vertical_stream: None,
+        cursor_track: Some(CursorTrackSettings {
+            enabled: true,
+            render_at_stop: false,
+        }),
         ..SettingsPatch::default()
     }
 }
@@ -91,6 +96,26 @@ fn the_output_settings_round_trip_and_null_is_kept_apart_from_absent() {
     assert_eq!(p.vertical_stream, Some(None));
     let p: SettingsPatch = serde_json::from_value(json!({})).unwrap();
     assert_eq!(p.vertical_stream, None);
+}
+
+#[test]
+fn the_cursor_track_settings_round_trip_and_refuse_unknown_keys() {
+    let mut s = plain(vec![], None, None);
+    s.cursor_track = Some(CursorTrackSettings {
+        enabled: true,
+        render_at_stop: true,
+    });
+    round_trip(&s);
+    let text = serde_json::to_value(&s).unwrap();
+    assert_eq!(
+        text["cursor_track"],
+        json!({"enabled": true, "render_at_stop": true})
+    );
+    // A 1.149 server's answer has no `cursor_track`.
+    let old = serde_json::to_value(plain(vec![], None, None)).unwrap();
+    assert!(old.get("cursor_track").is_none(), "{old}");
+    let bad = json!({"cursor_track": {"enabled": true, "render_at_stop": true, "size": 2}});
+    assert!(serde_json::from_value::<SettingsPatch>(bad).is_err());
 }
 
 #[test]

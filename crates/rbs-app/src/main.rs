@@ -1764,8 +1764,7 @@ impl Ctx {
                     ctx.connect_vertical_preview(endpoint);
                 }
             }
-            // A vertical canvas just added opens its closed panel beside the pictures,
-            // where it can be hidden again with one click (ADR-0093 decision 7).
+            // A new vertical canvas opens its closed panel beside the pictures (ADR-0093 d7).
             if applied.vertical_added
                 && let Some(p) = panel(studio_ui::VERTICAL_PANEL)
                 && !app.session.workspace().is_open(&p)
@@ -1789,6 +1788,7 @@ impl Ctx {
             for u in applied.shell {
                 automation_page::shell_update(app, &u);
             }
+            ctx.quit_after_layer(app);
             for (id, picture, state) in applied.projectors {
                 rbs_core::debug!(
                     Area::Ui,
@@ -3271,7 +3271,7 @@ fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
 pub(crate) const AI_TOOLS_READY: bool = true;
 
 /// Every folding Settings card (ADR-0078), for "Collapse all"; a test checks it with `ui/*.slint`.
-const SETTINGS_SECTIONS: [&str; 49] = [
+const SETTINGS_SECTIONS: [&str; 50] = [
     "settings.add-ons.list",
     "settings.advanced.logging",
     "settings.advanced.ndi",
@@ -3299,6 +3299,7 @@ const SETTINGS_SECTIONS: [&str; 49] = [
     "settings.permissions.holder",
     "settings.recording.files",
     "settings.recording.separate",
+    "settings.recording.cursor",
     "settings.recording.markers",
     "settings.recording.encoding",
     "settings.recording.replay",
@@ -3917,8 +3918,7 @@ fn primary_button_up() -> bool {
 mod section_tests {
     use super::SETTINGS_SECTIONS;
 
-    /// "Collapse all" works from a list in Rust, so it must name every card the
-    /// Settings pages fold (ADR-0078).
+    /// "Collapse all" works from a Rust list: it names every Settings card (ADR-0078).
     #[test]
     fn settings_sections_list_matches_the_cards_in_the_ui_files() {
         let mut found = Vec::new();

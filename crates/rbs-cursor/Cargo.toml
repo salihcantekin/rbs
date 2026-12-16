@@ -1,0 +1,18 @@
+[package]
+name = "rbs-cursor"
+description = "The cursor track file of RBS: positions, clicks and cursor shapes of a recording as JSON Lines (ADR-0247)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Cursor track class (docs/architecture/overview.md#layers): the open file format only.
+# No engine, port, adapter, GPU or UI crate. The studio host writes it, the cursor
+# renderer and outside tools read it.
+[dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

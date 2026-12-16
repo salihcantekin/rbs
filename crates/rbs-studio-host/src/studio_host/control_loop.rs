@@ -55,6 +55,8 @@ pub(super) fn run(
                     | Msg::Picked { .. }
                     | Msg::ReplayWritten(_)
                     | Msg::ScreenshotWritten(_)
+                    | Msg::CursorLayerDone(_)
+                    | Msg::CursorLayerProgress(_)
                     | Msg::Thumbnail { .. }
                     | Msg::RegionPreview { .. }
                     | Msg::WindowAreas { .. }
@@ -343,6 +345,10 @@ pub(super) fn take_msg(
         Some(Msg::PermissionAnswered(kind)) => host.permission_answered(kind, notify),
         Some(Msg::ReplayWritten(result)) => host.replay_written(result, notify),
         Some(Msg::ScreenshotWritten(result)) => host.screenshot_written(result, notify),
+        Some(Msg::CursorLayerDone(result)) => host.cursor_layer_done(result, notify),
+        Some(Msg::CursorLayerProgress(percent)) => {
+            notify(Update::CursorLayer(CursorLayerUpdate::Progress(percent)));
+        }
         Some(Msg::Thumbnail {
             generation,
             adapter,
@@ -514,6 +520,8 @@ pub(super) fn drive_timed(
         }
         host.sync_host_view(notify);
     }
+    // A return that started or stopped wakes or rests echo cancellation (ADR-0207).
+    host.sync_echo_rest(notify);
     // One wake for the soonest timed-show deadline. An empty cue map adds nothing (ADR-0105, P13).
     if host.studio.expire_cues(now) {
         host.apply(notify);

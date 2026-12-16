@@ -575,13 +575,18 @@ export component SourceSettingsWindow inherits Window {
                             selected(i) => { root.color-range = i; }
                         }
                     }
+                    // Locked off while the cursor is recorded as a separate track; the
+                    // saved value stays and comes back when that is turned off (ADR-0249
+                    // decision 5).
                     if d.has-cursor: SettingRow {
                         label: @tr("Show the cursor");
                         summary: @tr("Draw the pointer in the picture");
+                        help: Outputs.rec-cursor-on ? @tr("The pointer is recorded as a separate track (Settings › Recording).") : "";
                         fill: false;
                         Toggle {
                             label: @tr("Show the cursor");
-                            checked: root.cursor;
+                            checked: !Outputs.rec-cursor-on && root.cursor;
+                            enabled: !Outputs.rec-cursor-on;
                             toggled(v) => { root.cursor = v; }
                         }
                     }

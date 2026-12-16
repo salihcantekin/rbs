@@ -77,7 +77,7 @@ impl SourcePicker {
     pub fn adapter_name(&self) -> &str;
     pub fn pick(&self) -> Result<SourceTarget, SourceError>; // blocks while the OS dialog is up
 }
-pub struct InstanceContext { clock, audio: AudioGraphConfig, max_audio_offset, browser_budget, browser_tree, canvas: Option<(Size, FrameRate)>, mapping: Option<SourceMapping> }  // new(), with_max_audio_offset(), with_browser(), with_canvas(), with_mapping()
+pub struct InstanceContext { clock, audio: AudioGraphConfig, max_audio_offset, browser_budget, browser_tree, canvas: Option<(Size, FrameRate)>, mapping: Option<SourceMapping>, cursor_override: Option<bool> }  // new(), with_max_audio_offset(), with_browser(), with_canvas(), with_mapping(), with_cursor_override()
 pub struct SourceMapping { pub switch: MappingSwitch, pub cell: MappingCell }  // ADR-0165 decision 5; new(); one per source entry, kept across instances
 pub enum SourceInstance {
     Video(VideoSource { node: CaptureSourceNode, stats, adapter, target }),
@@ -109,7 +109,7 @@ Every built-in type (capture, audio, image, colour, media, browser, text, slide 
 | --- | --- | --- | --- |
 | `adapter` | Text | all | Adapter id. Missing: the best probed adapter for the kind (registry order: user choice, preference, hardware, registration) |
 | `target` | Text | all | Capture target id or audio endpoint id. Ids are adapter-defined, so a stored target is stored with its adapter |
-| `cursor` | Bool | display, window, application | Draw the cursor; default true |
+| `cursor` | Bool | display, window, application | Draw the cursor; default true. While the cursor track feature is on, `InstanceContext::cursor_override` (`Some(false)`) wins over the saved value of every type whose schema has this key (`schema::has_cursor`); the saved value is never written, and the studio replaces those sources once when the override changes (ADR-0249) |
 | `menu_bar` | Bool | application | Include the system menu bar (`CaptureOptions::menu_bar`, ADR-0212); default false. The menu bar belongs to the frontmost app, so it can show another one. Honoured where the adapter declares `capture.option.menu_bar` for applications, ignored otherwise; a change opens the capture again |
 | `window_shadows` | Bool | application | Draw window shadows (`CaptureOptions::window_shadows`); default true. Same rules with `capture.option.window_shadows` |
 | `width`, `height` | Int > 0 | display, window, camera, color | Requested size; both or neither. For `color` it is the picture size, default 1920 x 1080, at most 8192. A camera without them asks for the context's canvas size (the nearest mode, not the largest; audit C-21); a display or window keeps its own size |

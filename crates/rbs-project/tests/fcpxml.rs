@@ -201,6 +201,55 @@ fn a_master_that_starts_late_puts_earlier_items_on_a_gap() {
     golden("late-master-30.fcpxml", &text);
 }
 
+/// The interview with its rendered cursor layer (ADR-0247 decision 9): the layer
+/// takes the lane directly above the master, the screen track moves up one.
+fn interview_with_cursor_layer() -> RecordingManifest {
+    let mut m = interview();
+    let canvas = picture(1920, 1080, FrameRate::FPS_59_94);
+    m.files.push(file(
+        rbs_project::CURSOR_LAYER,
+        "master.cursor.mov",
+        None,
+        2 * MS,
+        60 * S,
+        Some(canvas),
+        None,
+    ));
+    m
+}
+
+#[test]
+fn the_cursor_layer_sits_directly_above_the_master() {
+    let folder = MediaFolder::from_text("/Users/salih/Movies/RBS/Interview").unwrap();
+    let m = interview_with_cursor_layer();
+    let text = build(&m, &folder, Format::Fcpxml, "Interview").unwrap();
+    golden("interview-cursor.fcpxml", &text);
+    let lane_1 = text.lines().find(|l| l.contains("lane=\"1\"")).unwrap();
+    assert!(
+        lane_1.contains("master.cursor"),
+        "cursor layer on lane 1: {lane_1}"
+    );
+    let text = build(&m, &folder, Format::Xmeml, "Interview").unwrap();
+    golden("interview-cursor.xml", &text);
+
+    // A cursor layer without a picture cannot be placed.
+    let mut broken = m.clone();
+    broken
+        .files
+        .last_mut()
+        .unwrap()
+        .timing
+        .as_mut()
+        .unwrap()
+        .picture = None;
+    for format in [Format::Fcpxml, Format::Xmeml] {
+        assert!(matches!(
+            build(&broken, &folder, format, "Interview"),
+            Err(ProjectError::MissingTiming(_))
+        ));
+    }
+}
+
 /// FCP7 XML (ADR-0089 format 2): the same two recordings.
 #[test]
 fn xmeml_places_the_same_recordings_with_markers_on_the_master() {

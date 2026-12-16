@@ -17,6 +17,7 @@ pub(super) struct OutputPatch {
     replay: Option<ReplaySetup>,
     vertical_profile: Option<Option<RecordProfile>>,
     vertical_stream: Option<StreamProfile>,
+    cursor: Option<crate::record_profile::CursorTrack>,
 }
 
 fn invalid(why: impl Into<String>) -> ApiError {
@@ -40,6 +41,7 @@ impl Host {
     ) -> Result<OutputPatch, ApiError> {
         let mut out = OutputPatch {
             swap: patch.swap_after_transition,
+            cursor: self.check_cursor_track(patch.cursor_track.as_ref())?,
             ..OutputPatch::default()
         };
         if let Some(f) = &patch.separate_files {
@@ -197,6 +199,9 @@ impl Host {
             notify(Update::VerticalStreamProfile(stream));
             changed = true;
         }
+        if self.apply_cursor_track(o.cursor, notify) {
+            changed = true;
+        }
         changed
     }
 
@@ -230,5 +235,6 @@ impl Host {
                 .as_ref()
                 .map(|p| Box::new(p.to_api())),
         );
+        s.cursor_track = Some(self.api_cursor_track());
     }
 }
