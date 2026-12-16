@@ -24,12 +24,13 @@ rbs-app-ui-base = { path = "../rbs-app-ui-base" }
 # The same exact pin and features as rbs-app (ADR-0022, decisions 1, 2 and 5).
 slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-skia", "accessibility", "compat-1-2", "unstable-wgpu-30", "raw-window-handle-06"] }
 
-# Build order only, on Linux (the cloud containers): this crate and the settings crate
-# are the two largest (about 7.5 and 8.3 GB of compiler memory each), and compiled at
-# the same time they ran a 15 GB container out of memory. Depending on the settings crate
-# makes cargo start this one once the settings crate's metadata is written. No code
-# names it.
-[target.'cfg(target_os = "linux")'.dependencies]
+# Build order only, on Linux (the cloud containers) and in builds with `--cfg
+# rbs_ui_order` (the macOS CI job, ADR-0258): this crate and the settings crate are the
+# two largest (about 7.5 and 8.3 GB of compiler memory each), and compiled at the same
+# time they ran a 15 GB container out of memory (ADR-0240). Depending on the settings
+# crate makes cargo start this one once the settings crate's metadata is written. No
+# code names it.
+[target.'cfg(any(target_os = "linux", rbs_ui_order))'.dependencies]
 rbs-app-ui-settings = { path = "../rbs-app-ui-settings" }
 
 [build-dependencies]

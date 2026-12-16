@@ -24,6 +24,12 @@ rbs-app-ui-base = { path = "../rbs-app-ui-base" }
 # The same exact pin and features as rbs-app (ADR-0022, decisions 1, 2 and 5).
 slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-skia", "accessibility", "compat-1-2", "unstable-wgpu-30", "raw-window-handle-06"] }
 
+# Build order only, in builds with `--cfg rbs_ui_order` (the macOS CI job, ADR-0258):
+# its 7.5 GB runner compiled three UI crates at once and swapped, so there this crate
+# starts once the main window crate's metadata is written. No code names it.
+[target.'cfg(rbs_ui_order)'.dependencies]
+rbs-app-ui-main = { path = "../rbs-app-ui-main" }
+
 [build-dependencies]
 slint-build = { version = "=1.18.1", features = ["experimental-module-builds"] }
 

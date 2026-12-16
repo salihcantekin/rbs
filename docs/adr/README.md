@@ -256,7 +256,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0237](0237-problems-while-recording-shown-on-the-program-panel.md) | Problems while recording or streaming are named by cause and shown on the Program panel | Accepted |
 | [0238](0238-a-generated-stinger-animation-in-the-samples.md) | A generated Stinger animation in the samples | Accepted |
 | [0239](0239-new-ui-is-checked-by-the-owner-after-merge.md) | New windows and cards are checked by the owner after merge; changes to existing UI are still approved before | Accepted |
-| [0240](0240-build-the-main-window-crate-after-the-settings-crate-on-linux.md) | Build the main window crate after the settings crate on Linux | Accepted; superseded in part by ADR-0241 |
+| [0240](0240-build-the-main-window-crate-after-the-settings-crate-on-linux.md) | Build the main window crate after the settings crate on Linux | Accepted; superseded in part by ADR-0241 and ADR-0258 |
 | [0241](0241-keep-inlined-slint-components-small.md) | Keep inlined Slint components small instead of splitting window crates further | Accepted |
 | [0242](0242-zoom-is-a-control-of-the-visible-area.md) | Zoom is a control of the Visible area | Accepted |
 | [0243](0243-guest-connection-robustness.md) | Guest connection robustness: an optional relay, the guest thread class, an automatic delay, faster clock recovery | Accepted |
@@ -273,3 +273,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0255](0255-keep-only-the-two-videos-after-the-cursor-layer.md) | Keep only the two videos after the cursor layer is made, in a folder of their own | Accepted |
 | [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Accepted |
 | [0257](0257-area-mean-for-non-integer-output-downscale.md) | Area mean for a non-integer output downscale | Accepted |
+| [0258](0258-build-the-ui-crates-in-order-on-macos-ci.md) | Build the UI crates in order on macOS CI | Proposed |
