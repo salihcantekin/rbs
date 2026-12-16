@@ -41,6 +41,7 @@ mod scroll_shots;
 mod setting_rows_shots;
 mod shared_levels_shots;
 mod shortcut_filter_shots;
+mod show_hide_shots;
 mod silent_shots;
 mod slideshow_shots;
 mod sound_nest_shots;

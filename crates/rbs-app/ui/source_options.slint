@@ -6,6 +6,7 @@
 import { Theme, Tokens } from "tokens.slint";
 import { Button, IconButton, NumberField, ScrollArea, InfoHint, SegmentedControl, Select, Toggle, CaptionField as Field } from "components.slint";
 import { SourceData, Studio, Sections, Experience, IconName } from "base/types.slint";
+import { Section } from "browser_fields.slint";
 import { Sources } from "base/sources.slint";
 import { Outputs } from "base/outputs.slint";
 
@@ -79,12 +80,16 @@ component OptionsSection inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: Tokens.size-border;
-        background: Theme.border-subtle;
+        background: Theme.border-strong;
     }
     VerticalLayout {
         padding-top: Tokens.size-border;
+        // The header is a band in the colour of the Properties section headers, with the
+        // title in the title style, so a section's start stands out from its rows and from
+        // the section above it, open or closed (owner, 2026-12-16).
         Rectangle {
             height: root.head-height;
+            background: Theme.surface-overlay;
             HorizontalLayout {
                 padding-left: Tokens.size-panel-pad;
                 padding-right: Tokens.size-panel-pad;
@@ -92,8 +97,8 @@ component OptionsSection inherits Rectangle {
                 Text {
                     text: root.title;
                     color: Theme.text-primary;
-                    font-size: Tokens.type-body-size;
-                    font-weight: Tokens.type-label-weight;
+                    font-size: Tokens.type-title-size;
+                    font-weight: Tokens.type-title-weight;
                     vertical-alignment: center;
                     accessible-role: none;
                 }
@@ -237,17 +242,11 @@ export component SourceOptions inherits OptionsSection {
         }
 }
 
-// Timed show (ADR-0105) and its Appear and Disappear (ADR-0252), a section of its own
-// (owner, 2026-12-15). Shown for a picture source in the Advanced experience.
+// Timed show (ADR-0105), a section of its own (owner, 2026-12-15): only the duration and
+// Show now. Its Appear and Disappear are the item's Show and hide (ADR-0261), on the
+// Transform tab. Shown for a picture source in the Advanced experience.
 export component TimedShowOptions inherits OptionsSection {
     in property <SourceData> data;
-    // Appear and Disappear (ADR-0252): one motion changed, the other kept.
-    function set-appear(kind: int, ms: int, dir: int, ease: int) {
-        Sources.set-item-show-style(data.item-id, kind, ms, dir, ease, data.show-out-kind, data.show-out-ms, data.show-out-dir, data.show-out-ease);
-    }
-    function set-disappear(kind: int, ms: int, dir: int, ease: int) {
-        Sources.set-item-show-style(data.item-id, data.show-in-kind, data.show-in-ms, data.show-in-dir, data.show-in-ease, kind, ms, dir, ease);
-    }
     key: "properties.timed-show";
     title: @tr("Timed show");
     summary: data.show-for-ms > 0 ? @tr("Timed {} ms", data.show-for-ms) : "";
@@ -257,7 +256,7 @@ export component TimedShowOptions inherits OptionsSection {
         // Timed show (ADR-0105): a duration, then Show now. Live, not undone.
         OptionRow {
             label: data.cue-remaining-ms > 0 ? @tr("{} left on Program", Sources.cue-left-text(data.cue-remaining-ms)) : @tr("Shows for a set time, then hides");
-            hint: @tr("Hide with the hourglass in Sources if you need to, or press Show now here. It appears for the duration and hides again without Undo. Leave Show duration at 0 and use the eye in Sources for a lasting show. Appear and Disappear also play when the eye is turned on or off; pressing Show again while it shows makes it disappear now.");
+            hint: @tr("Hide with the hourglass in Sources if you need to, or press Show now here. It appears for the duration and hides again without Undo. Leave Show duration at 0 and use the eye in Sources for a lasting show. Pressing Show again while it shows makes it disappear now. How it appears and disappears is set in Show and hide on the Transform tab.");
         }
         Field {
             label: @tr("Show for");
@@ -287,7 +286,24 @@ export component TimedShowOptions inherits OptionsSection {
                 }
             }
         }
-        // Appear and Disappear (ADR-0252): how Show and the eye bring the item in and out.
+}
+
+// Show and hide (ADR-0252, ADR-0261): how the item comes in and goes out when its eye
+// is turned on or off and when a timed show starts or ends. Cut, 0 ms, until the user
+// picks another. A Properties section of the Transform tab, since it belongs to this
+// item in this scene, like its crop and shape.
+export component ShowHideFields inherits Section {
+    in property <SourceData> data;
+    // One motion changed, the other kept.
+    function set-appear(kind: int, ms: int, dir: int, ease: int) {
+        Sources.set-item-show-style(data.item-id, kind, ms, dir, ease, data.show-out-kind, data.show-out-ms, data.show-out-dir, data.show-out-ease);
+    }
+    function set-disappear(kind: int, ms: int, dir: int, ease: int) {
+        Sources.set-item-show-style(data.item-id, data.show-in-kind, data.show-in-ms, data.show-in-dir, data.show-in-ease, kind, ms, dir, ease);
+    }
+    title: @tr("Show and hide");
+    id: "properties.show-hide";
+    hint: @tr("How the source comes in and goes out when you turn its eye on or off in Sources, and when a timed show starts or ends. Cut is at once. It belongs to the item, so it applies on every canvas.");
         Field {
             label: @tr("Appear");
             HorizontalLayout {

@@ -1627,7 +1627,6 @@ impl SceneCollection {
             return Err(SceneError::InvalidShowFor);
         }
         let mut item = self.get_item(id)?.clone();
-        first_show_for_style(&mut item, show_for_ms);
         item.show_for_ms = show_for_ms;
         self.replace_item(item)
     }
@@ -1961,13 +1960,4 @@ pub struct OnAir {
     pub items: BTreeSet<ItemId>,
     /// The sources those items show.
     pub sources: BTreeSet<SourceId>,
-}
-
-/// The first Show for on an item with no show style also sets the default fade, in
-/// the same undo step (ADR-0252 decision 14). Clearing or changing a duration keeps
-/// the style. A member of a group with group Scroll gets the fade too, which it may use.
-pub(crate) fn first_show_for_style(item: &mut SceneItem, show_for_ms: Option<u32>) {
-    if item.show_for_ms.is_none() && show_for_ms.is_some() && item.show_style.is_none() {
-        item.show_style = Some(ShowStyle::default_fade());
-    }
 }

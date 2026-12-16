@@ -630,7 +630,6 @@ fn show() -> SceneCollection {
         .unwrap();
     col.set_item_visible(pip, false).unwrap();
     col.set_item_locked(pip, true).unwrap();
-    // The first Show for also sets the default fade (ADR-0252 decision 14).
     col.set_item_show_for(pip, Some(5000)).unwrap();
     let mut exit = ShowMotion::new(SHOW_MOTION_SLIDE, 500);
     exit.easing = GlideEasing::Linear;

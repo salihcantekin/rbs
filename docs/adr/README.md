@@ -275,3 +275,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0257](0257-area-mean-for-non-integer-output-downscale.md) | Area mean for a non-integer output downscale | Accepted |
 | [0258](0258-build-the-ui-crates-in-order-on-macos-ci.md) | Build the UI crates in order on macOS CI | Accepted |
 | [0259](0259-write-every-frame-of-the-cursor-layer.md) | Write every frame of the cursor layer | Accepted |
+| [0261](0261-show-and-hide-apart-from-timed-show.md) | Show and hide apart from Timed show | Proposed |

@@ -65,7 +65,7 @@ Source rows carry `kind` `image` and `color` for those picture sources. A client
 
 - **`item.set_show_style {item, show_style}`** (`control`, edit, one undo step): `show_style` is `{enter, exit}` or `null` (cut in and out). Each motion is `{kind, duration_ms, easing?, direction?}`: `kind` a type id (`cut`, `fade`, `slide`, `zoom`; another id is stored and drawn as a cut), `duration_ms` 0 to 5000, `easing` `linear` or `ease-in-out` (default), `direction` `left` (default), `right`, `up` or `down` for `slide`. `invalid_params` past 5000 ms, for a blank id, or for `slide` or `zoom` on a member of a group with group Scroll; `not_found` for an unknown item. The same style again answers `{}` and records nothing. It changes nothing on air by itself, so it is allowed while an output runs.
 - **Source rows** (`source.list`, `scene.sources`, `source.changed`) carry `show_style` when the item has one.
-- **`item.set_show_for`**: the first duration set on an item without a style also sets Fade 300 ms in and out, in the same undo step (ADR-0252 decision 14).
+- **`item.set_show_for`**: sets only the duration; the item's show style is left as it is (a cut until `item.set_show_style` sets one, ADR-0261).
 - **`item.show`**: a second Show while the cue runs ends it early with Disappear (decision 13); the eye (`item.set_visible`) plays Appear and Disappear on a shown scene (decision 5). Neither changes its effect class.
 - **Older clients and servers:** an older server answers `method_not_found` and ignores nothing else; an older client ignores the new row field.
 

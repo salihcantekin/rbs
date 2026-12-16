@@ -318,9 +318,8 @@ fn show_for_ms_round_trips_and_an_older_format_refuses_it() {
     let mut show = show();
     let item = show.scenes().next().unwrap().items[0].id;
     show.set_item_show_for(item, Some(4_000)).unwrap();
-    // A first Show for also sets the default fade (ADR-0252 decision 14), which needs
-    // format 37; without a style the duration alone is format 15.
-    show.set_item_show_style(item, None).unwrap();
+    // Without a show style the duration alone is format 15 (Show for sets no style,
+    // ADR-0261).
     let text = document::render(&show, Some("Show")).unwrap();
     assert!(text.contains("show_for_ms = 4000"), "{text}");
     assert!(text.contains("format = 15"), "{text}");
