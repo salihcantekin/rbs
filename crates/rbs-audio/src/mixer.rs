@@ -241,6 +241,10 @@ pub struct MixerParams {
     /// The device send taps' faders and meters (the `send1` and `send2` pins; ADR-0246
     /// decision 2), by tap: the fader of the bus the send plays.
     pub send_outputs: [BusOutput; MAX_SEND_TAPS],
+    /// Which parameters these are, counted by the [`MixSender`] that sent them from 1
+    /// (0 when sent by hand). The mixer reports the last one it applied
+    /// ([`MixerStats::taken`], ADR-0250 decision 8).
+    pub generation: u64,
 }
 
 impl Default for MixerParams {
@@ -253,6 +257,7 @@ impl Default for MixerParams {
             buses: Default::default(),
             return_outputs: Default::default(),
             send_outputs: Default::default(),
+            generation: 0,
         }
     }
 }
@@ -327,9 +332,30 @@ impl MixerParams {
 pub struct MixerStats {
     invalid_inputs: AtomicU64,
     unknown_inputs: AtomicU64,
+    /// The generation of the parameters applied last, stored after `taken_at_ns`.
+    taken: AtomicU64,
+    /// The block time they were first applied at, in nanoseconds.
+    taken_at_ns: AtomicU64,
 }
 
 impl MixerStats {
+    /// The parameters the mixer applied last (ADR-0250 decision 8): their generation
+    /// (0 before a [`MixSender`] sent any) and the time of the first block mixed with
+    /// them. Written only when parameters are applied, never per block. A read racing
+    /// a newer apply may pair the older generation with the newer time: the time is
+    /// then later, never earlier, than the parameters' own.
+    pub fn taken(&self) -> (u64, Timestamp) {
+        let generation = self.taken.load(Ordering::Acquire);
+        let at = Timestamp::from_nanos(self.taken_at_ns.load(Ordering::Relaxed));
+        (generation, at)
+    }
+
+    #[inline]
+    fn record_taken(&self, generation: u64, at: Timestamp) {
+        self.taken_at_ns.store(at.as_nanos(), Ordering::Relaxed);
+        self.taken.store(generation, Ordering::Release);
+    }
+
     /// Input blocks skipped because their format or length was not the graph's.
     pub fn invalid_inputs(&self) -> u64 {
         self.invalid_inputs.load(Ordering::Relaxed)
@@ -338,6 +364,59 @@ impl MixerStats {
     /// Input blocks not heard because their producer had no strip.
     pub fn unknown_inputs(&self) -> u64 {
         self.unknown_inputs.load(Ordering::Relaxed)
+    }
+}
+
+/// The control-thread end of a mixer's parameters that counts what it sends, so the
+/// studio can tell when the mixer first mixed a given mix (ADR-0250 decision 8: a cut
+/// to the safe scene lets audio through from there).
+pub struct MixSender {
+    sender: ParamSender<MixerParams>,
+    stats: Arc<MixerStats>,
+    sent: u64,
+}
+
+impl MixSender {
+    /// Counts what `sender` sends; `stats` is the same mixer's.
+    pub fn new(sender: ParamSender<MixerParams>, stats: Arc<MixerStats>) -> Self {
+        Self {
+            sender,
+            stats,
+            sent: 0,
+        }
+    }
+
+    /// Sends `params` stamped with the next generation; see [`ParamSender::send`].
+    pub fn send(&mut self, mut params: MixerParams) -> Option<MixerParams> {
+        self.sent += 1;
+        params.generation = self.sent;
+        self.sender.send(params)
+    }
+
+    /// The generation of the last parameters sent (0 before the first).
+    pub fn generation(&self) -> u64 {
+        self.sent
+    }
+
+    /// What the mixer applied last ([`MixerStats::taken`]).
+    pub fn taken(&self) -> (u64, Timestamp) {
+        self.stats.taken()
+    }
+
+    /// See [`ParamSender::pending`].
+    pub fn pending(&self) -> bool {
+        self.sender.pending()
+    }
+
+    /// See [`ParamSender::is_closed`].
+    pub fn is_closed(&self) -> bool {
+        self.sender.is_closed()
+    }
+}
+
+impl std::fmt::Debug for MixSender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.sender.fmt(f)
     }
 }
 
@@ -678,6 +757,8 @@ impl<X: Runtime> Node<X> for MixerNode {
         self.monitoring = monitoring;
         if self.params.update() || self.fresh || flipped {
             self.apply_params(t0);
+            // Only when parameters are applied (ADR-0250 decision 8): two stores.
+            self.stats.record_taken(self.params.get().generation, t0);
         }
         let format = self.config.format;
         let frames = self.config.block_frames as usize;

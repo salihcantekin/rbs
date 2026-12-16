@@ -173,6 +173,7 @@ pub fn record_error(e: &RecordError) -> Message {
             Message::output_error_tracks_unsupported(allowed)
         }
         RecordError::EmptyOutput => Message::output_error_empty_output(),
+        RecordError::DelayNeedsKeyframes => Message::output_error_delay_needs_keyframes(),
         RecordError::IsoRunning => Message::output_error_iso_running(),
         RecordError::Iso(e) => iso_error(e),
         RecordError::SyncMeasure(e) => sync_measure_refused(e),

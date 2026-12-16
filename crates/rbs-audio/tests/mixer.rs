@@ -436,3 +436,30 @@ fn an_override_that_started_earlier_keeps_its_end() {
         assert!(close(*got, want), "{ends:?}");
     }
 }
+
+/// The mixer reports which parameters it applied and the start of the first block
+/// mixed with them (ADR-0250 decision 8: a cut to the safe scene lets the stream's
+/// audio through from the block that first mixed the safe scene's sound).
+#[test]
+fn the_mixer_reports_the_block_that_first_took_new_parameters() {
+    let mut r = Rig::new(&[(0.25, false)], |s| {
+        MixerParams::new(vec![Strip::new(s[0], 1.0)])
+    });
+    r.run(3);
+    assert_eq!(
+        r.stats.taken().0,
+        0,
+        "the start's parameters carry generation 0"
+    );
+    let mut p = MixerParams::new(vec![Strip::new(r.sources[0], 0.5)]);
+    p.generation = 7;
+    r.params.send(p);
+    r.run(1);
+    let first = r.last().0;
+    r.run(2);
+    assert_eq!(
+        r.stats.taken(),
+        (7, first),
+        "the first block, not the latest"
+    );
+}

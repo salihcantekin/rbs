@@ -10,7 +10,10 @@ use crate::support::*;
 use rbs_core::pause::HoldPicture;
 use rbs_core::time::{Clock, TestClock, Timestamp};
 use rbs_nodes::delay::DelayMode;
-use rbs_record::{HoldRefused, OutputSettings, StreamDelay, Studio, StudioSettings};
+use rbs_record::{
+    HoldFallback, HoldRefused, OutputSettings, RecordError, StreamDelay, Studio, StudioSettings,
+};
+use rbs_scene::model::SceneScope;
 
 fn start(r: &Rig) -> (Studio, TestClock) {
     let (col, canvas) = scene();
@@ -109,5 +112,85 @@ fn a_delayed_stream_sends_its_queue_before_its_tail_is_done() {
     assert!(!studio.output_tail_done(live), "a second is still queued");
     assert!(run_until(&mut studio, &clock, |s| s.output_tail_done(live)));
     assert!(clock.now() >= ended + Duration::from_millis(900));
+    studio.shutdown();
+}
+
+/// The still with the hold scene (decision 8): the scene's picture pinned, never the
+/// program; when the scene goes away the still turns black, not the frozen program
+/// frame; Back to program lets the scene go and rebuilds the delay.
+#[test]
+fn a_still_cut_to_the_hold_scene_falls_back_to_black_and_returns() {
+    if gpu().is_none() {
+        return;
+    }
+    let r = rig_with_keyframes();
+    let (mut col, canvas) = scene();
+    let (brk, _) = col.add_scene("Break", SceneScope::Shared).unwrap();
+    let (engine, clock) = engine_at_start();
+    let mut studio = Studio::start(
+        engine,
+        gpu().unwrap(),
+        &col,
+        &r.adapters.sources,
+        &StudioSettings::new(canvas),
+    )
+    .unwrap();
+    let live = studio
+        .start_output(&r.adapters, &delayed_stream(1))
+        .unwrap();
+    assert!(run_until(&mut studio, &clock, |_| r.stream_log.count(0) >= 4));
+
+    studio
+        .safe_cut_hold_scene(live, brk, &r.adapters.sources)
+        .unwrap();
+    let state = studio.output_hold(live).unwrap();
+    assert_eq!(state.picture, Some(HoldPicture::SafeScene), "{state:?}");
+    assert_eq!(state.scene, Some(brk));
+    let before = r.stream_log.count(0);
+    assert!(run_until(&mut studio, &clock, |s| {
+        s.output_delay(live)
+            .is_some_and(|d| d.mode == DelayMode::Safe)
+            && r.stream_log.count(0) >= before + 10
+    }));
+
+    col.remove_scene(brk).unwrap();
+    studio.update(&col, &r.adapters.sources).unwrap();
+    let state = studio.output_hold(live).unwrap();
+    assert_eq!(state.fallback, Some(HoldFallback::SceneGone));
+    assert_eq!(
+        state.picture,
+        Some(HoldPicture::SafeBlack),
+        "never the program"
+    );
+
+    studio.safe_return(live).unwrap();
+    studio.settle_hold_scenes(&r.adapters.sources);
+    assert_eq!(studio.output_hold(live).unwrap().picture, None);
+    assert!(run_until(&mut studio, &clock, |s| {
+        s.output_delay(live)
+            .is_some_and(|d| d.mode == DelayMode::Delayed)
+    }));
+    let video = pts_of(&r.stream_log, 0);
+    assert!(increasing(&video), "{video:?}");
+    studio.shutdown();
+}
+
+/// Go live with a delay needs an encoder that makes a keyframe on request: without one
+/// a safe cut could never join, so the start is refused before anything runs.
+#[test]
+fn a_delayed_stream_without_keyframes_on_request_does_not_start() {
+    if gpu().is_none() {
+        return;
+    }
+    let r = rig();
+    let (mut studio, _clock) = start(&r);
+    assert!(matches!(
+        studio.start_output(&r.adapters, &delayed_stream(1)),
+        Err(RecordError::DelayNeedsKeyframes)
+    ));
+    // The same stream without a delay starts.
+    let mut plain = delayed_stream(1);
+    plain.delay = None;
+    assert!(studio.start_output(&r.adapters, &plain).is_ok());
     studio.shutdown();
 }

@@ -87,6 +87,11 @@ impl ChainPlans {
                 );
                 match shared_video.and_then(|i| Some((i, running.video[i].as_ref()?))) {
                     Some((i, chain)) => {
+                        // A delayed stream's safe cut and rebuild start at keyframes made
+                        // on request (ADR-0250 decision 8).
+                        if out.delay.is_some() && !chain.keyframe_capable {
+                            return Err(RecordError::DelayNeedsKeyframes);
+                        }
                         streams.push(chain.stream.clone());
                         VideoPlan::Shared(i)
                     }
@@ -119,6 +124,11 @@ impl ChainPlans {
                         // sharing it later resumes at one (ADR-0124 decisions 7 and 8).
                         let keyframe_capable =
                             select::declares_keyframe(&adapters.video_encoders, &chosen.adapter);
+                        // Refused before Go live, not at the first Cut to safe (ADR-0250
+                        // decision 8): nothing has been adopted yet.
+                        if out.delay.is_some() && !keyframe_capable {
+                            return Err(RecordError::DelayNeedsKeyframes);
+                        }
                         let (mut encoder, keyframes) = encoder.with_keyframe_requests();
                         if let Some(own) = &out.own_chain {
                             let (e, f) = own_chain::feedback(

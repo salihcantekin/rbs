@@ -1483,6 +1483,23 @@ export component GeneralSettings inherits Rectangle {
             }
         }
         SettingsCard {
+            title: @tr("Toolbar");
+            id: "settings.general.toolbar";
+            SettingRow {
+                find: "general.settings-button";
+                divider: false;
+                label: @tr("Show the Settings button");
+                summary: @tr("At the right end of the toolbar");
+                hint: @tr("The gear before the window buttons opens Settings. Off: open Settings from the RBS menu.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show the Settings button");
+                    checked: Studio.show-settings-button;
+                    toggled(on) => { Studio.set-show-settings-button(on); }
+                }
+            }
+        }
+        SettingsCard {
             title: @tr("Screen capture");
             id: "settings.general.capture";
             SettingRow {

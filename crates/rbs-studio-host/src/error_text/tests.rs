@@ -157,6 +157,7 @@ fn every_simple_record_error_has_its_own_message() {
         RecordError::RepeatedTrack("music".into()),
         RecordError::TracksUnsupported { allowed: 1 },
         RecordError::EmptyOutput,
+        RecordError::DelayNeedsKeyframes,
         RecordError::IsoRunning,
         RecordError::Iso(IsoError::Clock),
         RecordError::SyncMeasure(SyncMeasureRefused::Busy),
