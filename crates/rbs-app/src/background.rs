@@ -3,7 +3,7 @@
 //! - [`AppSettings`]: what closing the main window does, in `app.toml`.
 //! - [`on_request`]: what a Close or a Quit does now, a pure function of the setting,
 //!   the live state and whether a way back to a hidden window exists.
-//! - [`dock_badge`] and [`tray_state`]: the live state without a window (U4), with a
+//! - [`badge_text`] and [`tray_state`]: the live state without a window (U4), with a
 //!   problem added to it, never in its place.
 
 use std::collections::BTreeMap;
@@ -381,20 +381,9 @@ pub fn on_request(
     }
 }
 
-pub use rbs_shell::tray::{LiveState, TRAY_ICON_SIZE, TrayGlyph, tray_pixels, tray_state};
-
-/// The Dock tile's badge on macOS (ADR-0056 decisions 7 and 8): "LIVE" while a stream
-/// runs, "REC" while only a recording runs, with "!" added for a problem.
-pub fn dock_badge(state: LiveState) -> Option<&'static str> {
-    match (state.streaming, state.recording, state.problem) {
-        (true, _, false) => Some("LIVE"),
-        (true, _, true) => Some("LIVE !"),
-        (false, true, false) => Some("REC"),
-        (false, true, true) => Some("REC !"),
-        (false, false, true) => Some("!"),
-        (false, false, false) => None,
-    }
-}
+pub use rbs_shell::tray::{
+    LiveState, TRAY_ICON_SIZE, TrayGlyph, badge_text, tray_pixels, tray_state,
+};
 
 #[cfg(test)]
 mod tests {
@@ -431,6 +420,8 @@ mod tests {
                         streaming,
                         recording,
                         problem,
+                        paused: false,
+                        held: false,
                     });
                 }
             }
@@ -452,6 +443,8 @@ mod tests {
             streaming,
             recording,
             problem: true,
+            paused: false,
+            held: false,
         };
         assert_eq!(Ending::of(s(false, false)), None);
         assert_eq!(Ending::of(s(true, false)), Some(Ending::Stream));
@@ -536,14 +529,16 @@ mod tests {
             streaming,
             recording,
             problem,
+            paused: false,
+            held: false,
         };
-        assert_eq!(dock_badge(s(false, false, false)), None);
-        assert_eq!(dock_badge(s(false, true, false)), Some("REC"));
-        assert_eq!(dock_badge(s(true, false, false)), Some("LIVE"));
-        assert_eq!(dock_badge(s(true, true, false)), Some("LIVE"));
-        assert_eq!(dock_badge(s(true, true, true)), Some("LIVE !"));
-        assert_eq!(dock_badge(s(false, true, true)), Some("REC !"));
-        assert_eq!(dock_badge(s(false, false, true)), Some("!"));
+        assert_eq!(badge_text(s(false, false, false)), None);
+        assert_eq!(badge_text(s(false, true, false)), Some("REC"));
+        assert_eq!(badge_text(s(true, false, false)), Some("LIVE"));
+        assert_eq!(badge_text(s(true, true, false)), Some("LIVE"));
+        assert_eq!(badge_text(s(true, true, true)), Some("LIVE !"));
+        assert_eq!(badge_text(s(false, true, true)), Some("REC !"));
+        assert_eq!(badge_text(s(false, false, true)), Some("!"));
         assert_eq!(tray_state(s(true, true, true)), (TrayGlyph::Live, true));
         assert_eq!(
             tray_state(s(false, true, false)),

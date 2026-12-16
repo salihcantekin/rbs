@@ -111,8 +111,12 @@ pub trait PlatformShell {
     /// Sets the Dock icon from a PNG at run time (a bare executable has none); main
     /// thread.
     fn set_icon(&self, png: &'static [u8]) -> Result<(), ShellError>;
-    /// The Dock tile's badge; `None` removes it. Main thread.
-    fn set_badge(&self, text: Option<&str>) -> Result<(), ShellError>;
+    /// Shows the live state on the app's icon (ADR-0056 decisions 7 and 8): the Dock
+    /// tile's badge text ([`tray::badge_text`]) on macOS, where `window` is not used;
+    /// on Windows `window`'s own icons, which the taskbar button shows, become the RBS
+    /// icon with that text ([`tray::badge_pixels`]). A state with nothing to show
+    /// removes it. Main thread (macOS), the window's thread (Windows).
+    fn set_badge(&self, window: WindowHandle<'_>, state: LiveState) -> Result<(), ShellError>;
     /// Bounces the Dock icon once if RBS is not the active app. Main thread.
     fn request_attention(&self) -> Result<(), ShellError>;
     /// Whether the main window is hidden by Close (any thread; no OS call). Showing it
