@@ -30,9 +30,9 @@ What is missing is the machine itself: which GPU RBS renders on and whether it i
    }
    ```
 
-   - `os.family`: `windows`, `macos` or `linux`. `os.version`: the OS's own release (`CurrentMajorVersionNumber`.`CurrentMinorVersionNumber`.`CurrentBuildNumber` from the registry on Windows, `kern.osproductversion` on macOS, the kernel release on Linux).
+   - `os.family`: `windows`, `macos` or `linux`, from `std::env::consts::OS`. `os.version`: the OS's own release (`CurrentMajorVersionNumber`.`CurrentMinorVersionNumber`.`CurrentBuildNumber` from the registry on Windows, the last one a string value; `kern.osproductversion` on macOS; `uname().release` alone on Linux).
    - `cpu.logical_cores`: `std::thread::available_parallelism`. `cpu.arch`: `std::env::consts::ARCH`.
-   - `memory.total_bytes`: installed physical memory.
+   - `memory.total_bytes`: the physical memory the OS reports (on Windows and Linux slightly less than installed, after firmware and integrated-GPU reservations; the spec says so).
    - `gpu`: the adapter the studio renders on, read from the live `GpuContext` when the method is called: `name` (display text only), `vendor_id` and `device_id` (PCI ids where the platform reports them; 0 where it does not, which is always the case on Metal), `kind` (`discrete`, `integrated`, `virtual`, `software`, `unknown`, from wgpu's device type), `backend` (`d3d12`, `vulkan`, `metal`).
    - Enum members a client does not know (`os.family`, `gpu.kind`, `gpu.backend`) read as `other`; an unlisted wgpu backend (GL and others) is sent as `other`.
    - A member the platform cannot read is left out, never guessed (`ProbeError::Unsupported`, as for every probe). The call never fails because a member is missing. A `read` token gets `scope_denied`. While the studio has stopped (a failed start, `HostStartError::Gpu` included), the method answers like every other method then: the studio-stopped refusal. Answering OS facts in that state is a possible follow-up, not part of this decision.
@@ -40,7 +40,7 @@ What is missing is the machine itself: which GPU RBS renders on and whether it i
 3. **Privacy.** No host name, user name, serial number, MAC address, path, driver version or display name. Scope `control` (like `source.targets`), so a `read` token (a stream overlay, a Stream Deck page) never sees the device fingerprint. The answer is never written to the diagnostics log.
 4. **Where it is read.**
    - OS facts: `rbs-system-probe` gains `os_release()` (separate from `os_version()`, which stays the opaque `uname` string of ADR-0087 step D2's measurement key, unchanged and still unsupported on Windows) and `total_memory()` (`GlobalMemoryStatusEx.ullTotalPhys` on Windows, `/proc/meminfo` `MemTotal` on Linux, `sysctlbyname("hw.memsize")` on macOS). macOS uses `libc::sysctlbyname`; Windows reuses the registry feature the crate already enables. No new dependency or `windows-sys` feature.
-   - The studio host may not depend on `rbs-system-probe` (`check-layers`). As with `HostConfig::os_version` today, the composition root (`rbs-app`) reads these values before the studio starts and passes them in a new `HostConfig` field; the studio host only copies them into the answer.
+   - The studio host may not depend on `rbs-system-probe` (`check-layers`). As with `HostConfig::os_version` today, the composition root (`rbs-app`) reads these values before the studio starts and passes them in a new `HostConfig` field whose default leaves every member out, so other callers that build a `HostConfig` need no change; the studio host only copies them into the answer.
    - GPU facts: a new `GpuContext::adapter_facts()` in `rbs-gpu` copies `AdapterInfo` into a plain struct when called. `rbs-api` gets its own wire types and depends on neither crate.
    - The studio host answers on its control thread from these values; nothing is read, cached or polled while nobody asks (P13).
 5. **Spec and MCP.** The method gets a row in `docs/specs/control-api/clients.md` (its purpose cell, which `rbs-mcp` uses as the tool description, points agents to `studio.get` for encoders and to `record.estimate` for fit), a protocol 1.154 bullet there, and the comment beside `PROTOCOL_VERSION`. `rbs-mcp` exposes it like every generated method; `studio_summary` does not grow.
@@ -49,7 +49,7 @@ What is missing is the machine itself: which GPU RBS renders on and whether it i
 
 - An MCP agent can propose settings for this computer from one call plus `studio.get`, and check them with `record.estimate`, without a shell. A future in-app helper reads the same method.
 - An AI tools token set to View only does not see the tool (scope `control`). That is acceptable: applying a suggestion needs `control` anyway. Any program of the same user could read these facts from the OS; the scope only keeps them from remote panel tokens (ADR-0134's threat model).
-- One more method to keep: protocol bump, schema snapshot, spec section, a JSON case and host tests. New FFI is only macOS `sysctlbyname` and the Windows registry read, each with a `// SAFETY:` comment.
+- One more method to keep: protocol bump, schema snapshot, spec section, a JSON case and host tests. The only new `unsafe` is macOS `sysctlbyname` (two calls, with `// SAFETY:` comments); Windows reuses the crate's existing registry and memory calls.
 - Clients see a device fingerprint (GPU model, core count, memory, OS). Keeping it at `control` and leaving out identifying strings limits that; a later field that identifies the machine or person needs a new decision.
 
 ## Need check (rule 21, 2026-12-16)
@@ -66,3 +66,4 @@ An independent reviewer judged the idea before this ADR. Users: an AI agent over
 ## Review
 
 - Independent AI session, 2026-12-16, round 1: changes requested. (1) blocking: the studio host may not depend on `rbs-system-probe`; resolved, the root reads the facts into `HostConfig` (decision 4). (2) blocking: changing `os_version()` would drop ADR-0087 D2 measurements; resolved, a separate `os_release()`. (3) the Metal example ids were wrong; resolved, Windows example and the Metal 0 rule. (4) no `rbs-cli` engine case exists; resolved, the stopped-studio case is named. (5) unknown enum values and errors; resolved in decision 1. (6) View only AI tokens; added to Consequences. (7) GPU facts read on call; decision 4. (8) spec place and need check record; decision 5 and the Need check section. (9) protocol number from `cargo xtask next protocol` (1.154, checked 2026-12-16). (10) index row added. (11) FFI count corrected.
+- Independent AI session, 2026-12-16, round 2: approve with nits. All round-1 resolutions verified against the tree. Nits applied: memory is what the OS reports, not installed; the new `unsafe` is macOS only; `os.family` from `std::env::consts::OS`; Linux uses `uname().release`; the `HostConfig` field defaults to empty.
