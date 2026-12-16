@@ -381,6 +381,13 @@ impl GpuContext {
         self.adapter_luid
     }
 
+    /// The index DXGI lists this adapter at (`IDXGIFactory1::EnumAdapters1`), on D3D12:
+    /// what an API that names an adapter by index, such as DirectML, needs to run on the
+    /// studio's GPU. Enumerates the adapters on each call; call it once, off hot paths.
+    pub fn dxgi_adapter_index(&self) -> Option<u32> {
+        crate::interop::dxgi_adapter_index(self.adapter_luid?)
+    }
+
     /// Shared counters.
     pub fn metrics(&self) -> &Arc<GpuMetrics> {
         &self.metrics

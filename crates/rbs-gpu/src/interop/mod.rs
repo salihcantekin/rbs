@@ -524,6 +524,51 @@ pub(crate) fn adapter_luid(device: &wgpu::Device) -> Option<u64> {
     }
 }
 
+/// The index `IDXGIFactory1::EnumAdapters1` gives the adapter with this LUID, on
+/// Windows; APIs that name an adapter by that index (DirectML) use it to reach the
+/// studio's GPU. `None` elsewhere or when the adapter is gone.
+pub(crate) fn dxgi_adapter_index(luid: u64) -> Option<u32> {
+    #[cfg(windows)]
+    return position_of(&d3d12::dxgi_adapter_luids(), luid);
+    #[cfg(not(windows))]
+    {
+        let _ = luid;
+        None
+    }
+}
+
+/// Where `luid` stands in a list of adapter LUIDs in enumeration order.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn position_of(luids: &[u64], luid: u64) -> Option<u32> {
+    luids
+        .iter()
+        .position(|&l| l == luid)
+        .and_then(|i| u32::try_from(i).ok())
+}
+
+#[cfg(test)]
+mod adapter_index_tests {
+    use super::position_of;
+
+    #[test]
+    fn the_studio_adapter_is_found_where_dxgi_lists_it() {
+        // An iGPU listed first (it drives the display), the discrete GPU second, WARP last.
+        let luids = [
+            0x0000_0000_0001_a2b3,
+            0x0000_0000_0001_c4d5,
+            0x0000_0000_0000_0042,
+        ];
+        assert_eq!(position_of(&luids, 0x0000_0000_0001_c4d5), Some(1));
+        assert_eq!(position_of(&luids, 0x0000_0000_0001_a2b3), Some(0));
+    }
+
+    #[test]
+    fn an_adapter_that_is_gone_has_no_index() {
+        assert_eq!(position_of(&[1, 2], 3), None);
+        assert_eq!(position_of(&[], 3), None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
