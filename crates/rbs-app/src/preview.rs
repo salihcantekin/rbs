@@ -252,8 +252,15 @@ pub fn set_area(which: Picture, area: Option<[f32; 4]>) {
 }
 
 /// Sets the three pictures' panel content (program, scene, vertical) and, for the two
-/// that carry the marks, the zoomed picture inside it (ADR-0228).
-pub fn set_areas(studio: &mut crate::studio_ui::StudioUi, areas: [Option<[f32; 4]>; 3]) {
+/// that carry the marks, the zoomed picture inside it (ADR-0228). 100 % follows the
+/// display the main window is on, and a closed picture panel returns to Fit
+/// (decisions 13 and 14).
+pub fn set_areas(app: &mut crate::App, areas: [Option<[f32; 4]>; 3]) {
+    let studio = &mut app.studio;
+    studio.set_display_scale(app.main.window().scale_factor());
+    if areas[0].is_none() && areas[1].is_none() {
+        studio.reset_zoom();
+    }
     for (which, area) in Picture::ALL.into_iter().zip(areas) {
         set_area(which, area);
         let zoomed = which != Picture::Vertical;

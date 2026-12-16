@@ -452,7 +452,7 @@
 # Sample scene collections and output profiles in the package
 "0227" = "done"
 # Preview zoom
-"0228" = "partial: phase 1 built (levels, chip, set_view clip on macOS and Windows, Viewport zoom and pan, stepped Ctrl/Cmd+wheel). Open: phase 2 (sharp picture with the P15 gate, pointer-anchored wheel and pinch, scale on a display change, middle-button pan, decision 14 resets, Windows device check)"
+"0228" = "partial: phase 1 built (levels, chip, set_view clip on macOS and Windows, Viewport zoom and pan). Phase 2 built except the sharp picture: pointer-anchored Ctrl/Cmd+wheel (x1.1, snap after 200 ms) and pinch, scale follows the display, middle-button pan, quarter-panel pan clamp, decision 14 resets. Open: sharp picture of decision 9 with the P15 gate (parked by the owner 2026-12-16), Windows device check (owner-checks.md)"
 # NDI source through a runtime-loaded helper process
 "0229" = "partial: receive built and checked by the owner with a real NDI Runtime (camera and NDI Studio senders, 2026-12); NDI output is a later ADR. Built: shared timeline module, rbs-ndi-ipc, rbs-ndi-shm, rbs-ndi-runner, NDI source type/worker/node, protocol 1.138, RunnerNdiTree supervisor, Settings > Advanced NDI Runtime card, Add NDI picker and macOS Info.plist"
 # A second copy of RBS with its own settings folder

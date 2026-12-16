@@ -1,6 +1,11 @@
 //! Presses, drags and nudges on the Program and vertical previews.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use crate::entry;
 use crate::primary_button_up;
+use crate::studio_ui::StudioUi;
 use crate::ui::Globals;
 use crate::{App, Ctx};
 
@@ -72,8 +77,48 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(on_preview_nudge, |app, dx: i32, dy: i32| {
         app.studio.preview_nudge(dx as f32, dy as f32);
     });
-    on!(on_preview_wheel, |app, dx: f32, dy: f32, zoom: bool| {
-        app.studio.preview_wheel([dx, dy], zoom);
+    // The wheel zooms around the pointer; once it has rested for `ZOOM_SETTLE` the zoom
+    // snaps to a preset level near it. The timer exists only while a wheel zoom runs
+    // (ADR-0228 decisions 13 and 17).
+    {
+        let ctx = ctx.clone();
+        let settle: Rc<RefCell<Option<slint::Timer>>> = Rc::default();
+        g.on_preview_wheel(
+            move |dx: f32, dy: f32, zoom: bool, x: f32, y: f32, w: f32, h: f32| {
+                let settle = Rc::clone(&settle);
+                let after = ctx.clone();
+                ctx.update(move |app: &mut App| {
+                    if !app.studio.preview_wheel([dx, dy], zoom, [x, y], [w, h]) {
+                        return;
+                    }
+                    let mut slot = settle.borrow_mut();
+                    let timer = slot.get_or_insert_with(slint::Timer::default);
+                    let done = Rc::clone(&settle);
+                    entry::start(
+                        timer,
+                        slint::TimerMode::SingleShot,
+                        StudioUi::ZOOM_SETTLE,
+                        move || {
+                            // Gone with the gesture; dropping it in its own callback is safe.
+                            done.borrow_mut().take();
+                            after.update(|app: &mut App| app.studio.settle_zoom());
+                        },
+                    );
+                });
+            },
+        );
+    }
+    on!(on_preview_pan, |app, dx: f32, dy: f32, w: f32, h: f32| {
+        app.studio.preview_pan([dx, dy], [w, h]);
+    });
+    on!(on_preview_pinch_start, |app, w: f32, h: f32| {
+        app.studio.preview_pinch_start([w, h]);
+    });
+    on!(on_preview_pinch, |app, scale: f32, x: f32, y: f32| {
+        app.studio.preview_pinch(scale, [x, y]);
+    });
+    on!(on_preview_pinch_end, |app| {
+        app.studio.settle_zoom();
     });
     on!(on_preview_deselect, |app| {
         app.studio.selected = -1;
