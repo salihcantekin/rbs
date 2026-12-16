@@ -648,7 +648,7 @@ fn a_bound_shorter_than_a_picture_starts_the_first_picture_at_zero() {
         let mut muxer = Fmp4MuxerFactory.create(&config).unwrap();
         let mut chunks = Vec::new();
         muxer.begin(&mut chunks).unwrap();
-        for (ms, data) in [(0, &b"a"[..]), (233, b"b"), (1_233, b"b")] {
+        for (ms, data) in [(0, &b"a"[..]), (233, b"b"), (1_233, b"c")] {
             let packet = EncodedPacket::new(
                 CodecId::Png,
                 BitstreamFormat::Raw,
@@ -687,4 +687,74 @@ fn png_is_refused_outside_mov_and_beside_another_picture() {
     ));
     unsupported(MuxerConfig::new(MOV, vec![h264_stream(), png_stream()]));
     unsupported(MuxerConfig::new(MOV, vec![png_stream(), h264_stream()]));
+}
+
+/// Every sample of a single picture track, in order: (decode time, duration, bytes),
+/// and the `mdat` bytes over all fragments.
+fn picture_samples(chunks: &[MuxChunk]) -> (Vec<(u64, u32, Vec<u8>)>, usize) {
+    let mut samples = Vec::new();
+    let mut stored = 0;
+    for media in chunks
+        .iter()
+        .filter(|c| matches!(c.kind, ChunkKind::Media { .. }))
+    {
+        let boxes = parse(&media.data);
+        let moof = &boxes[0];
+        stored += boxes[1].payload.len();
+        let traf = moof.child(b"traf");
+        let mut dts = u64::from_be_bytes(traf.child(b"tfdt").payload[4..12].try_into().unwrap());
+        let trun = traf.child(b"trun");
+        let mut at = trun.u32_at(8) as usize;
+        for i in 0..trun.u32_at(4) as usize {
+            let duration = trun.u32_at(12 + 16 * i);
+            let size = trun.u32_at(12 + 16 * i + 4) as usize;
+            samples.push((dts, duration, media.data[at..at + size].to_vec()));
+            dts += u64::from(duration);
+            at += size;
+        }
+    }
+    (samples, stored)
+}
+
+#[test]
+fn a_constant_rate_picture_track_has_a_whole_sample_per_frame() {
+    // The cursor layer (ADR-0259): one sample per frame at 60 fps, the picture
+    // changing at frames 20 and 40. Resolve reads the rate from the sample count and
+    // does not follow samples that share bytes (owner's timeline check, 2026-12-16),
+    // so every frame is a sample with its own copy of its picture.
+    let config =
+        MuxerConfig::new(MOV, vec![png_stream()]).with_fragment_duration(Duration::from_micros(1));
+    let mut muxer = Fmp4MuxerFactory.create(&config).unwrap();
+    let mut chunks = Vec::new();
+    muxer.begin(&mut chunks).unwrap();
+    let pictures = [
+        Bytes::from_static(b"first"),
+        Bytes::from_static(b"second"),
+        Bytes::from_static(b"third!"),
+    ];
+    for frame in 0..60u64 {
+        let data = pictures[(frame / 20) as usize].clone();
+        let t = Timestamp::from_nanos(frame * 1_000_000_000 / 60);
+        let packet =
+            EncodedPacket::new(CodecId::Png, BitstreamFormat::Raw, t, t, true, data).unwrap();
+        muxer.write(StreamIndex(0), &packet, &mut chunks).unwrap();
+    }
+    muxer.finish(&mut chunks).unwrap();
+
+    let (samples, stored) = picture_samples(&chunks);
+    assert_eq!(samples.len(), 60, "one sample per frame");
+    for (frame, (dts, duration, bytes)) in samples.iter().enumerate() {
+        assert_eq!(
+            *dts,
+            frame as u64 * 1_500,
+            "frame {frame} on the 60 fps grid"
+        );
+        assert_eq!(*duration, 1_500, "frame {frame} lasts one frame");
+        assert_eq!(
+            bytes[..],
+            pictures[frame / 20][..],
+            "frame {frame} shows its picture"
+        );
+    }
+    assert_eq!(stored, 20 * (5 + 6 + 6), "every sample holds its own bytes");
 }

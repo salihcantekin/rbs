@@ -36,12 +36,15 @@ pub struct LayerSize {
 }
 
 impl LayerSize {
-    /// A layer as long as `duration_ns` of the master: every picture that starts
-    /// before its end.
+    /// A layer as long as `duration_ns` of the master, in whole frames rounded to
+    /// the nearest: the master's frame count when `duration_ns` is its frames at its
+    /// rate, give or take the rounding of its last sample (a 599-frame take at 30 fps
+    /// that lasts 19.978 s is 599 frames, not 600, so an editor shows both clips the
+    /// same length).
     pub fn for_duration(width: u32, height: u32, frame_rate: FrameRate, duration_ns: u64) -> Self {
         let r = frame_rate.per_second();
-        let frames = (u128::from(duration_ns) * u128::from(r.num()))
-            .div_ceil(u128::from(r.den()) * 1_000_000_000);
+        let unit = u128::from(r.den()) * 1_000_000_000;
+        let frames = (u128::from(duration_ns) * u128::from(r.num()) + unit / 2) / unit;
         Self {
             width,
             height,

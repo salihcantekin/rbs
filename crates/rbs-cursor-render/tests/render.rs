@@ -127,19 +127,24 @@ fn out_path(name: &str) -> PathBuf {
 }
 
 #[test]
-fn a_still_cursor_writes_one_picture_a_second_and_the_last_one() {
+fn a_still_cursor_writes_every_frame_with_one_picture() {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let path = out_path("still.cursor.mov");
     let mut l = layer("{\"t\":0,\"x\":40.0,\"y\":30.0,\"v\":true}\n", 2);
     let done = render_to_file(&mut l, &FakeMov(Arc::clone(&seen)), &path, &Go).unwrap();
-    assert_eq!((done.frames, done.samples), (100, 3));
+    assert_eq!((done.frames, done.samples, done.pictures), (100, 100, 1));
     let seen = seen.lock().unwrap();
     let times: Vec<u64> = seen.packets.iter().map(|p| p.0).collect();
-    assert_eq!(times, [0, 1_000 * MS, 1_980 * MS]);
-    assert_eq!(
-        seen.packets[0].1, seen.packets[1].1,
-        "a repeat is the same picture"
-    );
+    let every_frame: Vec<u64> = (0..100).map(|i| i * 20 * MS).collect();
+    assert_eq!(times, every_frame, "constant rate: one sample per frame");
+    for (_, png) in &seen.packets[1..] {
+        assert_eq!(png, &seen.packets[0].1, "a repeat is the same picture");
+        assert_eq!(
+            png.as_ptr(),
+            seen.packets[0].1.as_ptr(),
+            "not encoded again"
+        );
+    }
 
     let config = seen.config.as_ref().unwrap();
     assert_eq!(config.container, ContainerId::Mov);
@@ -166,16 +171,18 @@ fn a_still_cursor_writes_one_picture_a_second_and_the_last_one() {
     assert_eq!(alpha(39, 29), 0, "nothing above or left of the hot spot");
 
     let bytes = std::fs::read(&path).unwrap();
+    let mut expected = b"PDR".to_vec();
+    expected.extend([b'm'; 100]);
     assert_eq!(
-        bytes, b"PDRmmm",
-        "header, three samples, the patch applied in place"
+        bytes, expected,
+        "header, a hundred samples, the patch applied in place"
     );
-    assert_eq!(done.bytes, 6);
+    assert_eq!(done.bytes, 103);
     std::fs::remove_file(&path).unwrap();
 }
 
 #[test]
-fn motion_writes_a_picture_per_change_only() {
+fn motion_encodes_a_picture_per_change_only() {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let path = out_path("moving.cursor.mov");
     // Moves at 100 ms and 200 ms, still otherwise, 1 s long.
@@ -184,9 +191,15 @@ fn motion_writes_a_picture_per_change_only() {
         1,
     );
     let done = render_to_file(&mut l, &FakeMov(Arc::clone(&seen)), &path, &Go).unwrap();
-    let times: Vec<u64> = seen.lock().unwrap().packets.iter().map(|p| p.0).collect();
-    assert_eq!(times, [0, 100 * MS, 200 * MS, 980 * MS]);
-    assert_eq!(done.samples, 4);
+    let seen = seen.lock().unwrap();
+    assert_eq!((done.samples, done.pictures), (50, 3));
+    let changes: Vec<u64> = seen
+        .packets
+        .windows(2)
+        .filter(|w| w[0].1.as_ptr() != w[1].1.as_ptr())
+        .map(|w| w[1].0)
+        .collect();
+    assert_eq!(changes, [100 * MS, 200 * MS], "a new picture at each move");
     std::fs::remove_file(&path).unwrap();
 }
 
