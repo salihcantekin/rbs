@@ -90,7 +90,8 @@ fn made(
     std::fs::write(path, b"mov").unwrap();
     Ok(rbs_cursor_render::Rendered {
         frames: 3,
-        samples: 1,
+        samples: 3,
+        pictures: 1,
         bytes: 3,
     })
 }

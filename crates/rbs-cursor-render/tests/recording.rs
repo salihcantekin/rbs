@@ -135,7 +135,8 @@ fn the_finished_layer_is_listed_and_no_longer_owed() {
     let job = LayerJob::of(&dir, &m).unwrap();
     let entry = job.entry(&Rendered {
         frames: 60,
-        samples: 3,
+        samples: 60,
+        pictures: 3,
         bytes: 100,
     });
     assert_eq!(entry.role, CURSOR_LAYER);
@@ -146,7 +147,8 @@ fn the_finished_layer_is_listed_and_no_longer_owed() {
     assert_eq!(t.picture, m.files[0].timing.unwrap().picture);
     m.files.push(job.entry(&Rendered {
         frames: 60,
-        samples: 3,
+        samples: 60,
+        pictures: 3,
         bytes: 100,
     }));
     assert!(!owed(&m));

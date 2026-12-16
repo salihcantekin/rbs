@@ -40,12 +40,13 @@ fn layer(lines: &str, style: Style, clock: FileClock) -> Layer {
 }
 
 #[test]
-fn picture_times_are_exact_and_the_length_covers_the_duration() {
+fn picture_times_are_exact_and_the_length_is_the_nearest_whole_frame() {
     let s = LayerSize::for_duration(1920, 1080, FrameRate::FPS_59_94, 1_000 * MS);
-    assert_eq!(
-        s.frames, 60,
-        "59.94 pictures in a second: the 60th starts before its end"
-    );
+    assert_eq!(s.frames, 60, "59.94 pictures in a second round to 60");
+    // The owner's take (2026-12-16): a 599-frame master at 30 fps whose manifest says
+    // 19.978 s. Rounding up made the layer a frame longer than the master.
+    let take = LayerSize::for_duration(1920, 1080, FrameRate::FPS_30, 19_978_378_000);
+    assert_eq!(take.frames, 599);
     assert_eq!(s.time_ns(1), 16_683_333);
     assert_eq!(
         s.time_ns(60_000),

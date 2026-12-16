@@ -36,6 +36,8 @@ const NON_SYNC_SAMPLE: u32 = 0x0101_0000;
 const MOOF_FIXED: usize = 8 + 16; // moof header + mfhd
 const TRAF_FIXED: usize = 8 + 16 + 20 + 20; // traf + tfhd + tfdt (v1) + trun header
 const TRUN_SAMPLE: usize = 16;
+/// A `trun` box header with its sample count and data offset.
+const TRUN_HEADER: usize = 20;
 /// A PCM `traf`: its `tfhd` carries the three defaults and its `trun` no sample rows.
 const TRAF_PCM: usize = TRAF_FIXED + 12;
 const MDAT_HEADER: usize = 8;
@@ -62,8 +64,11 @@ enum Kind {
     },
     /// AV1 temporal unit, copied as OBUs.
     Obu,
-    /// One whole still image per sample (PNG in MOV, ADR-0247 decision 9): every
-    /// sample is a sync sample and lasts until the next one.
+    /// One whole still image per sample (PNG in MOV, ADR-0247 decision 9, ADR-0259):
+    /// every sample is a sync sample and lasts until the next one. A sample whose bytes
+    /// equal the one before it in the fragment is a repeat: it gets its own `trun` row
+    /// pointing at the earlier copy, so a constant-rate picture track stores a still
+    /// picture once (see [`Fmp4Muxer::flush`]).
     Image,
     Audio,
     /// Interleaved little-endian PCM (MOV only). Each packet is a run of frames of
@@ -83,6 +88,8 @@ impl Kind {
     fn traf_size(&self, samples: usize) -> usize {
         match self {
             Kind::Pcm { .. } => TRAF_PCM,
+            // One `trun` of one row per sample.
+            Kind::Image => TRAF_FIXED - TRUN_HEADER + (TRUN_HEADER + TRUN_SAMPLE) * samples,
             _ => TRAF_FIXED + TRUN_SAMPLE * samples,
         }
     }
@@ -100,6 +107,16 @@ struct Sample {
     keyframe: bool,
     /// Bytes in `mdat` (after conversion for Annex B input).
     size: u32,
+    /// An image sample equal to the one before it in the fragment: its `trun` row
+    /// points at that copy and `mdat` holds no bytes of its own.
+    repeat: bool,
+}
+
+impl Sample {
+    /// Bytes this sample adds to `mdat`.
+    fn stored_size(&self) -> usize {
+        if self.repeat { 0 } else { self.size as usize }
+    }
 }
 
 struct Track {
@@ -986,7 +1003,7 @@ impl Fmp4Muxer {
                 .sum::<usize>();
         let mdat_size = MDAT_HEADER
             + active()
-                .flat_map(|t| t.samples.iter().map(|s| s.size as usize))
+                .flat_map(|t| t.samples.iter().map(Sample::stored_size))
                 .sum::<usize>();
         let mut chunk = Vec::with_capacity(moof_size + mdat_size);
 
@@ -1038,11 +1055,27 @@ impl Fmp4Muxer {
             let tfdt = boxes::open_full(&mut chunk, b"tfdt", 1, 0);
             boxes::u64(&mut chunk, base);
             boxes::close(&mut chunk, tfdt);
-            let trun = boxes::open_full(&mut chunk, b"trun", 1, TRUN_FLAGS);
-            boxes::u32(&mut chunk, track.samples.len() as u32);
-            // Below 4 GiB: see MAX_SAMPLE_BYTES and MAX_FRAGMENT_BYTES.
-            boxes::u32(&mut chunk, data_offset as u32);
+            let image = matches!(track.kind, Kind::Image);
+            let mut trun = 0;
+            let mut stored_at = data_offset;
+            if !image {
+                trun = boxes::open_full(&mut chunk, b"trun", 1, TRUN_FLAGS);
+                boxes::u32(&mut chunk, track.samples.len() as u32);
+                // Below 4 GiB: see MAX_SAMPLE_BYTES and MAX_FRAGMENT_BYTES.
+                boxes::u32(&mut chunk, data_offset as u32);
+            }
             for (i, s) in track.samples.iter().enumerate() {
+                if image {
+                    // One `trun` per picture, so a repeat can point at the copy before
+                    // it (a data offset is per `trun`; rows of one `trun` are laid end
+                    // to end). The first sample of a fragment is never a repeat.
+                    if !s.repeat {
+                        stored_at = data_offset;
+                    }
+                    trun = boxes::open_full(&mut chunk, b"trun", 1, TRUN_FLAGS);
+                    boxes::u32(&mut chunk, 1);
+                    boxes::u32(&mut chunk, stored_at as u32);
+                }
                 let dts = self.media_time(s.dts, track.timescale);
                 let end_ts = sample_end(&track.samples, i, following, track.nominal);
                 let end = self.media_time(end_ts, track.timescale);
@@ -1058,9 +1091,14 @@ impl Fmp4Muxer {
                 let sync = s.keyframe || matches!(track.kind, Kind::Audio);
                 boxes::u32(&mut chunk, if sync { SYNC_SAMPLE } else { NON_SYNC_SAMPLE });
                 boxes::u32(&mut chunk, cts);
-                data_offset += s.size as usize;
+                data_offset += s.stored_size();
+                if image {
+                    boxes::close(&mut chunk, trun);
+                }
             }
-            boxes::close(&mut chunk, trun);
+            if !image {
+                boxes::close(&mut chunk, trun);
+            }
             boxes::close(&mut chunk, traf);
         }
         boxes::close(&mut chunk, moof);
@@ -1075,7 +1113,7 @@ impl Fmp4Muxer {
                     let end = staged + s.size as usize;
                     chunk.extend_from_slice(&track.staging[staged..end]);
                     staged = end;
-                } else {
+                } else if !s.repeat {
                     chunk.extend_from_slice(&s.data);
                 }
             }
@@ -1278,10 +1316,16 @@ impl Muxer for Fmp4Muxer {
             }
             _ => false,
         };
+        // A picture equal to the one before it (a constant-rate image track whose
+        // picture did not change) stays in the fragment of that copy when it is the
+        // file's only track, so it can point at it; the sample bound still applies.
+        let same_picture = matches!(track.kind, Kind::Image)
+            && track.samples.last().is_some_and(|s| s.data == stored);
+        let joins = same_picture && self.tracks.len() == 1;
         if let Some(start) = self.fragment_start {
-            if (is_video && keyframe && track_has_samples)
+            if (is_video && keyframe && track_has_samples && !joins)
                 || pcm_jump
-                || dts.saturating_since(start) >= self.fragment
+                || (dts.saturating_since(start) >= self.fragment && !joins)
                 || self.fragment_bytes + size > MAX_FRAGMENT_BYTES
                 || self.fragment_samples >= MAX_FRAGMENT_SAMPLES
             {
@@ -1295,6 +1339,8 @@ impl Muxer for Fmp4Muxer {
         if matches!(track.kind, Kind::Pcm { .. }) {
             track.pcm_bytes += size;
         }
+        // Still in the fragment of its copy (a flush above cleared it otherwise).
+        let repeat = same_picture && track.samples.last().is_some_and(|s| s.data == stored);
         track.committed = track.staging.len();
         track.last_dts = Some(dts);
         track.samples.push(Sample {
@@ -1306,8 +1352,11 @@ impl Muxer for Fmp4Muxer {
             keyframe,
             // At most MAX_SAMPLE_BYTES.
             size: size as u32,
+            repeat,
         });
-        self.fragment_bytes += size;
+        if !repeat {
+            self.fragment_bytes += size;
+        }
         self.fragment_samples += 1;
         let start = self.fragment_start.get_or_insert(dts);
         *start = (*start).min(dts);
