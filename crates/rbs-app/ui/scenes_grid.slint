@@ -211,130 +211,133 @@ component SceneTileView inherits Rectangle {
             }
             reject
         }
-    }
-    pic := Rectangle {
-        x: Tokens.space-1;
-        y: Tokens.space-1;
-        width: root.pic-w;
-        height: root.pic-h;
-        border-radius: Tokens.radius-sm;
-        clip: true;
-        background: Theme.preview-ground;
-        if data.has-picture: Image {
-            width: parent.width;
-            height: parent.height;
-            source: data.picture;
-            image-fit: contain;
-            accessible-role: none;
-        }
-        // Never shown yet: the layout sketch, each picture item's box with its icon.
-        if !data.has-picture: Rectangle {
-            for b in data.sketch: Rectangle {
-                x: parent.width * b.x;
-                y: parent.height * b.y;
-                width: parent.width * b.w;
-                height: parent.height * b.h;
-                border-width: Tokens.size-scene-tile-sketch-line;
-                border-color: Theme.preview-frame;
-                border-radius: Tokens.radius-sm;
-                if self.width > Tokens.size-icon-box && self.height > Tokens.size-icon-box: Icon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    name: Icons.named(b.icon);
-                    ink: Theme.text-disabled;
-                }
-            }
-        }
-        // The marks, top left: Program (studio mode, idle), or the live wording.
-        HorizontalLayout {
+        // The picture and the name line sit inside the area, so the pointer on a tile
+        // button still counts as on the tile (a sibling button took the hover away and
+        // the buttons flickered).
+        pic := Rectangle {
             x: Tokens.space-1;
             y: Tokens.space-1;
-            height: Tokens.type-caption-line;
-            spacing: Tokens.space-1;
-            alignment: start;
-            if root.studio && data.live && root.live-state == 0: TileMark { text: @tr("Program"); }
-            if data.live && root.live-state != 0: TileMark {
-                live-dot: true;
-                text: root.live-state == 1 ? @tr("Live")
-                    : root.live-state == 2 ? (Outputs.rec-button-audio ? @tr("REC audio") : @tr("REC"))
-                    : Outputs.rec-button-audio ? @tr("Live · REC audio") : @tr("Live · REC");
-            }
-        }
-        // The buttons on a plate, so they read over any picture.
-        if root.buttons && root.on-picture: Rectangle {
-            x: parent.width - self.width - Tokens.space-1;
-            y: Tokens.space-1;
-            width: plate-buttons.preferred-width;
-            height: plate-buttons.preferred-height;
+            width: root.pic-w;
+            height: root.pic-h;
             border-radius: Tokens.radius-sm;
-            background: Theme.surface-raised;
-            plate-buttons := TileButtons {
-                data: root.data;
-                hovered: touch.has-hover;
-                can-remove: root.can-remove;
-                more-asked(at, w, h) => { root.open-more(at, w, h); }
-                remove-asked => { focus.focus-pointer(); root.confirm = true; }
+            clip: true;
+            background: Theme.preview-ground;
+            if data.has-picture: Image {
+                width: parent.width;
+                height: parent.height;
+                source: data.picture;
+                image-fit: contain;
+                accessible-role: none;
             }
-        }
-    }
-    // The name line: number, name, own levels, and the buttons on a small tile.
-    HorizontalLayout {
-        x: 2 * Tokens.space-1;
-        y: pic.y + pic.height;
-        width: parent.width - 4 * Tokens.space-1;
-        height: Tokens.size-control-md;
-        spacing: Tokens.space-2;
-        Text {
-            text: data.number;
-            color: Theme.text-secondary;
-            font-size: Tokens.type-caption-size;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-        if root.editing: VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            TextField {
-                label: @tr("Name of the scene {}", data.name);
-                text: data.name;
-                init => { self.focus(); self.select-all-to-end(); }
-                accepted(t) => {
-                    root.editing = false;
-                    if t != data.name { Studio.rename-scene(data.id, t); }
+            // Never shown yet: the layout sketch, each picture item's box with its icon.
+            if !data.has-picture: Rectangle {
+                for b in data.sketch: Rectangle {
+                    x: parent.width * b.x;
+                    y: parent.height * b.y;
+                    width: parent.width * b.w;
+                    height: parent.height * b.h;
+                    border-width: Tokens.size-scene-tile-sketch-line;
+                    border-color: Theme.preview-frame;
+                    border-radius: Tokens.radius-sm;
+                    if self.width > Tokens.size-icon-box && self.height > Tokens.size-icon-box: Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: Icons.named(b.icon);
+                        ink: Theme.text-disabled;
+                    }
+                }
+            }
+            // The marks, top left: Program (studio mode, idle), or the live wording.
+            HorizontalLayout {
+                x: Tokens.space-1;
+                y: Tokens.space-1;
+                height: Tokens.type-caption-line;
+                spacing: Tokens.space-1;
+                alignment: start;
+                if root.studio && data.live && root.live-state == 0: TileMark { text: @tr("Program"); }
+                if data.live && root.live-state != 0: TileMark {
+                    live-dot: true;
+                    text: root.live-state == 1 ? @tr("Live")
+                        : root.live-state == 2 ? (Outputs.rec-button-audio ? @tr("REC audio") : @tr("REC"))
+                        : Outputs.rec-button-audio ? @tr("Live · REC audio") : @tr("Live · REC");
+                }
+            }
+            // The buttons on a plate, so they read over any picture.
+            if root.buttons && root.on-picture: Rectangle {
+                x: parent.width - self.width - Tokens.space-1;
+                y: Tokens.space-1;
+                width: plate-buttons.preferred-width;
+                height: plate-buttons.preferred-height;
+                border-radius: Tokens.radius-sm;
+                background: Theme.surface-raised;
+                plate-buttons := TileButtons {
+                    data: root.data;
+                    hovered: touch.has-hover;
+                    can-remove: root.can-remove;
+                    more-asked(at, w, h) => { root.open-more(at, w, h); }
+                    remove-asked => { focus.focus-pointer(); root.confirm = true; }
                 }
             }
         }
-        if !root.editing: Text {
-            horizontal-stretch: 1;
-            text: data.name;
-            color: root.ink;
-            font-size: Tokens.type-body-size;
-            font-weight: root.marked ? Tokens.type-title-weight : Tokens.type-body-weight;
-            overflow: elide;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-        if !root.editing && data.own-levels: VerticalLayout {
-            alignment: center;
-            Icon { name: IconName.sliders; ink: Theme.text-secondary; }
-        }
-        // Where it fits: a small tile keeps the name (the words stay in the accessible name).
-        if !root.editing && !data.has-picture && root.on-picture && !root.buttons: Text {
-            text: @tr("Not shown yet");
-            color: Theme.text-secondary;
-            font-size: Tokens.type-caption-size;
-            vertical-alignment: center;
-            overflow: elide;
-            accessible-role: none;
-        }
-        if root.buttons && !root.on-picture: VerticalLayout {
-            alignment: center;
-            TileButtons {
-                data: root.data;
-                hovered: touch.has-hover;
-                can-remove: root.can-remove;
-                more-asked(at, w, h) => { root.open-more(at, w, h); }
-                remove-asked => { focus.focus-pointer(); root.confirm = true; }
+        // The name line: number, name, own levels, and the buttons on a small tile.
+        HorizontalLayout {
+            x: 2 * Tokens.space-1;
+            y: pic.y + pic.height;
+            width: parent.width - 4 * Tokens.space-1;
+            height: Tokens.size-control-md;
+            spacing: Tokens.space-2;
+            Text {
+                text: data.number;
+                color: Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            if root.editing: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                TextField {
+                    label: @tr("Name of the scene {}", data.name);
+                    text: data.name;
+                    init => { self.focus(); self.select-all-to-end(); }
+                    accepted(t) => {
+                        root.editing = false;
+                        if t != data.name { Studio.rename-scene(data.id, t); }
+                    }
+                }
+            }
+            if !root.editing: Text {
+                horizontal-stretch: 1;
+                text: data.name;
+                color: root.ink;
+                font-size: Tokens.type-body-size;
+                font-weight: root.marked ? Tokens.type-title-weight : Tokens.type-body-weight;
+                overflow: elide;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            if !root.editing && data.own-levels: VerticalLayout {
+                alignment: center;
+                Icon { name: IconName.sliders; ink: Theme.text-secondary; }
+            }
+            // Where it fits: a small tile keeps the name (the words stay in the accessible name).
+            if !root.editing && !data.has-picture && root.on-picture && !root.buttons: Text {
+                text: @tr("Not shown yet");
+                color: Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.buttons && !root.on-picture: VerticalLayout {
+                alignment: center;
+                TileButtons {
+                    data: root.data;
+                    hovered: touch.has-hover;
+                    can-remove: root.can-remove;
+                    more-asked(at, w, h) => { root.open-more(at, w, h); }
+                    remove-asked => { focus.focus-pointer(); root.confirm = true; }
+                }
             }
         }
     }
