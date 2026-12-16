@@ -66,7 +66,8 @@ fn a_show_style_is_set_listed_refused_out_of_range_and_undone() {
 }
 
 #[test]
-fn the_first_show_for_also_sets_the_default_fade() {
+fn the_first_show_for_keeps_the_cut() {
+    // ADR-0261: Show for sets no show style; Appear and Disappear stay the user's.
     let Some((host, _updates, _api, mut c)) = start() else {
         return;
     };
@@ -83,14 +84,6 @@ fn the_first_show_for_also_sets_the_default_fade() {
         "item.set_show_for",
         json!({"item": item, "show_for_ms": 5000}),
     ));
-    let style = row(&mut c)["show_style"].clone();
-    assert_eq!(style["enter"]["kind"], "fade");
-    assert_eq!(style["enter"]["duration_ms"], 300);
-    assert_eq!(style["exit"]["kind"], "fade");
-    ok(&c.call("edit.undo", json!({})));
-    assert!(
-        row(&mut c).get("show_style").is_none(),
-        "undone with the duration"
-    );
+    assert!(row(&mut c).get("show_style").is_none(), "still a cut");
     drop(host);
 }

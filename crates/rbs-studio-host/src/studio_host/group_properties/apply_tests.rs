@@ -96,6 +96,11 @@ fn show_starts_every_hidden_member_at_one_instant_a_second_show_leaves_and_held_
     }
     host.set_item_show_for(items[0], Some(2_000)).unwrap();
     host.set_item_show_for(items[1], Some(3_000)).unwrap();
+    // A fade out, so a second Show has a Disappear to play (Show for sets none, ADR-0261).
+    for &item in &items {
+        host.set_item_show_style(item, Some(rbs_scene::ShowStyle::default_fade()))
+            .unwrap();
+    }
     host.apply(&|_| {});
     host.set_studio_mode(true).unwrap();
     host.apply(&|_| {});
@@ -112,8 +117,8 @@ fn show_starts_every_hidden_member_at_one_instant_a_second_show_leaves_and_held_
     assert_eq!(left(&host), [Some(2_000), Some(3_000)]);
     clock.advance(Duration::from_millis(500));
     assert_eq!(left(&host), [Some(1_500), Some(2_500)]);
-    // A second Show plays each member's Disappear (the default fade of a first Show
-    // for, ADR-0252 decisions 13 and 14): the shown time no longer counts.
+    // A second Show plays each member's Disappear (ADR-0252 decision 13): the shown
+    // time no longer counts.
     assert!(host.group_apply(&show).unwrap());
     assert_eq!(left(&host), [None, None]);
     assert!(items.iter().all(|&i| matches!(

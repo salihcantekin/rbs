@@ -10,13 +10,14 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 - Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
 - Scenes panel grid view with a remembered picture of each scene and a tile size slider.
-- Timed show motion: Appear and Disappear (cut, fade, slide, zoom) for an item's timed show and its eye button, in their own Properties section.
+- Show and hide: Appear and Disappear (cut, fade, slide, zoom) for an item's eye button and its timed show, in a Show and hide section of the Properties Transform tab. Both start as Cut, and setting a timed show no longer turns on a fade by itself.
 - Cursor as a separate track (Settings › Recording): the main recording is made without the cursor, and a cursor layer video with transparency is made when the recording stops, for an editor to place over it. A take with more than one file gets its own folder.
 - Send to a device (Settings › Audio): plays a bus on a playback device such as VB-Cable or BlackHole for calls, with chosen sources left out (mix-minus) and an optional mono mix.
 - The Windows taskbar button shows REC, LIVE or a pause sign while RBS records or streams, like the Dock badge on macOS.
 
 ### Changed
 
+- The Timed show and Source options headers in Properties stand out from their rows.
 - RBS runs on macOS 12.3 (Monterey) and later; it needed macOS 13 before. Reported and first tried on an Intel Mac with macOS 12.7 by @sametcelikbicak (#13). Features that need a newer macOS stay off there as before: source thumbnails need macOS 14, application sound needs macOS 14.4, and the video encoder uses an average bit rate with a 1 s cap instead of true constant bit rate on macOS 12.
 - More room on the toolbar: the area buttons follow the workspace picker, Settings is last, and only End or Stop shows while a recording or stream runs. The search pill stays centred and shrinks with the groups beside it.
 - The status bar folds notes that do not fit under a +N button, most important first; short notes such as "Saved" go away after a while when the bar is full.

@@ -147,7 +147,6 @@ impl SceneCollection {
         let mut new = old.clone();
         for item in &mut new {
             if item.group == Some(group) {
-                super::first_show_for_style(item, show_for_ms);
                 item.show_for_ms = show_for_ms;
             }
         }

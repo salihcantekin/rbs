@@ -77,31 +77,20 @@ fn a_style_is_one_undo_step_and_out_of_range_is_refused() {
 }
 
 #[test]
-fn the_first_show_for_sets_the_default_fade_in_the_same_undo_step() {
-    let (mut col, _, it) = fixture(1);
-    let undo = col.set_item_show_for(it[0], Some(5000)).unwrap();
-    assert_eq!(style_of(&col, it[0]), Some(ShowStyle::default_fade()));
-    col.undo(undo).unwrap();
-    assert_eq!(style_of(&col, it[0]), None, "undo takes both back");
-    // A style already chosen is kept, and changing or clearing the time keeps it.
-    col.set_item_show_style(it[0], Some(slide())).unwrap();
-    col.set_item_show_for(it[0], Some(5000)).unwrap();
-    col.set_item_show_for(it[0], Some(2000)).unwrap();
-    col.set_item_show_for(it[0], None).unwrap();
-    assert_eq!(style_of(&col, it[0]), Some(slide()));
-}
-
-#[test]
-fn a_cut_style_after_a_cleared_style_is_not_replaced_by_a_later_show_for_change() {
+fn show_for_never_sets_a_show_style() {
+    // ADR-0261: the item keeps the cut until the user picks a motion, and a chosen
+    // style survives every change of the duration.
     let (mut col, _, it) = fixture(1);
     col.set_item_show_for(it[0], Some(5000)).unwrap();
-    col.set_item_show_style(it[0], None).unwrap();
-    col.set_item_show_for(it[0], Some(3000)).unwrap();
     assert_eq!(
         style_of(&col, it[0]),
         None,
-        "only the first Show for sets it"
+        "the first Show for keeps the cut"
     );
+    col.set_item_show_style(it[0], Some(slide())).unwrap();
+    col.set_item_show_for(it[0], Some(2000)).unwrap();
+    col.set_item_show_for(it[0], None).unwrap();
+    assert_eq!(style_of(&col, it[0]), Some(slide()));
 }
 
 #[test]

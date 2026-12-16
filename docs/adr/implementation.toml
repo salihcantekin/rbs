@@ -498,7 +498,7 @@
 # Scenes panel grid view with scene thumbnails
 "0251" = "partial: grid view, layout sketch, tile size, double-click switch and program-scene remembered pictures built; the preview-scene grab in studio mode and floating-window cover tracking owed"
 # Timed show and the eye with enter and exit motion
-"0252" = "partial: format 37, item.set_show_style, cue phases, studio motions, eye hook, Properties Appear/Disappear rows; not yet the take_list delay rule, the Leaving label, hot-path numbers"
+"0252" = "partial: format 37, item.set_show_style, cue phases, studio motions, eye hook, Properties Appear/Disappear rows (moved to Show and hide by ADR-0261); not yet the take_list delay rule, the Leaving label, hot-path numbers"
 # Stream delay with a safe cut
 "0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) control API 1.152, the live safe scene target, Restore delay, the automation hold and the UI (Settings › Stream › Stream delay card, Live controls safe button, live indicator and status bar delay and countdowns, Output › Stream delay commands) the mixer's apply time for the scene cut's audio join, the hold scene as the still, the Go live refusal of a keyframe-less encoder, the vertical canvas check and joins that keep sound and picture together after a loop without sound are built"
 "0254" = "not started"
@@ -512,3 +512,4 @@
 "0259" = "done"
 # Removing a scene deletes the sources it leaves placed nowhere
 "0260" = "done"
+"0261" = "done"

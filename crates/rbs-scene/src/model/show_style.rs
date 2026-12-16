@@ -20,7 +20,8 @@ pub const SHOW_MOTION_KINDS: [&str; 4] = [
 ];
 /// Scale a Zoom starts from on enter and ends at on exit (ADR-0252 decision 2).
 pub const SHOW_ZOOM_FROM: f32 = 0.6;
-/// Duration of the motion set with a first Show for (ADR-0252 decision 14).
+/// Duration of the [`ShowStyle::default_fade`] preset. Nothing sets it by itself: a
+/// first Show for keeps the cut (ADR-0261, superseding ADR-0252 decision 14).
 pub const DEFAULT_SHOW_FADE_MS: u32 = 300;
 /// Longest show motion type id stored in a document, in bytes.
 pub const MAX_SHOW_MOTION_KIND_LEN: usize = 64;
@@ -90,8 +91,8 @@ pub struct ShowStyle {
 }
 
 impl ShowStyle {
-    /// Fade [`DEFAULT_SHOW_FADE_MS`] in and out: what a first Show for sets
-    /// (ADR-0252 decision 14).
+    /// Fade [`DEFAULT_SHOW_FADE_MS`] in and out, a preset. A first Show for no longer
+    /// sets it (ADR-0261).
     pub fn default_fade() -> Self {
         Self {
             enter: ShowMotion::new(SHOW_MOTION_FADE, DEFAULT_SHOW_FADE_MS),

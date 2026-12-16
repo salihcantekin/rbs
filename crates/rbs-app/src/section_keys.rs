@@ -3,9 +3,10 @@
 
 /// Sections that start closed (ADR-0078): the workspace lists them when the user
 /// opens them, under the id with this suffix, so an old file keeps them closed.
-pub(crate) const CLOSED_BY_DEFAULT: [&str; 9] = [
+pub(crate) const CLOSED_BY_DEFAULT: [&str; 10] = [
     "properties.options",
     "properties.timed-show",
+    "properties.show-hide",
     "sources.global",
     "mixer.hidden",
     "mixer.loudness",
@@ -47,7 +48,7 @@ const fn e(id: &'static str, tab: i32, title: &'static str, words: &'static str)
     }
 }
 
-pub(crate) const ENTRIES: [Entry; 15] = [
+pub(crate) const ENTRIES: [Entry; 16] = [
     e(
         "properties.position",
         0,
@@ -71,6 +72,12 @@ pub(crate) const ENTRIES: [Entry; 15] = [
         0,
         "Shape and border",
         "rectangle circle ellipse triangle arrow corner radius rounded border width fill colour color gradient angle motion speed",
+    ),
+    e(
+        "properties.show-hide",
+        0,
+        "Show and hide",
+        "appear disappear eye cut fade slide zoom easing direction effect transition in out",
     ),
     e(
         "properties.scroll",
@@ -245,13 +252,17 @@ mod tests {
 
     #[test]
     fn every_searchable_section_exists_in_the_ui() {
-        let ui = ["studio.slint", "browser_fields.slint"]
-            .iter()
-            .map(|f| {
-                std::fs::read_to_string(format!("{}/ui/{f}", env!("CARGO_MANIFEST_DIR")))
-                    .unwrap_or_default()
-            })
-            .collect::<String>();
+        let ui = [
+            "studio.slint",
+            "browser_fields.slint",
+            "source_options.slint",
+        ]
+        .iter()
+        .map(|f| {
+            std::fs::read_to_string(format!("{}/ui/{f}", env!("CARGO_MANIFEST_DIR")))
+                .unwrap_or_default()
+        })
+        .collect::<String>();
         for e in &ENTRIES {
             assert!(
                 ui.contains(&format!("id: \"{}\";", e.id)),

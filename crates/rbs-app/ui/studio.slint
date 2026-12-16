@@ -8,7 +8,7 @@ import { SettingsCard, SettingBlock, SettingsStatus, SettingsNotice, SettingsCal
 import { CommandMenu } from "context_menu.slint";
 import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
-import { SourceOptions, TimedShowOptions } from "source_options.slint";
+import { SourceOptions, TimedShowOptions, ShowHideFields } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
 import { ScenesGrid, TileSizePopover } from "scenes_grid.slint";
 import { FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
@@ -3692,6 +3692,7 @@ component TransformFields inherits HorizontalLayout {
         if data.picture: ArrangeFields { data: data; column-width: root.column-width; }
         if data.picture: CropFields { data: data; }
         if data.picture && !root.wide: StyleFields { data: data; }
+        if data.picture && Experience.advanced && !root.wide: ShowHideFields { data: data; }
         if data.picture && !root.wide: ScrollFields { data: data; }
     }
     if root.wide: VerticalLayout {
@@ -3700,6 +3701,7 @@ component TransformFields inherits HorizontalLayout {
         spacing: Tokens.size-section-gap;
         alignment: start;
         if data.picture: StyleFields { data: data; }
+        if data.picture && Experience.advanced: ShowHideFields { data: data; }
         if data.picture: ScrollFields { data: data; }
     }
 }
@@ -5323,6 +5325,7 @@ component SourceProperties inherits VerticalLayout {
     property <bool> filter-open: data.selected-filter >= 0 && data.filters.length > 0;
     property <string> folds: (data.media ? "properties.playback," : "")
         + (tab == 0 && data.picture ? "properties.position,properties.arrange,properties.crop,properties.shape,properties.scroll," : "")
+        + (tab == 0 && data.picture && Experience.advanced ? "properties.show-hide," : "")
         + (tab == 1 && root.filter-open ? "properties.filter-settings," : "")
         + (tab == 2 ? "properties.sound,properties.sync," : "")
         + (tab == 2 && !data.picture ? "properties.recording,properties.audio-filters," + (root.filter-open ? "properties.filter-settings," : "") : "")
