@@ -58,9 +58,46 @@ fn report(name: &str, (grant, mut late): (String, Vec<Duration>)) {
     );
 }
 
+/// Windows: opts this process out of timer-resolution throttling, which Windows 11 and
+/// Server 2025 apply to a process without a visible window (`timeBeginPeriod` is then
+/// ignored, ADR-0030 Consequences).
+#[cfg(windows)]
+fn unthrottle_timer() -> bool {
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+        ProcessPowerThrottling, SetProcessInformation,
+    };
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        StateMask: 0,
+    };
+    // SAFETY: `state` is a valid PROCESS_POWER_THROTTLING_STATE that outlives the call,
+    // and the size passed is its own size.
+    unsafe {
+        SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            std::ptr::from_ref(&state).cast(),
+            u32::try_from(std::mem::size_of_val(&state)).unwrap(),
+        )
+    }
+    .is_ok()
+}
+
 fn main() {
     report("idle_default", run(false));
     report("idle_policy", run(true));
+    #[cfg(windows)]
+    {
+        println!(
+            "wakeup: timer throttling opt-out ok: {}",
+            unthrottle_timer()
+        );
+        report("idle_default_unthrottled", run(false));
+        report("idle_policy_unthrottled", run(true));
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let cpus = std::thread::available_parallelism().map_or(4, |n| n.get());
     let spinners: Vec<_> = (0..cpus * 2)
