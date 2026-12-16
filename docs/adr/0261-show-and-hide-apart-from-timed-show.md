@@ -1,6 +1,6 @@
 # ADR-0261: Show and hide apart from Timed show
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Deciders: Salih (owner)
 - Supersedes: [ADR-0252](0252-timed-show-and-eye-motion.md) in part: decision 10's place of the Appear and Disappear rows (inside Properties › Timed show), and decision 14's default (a first Show for also sets Fade 300 ms). The rest of ADR-0252 is unchanged. On acceptance, ADR-0252's status line becomes "Accepted (decisions 10 and 14 superseded in part by ADR-0261)", and its Follow-ups line's "studio-panels spec (Timed show rows)" now means the Show and hide section.
@@ -56,3 +56,5 @@ Concerns:
 6. Missing consequences (saved fades, API behaviour, second Show cut, group path). -> resolved under Consequences.
 7. "Show" glossary clash. -> the name is the owner's own; noted under Consequences for the owner to confirm with the screenshots.
 8. Rule 16 approval. -> resolved: decision 5.
+
+Owner acceptance: Salih, 2026-12-16, on the dark screenshots: "Onaylıyorum, uygula" ("I approve, apply it").

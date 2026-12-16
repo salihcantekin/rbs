@@ -267,7 +267,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
 | [0249](0249-hide-the-cursor-while-the-cursor-track-is-on.md) | Hide the cursor while the cursor track is on | Accepted |
 | [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
-| [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted |
+| [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted; superseded in part by ADR-0261 |
 | [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
 | [0255](0255-keep-only-the-two-videos-after-the-cursor-layer.md) | Keep only the two videos after the cursor layer is made, in a folder of their own | Accepted |
@@ -276,4 +276,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0258](0258-build-the-ui-crates-in-order-on-macos-ci.md) | Build the UI crates in order on macOS CI | Accepted |
 | [0259](0259-write-every-frame-of-the-cursor-layer.md) | Write every frame of the cursor layer | Accepted |
 | [0260](0260-removing-a-scene-deletes-the-sources-it-leaves-placed-nowhere.md) | Removing a scene deletes the sources it leaves placed nowhere | Accepted |
-| [0261](0261-show-and-hide-apart-from-timed-show.md) | Show and hide apart from Timed show | Proposed |
+| [0261](0261-show-and-hide-apart-from-timed-show.md) | Show and hide apart from Timed show | Accepted |
