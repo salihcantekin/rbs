@@ -76,6 +76,7 @@ const CATEGORY_RULES: &[(&str, Category)] = &[
     ("edit.", Category::App),
     ("ui.settings.", Category::App),
     ("ui.app_menu.", Category::App),
+    ("ui.help.", Category::App),
     ("ui.window.", Category::App),
     ("automation.", Category::App),
     ("ui.automation.", Category::App),

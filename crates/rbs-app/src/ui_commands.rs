@@ -65,6 +65,16 @@ impl Drop for Delivery {
 }
 
 impl App {
+    /// Opens this version's release notes (`ui.help.whats_new`); the error bar says
+    /// so when no browser opener starts.
+    pub(super) fn open_whats_new(&mut self) {
+        let url =
+            crate::reveal::whats_new_url(env!("CARGO_PKG_REPOSITORY"), env!("CARGO_PKG_VERSION"));
+        if !crate::reveal::open_url(&url) {
+            self.show_error(crate::UiError::Other(format!("RBS could not open {url}")));
+        }
+    }
+
     pub(super) fn close_picker_ui(&mut self) {
         cancel_picker();
         self.studio.close_add_picker();
@@ -277,6 +287,7 @@ fn run_ui(
         | menu_bar::Run::SelectDensity(_)
         | menu_bar::Run::OpenSettings(..)
         | menu_bar::Run::OpenAppMenu
+        | menu_bar::Run::OpenWhatsNew
         | menu_bar::Run::Window(_)
         | menu_bar::Run::OpenObsImport
         | menu_bar::Run::OpenRule(..)

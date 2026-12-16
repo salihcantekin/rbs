@@ -53,5 +53,6 @@ mod toast_shots;
 mod toolbar_room_shots;
 mod toolbar_search_shots;
 mod tracks_shots;
+mod whats_new_shots;
 mod window_fit_shots;
 mod zoom_row_shots;

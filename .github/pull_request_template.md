@@ -20,6 +20,7 @@ cargo xtask affected clippy
 ## Checklist
 
 - [ ] Follows the [architecture principles](../docs/architecture/principles.md); spec updated if a contract changed
+- [ ] User-visible change? One line under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md)
 - [ ] Tests added or updated (conformance suite for adapters); fast and deterministic ([ADR-0032](../docs/adr/0032-fast-deterministic-tests.md))
 - [ ] Inactive features add no cost (P13): no threads, polling, resources or hot-loop checks when unused
 - [ ] Commits signed off (`git commit -s`, [DCO](https://developercertificate.org/))

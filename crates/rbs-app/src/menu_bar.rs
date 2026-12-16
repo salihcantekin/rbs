@@ -1078,6 +1078,8 @@ pub enum Run {
     OpenSettings(Option<i32>, Option<SettingsTarget>),
     /// Open the RBS menu with its search field (`ui.app_menu.open`).
     OpenAppMenu,
+    /// Open this version's release notes in the browser (`ui.help.whats_new`).
+    OpenWhatsNew,
     /// A main window command (`ui.window.*`, ADR-0180 decision 5).
     Window(WindowCommand),
     /// Open the Import from OBS window (`ui.collection.import_obs`, ADR-0131).

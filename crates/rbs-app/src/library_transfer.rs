@@ -124,6 +124,17 @@ pub(crate) fn when_left(write: Option<crate::studio_ui::EntryWrite>) {
 }
 
 impl App {
+    /// Switches to the Output profile (`profile`) or Scene collection `id` from a menu;
+    /// a refusal shows in the error bar.
+    pub(crate) fn switch_library(&mut self, profile: bool, id: &str) {
+        let done = if profile {
+            self.studio.switch_profile(id)
+        } else {
+            self.studio.switch_collection(id)
+        };
+        when_answered(self, done, App::library_done);
+    }
+
     /// Shows why an Output profile or Scene collection menu action did not work.
     /// The name prompt's change ran: it closes, or a refusal stays in it as its error
     /// line.
