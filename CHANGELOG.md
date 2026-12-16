@@ -22,12 +22,15 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - The status bar folds notes that do not fit under a +N button, most important first; short notes such as "Saved" go away after a while when the bar is full.
 - Blur with a large radius is much faster; background removal is faster on the GPU and has a cleaner edge.
 - Scaling the output to a size that is not a whole fraction of the canvas keeps thin lines and text sharper.
+- Removing a scene also removes the sources that no other scene uses; Undo brings them back. A stinger video, a guest in a call and what a held program in studio mode still shows are kept.
 
 ### Fixed
 
 - Display capture shows a live picture on macOS 12 instead of staying black. RBS's own windows are left out of a display capture there. Cause found and fix measured on macOS 12.7.6 by @sametcelikbicak (#14).
 - Changing a camera to a mode of another shape crops the picture to the item's box instead of stretching it.
 - Scene pictures in the Scenes grid show the scene's final layout, not a moment of the glide into it.
+- Add source › Existing source lists only sources a scene still uses, so it no longer offers windows that closed long ago.
+- Properties › Source no longer shows a large empty gap under the window list's Search field.
 - A Disappear slide leaves towards the direction it is set to.
 - Properties sliders (zoom, angle) no longer jump back after a fast drag.
 
