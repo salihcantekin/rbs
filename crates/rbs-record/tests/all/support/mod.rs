@@ -55,9 +55,12 @@ pub const FPS: FrameRate = FrameRate::FPS_30;
 /// timeout, 500 steps, alone passed 20 s once). A healthy slow run stays well inside
 /// nextest's 60 s limit for one test.
 pub const LIMIT: Duration = Duration::from_secs(40);
-/// Clock step per loop round: half an audio block, so the audio worker never falls
-/// behind its catch-up window.
-pub const STEP: Duration = Duration::from_millis(5);
+/// The longest clock step per loop round. [`run_until`] steps to the next render or
+/// video encoder tick (two per frame: the tick and the encoder's quarter-frame offset,
+/// 8 and 25 ms apart at 30 fps), so this only caps a step when no video worker runs.
+/// Either way a step holds at most three 10 ms audio blocks, inside the audio worker's
+/// catch-up window of four, so no block is skipped.
+pub const STEP: Duration = Duration::from_millis(30);
 
 /// The test process's one GPU context (`rbs-test-support`); `None` skips the test.
 pub fn gpu() -> Option<Arc<GpuContext>> {
@@ -609,8 +612,10 @@ fn cadences() -> Vec<(PartitionId, Cadence, Duration)> {
     .collect()
 }
 
-/// Moves the clock in `STEP`s, waking every worker, until `done` or the hang guard.
-/// Before `done` is first checked and after each step it waits until every cadence
+/// Moves the clock to the next video tick (at most [`STEP`]), waking every worker, until
+/// `done` or the hang guard. One step per video tick keeps each render tick's readback
+/// done before the encoder tick that reads it, as in real time; audio blocks between
+/// video ticks run in order inside the audio worker's catch-up window. Before `done` is first checked and after each step it waits until every cadence
 /// worker that runs has reached the tick due now: its next index is past it (the tick
 /// ran, was skipped late, or a drained worker's final tick already took it), so no
 /// worker falls behind the test clock (one that did would skip ticks, which is right in
@@ -666,6 +671,22 @@ fn drive<T: Driven>(
     .chain(VIDEO_ENCODER_POOL)
     .chain(AUDIO_ENCODER_POOL)
     .collect::<Vec<_>>();
+    let video: Vec<(Cadence, Duration)> = cadences()
+        .into_iter()
+        .filter(|(p, _, _)| *p != AUDIO)
+        .map(|(_, cadence, offset)| (cadence, offset))
+        .collect();
+    let next_step = |now: Timestamp| {
+        video
+            .iter()
+            .map(|(cadence, offset)| {
+                let next = due(cadence, *offset, now);
+                let at = cadence.time_of(next).as_nanos() + offset.as_nanos() as u64;
+                Duration::from_nanos(at.saturating_sub(now.as_nanos()))
+            })
+            .filter(|step| !step.is_zero())
+            .fold(STEP, Duration::min)
+    };
     let gpu = gpu().expect("run_until needs the GPU the studio runs on");
     let wall = Instant::now();
     let catch_up = |driven: &T| {
@@ -687,7 +708,7 @@ fn drive<T: Driven>(
         if done(driven) {
             return true;
         }
-        clock.advance(STEP);
+        clock.advance(next_step(clock.now()));
         for &p in &all {
             driven.engine().wake(p);
         }
