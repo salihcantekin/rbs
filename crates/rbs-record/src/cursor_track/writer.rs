@@ -100,6 +100,13 @@ pub(crate) struct TrackStats {
     pub lines: u64,
     pub gaps: u64,
     pub shapes: u64,
+    /// Position lines the layer draws (`v` true) and does not (`v` false: outside
+    /// the picture, covered, stale mapping); with `hidden`, what tells an empty layer
+    /// apart after its cursor file is gone (ADR-0255).
+    pub shown: u64,
+    pub not_shown: u64,
+    /// Times the OS reported the cursor hidden.
+    pub hidden: u64,
 }
 
 /// One recording's cursor track.
@@ -229,6 +236,11 @@ impl<W: Write, S: ShapeStore> Track<W, S> {
                     self.last = Some(at);
                     self.active = true;
                     let t = self.t(g);
+                    if at.v {
+                        self.stats.shown += 1;
+                    } else {
+                        self.stats.not_shown += 1;
+                    }
                     self.write(&Line::Move { t, at })?;
                 }
             }
@@ -252,6 +264,7 @@ impl<W: Write, S: ShapeStore> Track<W, S> {
             && self.hidden != Some(hidden)
         {
             self.hidden = Some(hidden);
+            self.stats.hidden += u64::from(hidden);
             self.write(&Line::Hidden { t, hidden })?;
         }
         let Some(key) = look.key() else {

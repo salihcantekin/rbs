@@ -532,7 +532,6 @@ export component RecordingSettings inherits Rectangle {
                 }
             }
         }
-        if !Outputs.out-audio-only: CursorTrackCard { }
         // Markers and project (ADR-0089 decisions 3, 4 and 10): the editor project
         // first; the marker rows only while one is chosen. A sound-only recording has
         // no editor project.
@@ -718,6 +717,8 @@ export component RecordingSettings inherits Rectangle {
         }
         // The replay buffer belongs to the main canvas (ADR-0093 decision 6).
         if Outputs.settings-canvas == 0: ReplaySettings { }
+        // Rarely used, so last on the page (owner, 2026-12-16).
+        if !Outputs.out-audio-only: CursorTrackCard { }
     }
     preferred-height: form.preferred-height;
     min-height: form.min-height;

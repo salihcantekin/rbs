@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-16
 - Deciders: Salih (owner)
-- Supersedes: [ADR-0247](0247-record-the-cursor-as-a-separate-track.md) in part: in decision 9's format bullet, "A new sample is written only when the layer's picture changes ... each sample lasts until the next one ... A sample is capped at 1 s and then repeated ... so a still cursor stores one frame per second, not 60". The rest of ADR-0247 is unchanged
+- Supersedes: [ADR-0247](0247-record-the-cursor-as-a-separate-track.md) in part: the click effect's default in decision 9's style (now off, decision 5), and in decision 9's format bullet, "A new sample is written only when the layer's picture changes ... each sample lasts until the next one ... A sample is capped at 1 s and then repeated ... so a still cursor stores one frame per second, not 60". The rest of ADR-0247 is unchanged
 
 ## Context
 
@@ -23,6 +23,7 @@ Editors expect a constant frame rate in an intermediate file. A layer whose ever
 2. **Indexed PNG.** A picture with at most 256 colours (a cursor and its click rings nearly always) is written as PNG colour type 3: a palette with `tRNS` alpha, one byte a pixel, every fully transparent pixel index 0. A transparent 1080p frame is about 2 KB instead of about 8 KB. A picture with more colours is written as 8-bit RGBA as before. The decoded pixels are exactly the RGBA picture's (no quantising), except that a fully transparent pixel decodes as 0, 0, 0, 0 whatever colour it held, which shows the same with straight alpha. The `png ` sample entry keeps depth 32: it describes the decoded picture, and readers take the colour type from each PNG. It is still PNG in MOV, the owner's format decision.
 3. **The layer's length is the master's frame count**: the master's duration in whole frames rounded to the nearest, not up.
 4. `Rendered` reports `samples` (every frame) and `pictures` (encoded).
+5. **No click rings by default** (owner, 2026-12-16). The layer's style keeps its click effect, but it is off by default: the Click rings filter already draws clicks when a user wants them, and a ring the user did not ask for looked like a mistake in the owner's takes.
 
 ## Consequences
 

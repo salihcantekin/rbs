@@ -137,19 +137,20 @@ fn hidden_invisible_and_still_cursors_draw_nothing() {
 }
 
 #[test]
-fn a_press_grows_a_ring_for_its_length() {
+fn a_press_grows_a_ring_for_its_length_only_when_asked() {
     let lines = "{\"t\":0,\"x\":10.0,\"y\":10.0,\"v\":true}\n{\"t\":100000000,\"down\":\"left\",\"x\":10.0,\"y\":10.0,\"v\":true}\n";
-    let l = layer(lines, Style::default(), FileClock::default());
+    let rings = Style {
+        click_rings: true,
+        ..Style::default()
+    };
+    let l = layer(lines, rings, FileClock::default());
     assert!(l.state(4).rings.is_empty());
     assert_eq!(l.state(5).rings, vec![(40, 40, 0)]);
     assert_eq!(l.state(10).rings, vec![(40, 40, 250)]);
     assert!(l.state(25).rings.is_empty(), "400 ms later it is gone");
-    let off = Style {
-        click_rings: false,
-        ..Style::default()
-    };
+    // The default draws no rings: the Click rings filter is the way to show clicks.
     assert!(
-        layer(lines, off, FileClock::default())
+        layer(lines, Style::default(), FileClock::default())
             .state(5)
             .rings
             .is_empty()

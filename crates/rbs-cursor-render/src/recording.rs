@@ -86,12 +86,7 @@ impl LayerJob {
             shapes: folder.join(format!("{stem}.cursors")),
             out: folder.join(format!("{stem}.cursor.mov")),
             picture,
-            size: LayerSize::for_duration(
-                picture.width,
-                picture.height,
-                picture.frame_rate,
-                timing.duration_ns,
-            ),
+            size: master_size(folder, &master.file_name, picture, timing.duration_ns),
             clock: FileClock::new(timing.start_offset_ns, &manifest.pauses),
             start_offset_ns: timing.start_offset_ns,
         })
@@ -175,6 +170,25 @@ pub fn owed(manifest: &RecordingManifest) -> bool {
         .files
         .iter()
         .any(|f| f.role == CURSOR_LAYER && f.of.as_deref() == Some(master.file_name.as_str()))
+}
+
+/// The layer's size: the master's picture, and its video frame count read from the
+/// master file when it is an MP4 or MOV (the manifest's duration also spans sound
+/// that ends after the last picture); otherwise the duration in whole frames.
+fn master_size(folder: &Path, name: &str, picture: Picture, duration_ns: u64) -> LayerSize {
+    let mut size = LayerSize::for_duration(
+        picture.width,
+        picture.height,
+        picture.frame_rate,
+        duration_ns,
+    );
+    if plain_name(name)
+        && let Some(frames) = crate::master::video_frames(&folder.join(name))
+        && frames > 0
+    {
+        size.frames = frames;
+    }
+    size
 }
 
 /// A file name with no folder part, so a manifest or cursor file cannot point

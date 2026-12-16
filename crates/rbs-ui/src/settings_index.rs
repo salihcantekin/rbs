@@ -619,26 +619,6 @@ pub const SETTINGS: &[Setting] = &[
         Simple,
     ),
     c(
-        "settings.recording.cursor",
-        "Cursor as a separate track",
-        "mouse pointer cursor track layer camtasia hide",
-        RECORDING_CURSOR,
-    ),
-    row(
-        "recording.cursor",
-        "Record the cursor separately",
-        "mouse pointer cursor track hide show the cursor camtasia",
-        RECORDING_CURSOR,
-        Simple,
-    ),
-    row(
-        "recording.cursor-layer",
-        "Make the cursor layer when the recording stops",
-        "mouse pointer cursor layer transparent alpha mov editor track",
-        RECORDING_CURSOR,
-        Simple,
-    ),
-    c(
         "settings.recording.markers",
         "Markers and project",
         "marker chapter editor project resolve premiere final cut fcpxml xml timeline",
@@ -752,6 +732,26 @@ pub const SETTINGS: &[Setting] = &[
         "Folder",
         "replay buffer path directory location save",
         RECORDING_REPLAY,
+        Simple,
+    ),
+    c(
+        "settings.recording.cursor",
+        "Cursor as a separate track",
+        "mouse pointer cursor track layer camtasia hide",
+        RECORDING_CURSOR,
+    ),
+    row(
+        "recording.cursor",
+        "Record the cursor separately",
+        "mouse pointer cursor track hide show the cursor camtasia",
+        RECORDING_CURSOR,
+        Simple,
+    ),
+    row(
+        "recording.cursor-layer",
+        "Make the cursor layer when the recording stops",
+        "mouse pointer cursor layer transparent alpha mov editor track",
+        RECORDING_CURSOR,
         Simple,
     ),
     // Stream
