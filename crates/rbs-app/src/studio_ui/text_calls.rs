@@ -33,6 +33,10 @@ impl StudioUi {
         result: Result<Response, ApiError>,
         out: &mut super::Applied,
     ) {
+        // A Properties slider's step: the next one goes (its refusal was shown).
+        if self.paced_answer(ticket) {
+            return;
+        }
         // The Guests panel's (ADR-0208 rule 3b) and the Rule window's own questions.
         if crate::guest_page::panel_answered(self, ticket, &result)
             || crate::automation_rule::answered(ticket, &result)

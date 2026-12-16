@@ -115,10 +115,12 @@ mod settings_mirror;
 mod slides;
 pub(crate) mod source_look;
 use source_look::{hidden_note, pictured, source_icon, unavailable_text};
+mod drag_pace;
 pub(crate) mod multi_select;
 mod properties_target;
 mod sound_nest;
 mod source_calls;
+use drag_pace::ui_gesture;
 mod source_rows;
 mod target_calls;
 mod text_calls;
@@ -195,7 +197,6 @@ const VERTICAL_SEQ: u64 = 1 << 62;
 /// rotation slider) and the window's (ADR-0164), so no other drag number meets them.
 const UI_GESTURE: u64 = rbs_app::studio_host::WINDOW_GESTURE | 1 << 61;
 
-/// The undo gesture of a UI drag number: 0 (or less) is none and never joins a step.
 /// A film's play range for Properties: start and end in ms, the end -1 for the end of the file.
 fn media_range(media: Option<&crate::studio_host::MediaSettings>) -> (i32, i32) {
     let ms = |v: i64| i32::try_from(v).unwrap_or(i32::MAX);
@@ -203,14 +204,6 @@ fn media_range(media: Option<&crate::studio_host::MediaSettings>) -> (i32, i32) 
         media.map_or(0, |m| ms(m.start_ms)),
         media.and_then(|m| m.end_ms).map_or(-1, ms),
     )
-}
-
-fn ui_gesture(gesture: i32) -> u64 {
-    if gesture > 0 {
-        UI_GESTURE | gesture as u64
-    } else {
-        0
-    }
 }
 
 /// Each picture panel's state, with the codes of [`preview_state`].

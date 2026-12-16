@@ -171,9 +171,10 @@ impl StudioUi {
                 canvas,
                 gesture,
             }),
-            TransformOp::SetAngle(degrees) => {
-                return self.send_rotation(item, degrees, canvas, gesture);
-            }
+            TransformOp::SetAngle(degrees) => match rotation_call(item, degrees, canvas, gesture) {
+                Some(call) => call,
+                None => return,
+            },
             TransformOp::Fit(mode) => C::ItemFit(rq::FitItem {
                 item,
                 mode: match mode {
@@ -203,25 +204,24 @@ impl StudioUi {
     }
 
     /// Sets the picture's rotation in degrees clockwise (Properties' rotation field
-    /// and its drag, ADR-0166). Moves that share `gesture` are one undo step.
+    /// and its drag, ADR-0166). Moves that share `gesture` are one undo step, and one
+    /// of them at a time is with the studio (`drag_pace`).
     pub fn set_source_rotation(&mut self, id: i32, degrees: f32, gesture: i32) {
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
-            let canvas = self.props_target(id);
-            self.send_rotation(item, degrees, canvas, super::ui_gesture(gesture));
-        }
-    }
-
-    /// `item.set_rotation`, wrapped into `0..360` first as the field's value always
-    /// was; a value that is not finite changes nothing.
-    fn send_rotation(&self, item: u32, degrees: f32, canvas: OutputCanvas, gesture: u64) {
-        if degrees.is_finite() {
-            self.call(C::ItemSetRotation(rq::SetItemRotation {
-                item,
-                degrees: f64::from(degrees.rem_euclid(360.0)),
-                canvas,
-                gesture,
-            }));
+        let Some(item) = self.row_item(id) else {
+            return;
+        };
+        let gesture = super::ui_gesture(gesture);
+        if let Some(call) = rotation_call(item, degrees, self.props_target(id), gesture) {
+            let what = "item.set_rotation";
+            self.call_paced(
+                super::drag_pace::StepKey {
+                    item,
+                    what,
+                    gesture,
+                },
+                call,
+            );
         }
     }
 
@@ -315,4 +315,17 @@ impl StudioUi {
             }));
         }
     }
+}
+
+/// `item.set_rotation`, wrapped into `0..360` first as the field's value always was; a
+/// value that is not finite changes nothing (`None`).
+fn rotation_call(item: u32, degrees: f32, canvas: OutputCanvas, gesture: u64) -> Option<C> {
+    degrees.is_finite().then(|| {
+        C::ItemSetRotation(rq::SetItemRotation {
+            item,
+            degrees: f64::from(degrees.rem_euclid(360.0)),
+            canvas,
+            gesture,
+        })
+    })
 }
