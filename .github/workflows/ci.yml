@@ -42,7 +42,7 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -65,7 +65,7 @@ jobs:
     name: dependency bans and licenses
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # The binary, not the Docker action: pulling its image failed on Docker Hub's
       # login limit (401 then 429 on a shared runner IP, 2026-12-16).
       - uses: taiki-e/install-action@v2
@@ -96,7 +96,7 @@ jobs:
     # cache on macOS (tests, clippy and both doc builds on one runner) took over 60.
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       # Documentation-only pull requests skip every step below (RBS_CODE=false).
@@ -135,7 +135,7 @@ jobs:
         run: echo "key=apt-${{ runner.os }}-$ImageOS-$ImageVersion-${{ hashFiles('.github/scripts/apt-install.sh') }}" >> "$GITHUB_OUTPUT"
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true'
         id: apt-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}
@@ -145,7 +145,7 @@ jobs:
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true'
         run: bash .github/scripts/apt-install.sh ~/apt-archives
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true' && github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
@@ -229,7 +229,7 @@ jobs:
         run: cat "$RUNNER_TEMP/memory.log" || true
       - name: build timings
         if: always() && env.RBS_CODE == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cargo-timings-${{ runner.os }}
           path: target/cargo-timings/cargo-timing.html
@@ -264,7 +264,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: what changed
@@ -289,7 +289,7 @@ jobs:
         id: apt-key
         run: echo "key=apt-${{ runner.os }}-$ImageOS-$ImageVersion-${{ hashFiles('.github/scripts/apt-install.sh') }}" >> "$GITHUB_OUTPUT"
       - if: runner.os == 'Linux' && env.RBS_CODE == 'true'
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}
