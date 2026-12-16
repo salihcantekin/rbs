@@ -151,6 +151,8 @@ pub use picture_rest::PICTURE_REST_AFTER;
 mod arrange;
 mod buses;
 pub use buses::TrackView;
+#[cfg(test)]
+mod api_undo_tests;
 mod command;
 mod command_path;
 mod control_loop;
