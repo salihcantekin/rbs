@@ -247,6 +247,7 @@ pub const DURATIONS: &[&str] = &[
     "delay.repeat-start",
     "delay.repeat",
     "delay.live-edit",
+    "delay.drag-settle",
     "delay.tooltip",
     "delay.submenu",
     "delay.toast",

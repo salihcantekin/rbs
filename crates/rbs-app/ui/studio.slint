@@ -3211,10 +3211,25 @@ component ArrangeFields inherits Section {
         }
     }
     // Under the buttons: drag sets the angle. The number is the value, not a field.
-    // One drag is one undo step.
+    // One drag is one undo step. Let go, the dragged angle stays shown until the studio
+    // shows it too (`settling`, at most `delay.drag-settle`), so a step still on its way
+    // never pulls the slider back.
     property <int> spin: 0;
     property <float> shown: -1;
     property <float> from: 0;
+    property <bool> settling;
+    // Half a degree either way, across 0 and 360.
+    property <bool> reached: root.shown < 0 || abs(Math.mod(data.rotation - root.shown + 540, 360) - 180) < 0.5;
+    changed reached => { if root.settling && root.reached { root.settled(); } }
+    function settled() { root.settling = false; root.shown = -1; }
+    // Another source in Properties shows its own angle at once.
+    property <int> angle-of: data.id;
+    changed angle-of => { root.settled(); }
+    Timer {
+        interval: Tokens.delay-drag-settle;
+        running: root.settling;
+        triggered => { root.settled(); }
+    }
     Field {
       label: @tr("Angle");
       HorizontalLayout {
@@ -3229,17 +3244,21 @@ component ArrangeFields inherits Section {
             enabled: !data.locked;
             moved(v) => {
                 if root.spin == 0 {
-                    root.from = data.rotation;
+                    root.from = root.shown >= 0 ? root.shown : data.rotation;
                     Studio.gesture-serial += 1;
                     root.spin = Studio.gesture-serial;
                 }
+                root.settling = false;
                 root.shown = v * 360;
                 Sources.set-source-rotation(data.id, root.shown, root.spin);
             }
-            released => { root.shown = -1; root.spin = 0; }
+            released => {
+                root.spin = 0;
+                if root.reached { root.settled(); } else { root.settling = true; }
+            }
             cancelled => {
                 if root.spin != 0 { Sources.set-source-rotation(data.id, root.from, root.spin); }
-                root.shown = -1;
+                root.settled();
                 root.spin = 0;
             }
             reset => {
@@ -3277,9 +3296,22 @@ component CropFields inherits Section {
         : @tr("Available once the source shows a picture.");
     // Zoom (ADR-0242): the crop as a factor around its centre, 1x to 8x. The slider is
     // logarithmic; a drag is one undo step (its gesture), and the insets below show the result.
+    // Let go, the dragged zoom stays shown until the studio shows it too (within 1 %,
+    // the crop is whole pixels), at most `delay.drag-settle`, as the Angle slider does.
     property <float> zoom-drag: -1;
     property <int> zoom-gesture;
+    property <bool> zoom-settling;
     property <float> zoom: root.zoom-drag >= 1 ? root.zoom-drag : max(1, min(8, data.zoom));
+    property <bool> zoom-reached: root.zoom-drag < 1 || abs(data.zoom - root.zoom-drag) <= root.zoom-drag / 100;
+    changed zoom-reached => { if root.zoom-settling && root.zoom-reached { root.zoom-settled(); } }
+    function zoom-settled() { root.zoom-settling = false; root.zoom-drag = -1; }
+    property <int> zoom-of: data.id;
+    changed zoom-of => { root.zoom-settled(); }
+    Timer {
+        interval: Tokens.delay-drag-settle;
+        running: root.zoom-settling;
+        triggered => { root.zoom-settled(); }
+    }
     Field {
         label: @tr("Zoom");
         HorizontalLayout {
@@ -3291,12 +3323,16 @@ component CropFields inherits Section {
                 value: ln(root.zoom) / ln(8);
                 value-text: @tr("{}x", round(root.zoom * 10) / 10);
                 moved(v) => {
-                    if root.zoom-drag < 1 { Studio.gesture-serial += 1; root.zoom-gesture = Studio.gesture-serial; }
+                    if root.zoom-gesture == 0 { Studio.gesture-serial += 1; root.zoom-gesture = Studio.gesture-serial; }
+                    root.zoom-settling = false;
                     root.zoom-drag = exp(v * ln(8));
                     Sources.set-source-zoom(data.id, root.zoom-drag, data.zoom-cx, data.zoom-cy, root.zoom-gesture);
                 }
-                released => { root.zoom-drag = -1; root.zoom-gesture = 0; }
-                cancelled => { root.zoom-drag = -1; root.zoom-gesture = 0; }
+                released => {
+                    root.zoom-gesture = 0;
+                    if root.zoom-reached { root.zoom-settled(); } else { root.zoom-settling = true; }
+                }
+                cancelled => { root.zoom-settled(); root.zoom-gesture = 0; }
                 reset => { Sources.set-source-zoom(data.id, 1, data.zoom-cx, data.zoom-cy, 0); }
             }
             IconButton {
