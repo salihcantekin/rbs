@@ -1,7 +1,7 @@
 //! Background removal in this build (ADR-0179): which person mask backends exist and
 //! the filter type they serve. A composition root: the only place that names a backend.
 
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Once, OnceLock};
 
 use rbs_filters_segment::BACKGROUND_REMOVAL;
 use rbs_segment::PersonMaskBackend;
@@ -20,6 +20,19 @@ pub fn install_in(config: &std::path::Path) {
     ONCE.call_once(|| install_once(config));
 }
 
+/// The ONNX backend's adapter choice, kept for [`use_gpu`].
+static ORT_GPU: OnceLock<rbs_segment_ort::GpuChoice> = OnceLock::new();
+
+/// Tells the backends which GPU the studio composes on, so background removal runs
+/// there and not on whichever adapter is listed first (Windows: the DXGI index of the
+/// studio's adapter, `rbs_gpu::GpuContext::dxgi_adapter_index`). Call each time the
+/// studio's GPU context is made; sessions opened afterwards use it.
+pub fn use_gpu(dxgi_index: Option<u32>) {
+    if let Some(choice) = ORT_GPU.get() {
+        choice.set(dxgi_index);
+    }
+}
+
 fn install_once(config: &std::path::Path) {
     // In order of preference: the OS backend first. Windows and the bundled network
     // follow with their measurements (ADR-0179 decision 13).
@@ -28,12 +41,14 @@ fn install_once(config: &std::path::Path) {
     // The bundled networks through ONNX Runtime, where the user has put the runtime and
     // the models (ADR-0179 decision 8): DirectML on Windows. Listed on every platform;
     // it reports itself unavailable without those files.
-    backends.push(Arc::new(rbs_segment_ort::OrtBackend::new(
+    let ort = rbs_segment_ort::OrtBackend::new(
         crate::segment_models::runtime_file(config),
         Arc::new(crate::segment_models::ModelFolder::new(
             crate::segment_models::models_dir(config),
         )),
-    )));
+    );
+    let _ = ORT_GPU.set(ort.gpu_choice());
+    backends.push(Arc::new(ort));
     rbs_filters_segment::install_backends(backends);
     let mut filters = rbs_filters::FilterRegistry::with_builtins();
     if let Err(e) = filters.register(Arc::new(BACKGROUND_REMOVAL)) {

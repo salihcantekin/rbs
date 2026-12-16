@@ -538,6 +538,10 @@ fn spawn(config: HostConfig) -> std::io::Result<StudioHost> {
                 }
                 other => other,
             };
+            if let Ok(ctx) = &ctx {
+                // Background removal runs on the GPU that composes (Windows, DirectML).
+                rbs_app::segment::use_gpu(ctx.dxgi_adapter_index());
+            }
             ctx.map(Arc::new).map_err(|e| format!("no usable GPU: {e}"))
         },
         move || {

@@ -34,6 +34,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - Properties › Source no longer shows a large empty gap under the window list's Search field.
 - A Disappear slide leaves towards the direction it is set to.
 - Properties sliders (zoom, angle) no longer jump back after a fast drag.
+- On Windows with two GPUs (for example an integrated and a discrete one), background removal runs on the GPU RBS draws with instead of whichever one Windows lists first.
 
 ## [0.1.0-beta.2] - 2026-12
 

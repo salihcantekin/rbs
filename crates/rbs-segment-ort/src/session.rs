@@ -15,6 +15,8 @@ use ort::session::Session;
 use ort::value::{PrimitiveTensorElementType, Tensor};
 use rbs_core::media::{FramePayload, PixelFormat, Size, VideoFrame};
 use rbs_core::time::Timestamp;
+
+use crate::gpu::DmlDevice;
 use rbs_segment::{Matte, MattePlane, PersonMaskSession, SegmentError, StrayFilter, SubmitOutcome};
 
 use crate::ModelSource;
@@ -93,12 +95,21 @@ fn set_ready(shared: &Shared, failed: Option<SegmentError>) {
 /// Buffers in circulation: one being filled, one pending, one in the worker.
 const BUFFERS: usize = 3;
 
+/// The ONNX Runtime library and the GPU a session runs on.
+#[derive(Debug, Clone)]
+pub(crate) struct Runtime {
+    /// The library file.
+    pub(crate) path: PathBuf,
+    /// The DirectML adapter (Windows).
+    pub(crate) device: DmlDevice,
+}
+
 pub(crate) struct OrtSession {
     spec: Spec,
     /// The first model to try, already loaded and checked by `open`.
     first: Option<(Choice, Arc<[u8]>)>,
     fallbacks: Option<Fallbacks>,
-    runtime: PathBuf,
+    runtime: Runtime,
     input_size: Size,
     shared: Arc<Shared>,
     worker: Option<JoinHandle<()>>,
@@ -109,7 +120,7 @@ impl OrtSession {
         spec: Spec,
         first: (Choice, Arc<[u8]>),
         fallbacks: Fallbacks,
-        runtime: PathBuf,
+        runtime: Runtime,
         input_size: Size,
     ) -> Self {
         Self {
@@ -273,13 +284,26 @@ fn init_runtime(path: &Path) -> Result<&'static Environment, SegmentError> {
     .map_err(|e| *e)
 }
 
-fn make_session(env: &Environment, model: &[u8]) -> Result<Session, SegmentError> {
+fn make_session(
+    env: &Environment,
+    model: &[u8],
+    device: DmlDevice,
+) -> Result<Session, SegmentError> {
     let builder = Session::builder(env).map_err(|_| SegmentError::Unavailable)?;
     // DirectML wants no memory pattern and no parallel execution; the processor path
     // keeps its defaults.
+    #[cfg(not(windows))]
+    let _ = device;
     #[cfg(windows)]
     let builder = {
-        let gpu = [ort::ep::DirectML::default().build()];
+        let dml = ort::ep::DirectML::default();
+        let dml = match device {
+            DmlDevice::Index(index) => dml.with_device_id(index),
+            DmlDevice::HighPerformance => dml.with_performance_preference(
+                ort::ep::directml::PerformancePreference::HighPerformance,
+            ),
+        };
+        let gpu = [dml.build()];
         builder
             .with_execution_providers(gpu)
             .map_err(|_| SegmentError::Unavailable)?
@@ -472,10 +496,11 @@ fn start_engine(
     spec: Spec,
     choice: Choice,
     model: &[u8],
-    runtime: &Path,
+    runtime: &Runtime,
     size: Size,
 ) -> Result<Engine, SegmentError> {
-    let session = init_runtime(runtime).and_then(|env| make_session(env, model))?;
+    let session =
+        init_runtime(&runtime.path).and_then(|env| make_session(env, model, runtime.device))?;
     let mut engine = Engine::new(session, spec, choice.half);
     let blank = Pending {
         timestamp: Timestamp::ZERO,
@@ -540,7 +565,7 @@ fn worker_main(
     spec: Spec,
     first: (Choice, Arc<[u8]>),
     fallbacks: Fallbacks,
-    runtime: &Path,
+    runtime: &Runtime,
     size: Size,
 ) {
     let Fallbacks { models, rest } = fallbacks;
