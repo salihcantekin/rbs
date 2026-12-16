@@ -2314,13 +2314,13 @@ impl Ctx {
             streaming: app.studio.streaming_for().is_some(),
             recording: app.studio.recording_for().is_some(),
             problem: app.hidden && app.error.is_some(),
+            paused: app.studio.record_paused(),
         };
         if state == app.bg_state {
             return;
         }
         // Dock badge (macOS), taskbar icon (Windows); no handle yet: retried next call.
-        let shell = rbs_app::shell::current();
-        let window = app.main.window().window_handle();
+        let (shell, window) = (rbs_app::shell::current(), app.main.window().window_handle());
         let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(&window) else {
             return;
         };

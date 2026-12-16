@@ -11,6 +11,27 @@ pub struct LiveState {
     pub recording: bool,
     /// A problem went to the error bar and the window has not been shown since.
     pub problem: bool,
+    /// Every running recording is paused (ADR-0124).
+    pub paused: bool,
+}
+
+/// What the app's icon shows (ADR-0056 decision 7 and its 2026-12-16 addition).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Badge {
+    /// Words on a red pill: [`badge_text`].
+    Text(&'static str),
+    /// A pause sign on a yellow disc: the recording is paused and nothing streams.
+    Paused,
+}
+
+/// The badge for `state`, `None` for the plain icon. A stream wins over a paused
+/// recording ("LIVE"); a problem shows as words with "!" ("REC !" also while paused),
+/// so it is never hidden behind the pause sign.
+pub fn badge(state: LiveState) -> Option<Badge> {
+    if state.recording && state.paused && !state.streaming && !state.problem {
+        return Some(Badge::Paused);
+    }
+    badge_text(state).map(Badge::Text)
 }
 
 /// The tray icon's variant on Windows: shapes, not colour alone (ADR-0056 decision 7).
@@ -102,7 +123,8 @@ pub fn tray_pixels(glyph: TrayGlyph, warning: bool) -> Vec<u8> {
 
 /// The badge text for the live state (ADR-0056 decisions 7 and 8): "LIVE" while a
 /// stream runs, "REC" while only a recording runs, with "!" added for a problem;
-/// `None` when nothing is live and nothing is wrong. The Dock tile shows it on macOS;
+/// `None` when nothing is live and nothing is wrong; the pause flag is not read here
+/// (see [`badge`]). The Dock tile shows it on macOS;
 /// on Windows [`badge_pixels`] draws it on the taskbar button's icon (a window icon
 /// carries no text for screen readers; the tray tooltip still names the state).
 pub fn badge_text(state: LiveState) -> Option<&'static str> {
@@ -141,7 +163,7 @@ pub fn badge_font_px(size: u32) -> u32 {
 /// macOS. `None` when `base` or `text` has the wrong length. The pill's round ends are
 /// smoothed with 4 x 4 samples per pixel; the text keeps the font's own smoothing,
 /// placed on whole pixels. It runs only when the state changes.
-pub fn badge_pixels(base: &[u8], size: u32, text: &TextMask) -> Option<Vec<u8>> {
+pub fn badge_pixels(base: &[u8], size: u32, text: &TextMask, look: BadgeLook) -> Option<Vec<u8>> {
     let n = size as usize;
     let area = |w: usize, h: usize| w.checked_mul(h);
     if n == 0 || area(n, n).and_then(|v| v.checked_mul(4)) != Some(base.len()) {
@@ -193,7 +215,7 @@ pub fn badge_pixels(base: &[u8], size: u32, text: &TextMask) -> Option<Vec<u8>> 
             let ba = f32::from(px[i + 3]) / 255.0;
             let out_a = a + ba * (1.0 - a);
             for k in 0..3 {
-                let top = f32::from(BADGE_RED[k]) * (1.0 - t) + f32::from(BADGE_TEXT[k]) * t;
+                let top = f32::from(look.fill[k]) * (1.0 - t) + f32::from(look.ink[k]) * t;
                 let c = (top * a + f32::from(px[i + k]) * ba * (1.0 - a)) / out_a;
                 px[i + k] = c.round() as u8;
             }
@@ -203,9 +225,52 @@ pub fn badge_pixels(base: &[u8], size: u32, text: &TextMask) -> Option<Vec<u8>> 
     Some(px)
 }
 
-/// The badge's red, the tray icon's live colour.
-const BADGE_RED: [u8; 3] = [LIVE_RGBA[0], LIVE_RGBA[1], LIVE_RGBA[2]];
-const BADGE_TEXT: [u8; 3] = [0xff, 0xff, 0xff];
+/// A badge's pill colour and its mark's colour, sRGB.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BadgeLook {
+    /// The pill.
+    pub fill: [u8; 3],
+    /// The words or the pause sign.
+    pub ink: [u8; 3],
+}
+
+impl BadgeLook {
+    /// White words on the tray icon's live red, like the Dock's badge.
+    pub const TEXT: Self = Self {
+        fill: [LIVE_RGBA[0], LIVE_RGBA[1], LIVE_RGBA[2]],
+        ink: [0xff, 0xff, 0xff],
+    };
+    /// A dark pause sign on yellow (macOS system yellow): paused, not live.
+    pub const PAUSED: Self = Self {
+        fill: [0xff, 0xcc, 0x00],
+        ink: [0x1c, 0x1c, 0x1e],
+    };
+
+    /// The look of `badge`.
+    pub const fn of(badge: Badge) -> Self {
+        match badge {
+            Badge::Text(_) => Self::TEXT,
+            Badge::Paused => Self::PAUSED,
+        }
+    }
+}
+
+/// The pause sign as a mark for [`badge_pixels`], the size of the badge words' capital
+/// letters for an icon of `size`: two upright bars.
+pub fn pause_mask(size: u32) -> TextMask {
+    let h = ((badge_font_px(size) as f32 * 0.72).round() as u32).max(4);
+    let bar = ((h as f32 * 0.3).round() as u32).max(1);
+    let gap = bar;
+    let width = 2 * bar + gap;
+    let coverage = (0..h)
+        .flat_map(|_| (0..width).map(|x| if x < bar || x >= bar + gap { 255 } else { 0 }))
+        .collect();
+    TextMask {
+        width,
+        height: h,
+        coverage,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -246,11 +311,14 @@ mod tests {
         for streaming in [false, true] {
             for recording in [false, true] {
                 for problem in [false, true] {
-                    all.push(LiveState {
-                        streaming,
-                        recording,
-                        problem,
-                    });
+                    for paused in [false, true] {
+                        all.push(LiveState {
+                            streaming,
+                            recording,
+                            problem,
+                            paused,
+                        });
+                    }
                 }
             }
         }
@@ -280,6 +348,7 @@ mod tests {
             streaming,
             recording,
             problem,
+            paused: false,
         };
         assert_eq!(badge_text(s(false, false, false)), None);
         assert_eq!(badge_text(s(false, true, false)), Some("REC"));
@@ -288,13 +357,37 @@ mod tests {
         assert_eq!(badge_text(s(true, true, true)), Some("LIVE !"));
         assert_eq!(badge_text(s(false, true, true)), Some("REC !"));
         assert_eq!(badge_text(s(false, false, true)), Some("!"));
+        // 7 of the 8 states without the pause flag have words.
+        let words = every_state()
+            .into_iter()
+            .filter(|s| !s.paused && badge_text(*s).is_some())
+            .count();
+        assert_eq!(words, 7);
+    }
+
+    #[test]
+    fn pause_shows_only_for_a_quiet_paused_recording() {
+        let s = |streaming, recording, problem, paused| LiveState {
+            streaming,
+            recording,
+            problem,
+            paused,
+        };
+        assert_eq!(badge(s(false, true, false, true)), Some(Badge::Paused));
+        // A stream wins, a problem shows its words, no recording means no pause.
+        assert_eq!(badge(s(true, true, false, true)), Some(Badge::Text("LIVE")));
         assert_eq!(
-            every_state()
-                .iter()
-                .filter(|s| badge_text(**s).is_some())
-                .count(),
-            7
+            badge(s(false, true, true, true)),
+            Some(Badge::Text("REC !"))
         );
+        assert_eq!(badge(s(false, false, false, true)), None);
+        assert_eq!(
+            badge(s(false, true, false, false)),
+            Some(Badge::Text("REC"))
+        );
+        assert_eq!(BadgeLook::of(Badge::Paused), BadgeLook::PAUSED);
+        assert_eq!(BadgeLook::of(Badge::Text("REC")), BadgeLook::TEXT);
+        assert_ne!(BadgeLook::PAUSED.fill, BadgeLook::TEXT.fill);
     }
 
     #[test]
@@ -302,12 +395,16 @@ mod tests {
         for size in [16, 20, 24, 32, 40, 48, 64, 256] {
             let n = size as usize;
             let b = base(size);
-            assert_eq!(badge_pixels(&b[4..], size, &mask(4, size)), None);
+            assert_eq!(
+                badge_pixels(&b[4..], size, &mask(4, size), BadgeLook::TEXT),
+                None
+            );
             let mut bad = mask(4, size);
             bad.coverage.pop();
-            assert_eq!(badge_pixels(&b, size, &bad), None);
+            assert_eq!(badge_pixels(&b, size, &bad, BadgeLook::TEXT), None);
             for chars in [1, 3, 4] {
-                let px = badge_pixels(&b, size, &mask(chars, size)).expect("a badge");
+                let px =
+                    badge_pixels(&b, size, &mask(chars, size), BadgeLook::TEXT).expect("a badge");
                 assert_eq!(px.len(), b.len());
                 let (mut left, mut bottom, mut white) = (n, 0, 0);
                 let (mut top_right, mut right_edge) = (false, false);
@@ -340,6 +437,29 @@ mod tests {
     }
 
     #[test]
+    fn pause_sign_is_two_bars_on_a_yellow_disc() {
+        for size in [16, 24, 32, 48, 256] {
+            let m = pause_mask(size);
+            assert_eq!(m.coverage.len(), (m.width * m.height) as usize);
+            // A gap column between two bars.
+            let row = &m.coverage[..m.width as usize];
+            assert_eq!(row[0], 255);
+            assert_eq!(row[row.len() - 1], 255);
+            assert!(row.contains(&0));
+            let px = badge_pixels(&base(size), size, &m, BadgeLook::PAUSED).expect("a badge");
+            let n = size as usize;
+            // The top right corner area holds yellow; the bottom left is the icon.
+            let yellow = px
+                .chunks(4)
+                .filter(|p| p[..3] == BadgeLook::PAUSED.fill)
+                .count();
+            assert!(yellow > 0, "{size}");
+            let last = (n * n - n) * 4;
+            assert_eq!(px[last..last + 4], base(size)[last..last + 4]);
+        }
+    }
+
+    #[test]
     fn badge_text_wider_than_the_icon_is_clipped_not_a_panic() {
         let wide = TextMask {
             width: 100,
@@ -347,7 +467,7 @@ mod tests {
             coverage: vec![128; 3000],
         };
         for size in [16, 24] {
-            let px = badge_pixels(&base(size), size, &wide).expect("a badge");
+            let px = badge_pixels(&base(size), size, &wide, BadgeLook::TEXT).expect("a badge");
             assert_eq!(px.len(), (size * size * 4) as usize);
         }
         let empty = TextMask {
@@ -355,6 +475,6 @@ mod tests {
             height: 0,
             coverage: Vec::new(),
         };
-        assert!(badge_pixels(&base(32), 32, &empty).is_some());
+        assert!(badge_pixels(&base(32), 32, &empty, BadgeLook::TEXT).is_some());
     }
 }

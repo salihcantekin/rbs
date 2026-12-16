@@ -1,7 +1,8 @@
 //! The live state on the main window's taskbar button (ADR-0056 decision 7, addition
 //! of 2026-12-16), the Dock badge's counterpart: the window's own icons (`WM_SETICON`,
 //! large and small) become the RBS icon with the badge text, drawn in Segoe UI
-//! Semibold by GDI, on a red pill at the top right ([`rbs_shell::tray::badge_pixels`]). Windows' overlay icon
+//! Semibold by GDI, on a red pill at the top right, or a pause sign on a yellow disc
+//! while the recording is paused ([`rbs_shell::tray::badge_pixels`]). Windows' overlay icon
 //! (`ITaskbarList3::SetOverlayIcon`) is not used: Windows always puts it at the bottom
 //! right, and the owner asked for the top right with the Dock's words.
 //!
@@ -37,7 +38,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SETICON,
 };
 
-use rbs_shell::tray::{LiveState, TextMask, badge_font_px, badge_pixels, badge_text};
+use rbs_shell::tray::{
+    Badge, BadgeLook, LiveState, TextMask, badge, badge_font_px, badge_pixels, pause_mask,
+};
 
 /// The executable's icon resource (`winresource`'s default application icon id).
 const APP_ICON_ID: usize = 1;
@@ -85,7 +88,7 @@ pub fn set(hwnd: HWND, state: LiveState) -> Result<(), String> {
         if shown.as_ref().is_some_and(|s| s.state == state) {
             return Ok(());
         }
-        if badge_text(state).is_none() {
+        if badge(state).is_none() {
             if let Some(old) = shown.take() {
                 set_icons(hwnd, old.before);
                 // `old._icons` drops here, after the window let go of them.
@@ -143,10 +146,16 @@ fn set_icons(hwnd: HWND, (big, small): (isize, isize)) {
 
 /// The RBS icon at `size` with `state`'s badge.
 fn badge_icon(state: LiveState, size: u32) -> Result<Icon, String> {
-    let text = badge_text(state).ok_or("no badge for this state")?;
+    let kind = badge(state).ok_or("no badge for this state")?;
     let base = app_icon_pixels(size).ok_or("the RBS icon could not be read")?;
-    let mask = text_mask(text, badge_font_px(size)).ok_or("the badge text could not be drawn")?;
-    let px = badge_pixels(&base, size, &mask).ok_or("the badge could not be drawn")?;
+    let mark = match kind {
+        Badge::Text(text) => {
+            text_mask(text, badge_font_px(size)).ok_or("the badge text could not be drawn")?
+        }
+        Badge::Paused => pause_mask(size),
+    };
+    let px = badge_pixels(&base, size, &mark, BadgeLook::of(kind))
+        .ok_or("the badge could not be drawn")?;
     make_icon(&px, size).ok_or_else(|| "the badge icon could not be made".to_owned())
 }
 
