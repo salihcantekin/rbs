@@ -69,9 +69,11 @@ impl PlatformShell for MacShell {
         main()?;
         done(background::set_icon(png), "the Dock icon could not be made")
     }
-    fn set_badge(&self, text: Option<&str>) -> Result<(), ShellError> {
+    fn set_badge(&self, _window: WindowHandle<'_>, state: LiveState) -> Result<(), ShellError> {
         main()?;
-        let text = text.map(c_string).transpose()?;
+        let text = rbs_shell::tray::badge_text(state)
+            .map(c_string)
+            .transpose()?;
         background::set_badge(text.as_deref());
         Ok(())
     }

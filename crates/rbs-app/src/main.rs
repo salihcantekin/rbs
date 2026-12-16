@@ -2306,8 +2306,9 @@ impl Ctx {
         }
     }
 
-    /// The live state on the Dock tile while no window shows it, and a problem added
-    /// to it (ADR-0056 decisions 7 and 8). Changes only what differs.
+    /// The live state on the app's icon (the Dock tile on macOS, the taskbar button on
+    /// Windows), and a problem added to it while no window shows it (ADR-0056
+    /// decisions 7 and 8). Changes only what differs.
     fn sync_background(app: &mut App) {
         let state = background::LiveState {
             streaming: app.studio.streaming_for().is_some(),
@@ -2317,19 +2318,18 @@ impl Ctx {
         if state == app.bg_state {
             return;
         }
+        // Dock badge (macOS), taskbar icon (Windows); no handle yet: retried next call.
+        let shell = rbs_app::shell::current();
+        let window = app.main.window().window_handle();
+        let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(&window) else {
+            return;
+        };
+        let _ = shell.set_badge(handle, state);
         let new_problem = state.problem && !app.bg_state.problem;
         app.bg_state = state;
-        #[cfg(target_os = "macos")]
-        {
-            let shell = rbs_app::shell::current();
-            let badge = background::dock_badge(state);
-            let _ = shell.set_badge(badge);
-            if new_problem {
-                let _ = shell.request_attention();
-            }
+        if new_problem {
+            let _ = shell.request_attention();
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = new_problem;
         #[cfg(windows)]
         Self::sync_tray_text(app);
     }

@@ -13,7 +13,7 @@ use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
-use crate::{caption, redraw, show_event, system, tray};
+use crate::{badge, caption, redraw, show_event, system, tray};
 
 /// The Windows shell. Building it makes no system call (P13). Not `Send`: each thread
 /// that asks gets its own, and window methods still check the window's thread.
@@ -58,8 +58,8 @@ impl PlatformShell for WinShell {
     fn set_icon(&self, _png: &'static [u8]) -> Result<(), ShellError> {
         Err(ShellError::NotYet)
     }
-    fn set_badge(&self, _text: Option<&str>) -> Result<(), ShellError> {
-        Err(ShellError::NotYet)
+    fn set_badge(&self, window: WindowHandle<'_>, state: LiveState) -> Result<(), ShellError> {
+        badge::set(owned(window)?, state).map_err(ShellError::Os)
     }
     fn request_attention(&self) -> Result<(), ShellError> {
         Err(ShellError::NotYet)

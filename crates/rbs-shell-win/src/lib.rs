@@ -10,6 +10,8 @@
 //! Empty on other systems, so the workspace builds everywhere.
 
 #[cfg(windows)]
+mod badge;
+#[cfg(windows)]
 mod caption;
 #[cfg(windows)]
 mod redraw;

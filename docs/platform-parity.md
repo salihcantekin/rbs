@@ -60,6 +60,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Toolbar row as the title bar | Yes | Yes | Not checked | ADR-0071, ADR-0180 |
 | Menu bar | Native | RBS menu | RBS menu | ADR-0069, ADR-0137 |
 | Keep running after close | Dock | Tray icon | Not checked | ADR-0056 |
+| Live state on the app icon ("REC", "LIVE") | Dock badge | Taskbar button icon | Not offered | ADR-0056 decision 7 |
 | Platform shell (Dock, tray, title bar, capture exclusion) | `rbs-shell-mac` | `rbs-shell-win` | `NullShell` (no Dock or tray; behaviour unchanged) | ADR-0222, [spec](specs/platform-shell.md) |
 | Global shortcuts | Built | Built | Not checked | ADR-0060; global scene hotkeys not yet tested on a device |
 | OS permissions page and prompts | Yes | Yes (privacy switches) | Built (portal consent) | ADR-0141 |

@@ -28,7 +28,7 @@ Thread: **main** is the macOS main thread (the toolkit's event loop thread), **w
 | --- | --- | --- | --- | --- |
 | `set_app_name` | `CFBundleName` and process name | `NotYet` | main | Before the event loop starts. |
 | `set_icon` | Dock icon from PNG | `NotYet` | main | |
-| `set_badge` | Dock tile badge | `NotYet` | main | |
+| `set_badge` | Dock tile badge text (`tray::badge_text`) | the window's large and small icons (`WM_SETICON`) become the RBS icon with the badge text on a red pill at the top right (`tray::badge_pixels`); its own icons come back when the state is empty | main (macOS), window (Windows) | macOS ignores the window. Not `ITaskbarList3::SetOverlayIcon`: Windows fixes the overlay at the bottom right. |
 | `request_attention` | one Dock bounce | `NotYet` | main | |
 | `set_hidden` | flag for the way back | no-op | any | No OS call. |
 | `begin_quit_activity` | `beginActivityWithOptions` (ADR-0156) | `NotYet` | main | Token kept until the process ends. |
@@ -64,6 +64,7 @@ Thread: **main** is the macOS main thread (the toolkit's event loop thread), **w
 | Behaviour | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Title bar | RBS's row in AppKit's title band (ADR-0180) | RBS's row; caption removed by a subclass (ADR-0071) | the OS title bar |
+| Live state on the app icon | Dock badge "REC", "LIVE", "!" (ADR-0056) | the same words on the taskbar button's icon | not offered |
 | Keep running without a window | Dock icon, badge and bounce (ADR-0056) | tray icon and silent notification | not offered |
 | Second launch | reopen Apple event (ADR-0181) | named event | read-only second copy |
 | Leave out of capture | `sharingType` | display affinity | not available |

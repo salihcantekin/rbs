@@ -36,6 +36,9 @@ pub fn tray_state(state: LiveState) -> (TrayGlyph, bool) {
     (glyph, state.problem)
 }
 
+/// The live red of the tray icon and the taskbar badge.
+const LIVE_RGBA: [u8; 4] = [0xe5, 0x48, 0x4d, 0xff];
+
 /// Width and height of the tray icon's pixels.
 pub const TRAY_ICON_SIZE: u32 = 32;
 
@@ -45,7 +48,7 @@ pub const TRAY_ICON_SIZE: u32 = 32;
 pub fn tray_pixels(glyph: TrayGlyph, warning: bool) -> Vec<u8> {
     const NEUTRAL: [u8; 4] = [0x9c, 0xa3, 0xaf, 0xff];
     const OUTLINE: [u8; 4] = [0x37, 0x41, 0x51, 0xff];
-    const LIVE: [u8; 4] = [0xe5, 0x48, 0x4d, 0xff];
+    const LIVE: [u8; 4] = LIVE_RGBA;
     const WARN: [u8; 4] = [0xf5, 0xa5, 0x24, 0xff];
     const WHITE: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
     let n = TRAY_ICON_SIZE as usize;
@@ -97,6 +100,113 @@ pub fn tray_pixels(glyph: TrayGlyph, warning: bool) -> Vec<u8> {
     px
 }
 
+/// The badge text for the live state (ADR-0056 decisions 7 and 8): "LIVE" while a
+/// stream runs, "REC" while only a recording runs, with "!" added for a problem;
+/// `None` when nothing is live and nothing is wrong. The Dock tile shows it on macOS;
+/// on Windows [`badge_pixels`] draws it on the taskbar button's icon (a window icon
+/// carries no text for screen readers; the tray tooltip still names the state).
+pub fn badge_text(state: LiveState) -> Option<&'static str> {
+    match (state.streaming, state.recording, state.problem) {
+        (true, _, false) => Some("LIVE"),
+        (true, _, true) => Some("LIVE !"),
+        (false, true, false) => Some("REC"),
+        (false, true, true) => Some("REC !"),
+        (false, false, true) => Some("!"),
+        (false, false, false) => None,
+    }
+}
+
+/// Badge text as the system's font drew it: coverage from 0 (none) to 255 (full),
+/// `width` x `height`, rows top to bottom, cropped to its ink.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextMask {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// One coverage byte per pixel.
+    pub coverage: Vec<u8>,
+}
+
+/// The font size (em height, pixels) the badge text is drawn at for an icon of
+/// `size` pixels: a quarter of the icon, so the RBS icon stays visible.
+pub fn badge_font_px(size: u32) -> u32 {
+    ((size as f32 * 0.25).round() as u32).max(6)
+}
+
+/// The taskbar button's picture on Windows, the Dock badge's counterpart (ADR-0056
+/// decision 7, addition of 2026-12-16): `base`, the RBS icon as `size` x `size` RGBA
+/// pixels (straight alpha), with `text` ([`badge_text`] drawn by the system's font at
+/// [`badge_font_px`]) in white on a red pill at the top right, as the Dock draws it on
+/// macOS. `None` when `base` or `text` has the wrong length. The pill's round ends are
+/// smoothed with 4 x 4 samples per pixel; the text keeps the font's own smoothing,
+/// placed on whole pixels. It runs only when the state changes.
+pub fn badge_pixels(base: &[u8], size: u32, text: &TextMask) -> Option<Vec<u8>> {
+    let n = size as usize;
+    let area = |w: usize, h: usize| w.checked_mul(h);
+    if n == 0 || area(n, n).and_then(|v| v.checked_mul(4)) != Some(base.len()) {
+        return None;
+    }
+    let (tw, th) = (text.width as usize, text.height as usize);
+    if area(tw, th) != Some(text.coverage.len()) {
+        return None;
+    }
+    // The pill: the ink plus padding, at least as wide as high, never past the icon.
+    let pad_y = ((th as f32 * 0.4).round() as usize).max(1);
+    let h = (th + 2 * pad_y).min(n);
+    let pad_x = ((h as f32 * 0.28).round() as usize).max(1);
+    let w = (tw + 2 * pad_x).max(h).min(n);
+    let left = n - w;
+    let (ox, oy) = (
+        left as isize + (w as isize - tw as isize) / 2,
+        ((h - th.min(h)) / 2) as isize,
+    );
+    let rad = h as f32 / 2.0;
+    let mut px = base.to_vec();
+    const SUB: usize = 4;
+    for y in 0..h {
+        for x in left..n {
+            // The pill's coverage of this pixel.
+            let mut inside = 0;
+            for sy in 0..SUB {
+                for sx in 0..SUB {
+                    let fx = x as f32 + (sx as f32 + 0.5) / SUB as f32;
+                    let fy = y as f32 + (sy as f32 + 0.5) / SUB as f32;
+                    let cx = fx.clamp(left as f32 + rad, (n as f32 - rad).max(left as f32 + rad));
+                    if (fx - cx).powi(2) + (fy - rad).powi(2) <= rad * rad {
+                        inside += 1;
+                    }
+                }
+            }
+            if inside == 0 {
+                continue;
+            }
+            let a = inside as f32 / (SUB * SUB) as f32;
+            // White text over the red, by the font's coverage.
+            let (tx, ty) = (x as isize - ox, y as isize - oy);
+            let t = if (0..tw as isize).contains(&tx) && (0..th as isize).contains(&ty) {
+                f32::from(text.coverage[ty as usize * tw + tx as usize]) / 255.0
+            } else {
+                0.0
+            };
+            let i = (y * n + x) * 4;
+            let ba = f32::from(px[i + 3]) / 255.0;
+            let out_a = a + ba * (1.0 - a);
+            for k in 0..3 {
+                let top = f32::from(BADGE_RED[k]) * (1.0 - t) + f32::from(BADGE_TEXT[k]) * t;
+                let c = (top * a + f32::from(px[i + k]) * ba * (1.0 - a)) / out_a;
+                px[i + k] = c.round() as u8;
+            }
+            px[i + 3] = (out_a * 255.0).round() as u8;
+        }
+    }
+    Some(px)
+}
+
+/// The badge's red, the tray icon's live colour.
+const BADGE_RED: [u8; 3] = [LIVE_RGBA[0], LIVE_RGBA[1], LIVE_RGBA[2]];
+const BADGE_TEXT: [u8; 3] = [0xff, 0xff, 0xff];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +239,122 @@ mod tests {
         assert_ne!(red(&rec), red(&live));
         // The warning keeps the live mark.
         assert!(red(&warn) > 0);
+    }
+
+    fn every_state() -> Vec<LiveState> {
+        let mut all = Vec::new();
+        for streaming in [false, true] {
+            for recording in [false, true] {
+                for problem in [false, true] {
+                    all.push(LiveState {
+                        streaming,
+                        recording,
+                        problem,
+                    });
+                }
+            }
+        }
+        all
+    }
+
+    /// A grey opaque square as the icon.
+    fn base(size: u32) -> Vec<u8> {
+        [0x40, 0x40, 0x40, 0xff].repeat((size * size) as usize)
+    }
+
+    /// A stand-in for the system font: full ink, `chars` letters of 0.6 em each, cap
+    /// height 0.72 em.
+    fn mask(chars: usize, size: u32) -> TextMask {
+        let em = badge_font_px(size) as f32;
+        let (width, height) = (((chars as f32) * em * 0.6) as u32, (em * 0.72) as u32);
+        TextMask {
+            width,
+            height,
+            coverage: vec![255; (width * height) as usize],
+        }
+    }
+
+    #[test]
+    fn badge_text_matches_the_dock() {
+        let s = |streaming, recording, problem| LiveState {
+            streaming,
+            recording,
+            problem,
+        };
+        assert_eq!(badge_text(s(false, false, false)), None);
+        assert_eq!(badge_text(s(false, true, false)), Some("REC"));
+        assert_eq!(badge_text(s(true, false, false)), Some("LIVE"));
+        assert_eq!(badge_text(s(true, true, false)), Some("LIVE"));
+        assert_eq!(badge_text(s(true, true, true)), Some("LIVE !"));
+        assert_eq!(badge_text(s(false, true, true)), Some("REC !"));
+        assert_eq!(badge_text(s(false, false, true)), Some("!"));
+        assert_eq!(
+            every_state()
+                .iter()
+                .filter(|s| badge_text(**s).is_some())
+                .count(),
+            7
+        );
+    }
+
+    #[test]
+    fn badge_picture_sits_top_right_and_keeps_the_icon() {
+        for size in [16, 20, 24, 32, 40, 48, 64, 256] {
+            let n = size as usize;
+            let b = base(size);
+            assert_eq!(badge_pixels(&b[4..], size, &mask(4, size)), None);
+            let mut bad = mask(4, size);
+            bad.coverage.pop();
+            assert_eq!(badge_pixels(&b, size, &bad), None);
+            for chars in [1, 3, 4] {
+                let px = badge_pixels(&b, size, &mask(chars, size)).expect("a badge");
+                assert_eq!(px.len(), b.len());
+                let (mut left, mut bottom, mut white) = (n, 0, 0);
+                let (mut top_right, mut right_edge) = (false, false);
+                for y in 0..n {
+                    for x in 0..n {
+                        let i = (y * n + x) * 4;
+                        if px[i..i + 4] != b[i..i + 4] {
+                            left = left.min(x);
+                            bottom = bottom.max(y);
+                            top_right |= y == 0 && x >= n / 2;
+                            right_edge |= x == n - 1;
+                        }
+                        if px[i + 1] > 0x90 {
+                            white += 1;
+                        }
+                    }
+                }
+                // Top right, at most about a third of the icon high, and the RBS
+                // icon stays visible: the lower part, and from 32 px the left fifth
+                // (a 24 px icon has room for little more than the word).
+                assert!(top_right && right_edge, "{chars} {size}");
+                // The 16 px small icon keeps a readable font, so half of it.
+                let limit = if size < 24 { 52 } else { 36 };
+                assert!(bottom * 100 < n * limit, "{chars} {size}: bottom {bottom}");
+                assert!(size < 32 || left * 5 >= n, "{chars} {size}: left {left}");
+                assert!(white > 0, "{chars} {size}");
+                assert!(px.chunks(4).all(|p| p[3] == 0xff));
+            }
+        }
+    }
+
+    #[test]
+    fn badge_text_wider_than_the_icon_is_clipped_not_a_panic() {
+        let wide = TextMask {
+            width: 100,
+            height: 30,
+            coverage: vec![128; 3000],
+        };
+        for size in [16, 24] {
+            let px = badge_pixels(&base(size), size, &wide).expect("a badge");
+            assert_eq!(px.len(), (size * size * 4) as usize);
+        }
+        let empty = TextMask {
+            width: 0,
+            height: 0,
+            coverage: Vec::new(),
+        };
+        assert!(badge_pixels(&base(32), 32, &empty).is_some());
     }
 }

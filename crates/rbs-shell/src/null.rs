@@ -20,7 +20,7 @@ impl PlatformShell for NullShell {
     fn set_icon(&self, _png: &'static [u8]) -> Result<(), ShellError> {
         Err(ShellError::NotYet)
     }
-    fn set_badge(&self, _text: Option<&str>) -> Result<(), ShellError> {
+    fn set_badge(&self, _window: WindowHandle<'_>, _state: LiveState) -> Result<(), ShellError> {
         Err(ShellError::NotYet)
     }
     fn request_attention(&self) -> Result<(), ShellError> {
@@ -155,7 +155,7 @@ impl PlatformShell for NullShell {
 mod tests {
     use super::*;
 
-    // The window methods need a live `WindowHandle`, which only a toolkit or `unsafe`
+    // The window methods (`set_badge` too) need a live `WindowHandle`, which only a toolkit or `unsafe`
     // code can make; this crate forbids `unsafe`, so they are covered in `rbs-app`.
     #[test]
     fn every_action_is_not_yet_and_every_read_cannot_say() {
@@ -163,7 +163,6 @@ mod tests {
         let not_yet = Err(ShellError::NotYet);
         assert_eq!(s.set_app_name("RBS"), not_yet);
         assert_eq!(s.set_icon(&[]), not_yet);
-        assert_eq!(s.set_badge(Some("LIVE")), not_yet);
         assert_eq!(s.request_attention(), not_yet);
         s.set_hidden(true);
         assert_eq!(s.begin_quit_activity(), not_yet);
