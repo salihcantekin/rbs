@@ -41,7 +41,7 @@ impl Feed {
                 BitstreamFormat::AnnexB,
                 t,
                 t,
-                self.v % 60 == 0,
+                self.v.is_multiple_of(60),
                 Bytes::from_static(&[0; 64]),
             )
             .unwrap();

@@ -503,7 +503,7 @@ fn sound_stays_with_the_picture_through_a_rebuild_without_sound() {
         let mut input = Vec::new();
         while v * FRAME_MS + 60 <= now {
             let t = v * FRAME_MS;
-            let key = v % 100 == 0 || key_at.is_some_and(|k| t >= k);
+            let key = v.is_multiple_of(100) || key_at.is_some_and(|k| t >= k);
             if key && key_at.is_some_and(|k| t >= k) {
                 key_at = None;
             }
