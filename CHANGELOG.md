@@ -2,17 +2,34 @@
 
 All notable changes to RBS are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, a minor version (0.2, 0.3) may change behaviour; scene collections and settings saved by 0.1.0-beta.1 or later keep loading in every later version.
 
-A section is written when a release is made; the release workflow copies it into the release notes.
+Every pull request that changes something a user can notice (a feature, a fix, a changed default, a dropped platform) adds one line under [Unreleased] in the same change, in plain user-facing English. At a release, [Unreleased] becomes the new version's section and the release workflow copies it into the release notes. RBS's Help › What's new in this version opens the release page of the running version.
 
 ## [Unreleased]
+
+### Added
+
+- Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
+- Scenes panel grid view with a remembered picture of each scene and a tile size slider.
+- Timed show motion: Appear and Disappear (cut, fade, slide, zoom) for an item's timed show and its eye button, in their own Properties section.
+- Cursor as a separate track (Settings › Recording): the main recording is made without the cursor, and a cursor layer video with transparency is made when the recording stops, for an editor to place over it. A take with more than one file gets its own folder.
+- Send to a device (Settings › Audio): plays a bus on a playback device such as VB-Cable or BlackHole for calls, with chosen sources left out (mix-minus) and an optional mono mix.
+- The Windows taskbar button shows REC, LIVE or a pause sign while RBS records or streams, like the Dock badge on macOS.
 
 ### Changed
 
 - RBS runs on macOS 12.3 (Monterey) and later; it needed macOS 13 before. Reported and first tried on an Intel Mac with macOS 12.7 by @sametcelikbicak (#13). Features that need a newer macOS stay off there as before: source thumbnails need macOS 14, application sound needs macOS 14.4, and the video encoder uses an average bit rate with a 1 s cap instead of true constant bit rate on macOS 12.
+- More room on the toolbar: the area buttons follow the workspace picker, Settings is last, and only End or Stop shows while a recording or stream runs. The search pill stays centred and shrinks with the groups beside it.
+- The status bar folds notes that do not fit under a +N button, most important first; short notes such as "Saved" go away after a while when the bar is full.
+- Blur with a large radius is much faster; background removal is faster on the GPU and has a cleaner edge.
+- Scaling the output to a size that is not a whole fraction of the canvas keeps thin lines and text sharper.
 
 ### Fixed
 
 - Display capture shows a live picture on macOS 12 instead of staying black. RBS's own windows are left out of a display capture there. Cause found and fix measured on macOS 12.7.6 by @sametcelikbicak (#14).
+- Changing a camera to a mode of another shape crops the picture to the item's box instead of stretching it.
+- Scene pictures in the Scenes grid show the scene's final layout, not a moment of the glide into it.
+- A Disappear slide leaves towards the direction it is set to.
+- Properties sliders (zoom, angle) no longer jump back after a fast drag.
 
 ## [0.1.0-beta.2] - 2026-12
 

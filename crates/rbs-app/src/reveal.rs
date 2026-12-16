@@ -47,6 +47,15 @@ fn open(dir: &Path) -> std::io::Result<std::process::Child> {
     std::process::Command::new(program).arg(dir).spawn()
 }
 
+/// The page that lists what changed in `version`: its GitHub release, whose notes
+/// the release workflow copies from `CHANGELOG.md` (tag `v<version>`).
+pub fn whats_new_url(repository: &str, version: &str) -> String {
+    format!(
+        "{}/releases/tag/v{version}",
+        repository.trim_end_matches('/')
+    )
+}
+
 /// Opens `url` in the default browser; false when the opener did not start.
 pub fn open_url(url: &str) -> bool {
     #[cfg(target_os = "macos")]
@@ -65,5 +74,22 @@ pub fn open_url(url: &str) -> bool {
             true
         }
         Err(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whats_new_url;
+
+    #[test]
+    fn whats_new_opens_the_release_of_the_running_version() {
+        assert_eq!(
+            whats_new_url("https://github.com/salihcantekin/rbs", "0.1.0-beta.2"),
+            "https://github.com/salihcantekin/rbs/releases/tag/v0.1.0-beta.2"
+        );
+        assert_eq!(
+            whats_new_url("https://github.com/salihcantekin/rbs/", "1.0.0"),
+            "https://github.com/salihcantekin/rbs/releases/tag/v1.0.0"
+        );
     }
 }

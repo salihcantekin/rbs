@@ -479,6 +479,18 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
         fixed: &[],
     },
     Entry {
+        id: "ui.help.whats_new",
+        title: "What's new in this version",
+        tooltip: "Open the release notes of this RBS version on GitHub",
+        icon: Some("info"),
+        shortcut: None,
+        menu: Menu::Help,
+        kind: action("ui.help.whats_new"),
+        params: &[],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
         id: "ui.app_menu.open",
         title: "Search commands",
         tooltip: "Open the RBS menu with its search field: every command, setting and panel",

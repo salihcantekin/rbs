@@ -23,6 +23,7 @@ Protocol version, format versions and ADR numbers come from the coordinator. Bef
 
 - The spec section beside the code says what is built (rule 2); its implementation status wins over an index.
 - `docs/status.md`: the row of the area, at most two lines, linking the spec.
+- `CHANGELOG.md`: one plain user-facing line under `[Unreleased]` (Added, Changed or Fixed) for anything a user can notice; internal, CI and docs-only changes need none. A combined batch PR carries the lines of every change in it.
 - `docs/adr/README.md` index row for a new or changed ADR, matching the ADR header.
 - `docs/ui/glossary.md` for a new user-visible term; `docs/specs/README.md` for a new spec.
 

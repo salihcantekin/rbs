@@ -3073,6 +3073,8 @@ export component MainWindow inherits Window {
         Menu {
             title: @tr("Help");
             MenuItem { title: Menus.titles[50]; icon: Menus.icons[50]; enabled: Menus.enabled[50]; activated => { Menus.run("ui.app_menu.open"); } }
+            MenuSeparator { }
+            MenuItem { title: Menus.titles[51]; icon: Menus.icons[51]; enabled: Menus.enabled[51]; activated => { Menus.run("ui.help.whats_new"); } }
         }
     }
     // END generated menu bar
@@ -3552,6 +3554,8 @@ export component FloatWindow inherits Window {
         Menu {
             title: @tr("Help");
             MenuItem { title: Menus.titles[50]; icon: Menus.icons[50]; enabled: Menus.enabled[50]; activated => { Menus.run("ui.app_menu.open"); } }
+            MenuSeparator { }
+            MenuItem { title: Menus.titles[51]; icon: Menus.icons[51]; enabled: Menus.enabled[51]; activated => { Menus.run("ui.help.whats_new"); } }
         }
     }
     // END generated menu bar

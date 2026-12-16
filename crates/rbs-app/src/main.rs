@@ -835,14 +835,8 @@ impl App {
             Run::UndoEdit(back) => self.studio.undo_edit(back),
             Run::Workspace(name) => self.switch_workspace(&name),
             Run::Panel(id) => self.toggle_from_panels_menu(&id),
-            Run::Profile(id) => {
-                let done = self.studio.switch_profile(&id);
-                library_transfer::when_answered(self, done, App::library_done);
-            }
-            Run::Collection(id) => {
-                let done = self.studio.switch_collection(&id);
-                library_transfer::when_answered(self, done, App::library_done);
-            }
+            Run::Profile(id) => self.switch_library(true, &id),
+            Run::Collection(id) => self.switch_library(false, &id),
             Run::Scene(id) => self.studio.switch_scene(id),
             Run::SceneStep(step) => self.studio.step_scene(step),
             Run::ScenePosition(n) => self.studio.scene_position(n),
@@ -1005,6 +999,7 @@ impl App {
             // Making the window needs the shell's context, which the next sync has.
             Run::OpenSettings(section, setting) => self.open_settings = Some((section, setting)),
             Run::OpenAppMenu => self.open_app_menu = true,
+            Run::OpenWhatsNew => self.open_whats_new(),
             Run::Window(command) => title_bar::run(&self.main, command),
             Run::OpenObsImport => self.open_obs_import = true,
             Run::OpenGuest(sharing) => self.open_guest = Some(sharing),

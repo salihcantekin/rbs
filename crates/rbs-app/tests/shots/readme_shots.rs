@@ -253,7 +253,7 @@ fn palette_sample_rows() -> Vec<AppMenuRow> {
         .collect()
 }
 
-fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
+pub(crate) fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
     let theme = file
         .resolve(&ThemeBody::new(Base::Dark))
         .expect("dark theme resolves");
@@ -421,7 +421,7 @@ fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
     m
 }
 
-fn snap(m: &MainWindow, dir: &std::path::Path, name: &str) {
+pub(crate) fn snap(m: &MainWindow, dir: &std::path::Path, name: &str) {
     m.window()
         .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
     // 2160x1350 physical at 1.5x scale = exact 1440x900 logical workspace.

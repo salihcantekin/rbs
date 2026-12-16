@@ -696,6 +696,7 @@ pub const UI_METHODS: &[&str] = &[
     "ui.transition.rehearse",
     "ui.properties.show",
     "ui.app_menu.open",
+    "ui.help.whats_new",
     "ui.command.list",
     "ui.command.run",
     "ui.projector.open",
