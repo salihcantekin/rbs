@@ -29,14 +29,17 @@ fn model(items: Vec<ToolbarData>) -> ModelRc<ToolbarData> {
     ModelRc::new(VecModel::from(items))
 }
 
-/// `before`: today's default toolbar; otherwise without the area toggles and Settings.
-/// `live`: live and recording. `short`: running toggles say "End" and "Stop".
+/// `before`: today's default toolbar. Otherwise the area toggles sit after the
+/// workspace picker and Settings is last before the window buttons. `live`: live and
+/// recording. `short`: running toggles say "End" and "Stop".
+#[allow(clippy::too_many_arguments)]
 fn shot(
     file: &TokenFile,
     width: f32,
     before: bool,
     live: bool,
     short: bool,
+    workspace: &str,
     name: &str,
     dir: &std::path::Path,
 ) {
@@ -52,16 +55,9 @@ fn shot(
     .expect("the tokens apply");
     let sh = w.global::<Shell>();
     sh.set_custom_caption(true);
-    sh.set_workspace_name("Recording".into());
+    sh.set_workspace_name(workspace.into());
     sh.set_toolbar_visible(true);
-    sh.set_toolbar(model(vec![item(
-        "ui.workspace.select",
-        "Recording",
-        1,
-        "",
-        false,
-    )]));
-    let end = if before {
+    let toggles = || {
         let mut bottom = item(
             "ui.area.toggle?area=bottom",
             "Bottom area",
@@ -88,13 +84,23 @@ fn shot(
             ),
             bottom,
             right,
-            item("", "", 2, "", false),
-            item("ui.settings.open", "Settings", 0, "gear", true),
         ]
-    } else {
-        vec![]
     };
-    sh.set_toolbar_end(model(end));
+    let ws = item("ui.workspace.select", "Workspace", 1, "", false);
+    if before {
+        let mut end = toggles();
+        end.push(item("", "", 2, "", false));
+        end.push(item("ui.settings.open", "Settings", 0, "gear", true));
+        sh.set_toolbar(model(vec![ws]));
+        sh.set_toolbar_end(model(end));
+        sh.set_settings_button(false);
+    } else {
+        let mut lead = vec![ws];
+        lead.extend(toggles());
+        sh.set_toolbar(model(lead));
+        sh.set_toolbar_end(model(vec![]));
+        sh.set_settings_button(true);
+    }
     let mut go = item("stream.toggle", "Go live", 0, "broadcast", false);
     let mut rec = item("record.toggle", "Record", 0, "dot", false);
     if live {
@@ -136,12 +142,14 @@ fn toolbar_room_screenshots() {
     let file = TokenFile::built_in().unwrap();
     for width in [1440.0_f32, 1245.0, 1227.0, 1100.0] {
         let wn = width as u32;
+        let ws = "Recording";
         shot(
             &file,
             width,
             true,
             false,
             false,
+            ws,
             &format!("{wn}-before-idle"),
             &dir,
         );
@@ -151,6 +159,7 @@ fn toolbar_room_screenshots() {
             true,
             true,
             false,
+            ws,
             &format!("{wn}-before-live"),
             &dir,
         );
@@ -160,6 +169,7 @@ fn toolbar_room_screenshots() {
             false,
             false,
             false,
+            ws,
             &format!("{wn}-after-idle"),
             &dir,
         );
@@ -168,18 +178,31 @@ fn toolbar_room_screenshots() {
             width,
             false,
             true,
-            false,
+            true,
+            ws,
             &format!("{wn}-after-live"),
             &dir,
         );
-        shot(
-            &file,
-            width,
-            false,
-            true,
-            true,
-            &format!("{wn}-after-live-short"),
-            &dir,
-        );
     }
+    let long = "Interview with two guests and a screen";
+    shot(
+        &file,
+        1440.0,
+        false,
+        false,
+        false,
+        long,
+        "1440-after-long-name",
+        &dir,
+    );
+    shot(
+        &file,
+        1227.0,
+        false,
+        true,
+        true,
+        long,
+        "1227-after-long-name-live",
+        &dir,
+    );
 }

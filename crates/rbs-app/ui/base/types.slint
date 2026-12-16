@@ -928,6 +928,9 @@ export global Shell {
     // hidden too.
     in property <[ToolbarData]> toolbar-fixed;
     in property <bool> toolbar-visible: true;
+    // The Settings button at the row's right end, before the window buttons (owner,
+    // 2026-12-16): on unless turned off in Settings.
+    in property <bool> settings-button: true;
     // Windows (ADR-0071) and macOS (ADR-0180): the toolbar row is the title bar and
     // ends with the window buttons. Set once the OS title bar is taken away.
     in property <bool> custom-caption;

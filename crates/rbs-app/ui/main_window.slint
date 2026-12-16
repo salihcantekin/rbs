@@ -1942,6 +1942,8 @@ component WorkspacePicker inherits Button {
     menu: true;
     caption: @tr("Workspace");
     text: Shell.workspace-name;
+    // A long name is cut short, so the picker never pushes the row (owner, 2026-12-16).
+    text-max: Tokens.size-toolbar-workspace-max;
     icon: IconName.chevron-down;
     accessible-name: @tr("Workspace: {}", Shell.workspace-name);
 }
@@ -2283,6 +2285,16 @@ component FrameBar inherits Rectangle {
             }
             // Idle it is not in the layout at all (the status bar says "Not live").
             if Shell.live-state != 0 || Shell.live-camera: LiveIndicator { horizontal-stretch: 0; }
+            // Settings, last before the window buttons, unless the user turned it off
+            // (owner, 2026-12-16).
+            if Shell.settings-button: Button {
+                width: self.height;
+                kind: "ghost";
+                lead: IconName.gear;
+                accessible-name: @tr("Settings");
+                tooltip: AppMenus.settings-shortcut != "" ? @tr("Settings ({})", AppMenus.settings-shortcut) : @tr("Settings");
+                clicked => { Menus.run("ui.settings.open"); }
+            }
         }
         // The window buttons end the row (ADR-0071, ADR-0180). In full screen only
         // close stays (on macOS it ends full screen first).
