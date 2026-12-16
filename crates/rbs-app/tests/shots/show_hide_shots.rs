@@ -5,6 +5,8 @@
 //!
 //! `RBS_SHOTS_DIR=/tmp/shots cargo test --workspace --test shots show_hide_shots:: -- --ignored`
 
+#![allow(clippy::expect_used, clippy::unwrap_used)] // A tool run by hand.
+
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
 use rbs_app_ui::{
     Experience, PropertiesProbe, Sections, SourceData, Sources, Studio, Theme, Tokens,
