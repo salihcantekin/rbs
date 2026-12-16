@@ -276,3 +276,153 @@ fn a_global_picture_takes_its_companion_items_in_the_global_scene() {
     assert_eq!(contents(&f.col, f.a).len(), 2);
     round_trip(&mut f.col, &before, undo);
 }
+
+// Removing a scene deletes the sources it leaves placed nowhere (ADR-0260).
+
+use rbs_scene::model::SettingValue;
+
+fn source(col: &mut SceneCollection, name: &str, kind: &str) -> SourceId {
+    col.add_source(name, ty(kind), Settings::new()).unwrap().0
+}
+
+fn place(col: &mut SceneCollection, scene: SceneId, source: SourceId) {
+    col.add_item(scene, ItemContent::Source(source), full(), None)
+        .unwrap();
+}
+
+/// Scenes A and B on a canvas that shows A: a window only in A, a camera in both, and a
+/// leftover placed nowhere from before.
+struct Scenes {
+    col: SceneCollection,
+    a: SceneId,
+    b: SceneId,
+    window: SourceId,
+    camera: SourceId,
+    leftover: SourceId,
+}
+
+fn scenes() -> Scenes {
+    let mut col = SceneCollection::new();
+    let (canvas, _) = col
+        .add_canvas("Main", Size::new(1920, 1080), FrameRate::FPS_60)
+        .unwrap();
+    let (a, _) = col.add_scene("A", SceneScope::Shared).unwrap();
+    let (b, _) = col.add_scene("B", SceneScope::Shared).unwrap();
+    let window = source(&mut col, "Window", "window-capture");
+    let camera = source(&mut col, "Camera", "camera");
+    let leftover = source(&mut col, "Old window", "window-capture");
+    place(&mut col, a, window);
+    place(&mut col, a, camera);
+    place(&mut col, b, camera);
+    col.set_program(canvas, Some(a)).unwrap();
+    Scenes {
+        col,
+        a,
+        b,
+        window,
+        camera,
+        leftover,
+    }
+}
+
+#[test]
+fn removing_a_scene_deletes_only_what_it_leaves_placed_nowhere() {
+    let mut s = scenes();
+    let before = s.col.clone();
+    let (removed, undo) = s.col.remove_scene(s.a, &[]).unwrap();
+    assert_eq!(removed.deleted_sources, vec![s.window]);
+    assert!(removed.source_deleted);
+    assert!(removed.removed_items.is_empty());
+    assert!(s.col.source(s.window).is_none());
+    assert!(s.col.source(s.camera).is_some(), "placed in B, kept");
+    assert!(
+        s.col.source(s.leftover).is_some(),
+        "an older leftover is kept"
+    );
+    assert!(s.col.scene(s.b).is_some());
+    round_trip(&mut s.col, &before, undo);
+}
+
+#[test]
+fn removing_a_scene_keeps_what_the_host_names() {
+    let mut s = scenes();
+    let keep = [s.window];
+    let (removed, _) = s.col.remove_scene(s.a, &keep).unwrap();
+    assert!(removed.deleted_sources.is_empty());
+    assert!(s.col.source(s.window).is_some());
+}
+
+#[test]
+fn removing_a_scene_takes_a_deleted_pictures_companions_everywhere() {
+    let mut s = scenes();
+    let sound = source(&mut s.col, "Window sound", "audio-input");
+    companion(&mut s.col, sound, s.window);
+    place(&mut s.col, s.a, sound);
+    place(&mut s.col, s.b, sound);
+    let sound_in_b = item_of(&s.col, s.b, sound);
+    // A second companion already placed nowhere goes with its picture (decision 4).
+    let quiet = source(&mut s.col, "Window sound 2", "audio-input");
+    companion(&mut s.col, quiet, s.window);
+    let before = s.col.clone();
+    let (removed, undo) = s.col.remove_scene(s.a, &[]).unwrap();
+    let mut want = vec![s.window, sound, quiet];
+    want.sort_unstable();
+    assert_eq!(removed.deleted_sources, want);
+    assert_eq!(removed.removed_items, vec![sound_in_b]);
+    assert_eq!(contents(&s.col, s.b), vec![ItemContent::Source(s.camera)]);
+    round_trip(&mut s.col, &before, undo);
+}
+
+#[test]
+fn a_kept_pictures_companion_placed_only_in_the_scene_is_deleted_unless_kept() {
+    let mut s = scenes();
+    let sound = source(&mut s.col, "Camera sound", "audio-input");
+    companion(&mut s.col, sound, s.camera);
+    place(&mut s.col, s.a, sound);
+    let mut col = s.col.clone();
+    let (removed, undo) = col.remove_scene(s.a, &[]).unwrap();
+    assert_eq!(removed.deleted_sources, vec![s.window, sound]);
+    assert!(col.source(s.camera).is_some(), "the picture is placed in B");
+    round_trip(&mut col, &s.col, undo);
+    // The held program copy still hears it: the host keeps it.
+    let (removed, _) = s.col.remove_scene(s.a, &[sound]).unwrap();
+    assert_eq!(removed.deleted_sources, vec![s.window]);
+    assert!(s.col.source(sound).is_some());
+}
+
+#[test]
+fn a_picture_with_a_kept_companion_is_kept() {
+    let mut s = scenes();
+    let sound = source(&mut s.col, "Window sound", "audio-input");
+    companion(&mut s.col, sound, s.window);
+    place(&mut s.col, s.a, sound);
+    let (removed, _) = s.col.remove_scene(s.a, &[sound]).unwrap();
+    assert!(removed.deleted_sources.is_empty(), "{removed:?}");
+    assert!(s.col.source(s.window).is_some());
+}
+
+#[test]
+fn undo_of_a_scene_removal_brings_back_a_filter_key_that_names_a_deleted_source() {
+    let mut s = scenes();
+    let mut key = Settings::new();
+    key.insert(
+        "key_source".to_owned(),
+        SettingValue::Int(i64::from(s.window.get())),
+    );
+    let (filter, _) = s
+        .col
+        .add_filter(s.camera, NodeTypeId::new("org.rbs.filter.ducker"), key)
+        .unwrap();
+    let before = s.col.clone();
+    let (_, undo) = s.col.remove_scene(s.a, &[]).unwrap();
+    assert!(s.col.source(s.window).is_none());
+    s.col.undo(undo).unwrap();
+    assert_eq!(s.col, before);
+    let camera = s.col.source(s.camera).unwrap();
+    let kept = camera.filters.iter().find(|f| f.id == filter).unwrap();
+    assert_eq!(
+        kept.settings.get("key_source"),
+        Some(&SettingValue::Int(i64::from(s.window.get()))),
+        "the key names the restored source again"
+    );
+}

@@ -360,7 +360,7 @@ fn random_edit(col: &mut SceneCollection, rng: &mut Rng, step: usize) -> Result<
         2 => col
             .add_scene(&format!("Sc{step}"), SceneScope::Shared)
             .map(|x| x.1),
-        3 => col.remove_scene(scene.ok_or(none)?),
+        3 => col.remove_scene(scene.ok_or(none)?, &[]).map(|x| x.1),
         4 => col
             .add_item(
                 scene.ok_or(none.clone())?,
@@ -650,7 +650,7 @@ fn show() -> SceneCollection {
     col.set_left_out(wide, screen, LeftOut::of([1]).unwrap())
         .unwrap();
     let (gone, _) = col.add_scene("Gone", SceneScope::Shared).unwrap();
-    col.remove_scene(gone).unwrap();
+    col.remove_scene(gone, &[]).unwrap();
     col
 }
 

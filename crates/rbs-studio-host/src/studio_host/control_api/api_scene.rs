@@ -13,8 +13,10 @@ impl ApiTarget<'_> {
                 let done = host.remove_scene(SceneId::from_raw(p.scene));
                 // A switch made before a refusal still reaches the studio.
                 host.apply(notify);
-                done.map_err(|e| refused(&e))?;
-                Ok(Response::Done(Empty {}))
+                let deleted = done.map_err(|e| refused(&e))?;
+                Ok(Response::SceneRemoved(rbs_api::request::SceneRemoved {
+                    deleted_sources: deleted.iter().map(|s| s.get()).collect(),
+                }))
             }
             C::SceneRename(p) => {
                 let changed = host

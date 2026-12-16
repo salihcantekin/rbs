@@ -144,7 +144,7 @@ fn show() -> SceneCollection {
     col.set_globals(wide, Some(globals)).unwrap();
     // An issued, then removed, id.
     let (gone, _) = col.add_scene("Gone", SceneScope::Shared).unwrap();
-    col.remove_scene(gone).unwrap();
+    col.remove_scene(gone, &[]).unwrap();
     col
 }
 
@@ -567,7 +567,7 @@ fn every_state_of_a_long_edit_sequence_round_trips() {
             7 if !scenes.is_empty() => col
                 .set_program(pick(&mut rng, &canvases), Some(pick(&mut rng, &scenes)))
                 .map(|_| ()),
-            8 if !scenes.is_empty() => col.remove_scene(pick(&mut rng, &scenes)).map(|_| ()),
+            8 if !scenes.is_empty() => col.remove_scene(pick(&mut rng, &scenes), &[]).map(|_| ()),
             10 if !items.is_empty() => col
                 .set_item_locked(pick(&mut rng, &items), rng.next(2) == 0)
                 .map(|_| ()),
@@ -1465,4 +1465,49 @@ fn a_continuing_scroll_round_trips_in_format_28() {
     // `resume` is not a scroll's.
     let bad = text.replace("on_return = \"continue\"", "on_return = \"resume\"");
     assert!(document::parse::<SceneCollection>(&bad).is_err());
+}
+
+#[test]
+fn removing_a_scene_keeps_a_placed_stinger_of_an_older_document() {
+    // ADR-0260 decision 3: `apply_with` refuses to place the stinger, so only an older
+    // document has it placed; removing its scene must not delete it.
+    use rbs_scene::{CollectionTransition, StingerSettings, TransitionKind};
+    let mut col = SceneCollection::new();
+    col.add_canvas("Main", Size::new(1920, 1080), FrameRate::FPS_60)
+        .unwrap();
+    let (gone, _) = col.add_scene("Gone", SceneScope::Shared).unwrap();
+    col.add_scene("Stays", SceneScope::Shared).unwrap();
+    let (stand_in, _) = col
+        .add_source("Stand-in", ty("image"), Settings::new())
+        .unwrap();
+    col.add_item(
+        gone,
+        ItemContent::Source(stand_in),
+        Layout::new([0.0, 0.0], [1920.0, 1080.0]),
+        None,
+    )
+    .unwrap();
+    let (clip, _) = col
+        .add_source("Stinger", ty("media-file"), Settings::new())
+        .unwrap();
+    col.set_transition(CollectionTransition {
+        kind: TransitionKind::Stinger,
+        stinger: StingerSettings {
+            source: Some(clip),
+            cut_ms: Some(700),
+        },
+        ..CollectionTransition::default()
+    })
+    .unwrap();
+    // The scene's item now places the stinger, as an older document could.
+    let text = document::render(&col, Some("Old")).unwrap();
+    let from = format!("\nsource = {}\n", stand_in.get());
+    assert_eq!(text.matches(&from).count(), 1, "{text}");
+    let text = text.replace(&from, &format!("\nsource = {}\n", clip.get()));
+    let mut old = document::parse::<SceneCollection>(&text).unwrap().document;
+    assert_eq!(old.placed_stinger(), Some(clip));
+    let (removed, _) = old.remove_scene(gone, &[]).unwrap();
+    assert!(removed.deleted_sources.is_empty(), "{removed:?}");
+    assert!(old.source(clip).is_some());
+    assert_eq!(old.transition().stinger.source, Some(clip));
 }

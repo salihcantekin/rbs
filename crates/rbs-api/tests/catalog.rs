@@ -172,7 +172,7 @@ fn output_commands_describe_single_and_all_canvas_results() {
 fn result_unions_accept_real_nonempty_values() {
     use rbs_api::{
         error::{ApiError, ErrorKind},
-        request::{Empty, ItemAdded, ItemRemoved, Response, StreamStarted},
+        request::{Empty, ItemAdded, ItemRemoved, Response, SceneRemoved, StreamStarted},
         types::{OutputCanvas, OutputEntry, OutputOutcome, OutputsResult},
     };
     let schemas = rbs_api::schema::builtin_schemas().unwrap();
@@ -202,6 +202,12 @@ fn result_unions_accept_real_nonempty_values() {
                 source_deleted: true,
                 removed_items: vec![2],
                 deleted_sources: vec![3],
+            }),
+        ),
+        (
+            "scene.remove",
+            Response::SceneRemoved(SceneRemoved {
+                deleted_sources: vec![4, 5],
             }),
         ),
         ("stream.destination.start", Response::Done(Empty {})),

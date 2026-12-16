@@ -274,7 +274,7 @@ fn a_hold_scene_that_leaves_the_collection_falls_back_to_the_frozen_frame() {
         .hold_output_scene(live, brk, HoldSound::Silence, &r.adapters.sources)
         .unwrap();
     assert!(run_until(&mut studio, &clock, |_| r.stream_log.count(0) >= 10));
-    col.remove_scene(brk).unwrap();
+    col.remove_scene(brk, &[]).unwrap();
     studio.update(&col, &r.adapters.sources).unwrap();
     let state = studio.output_hold(live).unwrap();
     assert_eq!(state.fallback, Some(HoldFallback::SceneGone));

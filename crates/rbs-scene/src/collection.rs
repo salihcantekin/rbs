@@ -1430,12 +1430,6 @@ impl SceneCollection {
         Ok((id, undo))
     }
 
-    /// Removes a scene. Items that nest it in other scenes are removed, and canvases
-    /// showing it show nothing; the undo restores all of it.
-    pub fn remove_scene(&mut self, id: SceneId) -> Result<Undo, SceneError> {
-        self.apply(Op::RemoveScene(id))
-    }
-
     /// Every source `scene` places on `canvas`: its own items, the items of scenes it
     /// nests and the canvas's global sources (ADR-0065), hidden items included. The
     /// sources [`SceneCollection::set_scene_own_levels`] callers copy.

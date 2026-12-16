@@ -1,6 +1,7 @@
 //! Remove from scene (ADR-0065 decision 7, ADR-0142): the picked item goes, and with
 //! it the companion items its scene no longer needs, or the whole source at its last
-//! placement. One undo record; the host labels it.
+//! placement. One undo record; the host labels it. Removing a scene deletes the sources
+//! it leaves placed nowhere (ADR-0260).
 
 use std::collections::BTreeSet;
 
@@ -21,6 +22,80 @@ pub struct Removed {
 }
 
 impl SceneCollection {
+    /// Removes a scene (ADR-0260). Items that nest it in other scenes are removed, and
+    /// canvases showing it show nothing. Every source that had an item in it and has
+    /// none in any other scene is deleted too, with all its companions (decision 4),
+    /// except the stinger video and the sources in `keep` (decision 3: the host's held
+    /// program copy and sources with a live session); a picture with a kept companion
+    /// is kept. One undo record: the scene first, then the sources, companions before
+    /// their pictures, so undo brings the sources back before the scene's items need
+    /// them. `deleted_sources` is in ascending id order; `removed_items` lists the
+    /// deleted companions' items in other scenes.
+    pub fn remove_scene(
+        &mut self,
+        id: SceneId,
+        keep: &[SourceId],
+    ) -> Result<(Removed, Undo), SceneError> {
+        let scene = self.get_scene(id)?;
+        let here: BTreeSet<SourceId> = scene
+            .items
+            .iter()
+            .filter_map(|i| match i.content {
+                ItemContent::Source(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        let stinger = self.transition.stinger.source;
+        let companions_of = |p: SourceId| -> Vec<SourceId> {
+            self.sources
+                .values()
+                .filter(|s| s.companion_of() == Some(p))
+                .map(|s| s.id)
+                .collect()
+        };
+        let orphans: Vec<SourceId> = here
+            .into_iter()
+            .filter(|s| Some(*s) != stinger && !keep.contains(s))
+            .filter(|s| self.placements_of(*s).iter().all(|(sc, _)| *sc == id))
+            .filter(|s| !companions_of(*s).iter().any(|c| keep.contains(c)))
+            .collect();
+        let mut order: Vec<SourceId> = Vec::new();
+        for s in &orphans {
+            // A companion whose picture also goes is removed with the picture.
+            let picture_goes = self
+                .source(*s)
+                .and_then(|src| src.companion_of())
+                .is_some_and(|p| orphans.contains(&p));
+            if picture_goes {
+                continue;
+            }
+            for c in companions_of(*s).into_iter().chain([*s]) {
+                if !order.contains(&c) {
+                    order.push(c);
+                }
+            }
+        }
+        let removed_items: Vec<ItemId> = order
+            .iter()
+            .flat_map(|s| self.placements_of(*s))
+            .filter(|(sc, _)| *sc != id)
+            .map(|(_, i)| i)
+            .collect();
+        let mut ops = vec![Op::RemoveScene(id)];
+        ops.extend(order.iter().copied().map(Op::RemoveSource));
+        let undo = self.apply(Op::Batch(ops))?;
+        let mut deleted_sources = order;
+        deleted_sources.sort_unstable();
+        Ok((
+            Removed {
+                source_deleted: !deleted_sources.is_empty(),
+                deleted_sources,
+                removed_items,
+            },
+            undo,
+        ))
+    }
+
     /// Remove exactly the expected members of a group and their dependent companions
     /// as one validated edit. Membership is compared as a set; duplicate, empty, or
     /// stale membership is refused without mutation. The result lists every removed

@@ -192,7 +192,7 @@ fn unknown_transition_kinds_load_as_cut_and_keep_their_ids() {
         back.scene(scene).unwrap().transition_in_missing.as_deref(),
         Some("com.example.zoom")
     );
-    let undo = back.remove_scene(scene).unwrap();
+    let (_, undo) = back.remove_scene(scene, &[]).unwrap();
     back.undo(undo).unwrap();
     assert_eq!(
         back.scene(scene).unwrap().transition_in_missing.as_deref(),

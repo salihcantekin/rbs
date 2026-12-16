@@ -7,7 +7,7 @@ Part of the [control API spec](../control-api.md): `scene.*`, `canvas.*` (studio
 | Method | Scope | Purpose |
 | --- | --- | --- |
 | `scene.list` | `read` | Scenes the studio's canvas may show, the program scene and every source of the collection (protocol 1.6, ADR-0059) |
-| `scene.add {name?}`, `scene.remove {scene}`, `scene.rename {scene, name}` | `control` | Edit the scenes; one undo step each (protocol 1.6) |
+| `scene.add {name?}`, `scene.remove {scene}`, `scene.rename {scene, name}` | `control` | Edit the scenes; one undo step each (protocol 1.6). `scene.remove` also deletes the sources the scene leaves placed nowhere and answers `{deleted_sources}` (protocol 1.153, ADR-0260) |
 | `scene.set_transition {scene, transition}` | `control` | Sets (`{kind?, duration_ms?}`) or clears (`null` or `{}`) the transition into a scene; one undo step (protocol 1.86, ADR-0135). A 1.85 server answers `method_not_found` |
 | `scene.duplicate {scene, sources?}` | `control` | Copy that scene, as the scene menu's Duplicate scene does: new item ids, the same sources and layouts, named like "Scene 2" from its name; it does not go on air. One undo step; effect `edit` without the on-air check, since the copy is never on air (ADR-0052). Answers `{scene}`, the copy's id, like `scene.add`, and `scene.changed` follows; `not_found` for an unknown scene (protocol 1.43) |
 | `scene.audio.get {scene}`, `scene.audio.set {scene, source, volume?, muted?}`, `scene.audio.own {scene}`, `scene.audio.shared {scene}`, `scene.audio.reset_source {scene, source}` | `read` (`get`), `control` | A scene's own levels (protocol 1.48, ADR-0091); see "Protocol 1.48" |
@@ -55,6 +55,12 @@ A source item has a default layout and, per canvas, a layout of its own (scene m
 - **Older servers.** A server before 1.44 answers `method_not_found` to the two new methods and refuses `canvas` on the item methods with `invalid_params` (their parameters deny unknown fields; `item.set_style` ignores it and acts on the main canvas). A client checks for 1.44 before sending `canvas`.
 
 ## Protocol notes
+
+### Protocol 1.153: removing a scene deletes the sources it leaves placed nowhere (ADR-0260)
+
+- **`scene.remove {scene}`** keeps its parameters and scope. Every source that had an item in the scene and has no item in any other scene (any canvas, global and hold scenes included) is deleted in the same undo step, with its filters, fader, own levels and sends; a picture takes all its companions with every item they have (as `source.delete`), and a companion placed only in the scene is deleted even when its picture stays. Kept: the collection's stinger video, every source the held program copy has an item of in studio mode (drawn or only heard), and every source holding a guest session; a picture with a kept companion is kept too. Sources already placed nowhere before the call are not touched. `edit.undo` brings back the scene and every deleted source exactly.
+- **Answer** `{deleted_sources: [source]}`: the deleted sources, companions included, in ascending id order; empty when none.
+- **Older clients and servers.** A 1.152 client calling a 1.153 server deletes those sources too (a change of meaning, accepted because RBS has no outside clients yet, owner 2026-12-06); its result was empty before and now has a field. A 1.152 server answers `{}` and keeps the sources. `scene.changed` carries the new source list either way.
 
 ### Protocol 1.35: configurable glide (ADR-0100)
 
