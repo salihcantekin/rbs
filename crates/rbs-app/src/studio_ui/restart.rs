@@ -12,6 +12,7 @@ impl StudioUi {
         ) {
             self.edit.reset();
             self.vedit.reset();
+            self.reset_pace();
         }
     }
 }

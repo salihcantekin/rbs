@@ -358,6 +358,10 @@ format = 4
 # Not motion: a NumberField being dragged sends a new value at most once per
 # `delay.live-edit` (about one frame), so a fast drag does not queue edits.
 "delay.live-edit" = 16
+# Not motion: after a Properties slider (Angle, Crop > Zoom) is let go it keeps showing
+# the dragged value until the studio shows it too, at most this long (a refused last
+# step then shows the studio's value again).
+"delay.drag-settle" = 1000
 # Not motion: how long the pointer rests on a control before its tooltip shows.
 "delay.tooltip" = 500
 # Not motion: how long the pointer rests on a menu row with a submenu before it opens

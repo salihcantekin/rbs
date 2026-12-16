@@ -4,7 +4,8 @@
 //! re-applies them to the stateless layer list with [`show_motion_layers`]. A run is a
 //! move of the item's "shown amount" `p` (0 hidden, 1 shown) from `p_from` to `p_to`,
 //! so an exit interrupted by an enter goes back from where it is and never jumps.
-//! `apply_recipe` is the one place that reads a motion's kind (decision 11).
+//! `apply_recipe` is the one place that reads a motion's kind for drawing (decision 11);
+//! `moving_slide_edge` only asks whether a replaced run is a slide.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -37,25 +38,27 @@ pub struct ShowMotionRun {
 }
 
 impl ShowMotionRun {
-    /// An enter from `p_from`. `previous` is the run it replaces, whose hidden edge it
-    /// keeps so a slide goes back the way it came.
+    /// An enter from `p_from`. `previous` is the run it replaces; when that is a slide
+    /// still moving at `start`, the enter keeps its hidden edge so it goes back the way
+    /// it came.
     pub fn enter(motion: &ShowMotion, start: Timestamp, previous: Option<&ShowMotionRun>) -> Self {
         Self {
             start,
             p_from: previous.map_or(0.0, |run| run.shown_at(start)),
             p_to: 1.0,
-            hidden_edge: previous.map_or(opposite(motion.direction), |run| run.hidden_edge),
+            hidden_edge: moving_slide_edge(previous, start).unwrap_or(opposite(motion.direction)),
             motion: motion.clone(),
         }
     }
 
-    /// An exit from what `previous` shows at `start`, or from fully shown.
+    /// An exit from what `previous` shows at `start`, or from fully shown. It leaves past
+    /// its own `direction` edge unless it interrupts a slide still moving at `start`.
     pub fn exit(motion: &ShowMotion, start: Timestamp, previous: Option<&ShowMotionRun>) -> Self {
         Self {
             start,
             p_from: previous.map_or(1.0, |run| run.shown_at(start)),
             p_to: 0.0,
-            hidden_edge: previous.map_or(motion.direction, |run| run.hidden_edge),
+            hidden_edge: moving_slide_edge(previous, start).unwrap_or(motion.direction),
             motion: motion.clone(),
         }
     }
@@ -86,6 +89,15 @@ impl ShowMotionRun {
         let w = gpu_easing(self.motion.easing).map(u);
         self.p_from + (self.p_to - self.p_from) * w
     }
+}
+
+/// The hidden edge of `previous` when it is a slide still moving at `start`. A finished
+/// run, or a fade or zoom, says nothing about where the box should go: inheriting its
+/// edge made every Disappear slide leave to the right after a finished Appear.
+fn moving_slide_edge(previous: Option<&ShowMotionRun>, start: Timestamp) -> Option<SwipeDirection> {
+    previous
+        .filter(|run| run.motion.kind == SHOW_MOTION_SLIDE && start < run.end())
+        .map(|run| run.hidden_edge)
 }
 
 /// The edge opposite `d`: an enter moving towards `d` comes from there.

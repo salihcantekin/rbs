@@ -139,17 +139,27 @@ impl StudioUi {
             return;
         };
         self.deleted.clear();
-        self.call(C::AreaSet(rq::SetArea {
+        let gesture = super::ui_gesture(gesture);
+        // One step of a drag at a time is with the studio (`drag_pace`).
+        let key = super::drag_pace::StepKey {
             item,
-            scope: Some(rq::AreaScope::Scene),
-            zoom: Some(rq::Zoom {
-                factor,
-                centre: [cx, cy],
+            what: "area.set",
+            gesture,
+        };
+        self.call_paced(
+            key,
+            C::AreaSet(rq::SetArea {
+                item,
+                scope: Some(rq::AreaScope::Scene),
+                zoom: Some(rq::Zoom {
+                    factor,
+                    centre: [cx, cy],
+                }),
+                canvas: self.props_target(id),
+                gesture,
+                ..rq::SetArea::default()
             }),
-            canvas: self.props_target(id),
-            gesture: super::ui_gesture(gesture),
-            ..rq::SetArea::default()
-        }));
+        );
     }
 
     /// Settings › Global sources' Remove.
