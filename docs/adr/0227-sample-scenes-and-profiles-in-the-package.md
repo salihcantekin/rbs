@@ -1,8 +1,9 @@
 # ADR-0227: Sample scene collections and output profiles in the package
 
-- Status: Proposed
+- Status: Accepted (2026-12-16)
 - Date: 2026-12-06
 - Deciders: Salih (owner)
+- Amended by: [ADR-0238](0238-a-generated-stinger-animation-in-the-samples.md) (decision 3 and the rejected alternative "relative media paths": samples may ship media in `samples/media/`)
 - Builds on: [ADR-0051](0051-user-data-profiles-and-scene-collections.md) (libraries, import), [ADR-0113](0113-experience-level-and-first-run.md) (first-run page), [ADR-0074](0074-still-image-and-colour-sources.md) (generated sample pictures)
 
 ## Context
@@ -18,7 +19,7 @@ A new user starts with empty libraries and has nothing to try. The owner wants a
 5. **One command adds both kinds**, profiles and collections; there is no `ui.profile.add_samples`. It is a client-scoped `ui.*` method (scope `control`, in `UI_METHODS`, routed, not in the schema, no protocol bump), the ADR-0163 pattern. It writes the user's libraries, so like the other library-writing `ui.*` methods it needs the window's writer path: `ui.command.run` and the raw method from a remote or control-surface caller answer `not_permitted`, and a global shortcut does nothing. Spec: control-api `clients.md`.
 6. **Adding is idempotent and never overwrites.** A sample is added only when no entry of its library has its name (compared ignoring case; entries in `deleted/` do not count, so a deleted sample comes back as a new entry under the same name with a fresh id, ADR-0051). A renamed sample is therefore added again under its own name. The library's import numbers a clashing name only as a guard against a race, so a second run adds nothing. The user sees "Added 3 sample scenes and profiles. 2 were already there." (or "All sample scenes and profiles are already added.").
 7. **New samples in a later version appear only through the command.** Nothing is copied at an update or at start.
-8. **Version policy.** Sample files are written in the format this build saves. A test re-renders every shipped scene collection and compares it to the file, so a format bump that changes what is saved fails the test until `RBS_REGEN_SAMPLES=1 cargo test -p rbs-app --lib samples::format_policy` rewrites them; the profiles come from `rbs-studio-host`'s `sample_profiles` test the same way. Older files still read through the normal upgrade steps.
+8. **Version policy.** Sample files are written in the format this build saves. A test re-renders every shipped scene collection and compares it to the file, so a format bump that changes what is saved fails the test until `RBS_REGEN_SAMPLES=1 cargo nextest run --workspace -E 'package(rbs-app) & test(/samples::format_policy/)'` (never `-p rbs-app`, CLAUDE.md gate) rewrites them; the profiles come from `rbs-studio-host`'s `sample_profiles` test the same way. Older files still read through the normal upgrade steps.
 9. **Zero cost** (rule 10): the folder is read only when the first-run page is answered or the command runs; no thread, watch or per-frame work exists. A package without the folder hides the switch, and the command says the copy came without samples.
 
 ## Consequences
@@ -38,3 +39,5 @@ A new user starts with empty libraries and has nothing to try. The owner wants a
 ## Review
 
 Owner approved the plan in the project chat on 2026-12-06. Independent review, 2026-12-06 (independent AI session, `preview-zoom/adr-0228-review.md`): approve with changes. Layering, P13 and rule 10 sound. Changes asked and made above: the API form and error of `ui.collection.add_samples` and the missing spec text (decision 5, clients.md), the contradictory name-clash rule (decision 6), devices, permissions and missing types (decision 3), packaging paths for every build script and Linux (decision 1), `RBS_SAMPLES_DIR` and the format policy (decisions 2 and 8), the first-run Skip contract (decision 4). The ADR stays Proposed until the owner accepts it.
+
+Second independent review 2026-12-16 ([review 2026-12-16](../reviews/2026-12-16-proposed-adrs-on-main.md)): accept with changes. The code matches; changes made in place at acceptance: the ADR-0238 amendment is named in the header, and the regeneration command no longer uses `-p rbs-app`. The first-run row's dark look is checked on the next device build (`docs/ui/owner-checks.md`). The owner accepted on 2026-12-16.

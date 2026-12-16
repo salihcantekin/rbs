@@ -447,12 +447,20 @@
 "0225" = "partial: decision 10 performance gate (release, Mac + Windows) not measured yet"
 # Source type registry, type ids in the control API, and transitions that survive a missing plugin
 "0221" = "partial: the window does not yet show a missing source or transition, and its transition picker does not send kind_id (decision 12); kind_missing on transition.state left out (Review note). Built: source type registry, protocol 1.137 type ids and missing flags, missing transition kinds kept as Cut"
+# Small view touches: projector window sizes, preview view guides, clearer status bar
+"0226" = "done"
+# Sample scene collections and output profiles in the package
+"0227" = "done"
+# Preview zoom
+"0228" = "partial: phase 1 built (levels, chip, set_view clip on macOS and Windows, Viewport zoom and pan, stepped Ctrl/Cmd+wheel). Open: phase 2 (sharp picture with the P15 gate, pointer-anchored wheel and pinch, scale on a display change, middle-button pan, decision 14 resets, Windows device check)"
 # NDI source through a runtime-loaded helper process
 "0229" = "partial: receive built and checked by the owner with a real NDI Runtime (camera and NDI Studio senders, 2026-12); NDI output is a later ADR. Built: shared timeline module, rbs-ndi-ipc, rbs-ndi-shm, rbs-ndi-runner, NDI source type/worker/node, protocol 1.138, RunnerNdiTree supervisor, Settings > Advanced NDI Runtime card, Add NDI picker and macOS Info.plist"
 # A second copy of RBS with its own settings folder
 "0230" = "done"
 # Sound-level rules listen to sources that are off air
 "0231" = "partial: built LevelTapNode, binder listened input, studio taps, host listened set and levels feed. Open: P15 numbers for the tap node (Mac and Windows), a real device check of a window-audio rule firing from another scene, rule editor warning text for types that cannot be heard off air"
+# Smart alignment guides while dragging in the preview
+"0232" = "done"
 # Guest call experience: a two-way call by default, a call window, a camera share without a scene
 "0233" = "partial: decision 1 (backstage guest, two-way default, Sending line with Stop), decision 2 (Host view title, strip with self-view and Leave, self-view tile; still the projector window code), decision 4 (Disconnect with Undo, guest.source.disconnect 1.140). Not built: decision 3 camera share (needs Role::Share), Recent guests list, latency probe, drop spike, mic/camera buttons"
 # Remembered guest pairings: reconnect without codes or a check

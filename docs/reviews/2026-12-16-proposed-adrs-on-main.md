@@ -2,6 +2,8 @@
 
 Independent review (a fresh AI session with no part in writing these ADRs or their code), against `main` at `131e102`. For each ADR: does the code match the text, what is missing, the risks, and a verdict. The owner decides; nothing here changes a status by itself.
 
+Outcome: the owner accepted ADR-0226, 0227, 0228 and 0232 on 2026-12-16; the text changes asked below were made in the same change. ADR-0189 stays Proposed.
+
 | ADR | Title | Verdict |
 | --- | --- | --- |
 | [0226](../adr/0226-small-view-touches.md) | Small view touches | **Accept** (two small text fixes) |
