@@ -216,7 +216,9 @@ use ui_routing::PendingUi;
 /// `.restore_delay`, `.end_now`; `delay_ms`, `delay_state`, `delay_held_ms` and
 /// `delay_shrunk` on a live stream state; `stream_delay`, `safe_cut_target` and
 /// `safe_scene` in the stream settings.
-pub const PROTOCOL_VERSION: &str = "1.152";
+/// 1.153: `scene.remove` also deletes the sources the scene leaves placed nowhere and
+/// answers `deleted_sources` (ADR-0260).
+pub const PROTOCOL_VERSION: &str = "1.153";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

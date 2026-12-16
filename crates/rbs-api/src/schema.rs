@@ -446,7 +446,7 @@ fn first_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
         ),
         (
             "scene.remove".into(),
-            pair::<SceneRef, Empty>(WireRequest::SceneRemove)?,
+            pair::<SceneRef, SceneRemoved>(WireRequest::SceneRemove)?,
         ),
         (
             "scene.rename".into(),

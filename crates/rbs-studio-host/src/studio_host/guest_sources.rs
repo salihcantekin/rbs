@@ -516,6 +516,15 @@ impl GuestSources {
         Some((s.session_id(), s.media()))
     }
 
+    /// The sources whose pairing holds a session (connecting or live): state undo
+    /// cannot bring back (ADR-0260 decision 3).
+    pub fn with_session(&self) -> impl Iterator<Item = SourceId> + '_ {
+        self.pairings
+            .iter()
+            .filter(|(_, p)| p.session.is_some())
+            .map(|(id, _)| *id)
+    }
+
     /// The status of `source`: its pairing's, or `unpaired`.
     pub fn status(&self, source: SourceId) -> SourceStatus {
         self.pairings

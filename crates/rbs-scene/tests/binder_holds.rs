@@ -355,7 +355,7 @@ fn a_hold_scene_that_is_gone_binds_nothing() {
         .col
         .add_scene("Be right back", SceneScope::Shared)
         .unwrap();
-    s.col.remove_scene(brb).unwrap();
+    s.col.remove_scene(brb, &[]).unwrap();
     let (none, quiet) = (BTreeSet::new(), BTreeSet::new());
     let before = s
         .binder

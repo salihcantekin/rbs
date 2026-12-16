@@ -227,12 +227,12 @@ fn every_scene_of_the_owner_setup_goes_on_air_with_the_global_microphone() {
     }
 }
 
-/// Removing a scene keeps its sources in the collection, but they are placed nowhere,
-/// so the list the UI gets marks them and "Add existing source" does not offer them
-/// (owner, 2026-12-16: it listed many windows that no scene had, which added a
-/// "Window closed" picture). Sources other scenes still place stay offered.
+/// Removing a scene deletes the sources it leaves placed nowhere (ADR-0260), and undo
+/// brings them back; sources other scenes place stay. Before, they stayed placed
+/// nowhere and "Add existing source" offered them (owner, 2026-12-16: many windows no
+/// scene had, which added a "Window closed" picture).
 #[test]
-fn sources_of_a_removed_scene_are_marked_placed_nowhere() {
+fn removing_a_scene_deletes_the_sources_it_leaves_placed_nowhere() {
     let clock = TestClock::new();
     let Some((_host, updates, _api, mut c)) = start(&clock) else {
         return;
@@ -245,27 +245,39 @@ fn sources_of_a_removed_scene_are_marked_placed_nowhere() {
         .find(|s| s["name"] == "Window and overlay")
         .unwrap_or_else(|| panic!("the window scene: {list}"))["id"]
         .clone();
-    c.ok("scene.remove", json!({"scene": removed}));
-    let deadline = Instant::now() + LIMIT;
-    let list = loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match updates.recv_timeout(left).expect("the scene list") {
-            Update::Scenes(l) if l.scenes.len() == count - 1 => break l,
-            _ => {}
+    let answer = c.ok("scene.remove", json!({"scene": removed}));
+    // The fixture's window scene places sources 6, 7 and 8, and only it does.
+    assert_eq!(answer["deleted_sources"], json!([6, 7, 8]), "{answer}");
+    let wait = |want: usize| {
+        let deadline = Instant::now() + LIMIT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match updates.recv_timeout(left).expect("the scene list") {
+                Update::Scenes(l) if l.scenes.len() == want => break l,
+                _ => {}
+            }
         }
     };
-    let placed = |raw: u32| {
-        list.sources
+    let list = wait(count - 1);
+    let has = |l: &rbs_studio_host::studio_host::SceneList, raw: u32| {
+        l.sources
             .iter()
             .find(|s| s.id.get() == raw)
-            .unwrap_or_else(|| panic!("source {raw} is still in the collection"))
-            .placed
+            .map(|s| s.placed)
     };
-    // The fixture's window scene places sources 6, 7 and 8, and only it does.
     for raw in [6, 7, 8] {
-        assert!(!placed(raw), "source {raw} is placed nowhere now");
+        assert_eq!(has(&list, raw), None, "source {raw} is deleted");
     }
     // The camera is in other scenes; the global microphone in the global scene.
-    assert!(placed(1), "the camera is still placed");
-    assert!(placed(MIC as u32), "the global microphone is still placed");
+    assert_eq!(has(&list, 1), Some(true), "the camera stays");
+    assert_eq!(
+        has(&list, MIC as u32),
+        Some(true),
+        "the global microphone stays"
+    );
+    c.ok("edit.undo", json!({}));
+    let list = wait(count);
+    for raw in [6, 7, 8] {
+        assert_eq!(has(&list, raw), Some(true), "undo brings source {raw} back");
+    }
 }

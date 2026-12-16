@@ -510,4 +510,4 @@
 # Build the UI crates in order on macOS CI
 "0258" = "done"
 # Removing a scene deletes the sources it leaves placed nowhere
-"0260" = "not started"
+"0260" = "done"

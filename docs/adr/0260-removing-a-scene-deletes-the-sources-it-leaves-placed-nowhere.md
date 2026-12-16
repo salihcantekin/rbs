@@ -1,6 +1,6 @@
 # ADR-0260: Removing a scene deletes the sources it leaves placed nowhere
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Deciders: Salih (owner), proposed by an AI session
 - Spec: [scene-model](../specs/scene-model.md), [control API scenes](../specs/control-api/scenes.md)
@@ -115,3 +115,7 @@ Notes for the implementation (not concerns; they change no decision):
 - Decision 4 keeps a picture when its companion is in `keep`. The reverse case follows from decisions 1 and 3: a kept picture's companion that had items only in R is deleted, unless the companion is in `keep` itself. With the note above, a companion the held copy still hears is in `keep`. Add one test for this pair.
 
 This approval does not accept the ADR. Its status becomes Accepted only when the owner approves (ADR-0014).
+
+### Owner
+
+Salih accepted ADR-0260 on 2026-12-16 (decision card, 15:59Z), after the round 2 approval.

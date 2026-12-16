@@ -419,7 +419,9 @@ impl Host {
 
     /// Removes a scene (one undo step). The last scene the canvas may show stays; the
     /// scene on air is first switched away from, outside the undo stack (ADR-0059).
-    pub(super) fn remove_scene(&mut self, id: SceneId) -> Result<(), Refusal> {
+    /// The sources it leaves placed nowhere are deleted with it (ADR-0260), except
+    /// those [`Self::scene_removal_keeps`] names; returns the deleted sources.
+    pub(super) fn remove_scene(&mut self, id: SceneId) -> Result<Vec<SourceId>, Refusal> {
         let name = self
             .collection
             .scene(id)
@@ -446,13 +448,33 @@ impl Host {
                 .set_preview(self.canvas, Some(self.scene))
                 .map_err(|e| Refusal::of(&e))?;
         }
+        let keep = self.scene_removal_keeps();
         let mut draft = self.collection.clone();
-        let undo = draft.remove_scene(id).map_err(|e| Refusal::of(&e))?;
+        let (removed, undo) = draft.remove_scene(id, &keep).map_err(|e| Refusal::of(&e))?;
         self.collection = draft;
         self.edits
             .history
             .record(EditKind::RemoveScene, &name, 0, vec![undo]);
-        Ok(())
+        Ok(removed.deleted_sources)
+    }
+
+    /// The sources a scene removal must keep even when it leaves them placed nowhere
+    /// (ADR-0260 decision 3): every source item of the held program copy, heard-only
+    /// ones included (ADR-0063: the copy lives here, not in the collection), and every
+    /// source holding a session undo cannot bring back.
+    pub(super) fn scene_removal_keeps(&self) -> Vec<SourceId> {
+        let held = [&self.program.held, &self.program.applied_held]
+            .into_iter()
+            .flatten()
+            .flat_map(|h| h.scene.items.iter())
+            .filter_map(|i| match i.content {
+                ItemContent::Source(id) => Some(id),
+                _ => None,
+            });
+        let mut keep: Vec<SourceId> = held.chain(self.guests.sources.with_session()).collect();
+        keep.sort_unstable();
+        keep.dedup();
+        keep
     }
 
     /// Renames a scene (one undo step); `Ok(false)` when it has that name.
