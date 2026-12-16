@@ -218,6 +218,13 @@ pub(crate) fn properties(plan: &Plan) -> Result<Vec<(Name, Value)>, String> {
         ),
     ]);
     list.extend(rate_properties(plan, plan.rc, false));
+    if !plan.low_latency && !matches!(plan.rc, Rc::Quality { .. }) {
+        // Variance-based adaptive quantisation (perf audit E-08, owner 2026-12-16):
+        // more bits for flat areas, where banding shows, at the same bitrate. Only
+        // with a bitrate (constant QP has no rate to spread) and not for low latency.
+        // Pre-analysis stays off: it holds frames back.
+        list.push((n.vbaq, Value::Bool(true)));
+    }
     if plan.cbr_padding {
         // Only set for `cbr_padded`, so plain CBR never depends on them. AMF writes
         // filler data only while it enforces the HRD buffer model (seen on hardware:
@@ -254,6 +261,7 @@ pub(crate) fn optional(name: Name) -> bool {
                 n.output_transfer,
                 n.output_primaries,
                 n.vbv_fullness,
+                n.vbaq,
             ]
             .contains(&name)
         })
@@ -332,6 +340,25 @@ mod tests {
             assert!(!optional(names(codec).filler_data));
             assert!(is_filler(codec, names(codec).filler_data));
             assert!(!is_filler(codec, names(codec).usage));
+        }
+    }
+
+    #[test]
+    fn bitrate_sessions_get_vbaq_but_not_constant_qp_or_low_latency() {
+        for codec in [CodecId::H264, CodecId::Hevc] {
+            let n = names(codec);
+            let has = |p: &Plan| properties(p).unwrap().iter().any(|(m, _)| *m == n.vbaq);
+            let mut p = plan(codec, Rc::Cbr { bitrate: 6_000_000 });
+            assert_eq!(get(&properties(&p).unwrap(), n.vbaq), Value::Bool(true));
+            assert!(optional(n.vbaq), "older firmware may lack it");
+            p.rc = Rc::Vbr {
+                average: 6_000_000,
+                max: 9_000_000,
+            };
+            assert!(has(&p));
+            p.low_latency = true;
+            assert!(!has(&p));
+            assert!(!has(&plan(codec, Rc::Quality { level: 20 })));
         }
     }
 

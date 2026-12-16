@@ -409,6 +409,22 @@ fn apply_rc(rc: &mut sys::NV_ENC_RC_PARAMS, plan: Rc, vbv: impl Fn(u32) -> u32) 
     rc.set_enableLookahead(0);
 }
 
+/// Quality-per-bit tools on top of the preset (perf audit E-08, owner 2026-12-16):
+/// spatial adaptive quantisation and a quarter-resolution first pass, as OBS uses by
+/// default. Both are set once at open and kept by rate-control changes. Low-latency
+/// sessions (guest share) keep the preset's own choice: a second pass adds encode
+/// time to every frame. Temporal AQ and look-ahead stay off: both make NVENC hold
+/// frames back.
+fn apply_quality_tools(rc: &mut sys::NV_ENC_RC_PARAMS, low_latency: bool) {
+    if low_latency {
+        return;
+    }
+    rc.set_enableAQ(1);
+    // 0 lets the driver pick the strength (1 gentlest ..= 15 strongest).
+    rc.set_aqStrength(0);
+    rc.multiPass = sys::NV_ENC_TWO_PASS_QUARTER_RESOLUTION;
+}
+
 /// Fills the codec member of `config`'s union for `plan.codec`: GOP, parameter sets in
 /// band, filler data, B-frames not used as references (ADR-0211) and the colour
 /// description.
@@ -591,6 +607,7 @@ impl NvencEngine {
         // only. NVENC then holds frames back (`NV_ENC_ERR_NEED_MORE_INPUT`).
         config.frameIntervalP = i32::try_from(plan.b_frames.saturating_add(1)).unwrap_or(1);
         apply_rc(&mut config.rcParams, plan.rc, |peak| plan.vbv_bits(peak));
+        apply_quality_tools(&mut config.rcParams, plan.low_latency);
         apply_codec(&mut config, plan);
 
         let mut init = Box::new(sys::NV_ENC_INITIALIZE_PARAMS {
@@ -1111,7 +1128,26 @@ impl Drop for NvencEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::newer_pending;
+    use super::{apply_quality_tools, newer_pending, sys};
+
+    #[test]
+    fn recordings_and_streams_get_aq_and_a_quarter_resolution_first_pass() {
+        let mut rc = sys::NV_ENC_RC_PARAMS::default();
+        apply_quality_tools(&mut rc, false);
+        assert_eq!(rc.enableAQ(), 1);
+        assert_eq!(rc.aqStrength(), 0, "the driver picks the strength");
+        assert_eq!(rc.multiPass, sys::NV_ENC_TWO_PASS_QUARTER_RESOLUTION);
+        assert_eq!(rc.enableTemporalAQ(), 0, "temporal AQ holds frames back");
+        assert_eq!(rc.enableLookahead(), 0);
+    }
+
+    #[test]
+    fn low_latency_sessions_keep_the_preset_choice() {
+        let mut rc = sys::NV_ENC_RC_PARAMS::default();
+        apply_quality_tools(&mut rc, true);
+        assert_eq!(rc.enableAQ(), 0);
+        assert_eq!(rc.multiPass, sys::NV_ENC_MULTI_PASS_DISABLED);
+    }
 
     #[test]
     fn only_pictures_followed_by_a_newer_one_are_read_without_waiting() {
