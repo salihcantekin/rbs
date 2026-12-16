@@ -153,7 +153,7 @@ fn a_still_cut_to_the_hold_scene_falls_back_to_black_and_returns() {
             && r.stream_log.count(0) >= before + 10
     }));
 
-    col.remove_scene(brk).unwrap();
+    col.remove_scene(brk, &[]).unwrap();
     studio.update(&col, &r.adapters.sources).unwrap();
     let state = studio.output_hold(live).unwrap();
     assert_eq!(state.fallback, Some(HoldFallback::SceneGone));

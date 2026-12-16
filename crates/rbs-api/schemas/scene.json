@@ -1064,8 +1064,23 @@
     },
     "output_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
-      "title": "Empty",
+      "description": "`scene.remove`'s answer (protocol 1.153, ADR-0260 decision 7).",
+      "properties": {
+        "deleted_sources": {
+          "description": "Every source deleted with the scene, because the scene left it placed nowhere,\ncompanions included, in ascending id order; empty when none.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "deleted_sources"
+      ],
+      "title": "SceneRemoved",
       "type": "object"
     }
   },

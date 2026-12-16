@@ -226,3 +226,58 @@ fn every_scene_of_the_owner_setup_goes_on_air_with_the_global_microphone() {
         );
     }
 }
+
+/// Removing a scene deletes the sources it leaves placed nowhere (ADR-0260), and undo
+/// brings them back; sources other scenes place stay. Before, they stayed placed
+/// nowhere and "Add existing source" offered them (owner, 2026-12-16: many windows no
+/// scene had, which added a "Window closed" picture).
+#[test]
+fn removing_a_scene_deletes_the_sources_it_leaves_placed_nowhere() {
+    let clock = TestClock::new();
+    let Some((_host, updates, _api, mut c)) = start(&clock) else {
+        return;
+    };
+    let list = c.ok("scene.list", json!({}));
+    let scenes = list["scenes"].as_array().expect("scenes");
+    let count = scenes.len();
+    let removed = scenes
+        .iter()
+        .find(|s| s["name"] == "Window and overlay")
+        .unwrap_or_else(|| panic!("the window scene: {list}"))["id"]
+        .clone();
+    let answer = c.ok("scene.remove", json!({"scene": removed}));
+    // The fixture's window scene places sources 6, 7 and 8, and only it does.
+    assert_eq!(answer["deleted_sources"], json!([6, 7, 8]), "{answer}");
+    let wait = |want: usize| {
+        let deadline = Instant::now() + LIMIT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match updates.recv_timeout(left).expect("the scene list") {
+                Update::Scenes(l) if l.scenes.len() == want => break l,
+                _ => {}
+            }
+        }
+    };
+    let list = wait(count - 1);
+    let has = |l: &rbs_studio_host::studio_host::SceneList, raw: u32| {
+        l.sources
+            .iter()
+            .find(|s| s.id.get() == raw)
+            .map(|s| s.placed)
+    };
+    for raw in [6, 7, 8] {
+        assert_eq!(has(&list, raw), None, "source {raw} is deleted");
+    }
+    // The camera is in other scenes; the global microphone in the global scene.
+    assert_eq!(has(&list, 1), Some(true), "the camera stays");
+    assert_eq!(
+        has(&list, MIC as u32),
+        Some(true),
+        "the global microphone stays"
+    );
+    c.ok("edit.undo", json!({}));
+    let list = wait(count);
+    for raw in [6, 7, 8] {
+        assert_eq!(has(&list, raw), Some(true), "undo brings source {raw} back");
+    }
+}

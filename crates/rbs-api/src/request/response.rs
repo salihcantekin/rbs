@@ -114,6 +114,15 @@ pub struct ItemRemoved {
     pub deleted_sources: Vec<u32>,
 }
 
+/// `scene.remove`'s answer (protocol 1.153, ADR-0260 decision 7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SceneRemoved {
+    /// Every source deleted with the scene, because the scene left it placed nowhere,
+    /// companions included, in ascending id order; empty when none.
+    pub deleted_sources: Vec<u32>,
+}
+
 /// `global.list`'s answer (protocol 1.10): the global sources of the studio's canvas,
 /// top first, as `source.list` rows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -301,6 +310,8 @@ pub enum Response {
     ProjectExported(ProjectExported),
     /// `item.remove`, `global.remove` (protocol 1.10).
     ItemRemoved(ItemRemoved),
+    /// `scene.remove` (protocol 1.153).
+    SceneRemoved(SceneRemoved),
     /// `output.profiles`.
     Profiles(ProfileList),
     /// `record.start`, `record.start_to_file`.

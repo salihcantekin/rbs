@@ -257,7 +257,7 @@ fn removing_a_scene_on_air_is_undoable() {
     s.col.set_program(s.wide, Some(scene)).unwrap();
     s.col.set_preview(s.tall, Some(scene)).unwrap();
     let before = s.col.clone();
-    let undo = s.col.remove_scene(scene).unwrap();
+    let (_, undo) = s.col.remove_scene(scene, &[]).unwrap();
     assert_eq!(s.col.canvas(s.wide).unwrap().program, None);
     assert_eq!(s.col.canvas(s.tall).unwrap().preview, None);
     assert!(s.col.scene(outer).unwrap().items.is_empty());
@@ -849,7 +849,7 @@ fn random_edit(col: &mut SceneCollection, rng: &mut Lcg) -> Result<Undo, SceneEr
             };
             col.add_scene(&format!("Sc{n}"), scope).map(|x| x.1)
         }
-        5 => col.remove_scene(scene.ok_or(missing.clone())?),
+        5 => col.remove_scene(scene.ok_or(missing)?, &[]).map(|x| x.1),
         6 => col
             .add_item(
                 scene.ok_or(missing.clone())?,
@@ -1129,7 +1129,7 @@ fn from_parts_rebuilds_an_equal_collection_with_its_counters() {
     s.col.set_program(s.wide, Some(scene)).unwrap();
     // A deleted object's id stays issued.
     let (gone, _) = s.col.add_scene("Gone", SceneScope::Shared).unwrap();
-    s.col.remove_scene(gone).unwrap();
+    s.col.remove_scene(gone, &[]).unwrap();
 
     let (c, src, sc) = parts(&s.col);
     let loaded = SceneCollection::from_parts(c, src, sc, s.col.id_counters()).unwrap();
@@ -1640,7 +1640,7 @@ fn removing_a_global_scene_clears_it_and_undo_restores_it() {
         .unwrap();
     let set = s.col.set_globals(s.wide, Some(globals)).unwrap();
     let before = s.col.clone();
-    let undo = s.col.remove_scene(globals).unwrap();
+    let (_, undo) = s.col.remove_scene(globals, &[]).unwrap();
     assert_eq!(s.col.globals_of(s.wide), None);
     assert!(s.col.scene(globals).is_none());
     let redo = s.col.undo(undo).unwrap();

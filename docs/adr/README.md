@@ -275,3 +275,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0257](0257-area-mean-for-non-integer-output-downscale.md) | Area mean for a non-integer output downscale | Accepted |
 | [0258](0258-build-the-ui-crates-in-order-on-macos-ci.md) | Build the UI crates in order on macOS CI | Accepted |
 | [0259](0259-write-every-frame-of-the-cursor-layer.md) | Write every frame of the cursor layer | Accepted |
+| [0260](0260-removing-a-scene-deletes-the-sources-it-leaves-placed-nowhere.md) | Removing a scene deletes the sources it leaves placed nowhere | Accepted |

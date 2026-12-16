@@ -4688,21 +4688,21 @@ component SourceFields inherits VerticalLayout {
         font-size: Tokens.type-body-size;
         wrap: word-wrap;
     }
-    // Why the current picture is not on screen: said once, above the list.
-    for t in Sources.source-targets: VerticalLayout {
-        if t.note != "": Text {
-            text: t.note;
-            color: Theme.text-secondary;
-            font-size: Tokens.type-caption-size;
-            wrap: word-wrap;
-        }
-    }
     // The rows are the searchable picker's (`PickerItem`): the picture, the name with
-    // its detail line centred beside it, a badge.
+    // its detail line centred beside it, a badge. Why the current picture is not on
+    // screen is said once, above the list: only the current target has a note, and it
+    // is the first row. It lives in the row, not in a loop of its own here, because an
+    // empty entry per target took this layout's spacing once per window.
     if !data.media && !data.slides: VerticalLayout {
         spacing: Tokens.space-1;
         for t in Sources.source-targets: VerticalLayout {
             spacing: Tokens.space-1;
+            if t.note != "": Text {
+                text: t.note;
+                color: Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                wrap: word-wrap;
+            }
             if t.heading != "": Text {
                 text: t.heading;
                 color: Theme.text-secondary;
