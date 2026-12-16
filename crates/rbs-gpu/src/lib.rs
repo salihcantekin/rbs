@@ -23,6 +23,7 @@
 //! (cross-process preview) and `exit` (Linux: waits for submitted work before the
 //! process exits), all marked low-level modules (P11).
 
+pub mod adapter_facts;
 #[cfg(windows)]
 pub mod browser_pages;
 #[cfg(target_os = "macos")]
@@ -53,6 +54,7 @@ pub mod upload;
 pub mod yuv;
 pub mod yuv_decode;
 
+pub use adapter_facts::{AdapterBackend, AdapterFacts, AdapterKind};
 pub use compositor::{
     CanvasDesc, Compositor, Layer, LayerGradient, LayerMotion, LayerShape, LayerStyle,
     MAX_SCROLL_LAYERS, RenderStats, ScrollBinding, Transfer,

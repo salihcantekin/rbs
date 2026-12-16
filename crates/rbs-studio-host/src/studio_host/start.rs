@@ -235,7 +235,7 @@ pub(super) fn start(
         switch_pending: None,
         switch_seq: 0,
         inbox: Weak::new(),
-        seams: seams::HostSeams::new(config.chapters, config.os_version),
+        seams: seams::HostSeams::new(config.chapters, config.os_version, config.system),
         stinger: stinger::StingerFile::default(),
         add_ons,
         levels,

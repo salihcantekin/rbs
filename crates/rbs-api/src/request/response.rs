@@ -340,6 +340,8 @@ pub enum Response {
     ReplayStatus(Snapshot<ReplayStatus>),
     /// `protection.status` (protocol 1.49).
     ProtectionStatus(Snapshot<ProtectionStatus>),
+    /// `system.info` (protocol 1.154, ADR-0262).
+    SystemInfo(crate::types::SystemInfo),
     /// `calibration.status` (protocol 1.55).
     CalibrationStatus(Snapshot<CalibrationState>),
     /// `sync.measure_start` (protocol 1.66).

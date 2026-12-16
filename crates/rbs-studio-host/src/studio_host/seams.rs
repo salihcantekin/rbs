@@ -51,19 +51,78 @@ impl Debug for FreeSpaceReader {
     }
 }
 
+/// What the composition root read about this computer for `system.info` (ADR-0262
+/// decision 4), [`super::HostConfig::system`]. The default leaves every member out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SystemFacts {
+    /// The OS's own release (`rbs_system_probe::os_release`).
+    pub os_release: Option<String>,
+    /// The physical memory the OS reports, in bytes.
+    pub total_memory: Option<u64>,
+}
+
 /// The host's copy of the seams in its [`super::HostConfig`].
 pub(super) struct HostSeams {
     /// [`super::HostConfig::chapters`].
     pub chapters: Option<Arc<dyn ChapterWriter>>,
     /// [`super::HostConfig::os_version`], empty when unknown.
     pub os_version: String,
+    /// [`super::HostConfig::system`].
+    pub system: SystemFacts,
 }
 
 impl HostSeams {
-    pub(super) fn new(chapters: Option<Arc<dyn ChapterWriter>>, os: Option<String>) -> Self {
+    pub(super) fn new(
+        chapters: Option<Arc<dyn ChapterWriter>>,
+        os: Option<String>,
+        system: SystemFacts,
+    ) -> Self {
         Self {
             chapters,
             os_version: os.unwrap_or_default(),
+            system,
+        }
+    }
+
+    /// The `system.info` answer (ADR-0262): the root's facts, this process's view of
+    /// the CPU and the adapter `gpu` draws on, read now.
+    pub(super) fn system_info(&self, gpu: &GpuContext) -> rbs_api::types::SystemInfo {
+        use rbs_api::types as api;
+        use rbs_gpu::{AdapterBackend, AdapterKind};
+        let facts = gpu.adapter_facts();
+        api::SystemInfo {
+            os: api::SystemOs {
+                family: api::OsFamily::of(std::env::consts::OS),
+                version: self.system.os_release.clone(),
+            },
+            cpu: api::SystemCpu {
+                logical_cores: std::thread::available_parallelism()
+                    .ok()
+                    .and_then(|n| u32::try_from(n.get()).ok()),
+                arch: std::env::consts::ARCH.to_owned(),
+            },
+            memory: self
+                .system
+                .total_memory
+                .map(|total_bytes| api::SystemMemory { total_bytes }),
+            gpu: Some(api::SystemGpu {
+                name: facts.name,
+                vendor_id: facts.vendor_id,
+                device_id: facts.device_id,
+                kind: match facts.kind {
+                    AdapterKind::Discrete => api::GpuKind::Discrete,
+                    AdapterKind::Integrated => api::GpuKind::Integrated,
+                    AdapterKind::Virtual => api::GpuKind::Virtual,
+                    AdapterKind::Software => api::GpuKind::Software,
+                    AdapterKind::Unknown => api::GpuKind::Unknown,
+                },
+                backend: match facts.backend {
+                    AdapterBackend::D3d12 => api::GpuBackend::D3d12,
+                    AdapterBackend::Vulkan => api::GpuBackend::Vulkan,
+                    AdapterBackend::Metal => api::GpuBackend::Metal,
+                    AdapterBackend::Other => api::GpuBackend::Other,
+                },
+            }),
         }
     }
 

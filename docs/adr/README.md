@@ -277,4 +277,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0259](0259-write-every-frame-of-the-cursor-layer.md) | Write every frame of the cursor layer | Accepted |
 | [0260](0260-removing-a-scene-deletes-the-sources-it-leaves-placed-nowhere.md) | Removing a scene deletes the sources it leaves placed nowhere | Accepted |
 | [0261](0261-show-and-hide-apart-from-timed-show.md) | Show and hide apart from Timed show | Accepted |
-| [0262](0262-system-info-in-the-control-api.md) | `system.info`, a short description of this computer in the control API | Proposed |
+| [0262](0262-system-info-in-the-control-api.md) | `system.info`, a short description of this computer in the control API | Accepted |

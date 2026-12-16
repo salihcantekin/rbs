@@ -20,6 +20,15 @@ pub fn os_version() -> Option<String> {
     rbs_system_probe::os_version().ok()
 }
 
+/// This computer's OS release and memory for `system.info` (ADR-0262 decision 4),
+/// read once before the studio starts; a value that cannot be read is left out.
+pub fn system_facts() -> crate::studio_host::SystemFacts {
+    crate::studio_host::SystemFacts {
+        os_release: rbs_system_probe::os_release().ok(),
+        total_memory: rbs_system_probe::total_memory().ok(),
+    }
+}
+
 /// `rbs-system-probe` behind the port (ADR-0090 decision 11).
 struct OsProbe;
 

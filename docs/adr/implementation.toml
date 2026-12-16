@@ -513,3 +513,5 @@
 # Removing a scene deletes the sources it leaves placed nowhere
 "0260" = "done"
 "0261" = "done"
+# `system.info`, a short description of this computer in the control API
+"0262" = "done"

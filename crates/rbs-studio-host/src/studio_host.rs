@@ -82,7 +82,8 @@ mod seams;
 use failures::{answer_on_panic, api_error_of, refused};
 pub use seams::{
     Applied, BrowserTrees, Chapter, ChapterWriter, EngineRuntime, EngineSlot, FreeSpaceReader,
-    GPU_FALLBACK, HostBrowserTree, MainDisplayProbe, display_from_default_screen, page_reason,
+    GPU_FALLBACK, HostBrowserTree, MainDisplayProbe, SystemFacts, display_from_default_screen,
+    page_reason,
 };
 pub use start::HostStartError;
 pub mod filters;

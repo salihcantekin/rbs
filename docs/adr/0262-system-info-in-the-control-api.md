@@ -1,6 +1,6 @@
 # ADR-0262: `system.info`, a short description of this computer in the control API
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Deciders: Salih (owner)
 
@@ -67,3 +67,4 @@ An independent reviewer judged the idea before this ADR. Users: an AI agent over
 
 - Independent AI session, 2026-12-16, round 1: changes requested. (1) blocking: the studio host may not depend on `rbs-system-probe`; resolved, the root reads the facts into `HostConfig` (decision 4). (2) blocking: changing `os_version()` would drop ADR-0087 D2 measurements; resolved, a separate `os_release()`. (3) the Metal example ids were wrong; resolved, Windows example and the Metal 0 rule. (4) no `rbs-cli` engine case exists; resolved, the stopped-studio case is named. (5) unknown enum values and errors; resolved in decision 1. (6) View only AI tokens; added to Consequences. (7) GPU facts read on call; decision 4. (8) spec place and need check record; decision 5 and the Need check section. (9) protocol number from `cargo xtask next protocol` (1.154, checked 2026-12-16). (10) index row added. (11) FFI count corrected.
 - Independent AI session, 2026-12-16, round 2: approve with nits. All round-1 resolutions verified against the tree. Nits applied: memory is what the OS reports, not installed; the new `unsafe` is macOS only; `os.family` from `std::env::consts::OS`; Linux uses `uname().release`; the `HostConfig` field defaults to empty.
+- Owner (Salih), 2026-12-16 21:32 UTC: accepted, the small version (decision 1's fields).

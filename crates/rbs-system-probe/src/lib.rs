@@ -105,6 +105,53 @@ pub fn os_version() -> Result<String, ProbeError> {
     }
 }
 
+/// The operating system's own release, for people and AI agents choosing settings
+/// (`system.info`, ADR-0262): `10.0.26100` on Windows (registry
+/// `CurrentMajorVersionNumber`.`CurrentMinorVersionNumber`.`CurrentBuildNumber`),
+/// `15.2` on macOS (`kern.osproductversion`), the kernel release on Linux
+/// (`uname().release`). Unlike [`os_version`] it is not a calibration key.
+pub fn os_release() -> Result<String, ProbeError> {
+    #[cfg(target_os = "macos")]
+    {
+        unix::sysctl_string(c"kern.osproductversion")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        unix::kernel_release()
+    }
+    #[cfg(windows)]
+    {
+        windows::os_release()
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        Err(ProbeError::Unsupported)
+    }
+}
+
+/// The physical memory the OS reports, in bytes (`system.info`, ADR-0262):
+/// `hw.memsize` on macOS, `MemTotal` from `/proc/meminfo` on Linux,
+/// `GlobalMemoryStatusEx.ullTotalPhys` on Windows. On Windows and Linux this is a
+/// little less than what is installed (firmware and integrated-GPU reservations).
+pub fn total_memory() -> Result<u64, ProbeError> {
+    #[cfg(target_os = "macos")]
+    {
+        unix::sysctl_u64(c"hw.memsize")
+    }
+    #[cfg(target_os = "linux")]
+    {
+        unix::total_memory()
+    }
+    #[cfg(windows)]
+    {
+        windows::total_memory()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    {
+        Err(ProbeError::Unsupported)
+    }
+}
+
 /// CPU time (user plus system) this process has used so far.
 pub fn process_cpu_time() -> Result<std::time::Duration, ProbeError> {
     #[cfg(unix)]
@@ -150,6 +197,22 @@ mod tests {
         let b = volume_space(&dir).unwrap();
         assert_eq!(a.volume, b.volume, "stable for one folder");
         assert!(a.free_bytes > 0);
+    }
+
+    #[test]
+    fn this_computer_reports_its_memory_and_release() {
+        // Every platform RBS builds for reads both (ADR-0262).
+        let total = total_memory().unwrap();
+        assert!(total > 0);
+        if let Ok(free) = available_memory() {
+            assert!(free <= total, "available {free} within total {total}");
+        }
+        let release = os_release().unwrap();
+        assert!(!release.is_empty());
+        assert!(
+            !release.contains(' '),
+            "one release, not the uname line: {release}"
+        );
     }
 
     #[test]

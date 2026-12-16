@@ -24,6 +24,7 @@ mod snapshot;
 mod source_fault;
 mod source_kind;
 mod sync_device;
+mod system_info;
 mod transition;
 pub use add_ons::*;
 pub use calibration::*;
@@ -50,6 +51,9 @@ pub use snapshot::{SeqMap, Snapshot};
 pub use source_fault::SourceFault;
 pub use source_kind::{NamedType, SourceKind};
 pub use sync_device::*;
+pub use system_info::{
+    GpuBackend, GpuKind, OsFamily, SystemCpu, SystemGpu, SystemInfo, SystemMemory, SystemOs,
+};
 pub use transition::*;
 
 /// Width and height in pixels.

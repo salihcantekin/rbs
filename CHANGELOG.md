@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.
 - Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
 - Scenes panel grid view with a remembered picture of each scene and a tile size slider.
 - Show and hide: Appear and Disappear (cut, fade, slide, zoom) for an item's eye button and its timed show, in a Show and hide section of the Properties Transform tab. Both start as Cut, and setting a timed show no longer turns on a fade by itself.
