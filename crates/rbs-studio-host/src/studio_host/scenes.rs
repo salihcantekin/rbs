@@ -600,6 +600,18 @@ impl Host {
         Ok(())
     }
 
+    /// Refuses the T-bar outside studio mode, and while the preview scene is another
+    /// scene than the program and inactive (ADR-0195 decision 2).
+    pub(super) fn refuse_inactive_preview(&self) -> Result<(), Refusal> {
+        let Some(preview) = self.preview() else {
+            return Err(Refusal::Conflict(Message::studio_mode_off()));
+        };
+        if preview != self.scene {
+            self.refuse_inactive_to_program(preview)?;
+        }
+        Ok(())
+    }
+
     /// Puts a scene on air: a live action, not on the undo stack (ADR-0021).
     /// `Ok(false)` when it is on air already; refused for an inactive scene.
     pub(super) fn switch_scene(&mut self, id: SceneId) -> Result<bool, Refusal> {

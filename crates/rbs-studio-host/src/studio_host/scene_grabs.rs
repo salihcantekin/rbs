@@ -12,8 +12,10 @@
 //! by [`SHOW_GRAB_WAIT`] on the host's injected clock); removed when its frame is
 //! taken, and dropped when the program moves to another scene before it was.
 //!
-//! Not yet built: the preview-scene grab in studio mode (`add_preview_grab`); in studio
-//! mode a scene's picture is taken when it reaches the program.
+//! In studio mode the scene followed is the preview scene, grabbed from its own
+//! picture (`add_preview_grab`): every scene passes through Preview before it goes on
+//! air, and a held program (ADR-0063) no longer blocks the pictures (owner,
+//! 2026-12-16).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -103,18 +105,17 @@ impl Host {
         if let Some(picture) = self.scene_grabs.leftover.take() {
             self.remove_scene_grab(picture);
         }
-        // Never the only reader: no Grid, a resting picture or a held program (its
-        // picture is of another collection) takes nothing.
-        if !self.scene_grabs.grid || !self.studio.picture_awake() || self.program.held.is_some() {
+        // Never the only reader: no Grid or a resting picture takes nothing.
+        if !self.scene_grabs.grid || !self.studio.picture_awake() {
             self.drop_scene_grab();
             self.scene_grabs.want = None;
             self.scene_grabs.seen = None;
             return self.scene_grabs.leftover.map(|_| GRAB_POLL);
         }
-        let program = self
-            .collection
-            .canvas(self.canvas)
-            .and_then(|c| c.program)?;
+        // The scene shown: the preview scene in studio mode, else the program.
+        let canvas = self.collection.canvas(self.canvas)?;
+        let preview = canvas.preview.is_some();
+        let program = canvas.preview.or(canvas.program)?;
         let generation = self.collection.generation();
         self.scene_grabs.want = next_want(
             self.scene_grabs.seen,
@@ -158,7 +159,7 @@ impl Host {
             return Some(GRAB_POLL);
         }
         self.scene_grabs.want = None;
-        self.add_scene_grab(program, now);
+        self.add_scene_grab(program, preview, now);
         self.scene_grabs.pending.as_ref().map(|_| GRAB_POLL)
     }
 
@@ -188,14 +189,18 @@ impl Host {
         None
     }
 
-    fn add_scene_grab(&mut self, scene: SceneId, now: Timestamp) {
+    fn add_scene_grab(&mut self, scene: SceneId, preview: bool, now: Timestamp) {
         let Ok(col) = self.auxiliary_run_collection() else {
             return;
         };
         let running = col.as_ref().unwrap_or(&self.collection);
-        let added = self
-            .studio
-            .add_program_grab(running, &self.adapters.sources);
+        let added = if preview {
+            self.studio
+                .add_preview_grab(running, &self.adapters.sources)
+        } else {
+            self.studio
+                .add_program_grab(running, &self.adapters.sources)
+        };
         self.waiting = self.studio.waiting();
         match added {
             Ok((picture, slot)) => {
