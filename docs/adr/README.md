@@ -242,13 +242,13 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0223](0223-the-picture-rests-while-no-window-shows-it.md) | The picture rests while no window shows it | Accepted |
 | [0224](0224-three-filter-passes-and-a-half-size-blur.md) | Three filter passes and a half-size blur | Accepted; superseded in part by ADR-0256 |
 | [0225](0225-tinted-default-look.md) | The tinted default look | Accepted |
-| [0226](0226-small-view-touches.md) | Small view touches: projector window sizes, preview view guides and a clearer status bar | Proposed |
-| [0227](0227-sample-scenes-and-profiles-in-the-package.md) | Sample scene collections and output profiles in the package | Proposed |
-| [0228](0228-preview-zoom.md) | Preview zoom | Proposed |
+| [0226](0226-small-view-touches.md) | Small view touches: projector window sizes, preview view guides and a clearer status bar | Accepted |
+| [0227](0227-sample-scenes-and-profiles-in-the-package.md) | Sample scene collections and output profiles in the package | Accepted |
+| [0228](0228-preview-zoom.md) | Preview zoom | Accepted |
 | [0229](0229-ndi-source-through-a-runtime-loaded-helper-process.md) | NDI source, received through a helper process that loads the user's NDI runtime | Accepted |
 | [0230](0230-second-copy-with-separate-settings.md) | A second copy of RBS with its own settings folder | Accepted |
 | [0231](0231-sound-level-rules-listen-to-sources-that-are-off-air.md) | Sound-level rules listen to sources that are off air | Accepted |
-| [0232](0232-smart-alignment-guides.md) | Smart alignment guides while dragging in the preview | Proposed |
+| [0232](0232-smart-alignment-guides.md) | Smart alignment guides while dragging in the preview | Accepted |
 | [0233](0233-guest-call-experience.md) | Guest call experience: a two-way call by default, a call window, a camera share without a scene | Accepted |
 | [0234](0234-remembered-guest-pairings.md) | Remembered guest pairings: reconnect without codes or a check | Accepted |
 | [0235](0235-copy-access-tokens-from-the-credential-store.md) | Keep access tokens in the credential store so they can be copied again | Accepted |

@@ -16,6 +16,8 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 | Check | Machine | Steps | From |
 | --- | --- | --- | --- |
 | Toolbar room | Mac, SC-PC | Area toggles after Workspace; gear last before minimize, Settings › General › Toolbar hides it; Record then hover Stop for its tooltip; Ctrl+, on SC-PC opens Settings | toolbar room PR (owner, 2026-12-16) |
+| Preview zoom on Windows | SC-PC | Right-click the Program picture > Zoom > 200 %: the picture is clipped to the panel, selection marks and guides follow it, a floating window over it still cuts it; Ctrl+wheel steps back to Fit | ADR-0228 |
+| First-run sample switch | Mac, SC-PC | Start with an empty settings folder: the first-run page shows "Add sample scenes" on; Start adds the sample collections and profiles (dark look of the row) | ADR-0227 |
 | Off-air audio rule | Mac | A window-audio automation rule fires while its scene is off air | ADR-0231 |
 | Zoom (Properties > Crop) | Mac | Camera or display source in a scene: Properties > Transform > Crop, drag Zoom to 2x: the picture zooms in around its centre and the box keeps its size; Reset button and Undo bring it back; Left/Right/Top/Bottom follow | ADR-0242 |
 | Fast slider drag | Mac, SC-PC | Properties of a camera: drag Crop › Zoom fast to about 3x and let go; the same with Transform › Angle: the slider stays where it was let go (no jump back, no creeping forward) and the picture reaches it at once; Undo undoes the whole drag | `claude/project-thread-mkt0dk` |
