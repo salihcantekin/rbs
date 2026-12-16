@@ -159,7 +159,7 @@ pub(super) fn start_mixer(
     Ok(Mixer {
         node: mixer_id,
         sinks: meters::Sinks::new(sink_id),
-        params,
+        params: MixSender::new(params, Arc::clone(&stats)),
         stats,
         master,
     })
