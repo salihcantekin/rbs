@@ -899,8 +899,8 @@ fn deny_adapter(from: &str, to: &str, to_class: Option<Class>) -> Option<String>
 }
 
 /// The crates of the generated UI code (ADR-0138): the UI model, Slint, and each other
-/// only from the facade `rbs-app-ui`, towards the base library or along the one
-/// Linux build-order edge of ADR-0240.
+/// only from the facade `rbs-app-ui`, towards the base library or along a build-order
+/// edge of ADR-0240 and ADR-0258.
 fn deny_app_ui(from: &str, to: &str, to_class: Option<Class>) -> Option<String> {
     if to_class == Some(Class::AppUi) {
         if from == "rbs-app-ui" || to == "rbs-app-ui-base" || build_order::allowed(from, to) {

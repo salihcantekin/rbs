@@ -25,6 +25,10 @@ pub const REQUIRE_GPU: &str = "RBS_REQUIRE_GPU";
 pub fn shared() -> Option<&'static Arc<GpuContext>> {
     static CTX: OnceLock<Option<Arc<GpuContext>>> = OnceLock::new();
     let ctx = CTX.get_or_init(|| {
+        // GPU tests drive engines without the app's thread policy; without this a short
+        // timed wait on Windows rounds up to the 15.6 ms system tick, and pipeline tests
+        // ran 20 to 30 times slower there than on Linux (2026-12-16).
+        rbs_thread_os::fine_timer_for_process();
         match GpuContext::new(&GpuRequest {
             allow_software: true,
             ..GpuRequest::default()

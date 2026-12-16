@@ -1,55 +1,66 @@
-//! Build-order edges between the generated UI crates (ADR-0240).
+//! Build-order edges between the generated UI crates (ADR-0240, ADR-0258).
 //!
 //! ADR-0138 lets a UI crate name another only from the facade or towards the base.
 //! ADR-0240 adds one exception: `rbs-app-ui-main` depends on `rbs-app-ui-settings` on
-//! Linux only, so the two largest crates never compile through their peaks at once in a
-//! 15 GB cloud container. The edge orders the build and nothing else, so it must stay in
-//! the Linux target table and the main crate's code must never name the settings crate.
-//! The split of ADR-0138 decision 8 removes the edge and deletes this module.
+//! Linux, so the two largest crates never compile through their peaks at once in a 15 GB
+//! cloud container. ADR-0258 adds the same edge, and two more (dialogs after main, probes
+//! after dialogs), under the `rbs_ui_order` cfg that only the macOS CI job sets: its
+//! 7.5 GB runner otherwise compiles three UI crates at once and swaps. The edges order
+//! the build and nothing else, so each stays in its own target table and a crate's code
+//! never names the crate it waits for. The split that ADR-0241 decision 5 leaves to a
+//! Slint upgrade removes the edges and deletes this module.
 
 use std::fs;
 use std::path::Path;
 
 use toml::Value;
 
-/// The one allowed edge: (from, to).
-const EDGE: (&str, &str) = ("rbs-app-ui-main", "rbs-app-ui-settings");
+/// The table of the main to settings edge: Linux, or a build with `--cfg rbs_ui_order`.
+const LINUX_OR_ORDER: &str = "cfg(any(target_os = \"linux\", rbs_ui_order))";
+/// The table of the edges only an ordered build (`--cfg rbs_ui_order`) has.
+const ORDER: &str = "cfg(rbs_ui_order)";
 
-/// The only dependency table the edge may sit in.
-const LINUX: &str = "cfg(target_os = \"linux\")";
+/// The allowed edges: (from, to, the only dependency table it may sit in).
+const EDGES: [(&str, &str, &str); 3] = [
+    ("rbs-app-ui-main", "rbs-app-ui-settings", LINUX_OR_ORDER),
+    ("rbs-app-ui-dialogs", "rbs-app-ui-main", ORDER),
+    ("rbs-app-ui-probes", "rbs-app-ui-dialogs", ORDER),
+];
 
-/// Whether `from -> to` is the build-order edge `check-layers` allows (ADR-0240).
+/// Whether `from -> to` is a build-order edge `check-layers` allows.
 pub(crate) fn allowed(from: &str, to: &str) -> bool {
-    (from, to) == EDGE
+    EDGES.iter().any(|&(f, t, _)| (f, t) == (from, to))
 }
 
-/// Checks the edge's manifest and the main crate's sources in the workspace at `root`.
+/// Checks each edge's manifest and its crate's sources in the workspace at `root`.
 pub(crate) fn run(root: &Path) -> Vec<String> {
-    let dir = root.join("crates").join(EDGE.0);
-    let manifest = match fs::read_to_string(dir.join("Cargo.toml")) {
-        Ok(text) => text,
-        Err(e) => return vec![format!("read {}/Cargo.toml: {e}", EDGE.0)],
-    };
-    let mut errors = manifest_errors(&manifest);
-    let mut sources = Vec::new();
-    collect_rs(&dir.join("src"), &mut sources);
-    for (path, text) in sources {
-        errors.extend(source_error(&path, &text));
+    let mut errors = Vec::new();
+    for edge in EDGES {
+        let dir = root.join("crates").join(edge.0);
+        match fs::read_to_string(dir.join("Cargo.toml")) {
+            Ok(text) => errors.extend(manifest_errors(edge, &text)),
+            Err(e) => errors.push(format!("read {}/Cargo.toml: {e}", edge.0)),
+        }
+        let mut sources = Vec::new();
+        collect_rs(&dir.join("src"), &mut sources);
+        for (path, text) in sources {
+            errors.extend(source_error(edge, &path, &text));
+        }
     }
     errors
 }
 
-/// The edge may appear only in the Linux target table, as a normal dependency.
-fn manifest_errors(text: &str) -> Vec<String> {
+/// An edge may appear only in its own target table, as a normal dependency.
+fn manifest_errors((from, to, only): (&str, &str, &str), text: &str) -> Vec<String> {
     let value: Value = match toml::from_str(text) {
         Ok(value) => value,
-        Err(e) => return vec![format!("parse {}/Cargo.toml: {e}", EDGE.0)],
+        Err(e) => return vec![format!("parse {from}/Cargo.toml: {e}")],
     };
     // A renamed dependency (`settings = { package = "rbs-app-ui-settings", ... }`) counts too.
     let names = |table: Option<&Value>| {
         table.and_then(Value::as_table).is_some_and(|deps| {
             deps.iter().any(|(key, dep)| {
-                key == EDGE.1 || dep.get("package").and_then(Value::as_str) == Some(EDGE.1)
+                key == to || dep.get("package").and_then(Value::as_str) == Some(to)
             })
         })
     };
@@ -64,7 +75,7 @@ fn manifest_errors(text: &str) -> Vec<String> {
     ];
     if let Some(targets) = value.get("target").and_then(Value::as_table) {
         for (cfg, target) in targets {
-            if cfg != LINUX {
+            if cfg != only {
                 tables.push((
                     format!("target.'{cfg}'.dependencies"),
                     target.get("dependencies"),
@@ -83,21 +94,20 @@ fn manifest_errors(text: &str) -> Vec<String> {
     for (table, deps) in tables {
         if names(deps) {
             errors.push(format!(
-                "{} names {} in [{table}]; the build-order edge belongs only in [target.'{LINUX}'.dependencies] (ADR-0240)",
-                EDGE.0, EDGE.1
+                "{from} names {to} in [{table}]; the build-order edge belongs only in [target.'{only}'.dependencies] (ADR-0240, ADR-0258)"
             ));
         }
     }
     errors
 }
 
-/// The main crate's code must not use the settings crate: the edge orders the build only.
-fn source_error(path: &Path, text: &str) -> Option<String> {
-    text.contains("rbs_app_ui_settings").then(|| {
+/// A crate's code must not use the crate it waits for: the edge orders the build only.
+fn source_error((from, to, _): (&str, &str, &str), path: &Path, text: &str) -> Option<String> {
+    let ident = to.replace('-', "_");
+    text.contains(&ident).then(|| {
         format!(
-            "{} names rbs_app_ui_settings; the edge from {} is for build order only (ADR-0240)",
-            path.display(),
-            EDGE.0
+            "{} names {ident}; the edge from {from} is for build order only (ADR-0240, ADR-0258)",
+            path.display()
         )
     })
 }
@@ -123,49 +133,64 @@ mod tests {
     use super::*;
 
     const HEAD: &str = "[package]\nname = \"rbs-app-ui-main\"\n";
+    const MAIN: (&str, &str, &str) = EDGES[0];
+    const DIALOGS: (&str, &str, &str) = EDGES[1];
 
     #[test]
-    fn only_the_main_to_settings_edge_is_allowed() {
+    fn only_the_listed_edges_are_allowed() {
         assert!(allowed("rbs-app-ui-main", "rbs-app-ui-settings"));
+        assert!(allowed("rbs-app-ui-dialogs", "rbs-app-ui-main"));
+        assert!(allowed("rbs-app-ui-probes", "rbs-app-ui-dialogs"));
         assert!(!allowed("rbs-app-ui-settings", "rbs-app-ui-main"));
         assert!(!allowed("rbs-app-ui-dialogs", "rbs-app-ui-settings"));
+        assert!(!allowed("rbs-app-ui-main", "rbs-app-ui-dialogs"));
     }
 
     #[test]
-    fn the_edge_in_the_linux_table_passes() {
+    fn the_edge_in_its_own_table_passes() {
         let text = format!(
-            "{HEAD}[target.'cfg(target_os = \"linux\")'.dependencies]\nrbs-app-ui-settings = {{ path = \"x\" }}\n"
+            "{HEAD}[target.'cfg(any(target_os = \"linux\", rbs_ui_order))'.dependencies]\nrbs-app-ui-settings = {{ path = \"x\" }}\n"
         );
-        assert_eq!(manifest_errors(&text), Vec::<String>::new());
+        assert_eq!(manifest_errors(MAIN, &text), Vec::<String>::new());
+        let text = format!(
+            "{HEAD}[target.'cfg(rbs_ui_order)'.dependencies]\nrbs-app-ui-main = {{ path = \"x\" }}\n"
+        );
+        assert_eq!(manifest_errors(DIALOGS, &text), Vec::<String>::new());
     }
 
     #[test]
     fn the_edge_on_every_platform_fails() {
         let text = format!("{HEAD}[dependencies]\nrbs-app-ui-settings = {{ path = \"x\" }}\n");
-        assert_eq!(manifest_errors(&text).len(), 1);
+        assert_eq!(manifest_errors(MAIN, &text).len(), 1);
     }
 
     #[test]
-    fn the_edge_for_another_platform_fails() {
+    fn the_edge_in_another_table_fails() {
         let text = format!(
             "{HEAD}[target.'cfg(windows)'.dependencies]\nrbs-app-ui-settings = {{ path = \"x\" }}\n"
         );
-        assert_eq!(manifest_errors(&text).len(), 1);
+        assert_eq!(manifest_errors(MAIN, &text).len(), 1);
+        // An ordered-build edge in the Linux table would order every Linux build.
+        let text = format!(
+            "{HEAD}[target.'cfg(any(target_os = \"linux\", rbs_ui_order))'.dependencies]\nrbs-app-ui-main = {{ path = \"x\" }}\n"
+        );
+        assert_eq!(manifest_errors(DIALOGS, &text).len(), 1);
     }
 
     #[test]
-    fn a_renamed_edge_outside_the_linux_table_fails() {
+    fn a_renamed_edge_outside_its_table_fails() {
         let text = format!(
             "{HEAD}[dependencies]\nsettings = {{ package = \"rbs-app-ui-settings\", path = \"x\" }}\n"
         );
-        assert_eq!(manifest_errors(&text).len(), 1);
+        assert_eq!(manifest_errors(MAIN, &text).len(), 1);
     }
 
     #[test]
-    fn code_that_names_the_settings_crate_fails() {
+    fn code_that_names_the_crate_it_waits_for_fails() {
         let path = Path::new("src/lib.rs");
-        assert!(source_error(path, "use rbs_app_ui_settings::SettingsWindow;").is_some());
-        assert!(source_error(path, "slint::include_modules!();").is_none());
+        assert!(source_error(MAIN, path, "use rbs_app_ui_settings::SettingsWindow;").is_some());
+        assert!(source_error(DIALOGS, path, "use rbs_app_ui_main::MainWindow;").is_some());
+        assert!(source_error(MAIN, path, "slint::include_modules!();").is_none());
     }
 
     #[test]
