@@ -56,6 +56,8 @@ A developer's Mac has the memory for the parallel build (ADR-0240: about 110 s s
 
 The PR run of this change (run 49763548055, 2026-12-16, same runner type) had no cache for the new key, so it also built every third-party crate (604 units). The UI crates now ran one after another: settings 78 s, main 112 s, dialogs 46 s, probes 58 s, from 164 s to 404 s into the build (about 4 minutes, against about 23). The whole test build took 449 s (7.5 minutes, against 29 with a warm cache). Swap stayed at 0 for the whole job, against up to 1.9 GB before. The ordered chain avoided the swap that Consequences expected might remain.
 
+A second run (run 49777335593, 2026-12-16, also with no cache) landed on a slower runner: every unit took 2.3 to 3 times as long as in the first run (`str0m` 13 s to 32 s, `rbs-api` 12 s to 35 s, `i-slint-compiler` 104 s to 192 s). The UI crates, still one after another, took settings 449 s, main 555 s, dialogs 243 s and probes 126 s, about 4.7 times the first run; swap peaked at 376 MB and free memory fell to 35% while settings and main ran beside the rest of the build. The test build took 1542 s (26 minutes). The ordered UI crates still finished faster than the crates running side by side before (1126 to 1365 s each), but on a slow runner the order alone does not bring the build under 10 minutes. Both runs are cold; a warm cache on `main` skips the third-party crates.
+
 ## Implementation
 
 The edges, the check and the CI flag are on the branch of this ADR. They reach `main` only after the owner accepts it, and `implementation.toml` is set to done then.
