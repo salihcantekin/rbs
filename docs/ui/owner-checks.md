@@ -23,6 +23,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 | Copy an access token | Mac, SC-PC | Settings › Remote control › copy a token; paste it | ADR-0235 |
 | Off-air audio rule | Mac | A window-audio automation rule fires while its scene is off air | ADR-0231 |
 | Zoom (Properties > Crop) | Mac | Camera or display source in a scene: Properties > Transform > Crop, drag Zoom to 2x: the picture zooms in around its centre and the box keeps its size; Reset button and Undo bring it back; Left/Right/Top/Bottom follow | ADR-0242 |
+| Fast slider drag | Mac, SC-PC | Properties of a camera: drag Crop › Zoom fast to about 3x and let go; the same with Transform › Angle: the slider stays where it was let go (no jump back, no creeping forward) and the picture reaches it at once; Undo undoes the whole drag | `claude/project-thread-mkt0dk` |
 | Properties search | Mac | Properties of a camera: type "shape" then, on the Filters tab, "radius": the tab switches, the section opens and scrolls into view; type "zzz": a "Nothing here matches" line shows | `507e36d8` |
 | Guest call under load | Mac + SC-PC | Pair a guest; record with NVENC on SC-PC for 1 min; picture and sound stay smooth; the minute log line shows `target_ms` near 60-150 and few `target_rises` | ADR-0243 d2, d3 |
 | Return sound and picture under loss | Mac + SC-PC | Guest on Wi-Fi a room away: host voice has no long gaps, the return picture recovers within ~1 s after a freeze | `976ac8df`, `ddabe19f`, `2bbefe33` |
