@@ -22,7 +22,7 @@ Words: a source is **placed** when some scene of the collection, on any canvas, 
 2. **Only what this removal orphans.** A source that was already placed nowhere before the removal (an older leftover, or one placed nowhere on purpose) must not be deleted by it, except as a companion under decision 4. Collections that already hold leftovers keep them; "Add existing source" does not list them (PR #47). A cleanup of old leftovers is out of scope.
 3. **What is kept.** A source decision 1 would delete stays, placed nowhere, when:
    - the collection's transition names it as its stinger video (`transition.stinger.source`; ADR-0140). `apply_with` already refuses to place the stinger (`StingerPlaced`), so this only matters for an older document that has it placed;
-   - the host says so through a `keep` set it passes to the model method (decision 6). The host must put in it every source the held program copy still draws in studio mode (ADR-0063, `held.rs`: the copy lives in the host, so `placements_of` does not see it), and every source with runtime state that undo cannot bring back, such as a running guest pairing (guest-source spec: undo never brings back a pairing). The second is asked as a property of the running source (it holds a live session), never as a `match` on its type (P16).
+   - the host says so through a `keep` set it passes to the model method (decision 6). The host must put in it every source the held program copy still has an item of (drawn or only heard, such as a microphone or a companion) in studio mode (ADR-0063, `held.rs`: the copy lives in the host, so `placements_of` does not see it), and every source with runtime state that undo cannot bring back, such as a running guest pairing (guest-source spec: undo never brings back a pairing). The second is asked as a property of the running source (it holds a live session), never as a `match` on its type (P16).
 4. **Companions follow ADR-0142.** A picture deleted under decision 1 takes all its companions with every item they still have, in any scene, as `delete_source` does (ADR-0096 decision 2, ADR-0142 decision 4). This wins over decision 2: a companion that was already placed nowhere is deleted with its picture, so no companion is left without its picture. A companion whose only items were in R is deleted under decision 1 even when its picture stays, as ADR-0142 decision 3 does for Remove from scene. A companion in the `keep` set is kept, and so is its picture.
 5. **Nesting.** Items that nest R in other scenes are removed as today. They place no source, so they add nothing to decision 1. A source R drew only through a scene it nested is untouched: that nested scene still places it.
 6. **One method in the model.** `SceneCollection::remove_scene` itself changes: it takes the `keep` set and returns the deleted sources (a named result, or `Removed` reused) with the `Undo`, so no caller can take the old path. `Op::RemoveScene` stays the raw operation undo uses. The record is one `Op::Batch` in this order: `RemoveScene(R)` first, then the `RemoveSource`s, companions before their pictures (as `delete_ops`). R's snapshot then keeps its items, item order, groups and own-level entries unchanged (`settle_groups` never sees R lose members), and the inverse, applied in reverse, brings the sources back before R's items need them. Undo must restore the collection exactly; redo must give the same state as the first removal. The host keeps the history label `RemoveScene` with the scene's name.
@@ -90,3 +90,28 @@ Checked and fine:
 - **Problem and alternatives.** The problem is real and has evidence (the owner's collection, the "Window closed" placeholders). The alternatives are weighed fairly; "Remove unused sources" stays available later for older leftovers.
 
 Resolution (author, 2026-12-16): 1 and 2: decision 3 adds the host's `keep` set (held program copy, sources with a live session asked as a property). 3: decision 8 reworded for companions, no new check. 4: decision 4 wins over decision 2, stated. 5: decision 9 reworded to the existing confirm. 6: Consequences and the test list. 7: op order and the exact-undo tests in decision 6 and Consequences. 8: decision 6 changes `remove_scene` itself. 9: decision 7 states the change of meaning, the field's order, the schema and `rbs-mcp` text. 10: Context and Consequences reworded.
+
+### Round 2
+
+Reviewer: independent AI session (same reviewer as round 1, no part in writing the proposal)
+Date: 2026-12-16
+Inputs: ADR-0260 at 5f7a85b (branch `claude/project-thread-s3qkqo`, PR #47) with the author's resolution notes, checked against the round 1 code reading.
+Verdict: **approve**
+
+Concerns from round 1:
+1. Held program copy -> resolved by decision 3 (host `keep` set) and decision 8.
+2. Live guest pairing -> resolved by decision 3: the source is kept, and the check is a property of the running source, not its type (P16).
+3. Companions on air -> resolved by decision 8: it now says this like ADR-0142 decision 8, with no new check.
+4. Decision 2 against decision 4 -> resolved: decision 4 wins, as `delete_ops` does.
+5. Confirmation -> resolved: decision 9 now matches `ask_remove_scene` and the row and tile confirm.
+6. Settings that name a source -> resolved in Consequences and the test list.
+7. Order of the undo record -> resolved in decision 6 (`RemoveScene` first, companions before pictures). The `assert_eq!` exact-undo and redo tests are in the work list.
+8. One method -> resolved: `remove_scene` itself changes and `Op::RemoveScene` stays the raw operation.
+9. Control API 1.153 -> resolved in decision 7: the change of meaning, the owner's basis for accepting it, the field's order and contents, the schema snapshot and the `rbs-mcp` text. 1.153 should be checked again with `cargo xtask next protocol` before the code is merged.
+10. Fact points -> resolved in Context and Consequences.
+
+Notes for the implementation (not concerns; they change no decision):
+- Decision 3 says the held copy "draws". The `keep` set should take every source item of the held copy, the ones that are only heard too (a microphone, a companion), not only the drawn ones. Otherwise a sound heard on air through the held copy could still be deleted.
+- Decision 4 keeps a picture when its companion is in `keep`. The reverse case follows from decisions 1 and 3: a kept picture's companion that had items only in R is deleted, unless the companion is in `keep` itself. With the note above, a companion the held copy still hears is in `keep`. Add one test for this pair.
+
+This approval does not accept the ADR. Its status becomes Accepted only when the owner approves (ADR-0014).
