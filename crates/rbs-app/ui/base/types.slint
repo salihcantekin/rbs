@@ -1853,9 +1853,16 @@ export global Studio {
     // `crop`: Alt (Option) held, a handle crops instead of resizing (ADR-0058).
     callback preview-press(float /* x */, float /* y */, float /* w */, float /* h */, bool /* shift */, bool /* no-snap */, bool /* crop */);
     callback preview-drag(float /* x */, float /* y */);
-    // The wheel over the picture panel (ADR-0228): `zoom` (Ctrl or Cmd held) zooms a step,
-    // else the zoomed picture moves by the deltas (logical pixels).
-    callback preview-wheel(float /* dx */, float /* dy */, bool /* zoom */);
+    // The wheel over the picture panel (ADR-0228): `zoom` (Ctrl or Cmd held) zooms around
+    // the pointer at `x`, `y`, else the zoomed picture moves by the deltas (logical
+    // pixels; `w`, `h` the panel's size).
+    callback preview-wheel(float /* dx */, float /* dy */, bool /* zoom */, float /* x */, float /* y */, float /* w */, float /* h */);
+    // A middle-button drag moved the zoomed picture by the deltas (logical pixels).
+    callback preview-pan(float /* dx */, float /* dy */, float /* w */, float /* h */);
+    // A pinch on the picture panel: began, its scale since then around `x`, `y`, ended.
+    callback preview-pinch-start(float /* w */, float /* h */);
+    callback preview-pinch(float /* scale */, float /* x */, float /* y */);
+    callback preview-pinch-end();
     // The main preview's zoom in percent of the canvas (one entry; 0 is Fit).
     in property <[int]> zoom-percent: [0];
     // Where the zoomed picture is in the panel content: x, y, width, height; width 0 at Fit.

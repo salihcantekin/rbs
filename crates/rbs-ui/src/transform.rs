@@ -176,6 +176,40 @@ impl Zoom {
     }
 }
 
+/// The zoom factor of one wheel notch (ADR-0228 decision 13).
+pub const ZOOM_STEP: f32 = 1.1;
+
+/// Logical pixels of wheel travel in one notch (the toolkit's line step).
+pub const WHEEL_NOTCH: f32 = 60.0;
+
+/// How close a zoom must be to a preset level for a resting wheel to snap to it, as a
+/// share of the level (decision 13: within 3 %).
+pub const ZOOM_SNAP: f32 = 0.03;
+
+/// The zoom factor of a wheel movement of `dy` logical pixels: ×1.1 per notch, up
+/// zooms in. A trackpad's small steps give small factors; one event never moves more
+/// than five notches.
+pub fn wheel_factor(dy: f32) -> f32 {
+    if !dy.is_finite() {
+        return 1.0;
+    }
+    ZOOM_STEP.powf((dy / WHEEL_NOTCH).clamp(-5.0, 5.0))
+}
+
+/// The index of the level in `presets` that `level` snaps to: the nearest one within
+/// [`ZOOM_SNAP`] of it, else `None`.
+pub fn snap_level(level: f32, presets: &[f32]) -> Option<usize> {
+    presets
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| **p > 0.0 && ((level / **p) - 1.0).abs() <= ZOOM_SNAP)
+        .min_by(|a, b| {
+            let d = |p: f32| (level / p - 1.0).abs();
+            d(*a.1).total_cmp(&d(*b.1))
+        })
+        .map(|(i, _)| i)
+}
+
 impl Viewport {
     /// Logical pixels per canvas pixel; 0 for an empty area or canvas.
     pub fn scale(&self) -> f32 {
@@ -195,19 +229,95 @@ impl Viewport {
         let s = self.scale();
         let w = self.canvas[0] * s;
         let h = self.canvas[1] * s;
-        let axis = |start: f32, avail: f32, len: f32, pan: f32| {
-            if len <= avail || !pan.is_finite() {
-                start + (avail - len) / 2.0
-            } else {
-                let limit = (len - avail) / 2.0;
-                start + (avail - len) / 2.0 - (pan * s).clamp(-limit, limit)
-            }
+        let limit = self.pan_limit();
+        let axis = |start: f32, avail: f32, len: f32, pan: f32, limit: f32| {
+            let pan = if pan.is_finite() { pan } else { 0.0 };
+            start + (avail - len) / 2.0 - pan.clamp(-limit, limit) * s
         };
         Rect {
-            x: axis(self.area.x, self.area.w, w, self.zoom.pan[0]),
-            y: axis(self.area.y, self.area.h, h, self.zoom.pan[1]),
+            x: axis(self.area.x, self.area.w, w, self.zoom.pan[0], limit[0]),
+            y: axis(self.area.y, self.area.h, h, self.zoom.pan[1], limit[1]),
             w,
             h,
+        }
+    }
+
+    /// How far the pan may go from the centre on each axis, canvas pixels (ADR-0228
+    /// decision 12): only on an axis where the picture is larger than the panel, and
+    /// never so far that less than a quarter of the panel still shows picture. 0 at Fit.
+    pub fn pan_limit(&self) -> [f32; 2] {
+        let s = self.scale();
+        if self.zoom.is_fit() || s <= 0.0 {
+            return [0.0; 2];
+        }
+        let axis = |canvas: f32, avail: f32| {
+            if canvas * s <= avail {
+                0.0
+            } else {
+                // The picture's far edge stops a quarter of the panel in from the near one.
+                canvas / 2.0 + avail / 4.0 / s
+            }
+        };
+        [
+            axis(self.canvas[0], self.area.w),
+            axis(self.canvas[1], self.area.h),
+        ]
+    }
+
+    /// The scale that fits the whole canvas in the panel (Fit's), whatever the zoom.
+    pub fn fit_scale(&self) -> f32 {
+        Viewport {
+            zoom: Zoom::default(),
+            ..*self
+        }
+        .scale()
+    }
+
+    /// The zoom at `level` (logical pixels per canvas pixel) that keeps the canvas
+    /// point under `at` (window coordinates) where it is, the pan clamped (ADR-0228
+    /// decision 13). The current zoom when the viewport is empty or the level is not a
+    /// positive number.
+    pub fn zoom_at(&self, level: f32, at: [f32; 2]) -> Zoom {
+        let Some(c) = self
+            .to_canvas(at)
+            .filter(|_| level.is_finite() && level > 0.0)
+        else {
+            return self.zoom;
+        };
+        let next = Viewport {
+            zoom: Zoom {
+                level: Some(level),
+                pan: [0.0; 2],
+            },
+            ..*self
+        };
+        let limit = next.pan_limit();
+        let start = [self.area.x, self.area.y];
+        let avail = [self.area.w, self.area.h];
+        // picture = start + (avail - canvas * level) / 2 - pan * level, and the point
+        // `c` of the canvas sits at picture + c * level = at.
+        let pan = |i: usize| {
+            let p = (start[i] + avail[i] / 2.0 - at[i]) / level + c[i] - self.canvas[i] / 2.0;
+            p.clamp(-limit[i], limit[i])
+        };
+        Zoom {
+            level: Some(level),
+            pan: [pan(0), pan(1)],
+        }
+    }
+
+    /// The zoom moved by `delta` window pixels (the picture follows a drag; the wheel
+    /// gives its scroll), the pan clamped. Fit stays Fit.
+    pub fn panned(&self, delta: [f32; 2]) -> Zoom {
+        let s = self.scale();
+        if self.zoom.is_fit() || s <= 0.0 {
+            return self.zoom;
+        }
+        let limit = self.pan_limit();
+        let pan = |i: usize| (self.zoom.pan[i] - delta[i] / s).clamp(-limit[i], limit[i]);
+        Zoom {
+            level: self.zoom.level,
+            pan: [pan(0), pan(1)],
         }
     }
 
@@ -950,11 +1060,15 @@ mod tests {
         assert_eq!(v.scale(), 1.0);
         let p = v.picture();
         assert_eq!((p.w, p.h), (1920.0, 1080.0));
-        // Pan right: the picture moves left; far pans clamp to the picture's edge.
+        // Pan right: the picture moves left; a far pan stops with a quarter of the panel
+        // still showing picture (decision 12), on both sides and both axes.
         v.zoom.pan = [100.0, 0.0];
         assert_eq!(v.picture().x, p.x - 100.0);
-        v.zoom.pan = [1.0e9, 0.0];
-        assert_eq!(v.picture().x + v.picture().w, v.area.x + v.area.w);
+        v.zoom.pan = [1.0e9, 1.0e9];
+        assert_eq!(v.picture().x + v.picture().w, v.area.x + v.area.w / 4.0);
+        assert_eq!(v.picture().y + v.picture().h, v.area.y + v.area.h / 4.0);
+        v.zoom.pan = [-1.0e9, -1.0e9];
+        assert_eq!(v.picture().x, v.area.x + v.area.w * 0.75);
         // Zoomed out below Fit stays centred, pan ignored.
         v.zoom = Zoom {
             level: Some(fit / 2.0),
@@ -982,6 +1096,80 @@ mod tests {
             pan: [0.0; 2],
         };
         assert_eq!(v.scale(), fit);
+    }
+
+    #[test]
+    fn a_zoom_at_the_pointer_keeps_the_canvas_point_under_it() {
+        let v = view();
+        let at = [700.0, 300.0];
+        let before = v.to_canvas(at).unwrap();
+        // From Fit to 1.0, then on from each zoom (both axes larger than the panel).
+        let mut z = v;
+        for level in [1.0, 2.0, 1.5] {
+            z.zoom = z.zoom_at(level, at);
+            let after = z.to_canvas(at).unwrap();
+            assert!(
+                (after[0] - before[0]).abs() < 1e-2 && (after[1] - before[1]).abs() < 1e-2,
+                "{level}: {before:?} -> {after:?}"
+            );
+        }
+        // Where the picture fits an axis it stays centred there: 0.4 fits 1000 x 1000.
+        z.zoom = z.zoom_at(0.4, at);
+        assert_eq!(z.zoom.pan, [0.0, 0.0]);
+        let p = z.picture();
+        assert!((p.x + p.w / 2.0 - 500.0).abs() < 1e-3);
+        // Near the picture's corner the pan stops at the quarter-panel limit.
+        let mut e = view();
+        e.zoom = e.zoom_at(8.0, [0.0, 0.0]);
+        let lim = e.pan_limit();
+        assert!(e.zoom.pan[0].abs() <= lim[0] && e.zoom.pan[1].abs() <= lim[1]);
+        // A bad level or an empty view changes nothing.
+        assert_eq!(v.zoom_at(f32::NAN, at), v.zoom);
+        let empty = Viewport {
+            canvas: [0.0, 0.0],
+            ..v
+        };
+        assert_eq!(empty.zoom_at(1.0, at), empty.zoom);
+    }
+
+    #[test]
+    fn a_drag_pans_only_while_zoomed_beyond_the_panel() {
+        let mut v = view();
+        assert_eq!(v.panned([50.0, 50.0]), Zoom::default());
+        v.zoom = Zoom {
+            level: Some(2.0),
+            pan: [0.0; 2],
+        };
+        let before = v.picture();
+        v.zoom = v.panned([50.0, -20.0]);
+        let after = v.picture();
+        // The picture follows the pointer.
+        assert!((after.x - before.x - 50.0).abs() < 1e-3);
+        assert!((after.y - before.y + 20.0).abs() < 1e-3);
+        // Below the panel's size on both axes: nothing to pan.
+        v.zoom = Zoom {
+            level: Some(0.3),
+            pan: [0.0; 2],
+        };
+        assert_eq!(v.panned([50.0, 50.0]).pan, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_wheel_steps_by_a_tenth_per_notch_and_snaps_within_three_percent() {
+        assert!((wheel_factor(WHEEL_NOTCH) - 1.1).abs() < 1e-6);
+        assert!((wheel_factor(-WHEEL_NOTCH) - 1.0 / 1.1).abs() < 1e-6);
+        assert!((wheel_factor(2.0 * WHEEL_NOTCH) - 1.21).abs() < 1e-5);
+        assert_eq!(wheel_factor(0.0), 1.0);
+        assert_eq!(wheel_factor(f32::NAN), 1.0);
+        assert!(wheel_factor(1.0e6) <= 1.1f32.powi(5) + 1e-4);
+        let presets = [0.52, 0.5, 1.0, 2.0];
+        assert_eq!(snap_level(1.02, &presets), Some(2));
+        assert_eq!(snap_level(0.97, &presets), Some(2));
+        assert_eq!(snap_level(1.05, &presets), None);
+        // Two in reach: the nearer wins.
+        assert_eq!(snap_level(0.515, &presets), Some(0));
+        assert_eq!(snap_level(0.503, &presets), Some(1));
+        assert_eq!(snap_level(1.0, &[0.0]), None);
     }
 
     #[test]

@@ -293,6 +293,8 @@ impl StudioUi {
         }
         self.user.collection_switched(&s.id, &s.name);
         self.selected = -1;
+        // Another collection starts at Fit (ADR-0228 decision 14).
+        self.reset_zoom();
         if let Some(old) = s.delete_after {
             // The last collection was replaced: once it is gone, prefer the name
             // "Default" for the empty starter that took its place.

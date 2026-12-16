@@ -357,6 +357,8 @@ fn wait_may_start(token: u64, now: u64, restart: Restart, state: i32, quitting: 
 fn start_now(app: &mut App) {
     app.studio.state = 0;
     app.studio.failure.clear();
+    // A restarted studio shows its picture at Fit (ADR-0228 decision 14).
+    app.studio.reset_zoom();
     start_again(app);
 }
 

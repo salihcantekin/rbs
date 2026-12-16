@@ -2288,7 +2288,7 @@ impl Ctx {
         #[cfg(any(target_os = "macos", windows))]
         {
             use preview::Picture;
-            preview::set_areas(&mut app.studio, [picture_main, scene_main, vertical_main]);
+            preview::set_areas(app, [picture_main, scene_main, vertical_main]);
             // The handles go on the edited scene's picture only.
             let (marked, other) = if studio_mode {
                 (Picture::Scene, Picture::Program)

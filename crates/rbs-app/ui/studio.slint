@@ -209,48 +209,75 @@ export component ProgramPanel inherits Rectangle {
         target: "h=" + round(touch.height / 1px) + "&id=" + root.panel + "&w=" + round(touch.width / 1px)
             + "&x=" + round(root.menu-at.x / 1px) + "&y=" + round(root.menu-at.y / 1px);
     }
-    // The menu opens on every running picture, also one that is not edited (Program
-    // in studio mode); only selecting and moving need `editable`.
-    touch := TouchArea {
+    // A middle-button drag pans the zoomed picture (ADR-0228 decision 3).
+    property <bool> panning;
+    property <Point> pan-from;
+    // A pinch zooms around its centre like Ctrl or Cmd with the wheel (decision 13).
+    pinch := ScaleRotateGestureHandler {
         y: root.strip;
         height: root.height - root.strip;
-        enabled: here && Studio.state == 1;
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.cancel { root.release(); return; }
-            // The menu opens when the right button goes up, not down, so the press it
-            // opened on has its release.
-            if e.button == PointerEventButton.right {
-                if e.kind == PointerEventKind.up {
+        enabled: !vertical && here && Studio.state == 1;
+        started => { Studio.preview-pinch-start(self.width / 1px, self.height / 1px); }
+        updated => { Studio.preview-pinch(self.scale, self.center.x / 1px, self.center.y / 1px); }
+        ended => { Studio.preview-pinch-end(); }
+        cancelled => { Studio.preview-pinch-end(); }
+        // The menu opens on every running picture, also one that is not edited (Program
+        // in studio mode); only selecting and moving need `editable`.
+        touch := TouchArea {
+            enabled: here && Studio.state == 1;
+            mouse-cursor: root.panning ? MouseCursor.grabbing : MouseCursor.default;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.cancel { root.panning = false; root.release(); return; }
+                if e.button == PointerEventButton.middle && !vertical {
+                    if e.kind == PointerEventKind.down {
+                        root.panning = true;
+                        root.pan-from = { x: self.mouse-x, y: self.mouse-y };
+                    }
+                    if e.kind == PointerEventKind.up { root.panning = false; }
+                    return;
+                }
+                // The menu opens when the right button goes up, not down, so the press it
+                // opened on has its release.
+                if e.button == PointerEventButton.right {
+                    if e.kind == PointerEventKind.up {
+                        keys.focus();
+                        root.menu-at = { x: self.mouse-x, y: self.mouse-y };
+                        // `menu-at` is in the picture's (touch area's) coordinates; the
+                        // menu element covers the whole panel.
+                        menu.open({ x: root.menu-at.x, y: root.menu-at.y + root.strip });
+                    }
+                    return;
+                }
+                if e.button != PointerEventButton.left || !editable { return; }
+                if e.kind == PointerEventKind.down {
                     keys.focus();
-                    root.menu-at = { x: self.mouse-x, y: self.mouse-y };
-                    // `menu-at` is in the picture's (touch area's) coordinates; the
-                    // menu element covers the whole panel.
-                    menu.open({ x: root.menu-at.x, y: root.menu-at.y + root.strip });
+                    if vertical {
+                        Studio.vertical-press(self.pressed-x / 1px, self.pressed-y / 1px, self.width / 1px, self.height / 1px, e.modifiers.shift, e.modifiers.control || e.modifiers.meta, e.modifiers.alt);
+                    } else {
+                        Studio.preview-press(self.pressed-x / 1px, self.pressed-y / 1px, self.width / 1px, self.height / 1px, e.modifiers.shift, e.modifiers.control || e.modifiers.meta, e.modifiers.alt);
+                    }
                 }
-                return;
+                if e.kind == PointerEventKind.up { root.release(); }
             }
-            if e.button != PointerEventButton.left || !editable { return; }
-            if e.kind == PointerEventKind.down {
-                keys.focus();
-                if vertical {
-                    Studio.vertical-press(self.pressed-x / 1px, self.pressed-y / 1px, self.width / 1px, self.height / 1px, e.modifiers.shift, e.modifiers.control || e.modifiers.meta, e.modifiers.alt);
-                } else {
-                    Studio.preview-press(self.pressed-x / 1px, self.pressed-y / 1px, self.width / 1px, self.height / 1px, e.modifiers.shift, e.modifiers.control || e.modifiers.meta, e.modifiers.alt);
+            scroll-event(e) => {
+                if vertical || !here { return reject; }
+                Studio.preview-wheel(e.delta-x / 1px, e.delta-y / 1px, e.modifiers.control || e.modifiers.meta,
+                    self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
+                accept
+            }
+            moved => {
+                if root.panning {
+                    Studio.preview-pan((self.mouse-x - root.pan-from.x) / 1px, (self.mouse-y - root.pan-from.y) / 1px,
+                        self.width / 1px, self.height / 1px);
+                    root.pan-from = { x: self.mouse-x, y: self.mouse-y };
+                    return;
                 }
-            }
-            if e.kind == PointerEventKind.up { root.release(); }
-        }
-        scroll-event(e) => {
-            if vertical || !here { return reject; }
-            Studio.preview-wheel(e.delta-x / 1px, e.delta-y / 1px, e.modifiers.control || e.modifiers.meta);
-            accept
-        }
-        moved => {
-            if self.pressed && editable {
-                if vertical {
-                    Studio.vertical-drag(self.mouse-x / 1px, self.mouse-y / 1px);
-                } else {
-                    Studio.preview-drag(self.mouse-x / 1px, self.mouse-y / 1px);
+                if self.pressed && editable {
+                    if vertical {
+                        Studio.vertical-drag(self.mouse-x / 1px, self.mouse-y / 1px);
+                    } else {
+                        Studio.preview-drag(self.mouse-x / 1px, self.mouse-y / 1px);
+                    }
                 }
             }
         }
@@ -266,7 +293,7 @@ export component ProgramPanel inherits Rectangle {
             y: m.y;
             width: m.w;
             height: m.h;
-            background: m.kind == 2 ? Theme.surface-raised : m.kind == 3 ? Theme.border-strong : m.kind == 5 ? Theme.guide-align : Theme.accent;
+            background: m.kind == 2 ? Theme.surface-raised : m.kind == 3 ? Theme.border-strong : m.kind == 4 ? Theme.text-secondary : m.kind == 5 ? Theme.guide-align : Theme.accent;
         }
     }
 }
