@@ -15,9 +15,6 @@ use rbs_mux::{CreateError, MuxError, MuxerConfig, MuxerFactory};
 
 use crate::layer::{Layer, State};
 
-/// A still picture is written again after this long, in case an editor mishandles
-/// long samples (ADR-0247 decision 9).
-const REPEAT: Duration = Duration::from_secs(1);
 /// The muxer's interleaving bound. An offline render has nothing to interleave, and
 /// with the default 1 s bound the fMP4 writer puts media time 0 a bound before the
 /// second picture when that comes sooner, so the layer started late (0.77 s in the
@@ -45,8 +42,11 @@ pub trait Control {
 pub struct Rendered {
     /// Pictures of the layer (its length in frames).
     pub frames: u64,
-    /// Samples written: one per change, plus the repeats.
+    /// Samples written: one per picture, as many as `frames` (ADR-0259).
     pub samples: u64,
+    /// Pictures encoded: one per change. The other samples carry a copy of the
+    /// picture before them.
+    pub pictures: u64,
     /// File size in bytes.
     pub bytes: u64,
 }
@@ -159,10 +159,15 @@ fn render(
     muxer.begin(&mut chunks).map_err(RenderError::Mux)?;
     sink.put(&mut chunks)?;
 
+    // Every picture of the layer is a sample, so the file has a constant frame rate
+    // and exactly the master's frame count: an editor that reads the rate from the
+    // sample count (Resolve, 2026-12-16) lines it up frame for frame (ADR-0259). An
+    // unchanged picture is the same `Bytes` again (not encoded again); the MOV writer
+    // stores a whole copy for every frame, which Resolve needs.
     let size = *layer.size();
-    let repeat_ns = u64::try_from(REPEAT.as_nanos()).unwrap_or(u64::MAX);
-    let mut last: Option<(State, Bytes, u64)> = None;
+    let mut last: Option<(State, Bytes)> = None;
     let mut samples = 0u64;
+    let mut pictures = 0u64;
     for index in 0..size.frames {
         if index % CHECK_EVERY == 0 {
             if !control.keep_going() {
@@ -172,20 +177,16 @@ fn render(
         }
         let t = size.time_ns(index);
         let state = layer.state(index);
-        let final_picture = index + 1 == size.frames;
         let data = match &last {
-            Some((s, png, at)) if *s == state => {
-                if t - at >= repeat_ns || final_picture {
-                    png.clone()
-                } else {
-                    continue;
-                }
+            Some((s, png)) if *s == state => png.clone(),
+            _ => {
+                pictures += 1;
+                Bytes::from(
+                    layer
+                        .draw(&state)
+                        .map_err(|e| RenderError::Png(e.to_string()))?,
+                )
             }
-            _ => Bytes::from(
-                layer
-                    .draw(&state)
-                    .map_err(|e| RenderError::Png(e.to_string()))?,
-            ),
         };
         let at = Timestamp::from_nanos(t);
         let packet = EncodedPacket::new(
@@ -202,7 +203,7 @@ fn render(
             .map_err(RenderError::Mux)?;
         sink.put(&mut chunks)?;
         samples += 1;
-        last = Some((state, data, t));
+        last = Some((state, data));
     }
     muxer.finish(&mut chunks).map_err(RenderError::Mux)?;
     sink.put(&mut chunks)?;
@@ -213,6 +214,7 @@ fn render(
     Ok(Rendered {
         frames: size.frames,
         samples,
+        pictures,
         bytes: sink.written,
     })
 }

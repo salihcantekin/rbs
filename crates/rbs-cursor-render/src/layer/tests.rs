@@ -40,12 +40,13 @@ fn layer(lines: &str, style: Style, clock: FileClock) -> Layer {
 }
 
 #[test]
-fn picture_times_are_exact_and_the_length_covers_the_duration() {
+fn picture_times_are_exact_and_the_length_is_the_nearest_whole_frame() {
     let s = LayerSize::for_duration(1920, 1080, FrameRate::FPS_59_94, 1_000 * MS);
-    assert_eq!(
-        s.frames, 60,
-        "59.94 pictures in a second: the 60th starts before its end"
-    );
+    assert_eq!(s.frames, 60, "59.94 pictures in a second round to 60");
+    // The owner's take (2026-12-16): a 599-frame master at 30 fps whose manifest says
+    // 19.978 s. Rounding up made the layer a frame longer than the master.
+    let take = LayerSize::for_duration(1920, 1080, FrameRate::FPS_30, 19_978_378_000);
+    assert_eq!(take.frames, 599);
     assert_eq!(s.time_ns(1), 16_683_333);
     assert_eq!(
         s.time_ns(60_000),
@@ -136,19 +137,20 @@ fn hidden_invisible_and_still_cursors_draw_nothing() {
 }
 
 #[test]
-fn a_press_grows_a_ring_for_its_length() {
+fn a_press_grows_a_ring_for_its_length_only_when_asked() {
     let lines = "{\"t\":0,\"x\":10.0,\"y\":10.0,\"v\":true}\n{\"t\":100000000,\"down\":\"left\",\"x\":10.0,\"y\":10.0,\"v\":true}\n";
-    let l = layer(lines, Style::default(), FileClock::default());
+    let rings = Style {
+        click_rings: true,
+        ..Style::default()
+    };
+    let l = layer(lines, rings, FileClock::default());
     assert!(l.state(4).rings.is_empty());
     assert_eq!(l.state(5).rings, vec![(40, 40, 0)]);
     assert_eq!(l.state(10).rings, vec![(40, 40, 250)]);
     assert!(l.state(25).rings.is_empty(), "400 ms later it is gone");
-    let off = Style {
-        click_rings: false,
-        ..Style::default()
-    };
+    // The default draws no rings: the Click rings filter is the way to show clicks.
     assert!(
-        layer(lines, off, FileClock::default())
+        layer(lines, Style::default(), FileClock::default())
             .state(5)
             .rings
             .is_empty()

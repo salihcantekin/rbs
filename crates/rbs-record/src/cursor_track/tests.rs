@@ -425,3 +425,21 @@ fn paths_sit_beside_the_master_and_a_shape_is_a_png_that_decodes_back() {
     assert_eq!(&buf[..info.buffer_size()], shape.rgba.as_slice());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn the_stop_counts_tell_shown_covered_and_hidden_apart() {
+    // An empty layer cannot be explained once its cursor file is removed (ADR-0255),
+    // so the stop log line counts drawn and undrawn positions and OS hides.
+    let mut input = FakeInput::new();
+    input.move_to(0, 100.0, 0.0);
+    input.move_to(10, 600.0, 0.0);
+    input.move_to(20, 100.0, 0.0);
+    let look = FakeLook::default();
+    look.hidden.set(Some(true));
+    let store = FakeStore::default();
+    let place = FakePlace { cover_from: 500.0 };
+    let mut track = Track::new(Vec::new(), &header(), &store, at(0), at(0)).unwrap();
+    track.tick(at(40), &mut input, &look, &place).unwrap();
+    let stats = track.stats();
+    assert_eq!((stats.shown, stats.not_shown, stats.hidden), (2, 1, 1));
+}

@@ -176,10 +176,14 @@ fn run<W: io::Write, S: ShapeStore>(
     match failed {
         None => rbs_core::info!(
             Area::Record,
-            "cursor track ended: {} lines, {} gaps, {} shapes",
+            "cursor track ended: {} lines, {} gaps, {} shapes, {} positions shown, {} not \
+             shown, hidden by the OS {} times",
             stats.lines,
             stats.gaps,
-            stats.shapes
+            stats.shapes,
+            stats.shown,
+            stats.not_shown,
+            stats.hidden
         ),
         Some(kind) => rbs_core::warn!(Area::Record, "cursor track stopped writing: {kind:?}"),
     }

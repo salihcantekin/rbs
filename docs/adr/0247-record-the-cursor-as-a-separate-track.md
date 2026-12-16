@@ -1,6 +1,6 @@
 # ADR-0247: Record the cursor as a separate track
 
-- Status: Accepted (2026-12-14; independent review approved on round 5, owner approved with the confirmation of decision 2); decision 4 superseded by ADR-0249; keeping the cursor file after a made layer (re-render in decisions 9, 11 and 12) superseded by ADR-0255
+- Status: Accepted (2026-12-14; independent review approved on round 5, owner approved with the confirmation of decision 2); decision 4 superseded by ADR-0249; keeping the cursor file after a made layer (re-render in decisions 9, 11 and 12) superseded by ADR-0255; the layer's sample layout and the click effect default in decision 9 superseded by ADR-0259
 - Date: 2026-12-14
 - Deciders: Salih (owner)
 - Builds on: ADR-0165 (input port, picture mapping), ADR-0202 (pointer zoom), ADR-0086 and ADR-0119 (separate files), ADR-0117 (image tracks), ADR-0089 (recording manifest, editor project), ADR-0141 (OS permissions), ADR-0013 (zero cost when unused), ADR-0162 (extension-ready registries), ADR-0213 (`rbs-params`)

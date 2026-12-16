@@ -263,7 +263,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0244](0244-guest-picture-limit-and-connection-line.md) | The host sets a guest's picture limit, the guest says what it sends, and both sides show a connection line | Accepted |
 | [0245](0245-download-builds-compile-the-guest-feature-off.md) | Download builds compile the guest feature off | Accepted |
 | [0246](0246-device-sends-with-mix-minus.md) | Device sends: play a bus, minus chosen sources, on a playback device | Accepted; superseded in part by ADR-0248 |
-| [0247](0247-record-the-cursor-as-a-separate-track.md) | Record the cursor as a separate track | Accepted |
+| [0247](0247-record-the-cursor-as-a-separate-track.md) | Record the cursor as a separate track | Accepted; superseded in part by ADR-0259 |
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
 | [0249](0249-hide-the-cursor-while-the-cursor-track-is-on.md) | Hide the cursor while the cursor track is on | Accepted |
 | [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
@@ -274,3 +274,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Accepted |
 | [0257](0257-area-mean-for-non-integer-output-downscale.md) | Area mean for a non-integer output downscale | Accepted |
 | [0258](0258-build-the-ui-crates-in-order-on-macos-ci.md) | Build the UI crates in order on macOS CI | Accepted |
+| [0259](0259-write-every-frame-of-the-cursor-layer.md) | Write every frame of the cursor layer | Accepted |

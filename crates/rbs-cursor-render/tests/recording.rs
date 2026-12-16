@@ -135,7 +135,8 @@ fn the_finished_layer_is_listed_and_no_longer_owed() {
     let job = LayerJob::of(&dir, &m).unwrap();
     let entry = job.entry(&Rendered {
         frames: 60,
-        samples: 3,
+        samples: 60,
+        pictures: 3,
         bytes: 100,
     });
     assert_eq!(entry.role, CURSOR_LAYER);
@@ -146,9 +147,30 @@ fn the_finished_layer_is_listed_and_no_longer_owed() {
     assert_eq!(t.picture, m.files[0].timing.unwrap().picture);
     m.files.push(job.entry(&Rendered {
         frames: 60,
-        samples: 3,
+        samples: 60,
+        pictures: 3,
         bytes: 100,
     }));
     assert!(!owed(&m));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_paused_take_gets_the_master_frame_count() {
+    // The master is 2 s of file time at 30 fps with a 500 ms pause inside (ADR-0124):
+    // the paused span is not in the file, so the layer has the master's 60 frames and
+    // its pictures follow the master time across the join (ADR-0259).
+    let dir = folder("paused");
+    let m = manifest(Some("take.cursor.jsonl"));
+    assert_eq!(m.pauses.len(), 1);
+    let job = LayerJob::of(&dir, &m).unwrap();
+    assert_eq!(job.size.frames, 60);
+    // The master starts 40 ms into the file; the join is at file time 1 s.
+    assert_eq!(job.clock.master_ns(950 * MS), 990 * MS, "before the join");
+    assert_eq!(
+        job.clock.master_ns(960 * MS),
+        1_500 * MS,
+        "from the join on the pause is skipped"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -23,7 +23,9 @@ pub struct Style {
     pub size: f32,
     /// Cursor opacity, 0 (hidden) to 1.
     pub opacity: f32,
-    /// A ring grows from each button press.
+    /// A ring grows from each button press. Off by default (owner, 2026-12-16): the
+    /// Click rings filter already draws clicks when a user wants them, so the layer
+    /// shows only the cursor unless a style asks for rings (ADR-0259 decision 5).
     pub click_rings: bool,
     /// Hide the cursor once it has not moved for this long.
     pub hide_when_still: Option<Duration>,
@@ -36,7 +38,7 @@ impl Default for Style {
         Self {
             size: 1.0,
             opacity: 1.0,
-            click_rings: true,
+            click_rings: false,
             hide_when_still: None,
             shape: ShapeChoice::Recorded,
         }
