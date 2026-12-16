@@ -22,6 +22,7 @@
 
 #![forbid(unsafe_code)]
 
+mod gpu;
 mod net;
 mod session;
 
@@ -34,6 +35,7 @@ use rbs_segment::{
     QualityLevel, SegmentError, SegmentHost, SessionRequest,
 };
 
+pub use gpu::GpuChoice;
 pub use net::{Choice, Net, choices, spec_of};
 
 /// Whether sessions prefer a half-precision model: on the GPU (DirectML), where it halves
@@ -56,6 +58,7 @@ pub trait ModelSource: Send + Sync {
 pub struct OrtBackend {
     models: Arc<dyn ModelSource>,
     runtime: PathBuf,
+    gpu: GpuChoice,
 }
 
 impl OrtBackend {
@@ -65,7 +68,14 @@ impl OrtBackend {
         Self {
             models,
             runtime: runtime.into(),
+            gpu: GpuChoice::default(),
         }
+    }
+
+    /// The adapter choice sessions read when they open: the composition root sets the
+    /// studio's adapter on it once the GPU context exists (Windows, DirectML).
+    pub fn gpu_choice(&self) -> GpuChoice {
+        self.gpu.clone()
     }
 }
 
@@ -128,7 +138,10 @@ impl PersonMaskBackend for OrtBackend {
                 models: Arc::clone(&self.models),
                 rest: candidates,
             },
-            self.runtime.clone(),
+            session::Runtime {
+                path: self.runtime.clone(),
+                device: gpu::dml_device(self.gpu.get()),
+            },
             request.input_size,
         )))
     }

@@ -42,6 +42,32 @@ pub(crate) fn adapter_luid(device: &wgpu::Device) -> Option<u64> {
     Some((u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart))
 }
 
+/// The LUIDs of every DXGI adapter in `EnumAdapters1` order, as
+/// `HighPart << 32 | LowPart`. Empty when DXGI cannot be reached.
+pub(super) fn dxgi_adapter_luids() -> Vec<u64> {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    // SAFETY: creates a new factory object; no pointers are passed in.
+    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
+        return Vec::new();
+    };
+    let mut luids = Vec::new();
+    // DXGI ends the list with DXGI_ERROR_NOT_FOUND; a machine has a handful of adapters,
+    // the bound only guards a broken driver.
+    for index in 0..64u32 {
+        // SAFETY: `factory` is a live IDXGIFactory1; an index past the end returns an error.
+        let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else {
+            break;
+        };
+        // SAFETY: `adapter` is a live IDXGIAdapter1 returned just above.
+        let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
+            break;
+        };
+        let luid = desc.AdapterLuid;
+        luids.push((u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart));
+    }
+    luids
+}
+
 /// Checks that the surface can be opened on the render device.
 pub(super) fn validate(ctx: &GpuContext, nt: bool, adapter_luid: u64) -> Result<(), GpuError> {
     if !nt {
