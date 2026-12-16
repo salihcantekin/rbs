@@ -13,14 +13,17 @@ publish.workspace = true
 # `gpu`) and rbs-system-probe (feature `bench`), nothing else of RBS. Features keep a
 # crate that only waits on conditions from building wgpu.
 [features]
-# `gpu_or_skip`: one shared GPU context per test process.
-gpu = ["dep:rbs-gpu"]
+# `gpu_or_skip`: one shared GPU context per test process, and the 1 ms timer
+# resolution the app's workers run with (Windows).
+gpu = ["dep:rbs-gpu", "dep:rbs-thread-os"]
 # `cpu_time` and `peak_rss_mib` for benches and the `*_cost` examples.
 bench = ["dep:rbs-system-probe"]
 
 [dependencies]
 rbs-gpu = { path = "../rbs-gpu", optional = true }
 rbs-system-probe = { path = "../rbs-system-probe", optional = true }
+# `fine_timer_for_process` (Windows only; nothing elsewhere).
+rbs-thread-os = { path = "../rbs-thread-os", optional = true }
 
 [lints]
 workspace = true

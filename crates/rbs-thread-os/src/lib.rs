@@ -10,7 +10,9 @@
 //! Every change is undone by the returned guard on the same thread. When the platform
 //! refuses everything, `enter` returns an error and the thread runs at its default
 //! class. The composition root (`rbs-app`, `rbs-cli`) hands the policy to
-//! `rbs_engine::Engine::set_thread_policy`; nothing else names this crate.
+//! `rbs_engine::Engine::set_thread_policy`. The only other user is `rbs-test-support`,
+//! which calls [`fine_timer_for_process`] so tests wait with the timer resolution the
+//! app's workers set.
 //!
 //! [`thread_names`] lists this process's threads by name for the diagnostics log's
 //! inventory line (a cold call).
@@ -23,6 +25,17 @@ use rbs_core::thread::{ThreadGuard, ThreadPolicy, ThreadPolicyError, ThreadReque
 mod names;
 
 pub use names::{summarise, thread_names};
+
+/// Raises this process's timer resolution to 1 ms until it exits, as the app's workers
+/// do while they run (Windows `timeBeginPeriod(1)`; nothing on other systems, whose
+/// timed waits are already fine). For test processes, which run engines without a
+/// thread policy: on the Windows CI runner a 1 ms park otherwise woke 6.5 ms late at
+/// the median and 15 ms at p99 (2026-12-16), and tests that step through short timed
+/// waits ran 20 to 30 times slower than on Linux. Calling it again does nothing.
+pub fn fine_timer_for_process() {
+    #[cfg(windows)]
+    windows::fine_timer_for_process();
+}
 
 #[cfg(target_os = "linux")]
 mod linux;

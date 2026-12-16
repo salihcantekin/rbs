@@ -27,6 +27,17 @@ const THREAD_PRIORITY_ERROR_RETURN: i32 = 0x7FFF_FFFF;
 
 type Undo = Box<dyn FnOnce()>;
 
+/// [`crate::fine_timer_for_process`]: one `timeBeginPeriod(1)` that is never undone (the
+/// system ends it when the process exits).
+pub(crate) fn fine_timer_for_process() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: plain value argument; the period is reference-counted by the system
+        // and released when the process exits.
+        let _ = unsafe { timeBeginPeriod(1) };
+    });
+}
+
 pub(crate) fn enter(
     config: &OsThreadConfig,
     request: &ThreadRequest<'_>,

@@ -22,6 +22,8 @@
 
 Binding ([ADR-0032](../adr/0032-fast-deterministic-tests.md); procedure: `test-reliability` skill).
 
+GPU tests get the shared context from `rbs-test-support`, which also gives the test process the 1 ms timer resolution that the app's workers set (`rbs_thread_os::fine_timer_for_process`, Windows only). Tests run engines without the app's thread policy, so without it a short timed wait on Windows rounds up to the 15.6 ms system tick: on the Windows CI runner a 1 ms park woke 6.5 ms late at the median, and pipeline tests ran 20 to 30 times slower than on Linux (2026-12-16).
+
 1. **No flaky, no hanging test.** A test that fails once without a code change is fixed (root cause, in the test or the code) before any other work merges. No retries, no `#[ignore]` or skip to get green, no "re-run CI".
 2. **Fake time.** Time-dependent logic reads an injected clock (`rbs_core::time::Clock`; `TestClock` in tests) or takes `now` as an argument. Tests advance fake time and never sleep for timing.
 3. **Wait for conditions, not durations.** Another thread is awaited by polling the condition (`eventually`, a channel, a join). A tick is awaited by its index, not by a counter bumped after it. Thread order that matters is set by the test.
