@@ -252,13 +252,17 @@ mod tests {
 
     #[test]
     fn every_searchable_section_exists_in_the_ui() {
-        let ui = ["studio.slint", "browser_fields.slint"]
-            .iter()
-            .map(|f| {
-                std::fs::read_to_string(format!("{}/ui/{f}", env!("CARGO_MANIFEST_DIR")))
-                    .unwrap_or_default()
-            })
-            .collect::<String>();
+        let ui = [
+            "studio.slint",
+            "browser_fields.slint",
+            "source_options.slint",
+        ]
+        .iter()
+        .map(|f| {
+            std::fs::read_to_string(format!("{}/ui/{f}", env!("CARGO_MANIFEST_DIR")))
+                .unwrap_or_default()
+        })
+        .collect::<String>();
         for e in &ENTRIES {
             assert!(
                 ui.contains(&format!("id: \"{}\";", e.id)),
