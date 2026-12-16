@@ -189,7 +189,8 @@ fn a_scene_picture_is_the_scene_at_its_own_layout_not_the_glide_to_it() {
 }
 
 /// In studio mode the grid follows the preview scene, grabbed from its own picture,
-/// so a scene has its picture before it goes on air (owner, 2026-12-16).
+/// so a scene has its picture before it goes on air, and once more from the program
+/// when it goes on air (owner, 2026-12-16).
 #[test]
 fn in_studio_mode_the_preview_scene_gets_its_picture() {
     if !cfg!(any(target_os = "macos", windows)) {
@@ -224,6 +225,12 @@ fn in_studio_mode_the_preview_scene_gets_its_picture() {
     assert_eq!(pixel(&quarter, 0.1, 0.1), screen_colour);
     assert_ne!(pixel(&quarter, 0.75, 0.75), screen_colour);
     assert_eq!(scenes(&mut c)["program"], full);
+
+    // On air by the transition: its tile is taken once more, from the program.
+    ok(&c.call("canvas.transition", json!({"kind": "cut"})));
+    let aired = picture_of(&rx, &clock, small);
+    assert_eq!(pixel(&aired, 0.1, 0.1), screen_colour);
+    assert_ne!(pixel(&aired, 0.75, 0.75), screen_colour);
     drop(c);
     drop(host);
 }
