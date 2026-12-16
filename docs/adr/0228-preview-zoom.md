@@ -1,6 +1,6 @@
 # ADR-0228: Preview zoom
 
-- Status: Proposed
+- Status: Accepted (2026-12-16)
 - Date: 2026-12-06
 - Deciders: Salih (owner)
 - Extends: ADR-0054 decision 3 (the picture's fit) and ADR-0125 decision 4 (on-demand pictures). Builds on ADR-0048, ADR-0163, ADR-0223, ADR-0226
@@ -31,7 +31,7 @@ These replace decisions 1 (last sentence), 4, 5 and 7 where they differ.
 10. **Layer API and clip.** `PreviewLayer::set_view(picture_rect)` places the picture at a rectangle that may be larger than the layer's own rectangle, and the layer's own rectangle (`set_rect`) stays the panel's picture area. The layer clips to its own rectangle only while the picture rectangle is larger (macOS: `masksToBounds` on the root layer; Windows: a rectangle clip on the root visual), and removes the clip when the view is back to Fit, so the Fit path is the path of today. The marks are inside that root, so they are clipped to the panel's picture area while zoomed; handles in the letterbox bars exist only at Fit. `set_view` takes part in the `set_rect` change cache and is cleared by `set_rect` or a return to Fit. The ADR-0054 decision 5 region is computed for the picture rectangle clipped to the panel, minus covers, with the 72-tile cap, snapped edges and no seams, and has tests (including a manual Windows check). The remote-preview example's stub keeps compiling.
 11. **One fit rule.** The picture rectangle is the canvas's rectangle exactly (`Viewport::picture()` at the zoom); both layers stretch their surface into it, so marks and picture agree to the pixel. This extends ADR-0054 decision 3, which fits the surface size: the surface and the canvas share an aspect, so the difference is the capped surface's rounding, under one physical pixel. The guides of ADR-0226 follow the picture rectangle.
 12. **Sampling and pan.** Linear sampling at every zoom (the layers' existing filter). The pan offset is kept in whole physical pixels at 100 % and 200 %. The pan is clamped so that at least a quarter of the panel's width and height still shows picture.
-13. **Commands and keys.** Registry command `ui.preview.zoom_to` ("Zoom", `Picker`, parameter `zoom`: `fit`, `50`, `100`, `200`; target `id` = `rbs.program` or `rbs.preview`), run by the window only: the control API method `ui.preview.set_zoom` is a `ui.*` client method, not in the schema, in `command_path.rs` as window-only with that reason (ADR-0163). It is unrelated to `ui.window.zoom`, the OS window button. Ctrl or Cmd with the wheel zooms around the pointer, from Fit too, in steps of 1.1 per notch, and snaps to the nearest of the four when the wheel rests for 200 ms within 3 %; the settle timer exists only while a wheel gesture runs. A pinch gesture does the same. Ctrl "no snapping" of drags is unaffected. 100 % uses the display's scale factor (`Viewport` gets it as a field) and is recomputed when the window moves to another display.
+13. **Commands and keys.** Registry command `ui.preview.zoom` ("Zoom", `Picker`, parameter `zoom`: `fit`, `50`, `100`, `200`; target `id` = `rbs.program` or `rbs.preview`), run by the window only: the control API method `ui.preview.set_zoom` is a `ui.*` client method, not in the schema, in `command_path.rs` as window-only with that reason (ADR-0163). It is unrelated to `ui.window.zoom`, the OS window button. Ctrl or Cmd with the wheel zooms around the pointer, from Fit too, in steps of 1.1 per notch, and snaps to the nearest of the four when the wheel rests for 200 ms within 3 %; the settle timer exists only while a wheel gesture runs. A pinch gesture does the same. Ctrl "no snapping" of drags is unaffected. 100 % uses the display's scale factor (`Viewport` gets it as a field) and is recomputed when the window moves to another display.
 14. **Reset.** Zoom returns to Fit when the collection switches, the studio restarts, the canvas size changes or the panel is closed.
 15. **Chip.** A library `Button` (ghost, dense), `@tr` text, tokens only, no new `check-ui` count; it exists only while zoom is not Fit. The zoom is not saved because it is a transient view, like a scroll position.
 16. **Alternatives.** A saved zoom per panel; rendering only the visible crop (the crop changes with every pan tick); scaling the capped picture only (blurred above 100 % at 1080p); a header zoom picker (an always-visible control); rebinding one layer to a new surface size (`PreviewLayer::new` fixes the ring and size at construction).
@@ -40,6 +40,17 @@ These replace decisions 1 (last sentence), 4, 5 and 7 where they differ.
 19. **Tests.** `Viewport` zoom and pan (fit, 50, 100, 200, clamp, scale change), the region of decision 10, `set_view` caching, command parsing and `command_path`, and a manual check on Windows and Mac of clip, covers and marks while zoomed.
 20. **Sub-pixel and layers.** Very large layers may lose compositor shortcuts; the 4K limit of decision 9 keeps the sharp layer within one display's size, and the gate looks at CPU and GPU, not only memory.
 
+## Phases (owner, 2026-12-16)
+
+The review of 2026-12-16 ([review 2026-12-16](../reviews/2026-12-16-proposed-adrs-on-main.md)) found phase 1 on `main` and the rest owed. Acceptance covers the whole design, built in two phases:
+
+21. **Phase 1 (built, `main` 0b00b0a).** Fit, 50, 100 and 200 % in physical pixels, the Zoom submenu and `ui.preview.set_zoom`, the chip back to Fit, `PreviewLayer::set_view` with the clip on macOS and Windows, `Viewport` zoom and pan for marks, guides and hit tests, and a reset when the canvas size changes. Ctrl or Cmd with the wheel steps between the four levels with the picture centred, the wheel alone pans, and the pan stops at the picture's edge. Above the capped size the picture is the capped one, scaled (soft). Phase 1 changes only the UI-side layer files, which `hot-paths.md` keeps off the engine's hot path, so it needs no P15 numbers.
+22. **Phase 2 (owed).** The sharp picture of decision 9; the pointer-anchored wheel with ×1.1 steps, snapping and pinch, and the scale recomputed on a display change (decision 13); the middle-button pan (decision 3); the quarter-panel pan clamp (decision 12); the resets of decision 14 beyond a canvas change; the manual Windows check (decision 19). The sharp picture is a load on the "Preview export" hot-path row: it merges only with the gate of decision 18 and the owner's sign-off (rule 12).
+
 ## Consequences
 
 The layer API changes (a picture rectangle and a clip), on two platforms. At Fit the cost and the look are today's. A zoomed view costs one more canvas-size picture while it lasts. The on-demand picture is a hot-path change and needs the owner's sign-off with numbers (rule 12).
+
+## Review
+
+Independent reviews 2026-12-06 (two rounds, see the header) and 2026-12-16 ([review 2026-12-16](../reviews/2026-12-16-proposed-adrs-on-main.md)): accept with changes, made above (decision 13's command id, the Phases section). The owner accepted on 2026-12-16.
