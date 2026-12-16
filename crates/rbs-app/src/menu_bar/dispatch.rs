@@ -91,6 +91,7 @@ pub(super) fn run_ui(id: &CommandId, state: &Shown<'_>, on: bool) -> Option<Run>
         "ui.theme.reload" => Run::ReloadThemes,
         "ui.settings.open" => open_settings(id)?,
         "ui.app_menu.open" => Run::OpenAppMenu,
+        "ui.help.whats_new" => Run::OpenWhatsNew,
         base if base.starts_with("ui.window.") => Run::Window(WindowCommand::from_id(base)?),
         "ui.collection.import_obs" => Run::OpenObsImport,
         "ui.guest.share" => Run::OpenGuest(true),

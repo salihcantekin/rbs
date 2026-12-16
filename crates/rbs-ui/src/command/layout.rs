@@ -199,7 +199,7 @@ pub const MENU_LAYOUT: &[(Menu, &[&str])] = &[
             "ui.window.zoom",
         ],
     ),
-    (Menu::Help, &["ui.app_menu.open"]),
+    (Menu::Help, &["ui.app_menu.open", "|", "ui.help.whats_new"]),
 ];
 
 /// Entries no menu lists: `scene.position` is for shortcuts and the palette (the
