@@ -1653,8 +1653,8 @@ impl StudioUi {
         self.send(Command::SetStudioMode(on));
     }
 
-    /// The sources Add source can place again: those of the collection the scene on
-    /// air does not have yet.
+    /// The sources Add source can place again: those another scene places (not one
+    /// placed nowhere, a stale target) that the scene on air does not have yet.
     fn refresh_existing(&mut self) {
         let Some(list) = &self.scene_list else {
             return;
@@ -1662,7 +1662,7 @@ impl StudioUi {
         self.existing = list
             .sources
             .iter()
-            .filter(|s| !s.global && !self.rows.iter().any(|r| r.id == s.id))
+            .filter(|s| s.placed && !s.global && !self.rows.iter().any(|r| r.id == s.id))
             .map(|s| (s.id, s.name.clone(), s.kind))
             .collect();
     }

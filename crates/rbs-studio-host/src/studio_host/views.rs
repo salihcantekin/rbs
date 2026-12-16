@@ -41,6 +41,10 @@ pub struct SourceEntry {
     pub glide: Option<rbs_scene::SourceGlide>,
     /// Which feeds are marked to record as files of their own (ADR-0086).
     pub record_separately: RecordSeparately,
+    /// Some scene of the collection places it (any canvas, global and hold scenes
+    /// included). A source placed nowhere (left behind by a removed scene, or the
+    /// stinger's video) is not offered by "Add existing source". Not in the control API.
+    pub placed: bool,
 }
 
 /// The scenes and sources of the collection, as the Scenes panel and the source

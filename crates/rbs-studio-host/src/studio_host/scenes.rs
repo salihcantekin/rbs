@@ -1032,6 +1032,15 @@ impl Host {
 
     /// The scenes and sources as the UI and `scene.list` show them.
     pub(super) fn scene_list(&self) -> SceneList {
+        let placed: BTreeSet<SourceId> = self
+            .collection
+            .scenes()
+            .flat_map(|s| s.items.iter())
+            .filter_map(|i| match i.content {
+                ItemContent::Source(id) => Some(id),
+                _ => None,
+            })
+            .collect();
         let mut sources: Vec<SourceEntry> = self
             .collection
             .sources()
@@ -1044,6 +1053,7 @@ impl Host {
                 global: self.global_item(s.id).is_some(),
                 glide: s.glide,
                 record_separately: s.record_separately,
+                placed: placed.contains(&s.id),
             })
             .collect();
         sources.sort_by_key(|s| s.name.to_lowercase());
