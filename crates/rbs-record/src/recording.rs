@@ -661,6 +661,10 @@ pub enum RecordError {
     /// The separate-file plan refused the collection, or a marked source is not in
     /// the program mix (ADR-0086).
     Iso(crate::iso::IsoError),
+    /// The output has a stream delay and its video encoder cannot make a keyframe on
+    /// request, so a safe cut could not start cleanly (ADR-0250 decision 8). Nothing
+    /// was started.
+    DelayNeedsKeyframes,
     /// A sync offset measurement could not start (ADR-0126,
     /// [`crate::Studio::start_sync_measure`]).
     SyncMeasure(crate::SyncMeasureRefused),
@@ -718,6 +722,9 @@ impl fmt::Display for RecordError {
                 write!(f, "this format takes at most {allowed} audio {tracks}")
             }
             RecordError::EmptyOutput => f.write_str("the output has neither video nor audio"),
+            RecordError::DelayNeedsKeyframes => f.write_str(
+                "the stream delay needs a video encoder that makes a keyframe on request",
+            ),
             RecordError::IsoRunning => f.write_str("separate audio files are already open"),
             RecordError::Iso(e) => write!(f, "separate files: {e}"),
             RecordError::SyncMeasure(e) => write!(f, "sync measurement: {e}"),

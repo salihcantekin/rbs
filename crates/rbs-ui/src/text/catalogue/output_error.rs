@@ -55,6 +55,8 @@ messages! {
     output_error_tracks_unsupported = "output-error.tracks-unsupported": "This format takes at most {allowed} audio track." / "This format takes at most {allowed} audio tracks.", allowed: Count;
     #[doc = "The output has neither video nor audio."]
     output_error_empty_output = "output-error.empty-output": "The output has neither video nor audio.";
+    #[doc = "Stream delay needs a video encoder that can make a keyframe on request. Choose another encoder or turn the delay off."]
+    output_error_delay_needs_keyframes = "output-error.delay-needs-keyframes": "Stream delay needs a video encoder that can make a keyframe on request. Choose another encoder or turn the delay off.";
     #[doc = "Separate audio files are already being written."]
     output_error_iso_running = "output-error.iso-running": "Separate audio files are already being written.";
     #[doc = "A sync measurement is already running."]

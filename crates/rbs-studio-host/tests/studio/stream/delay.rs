@@ -2,12 +2,12 @@
 
 use super::*;
 
-/// A delayed stream's state, its refusals and End now: the live state names the delay
-/// and starts `filling`; a stream without a delay, or with nothing live, refuses the
-/// delay commands; Restore delay is a conflict while the delay is on; the test
-/// encoder makes no keyframe on request, so Cut to safe says so; End now ends at once.
+/// Go live with a delay is refused up front when the video encoder cannot make a
+/// keyframe on request (ADR-0250 decision 8), not at the first Cut to safe; without a
+/// delay the same encoder goes live, the state has no delay fields and the delay
+/// commands refuse.
 #[test]
-pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
+pub(super) fn go_live_with_a_delay_needs_an_encoder_that_makes_keyframes() {
     let Some(gpu) = gpu() else { return };
     let keys = Arc::new(MemoryKeyStore::new());
     keys.write(ACCOUNT, &rbs_transport::Secret::new("live_abc"))
@@ -51,6 +51,41 @@ pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
     let mut delayed = stream_settings();
     delayed.stream_delay = Some(1);
     host.send(Command::SetStreamProfile(delayed));
+    // A round trip through the window's queue: the profile is in before the call.
+    crate::listed(&host, &rx, SourceKind::Screen);
+    let refused = c.call("stream.start", serde_json::json!({}));
+    assert!(refused["error"].is_object(), "{refused}");
+    assert!(refused.to_string().contains("keyframe"), "{refused}");
+    let status = c.call("stream.status", serde_json::json!({}));
+    assert_eq!(status["result"]["data"]["state"], "idle", "{status}");
+    drop(api);
+}
+
+/// A delayed stream's state, Cut to safe to the still and End now: the live state names
+/// the delay and starts `filling`; Restore delay is a conflict while the delay is on;
+/// with no safe scene set the cut uses the still picture and says why; End now ends at
+/// once.
+#[test]
+pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
+    let Some(gpu) = gpu() else { return };
+    let keys = Arc::new(MemoryKeyStore::new());
+    keys.write(ACCOUNT, &rbs_transport::Secret::new("live_abc"))
+        .unwrap();
+    let server = Arc::new(Server::default());
+    let clock = TestClock::new();
+    let (host, rx) = host_with_keyframes(gpu, keys, Arc::clone(&server), &clock);
+    let (api, mut c) = api_client(&host);
+    let sub = c.call(
+        "events.subscribe",
+        serde_json::json!({"topics": ["stream.state"]}),
+    );
+    assert!(sub["result"].is_object(), "{sub}");
+    add_display(&host, &rx);
+    let main = serde_json::json!({});
+
+    let mut delayed = stream_settings();
+    delayed.stream_delay = Some(1);
+    host.send(Command::SetStreamProfile(delayed));
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
     // The stream starts, and the window hears its delay (Live controls, the live
     // indicator), in either order.
@@ -81,11 +116,14 @@ pub(super) fn a_delayed_stream_reports_its_delay_and_ends_now() {
     assert_eq!(live["params"]["data"]["delay_state"], "filling", "{live}");
     let restore = c.call("stream.restore_delay", main.clone());
     assert_eq!(restore["error"]["data"]["kind"], "conflict", "{restore}");
-    let cut = c.call("stream.safe_cut", main.clone());
-    assert_eq!(cut["error"]["data"]["kind"], "conflict", "{cut}");
-    assert!(cut.to_string().contains("keyframe"), "{cut}");
     let back = c.call("stream.safe_return", main.clone());
     assert_eq!(back["error"]["data"]["kind"], "conflict", "{back}");
+
+    // No safe scene is set: the still picture, with the reason in the state.
+    let cut = c.call("stream.safe_cut", main.clone());
+    assert!(cut["result"].is_object(), "{cut}");
+    let safe = state_while_ticking(&mut c, &clock, |d| d["delay_state"] == "safe");
+    assert!(safe.to_string().contains("no safe scene"), "{safe}");
 
     let now = c.call("stream.end_now", main.clone());
     assert!(now["result"].is_object(), "{now}");
@@ -104,7 +142,7 @@ pub(super) fn ending_a_delayed_stream_counts_down_and_constant_quality_is_refuse
         .unwrap();
     let server = Arc::new(Server::default());
     let clock = TestClock::new();
-    let (host, rx) = host(gpu, keys, Arc::clone(&server), &clock);
+    let (host, rx) = host_with_keyframes(gpu, keys, Arc::clone(&server), &clock);
     let (api, mut c) = api_client(&host);
     c.call(
         "events.subscribe",
@@ -172,18 +210,18 @@ fn state_while_ticking(
 }
 
 /// The scene target (decision 8): Cut to safe puts the safe scene on air, the stream
-/// joins it once the compositor drew it and runs `undelayed`; Back to program is then
-/// a conflict and Restore delay needs a keyframe on request. Without a safe scene the still is
-/// used and the state says why.
+/// joins it once the compositor drew it (and the mixer mixed it) and runs `undelayed`;
+/// Back to program and another cut are then conflicts, and Restore delay goes to the
+/// still to rebuild the delay.
 #[test]
-pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_needs_a_keyframe() {
+pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_rebuilds() {
     let Some(gpu) = gpu() else { return };
     let keys = Arc::new(MemoryKeyStore::new());
     keys.write(ACCOUNT, &rbs_transport::Secret::new("live_abc"))
         .unwrap();
     let server = Arc::new(Server::default());
     let clock = TestClock::new();
-    let (host, rx) = host(gpu, keys, Arc::clone(&server), &clock);
+    let (host, rx) = host_with_keyframes(gpu, keys, Arc::clone(&server), &clock);
     let (api, mut c) = api_client(&host);
     c.call(
         "events.subscribe",
@@ -193,21 +231,8 @@ pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_needs_a_
     let added = c.call("scene.add", serde_json::json!({"name": "Camera only"}));
     let safe = added["result"]["scene"].as_u64().expect("a scene id");
 
-    // No safe scene set: the still is tried, and the test encoder refuses it with the
-    // reason kept for the state.
     let mut delayed = stream_settings();
     delayed.stream_delay = Some(1);
-    host.send(Command::SetStreamProfile(delayed.clone()));
-    host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
-    started(&rx);
-    c.event("stream.state", |d| d["state"] == "live");
-    let still = c.call("stream.safe_cut", serde_json::json!({}));
-    assert!(still.to_string().contains("keyframe"), "{still}");
-    host.send(crate::window_call(rbs_api::Command::StreamEndNow(
-        rbs_api::request::OnCanvases::default(),
-    )));
-    c.event("stream.state", |d| d["state"] == "idle");
-
     delayed.safe_scene = Some(u32::try_from(safe).unwrap());
     host.send(Command::SetStreamProfile(delayed));
     host.send(crate::go_live(rbs_api::types::OutputTarget::Main));
@@ -226,17 +251,15 @@ pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_needs_a_
     let again = c.call("stream.safe_cut", serde_json::json!({}));
     assert_eq!(again["error"]["data"]["kind"], "conflict", "{again}");
 
-    // The rebuild starts at a keyframe made on request, which the test encoder cannot
-    // make: Restore delay says so and the stream stays undelayed (the rebuild itself
-    // is covered in rbs-record's tests/all/stream_delay.rs).
+    // Restore delay goes to the still first. The rebuild waits for a safe run of two
+    // pictures, which this all-keyframe test encoder never makes (the rebuild itself is
+    // covered in rbs-record's tests/all/stream_delay.rs).
     let restore = c.call("stream.restore_delay", serde_json::json!({}));
-    assert_eq!(restore["error"]["data"]["kind"], "conflict", "{restore}");
-    assert!(restore.to_string().contains("keyframe"), "{restore}");
-    let status = c.call("stream.status", serde_json::json!({}));
-    assert_eq!(
-        status["result"]["data"]["delay_state"], "undelayed",
-        "{status}"
-    );
+    assert!(restore["result"].is_object(), "{restore}");
+    state_while_ticking(&mut c, &clock, |d| d["delay_state"] == "safe");
+    let now = c.call("stream.end_now", serde_json::json!({}));
+    assert!(now["result"].is_object(), "{now}");
+    c.event("stream.state", |d| d["state"] == "idle");
     drop(api);
 }
 

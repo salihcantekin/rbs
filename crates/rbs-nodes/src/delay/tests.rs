@@ -481,3 +481,98 @@ fn after_the_end_time_nothing_new_is_taken_and_the_queue_drains() {
     assert_eq!(times(&out, V), vec![(0, 0), (20, 20)]);
     assert!(q.is_empty());
 }
+
+/// Device report (Mac, 2026-12-16): after Restore delay the destination dropped
+/// frames. The rebuild started once the safe run held two pictures, before any sound
+/// of the run had arrived (audio comes out of its encoder later than video), so the
+/// loop sent no sound for the whole delay and the program's sound then continued back
+/// to back from before it: seconds behind the picture for the rest of the stream,
+/// which a transport's duration limit answers with drops. Both encoders here run at
+/// the same time base, audio arriving 250 ms after its time and video 60 ms after.
+#[test]
+fn sound_stays_with_the_picture_through_a_rebuild_without_sound() {
+    let mut q = queue(1_000, 10_000, 1 << 30);
+    let mut dropped = Vec::with_capacity(10_000);
+    let (mut v, mut a) = (0_u64, 0_u64);
+    let mut key_at = None::<u64>;
+    let mut back_at = None::<u64>;
+    // The newest re-stamped time of each stream, per tick, from the rebuild's end on.
+    let mut worst_after = 0_u64;
+    let (mut last_v, mut last_a) = (None::<u64>, None::<u64>);
+    for now in (10..6_000).step_by(10) {
+        let mut input = Vec::new();
+        while v * FRAME_MS + 60 <= now {
+            let t = v * FRAME_MS;
+            let key = v.is_multiple_of(100) || key_at.is_some_and(|k| t >= k);
+            if key && key_at.is_some_and(|k| t >= k) {
+                key_at = None;
+            }
+            input.push(video(t, key));
+            v += 1;
+        }
+        while a * FRAME_MS + 250 <= now {
+            input.push(audio(a * FRAME_MS));
+            a += 1;
+        }
+        if now == 2_000 {
+            q.safe_cut(ms(2_040), Duration::ZERO, &mut dropped);
+            key_at = Some(2_040);
+        }
+        let out = tick(&mut q, now, input, &mut dropped);
+        if back_at.is_none() && q.status().safe_run >= 2 {
+            assert!(q.back_to_program(ms(now + 40), Duration::ZERO));
+            back_at = Some(now);
+            key_at = Some(now + 40);
+        }
+        for e in &out {
+            let t = e.packet.pts().as_nanos() / 1_000_000;
+            if e.stream == V {
+                last_v = Some(t);
+            } else {
+                last_a = Some(t);
+            }
+        }
+        let rebuilt = back_at.is_some_and(|b| now > b + 1_500);
+        if rebuilt && let (Some(lv), Some(la)) = (last_v, last_a) {
+            worst_after = worst_after.max(lv.abs_diff(la));
+        }
+        dropped.clear();
+    }
+    assert!(back_at.is_some(), "the rebuild started");
+    assert_eq!(q.status().mode, DelayMode::Delayed);
+    // Before the fix about 1,200 ms (the delay plus the encoders' gap); now the
+    // encoders' gap (190 ms) and a frame or two of tick rounding.
+    assert!(
+        worst_after < 300,
+        "sound and picture {worst_after} ms apart"
+    );
+}
+
+/// The safe run keeps the sound of its time that arrives after the next keyframe,
+/// so a loop of a short run still has sound.
+#[test]
+fn the_safe_run_takes_late_sound_up_to_its_end() {
+    let mut q = queue(1_000, 1_000, 1 << 30);
+    let mut dropped = Vec::with_capacity(1_000);
+    q.safe_cut(ms(100), Duration::ZERO, &mut dropped);
+    tick(
+        &mut q,
+        110,
+        vec![video(100, true), video(120, false)],
+        &mut dropped,
+    );
+    // The next keyframe ends the video run at 140.
+    tick(&mut q, 150, vec![video(140, true)], &mut dropped);
+    // Sound of the run's time comes later; sound past its end is not taken.
+    tick(
+        &mut q,
+        200,
+        vec![audio(100), audio(120), audio(140)],
+        &mut dropped,
+    );
+    assert!(q.back_to_program(ms(300), Duration::ZERO));
+    // The loop's sound pass: both packets of the run's time, 20 ms apart.
+    let mut out = tick(&mut q, 210, Vec::new(), &mut dropped);
+    out.extend(tick(&mut q, 230, Vec::new(), &mut dropped));
+    assert_eq!(times(&out, A).len(), 2, "{out:?}");
+}
