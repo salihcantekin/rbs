@@ -1,6 +1,6 @@
 # ADR-0259: Write every frame of the cursor layer
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Deciders: Salih (owner)
 - Supersedes: [ADR-0247](0247-record-the-cursor-as-a-separate-track.md) in part: the click effect's default in decision 9's style (now off, decision 5), and in decision 9's format bullet, "A new sample is written only when the layer's picture changes ... each sample lasts until the next one ... A sample is capped at 1 s and then repeated ... so a still cursor stores one frame per second, not 60". The rest of ADR-0247 is unchanged
@@ -44,7 +44,7 @@ Editors expect a constant frame rate in an intermediate file. A layer whose ever
 
 ## Review
 
-Independent review round 1 (independent AI session, 2026-12-16, `/mnt/project-files/cursor-track/adr-0259-review.md`): changes requested. Decisions on constant rate and nearest-frame length approved; shared samples to be dropped unless they pass a Resolve timeline check; recommended indexed PNG; spec and a paused-take count test. All applied: shared samples dropped (both layouts failed the timeline check below), indexed PNG is decision 2, spec updated, test added. Round 2 (same reviewer, 2026-12-16): approve; notes on transparent-pixel wording and the sample entry depth folded into decision 2 and the spec. Accepted needs the owner's approval.
+Independent review round 1 (independent AI session, 2026-12-16, `/mnt/project-files/cursor-track/adr-0259-review.md`): changes requested. Decisions on constant rate and nearest-frame length approved; shared samples to be dropped unless they pass a Resolve timeline check; recommended indexed PNG; spec and a paused-take count test. All applied: shared samples dropped (both layouts failed the timeline check below), indexed PNG is decision 2, spec updated, test added. Round 2 (same reviewer, 2026-12-16): approve; notes on transparent-pixel wording and the sample entry depth folded into decision 2 and the spec. Owner (Salih) accepted 2026-12-16, after his SC-PC test of the build (Resolve timeline without gaps).
 
 Checks on the owner's SC-PC, Resolve Studio 21, 2026-12-16, a renderer test file of 1920 x 1080 at 30 fps, 20 s, 600 frames, 420 changed pictures, stacked over a master in a timeline:
 
