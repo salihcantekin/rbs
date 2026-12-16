@@ -273,4 +273,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0255](0255-keep-only-the-two-videos-after-the-cursor-layer.md) | Keep only the two videos after the cursor layer is made, in a folder of their own | Accepted |
 | [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Accepted |
 | [0257](0257-area-mean-for-non-integer-output-downscale.md) | Area mean for a non-integer output downscale | Accepted |
-| [0258](0258-build-the-ui-crates-in-order-on-macos-ci.md) | Build the UI crates in order on macOS CI | Proposed |
+| [0258](0258-build-the-ui-crates-in-order-on-macos-ci.md) | Build the UI crates in order on macOS CI | Accepted |

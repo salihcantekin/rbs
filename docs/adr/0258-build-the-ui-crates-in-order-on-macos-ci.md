@@ -1,6 +1,6 @@
 # ADR-0258: Build the UI crates in order on macOS CI
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Deciders: Salih (owner)
 - Supersedes: [ADR-0240](0240-build-the-main-window-crate-after-the-settings-crate-on-linux.md) in part: decision 1's table (the edge now sits in `[target.'cfg(any(target_os = "linux", rbs_ui_order))'.dependencies]`), and decision 2's "exactly this one edge" and "No other window crate depends on another, and macOS and Windows keep the parallel build of ADR-0138". [ADR-0241](0241-keep-inlined-slint-components-small.md) in part: decision 5's "not a second edge", for the ordered build of decision 1 only. The rest of both ADRs is unchanged
@@ -60,7 +60,7 @@ A second run (run 49777335593, 2026-12-16, also with no cache) landed on a slowe
 
 ## Implementation
 
-The edges, the check and the CI flag are on the branch of this ADR. They reach `main` only after the owner accepts it, and `implementation.toml` is set to done then.
+Done in the change that added this ADR: the two `cfg(rbs_ui_order)` edges and the widened main edge, the `xtask/src/build_order.rs` check, and the macOS `RUSTFLAGS` in `ci.yml`.
 
 ## Review
 
@@ -74,3 +74,5 @@ Round 1: independent AI session, 2026-12-16. Verdict: changes requested, nothing
 6. Both macOS caches count toward the 10 GB limit for a while (nit). Resolved: Consequences.
 7. `implementation.toml` says "not started" with the code on the branch (nit). Resolved: Implementation section.
 8. The memory-watch comment said 7 GB (nit). Resolved: 7.5 GB.
+
+Accepted by the owner (Salih) on 2026-12-16, after both measured runs.
