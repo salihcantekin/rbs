@@ -18,6 +18,13 @@ impl StudioUi {
         )
     }
 
+    /// The program scene's id, and whether the preview scene may not go to program.
+    pub(super) fn push_scene_marks(&self, g: &Globals<'_>) {
+        let list = self.scene_list.as_ref();
+        g.set_program_scene(list.map_or(-1, |l| l.program.get() as i32));
+        g.set_preview_inactive(list.is_some_and(preview_inactive));
+    }
+
     /// A scene's shrunk picture is ready (ADR-0251): kept, and the rows show it. A
     /// picture of a scene removed meanwhile is dropped.
     pub(crate) fn scene_picture_ready(&mut self, scene: u32, picture: slint::Image) {
@@ -30,6 +37,13 @@ impl StudioUi {
         }
         self.scene_list = Some(list);
     }
+}
+
+/// Whether the preview scene is another scene than the program and inactive: it may
+/// not be sent to program (ADR-0195 decision 2).
+pub(super) fn preview_inactive(list: &SceneList) -> bool {
+    list.preview
+        .is_some_and(|p| p != list.program && list.scenes.iter().any(|s| s.id == p && !s.active))
 }
 
 /// The rows the Scenes panel lists: every active scene, the inactive ones when they

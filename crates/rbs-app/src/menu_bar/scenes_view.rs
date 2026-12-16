@@ -29,10 +29,11 @@ pub(super) fn checked(state: &Shown<'_>, id: &CommandId) -> bool {
     id.base() == "ui.scenes.double_click_air" && state.workspace.scenes_double_click_air()
 }
 
-/// The view picker always shows; Tile size and the double-click switch only while
-/// the Scenes panel shows the grid (ADR-0251 decision 1).
+/// The view picker and the double-click switch always show (the list honours the
+/// switch too, owner 2026-12-16); Tile size only while the Scenes panel shows the
+/// grid (ADR-0251 decision 1).
 pub(super) fn applies(state: &Shown<'_>, id: &CommandId) -> bool {
-    id.base() == "ui.scenes.view" || state.workspace.scenes_view() == ScenesView::Grid
+    id.base() != "ui.scenes.tile_size" || state.workspace.scenes_view() == ScenesView::Grid
 }
 
 /// What a pick of `ui.scenes.view` runs.

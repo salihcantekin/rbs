@@ -1293,7 +1293,7 @@ component RailSwitch inherits Rectangle {
 
 component TransitionRail inherits Rectangle {
     in property <bool> below;
-    property <bool> can: Studio.studio-mode && Studio.state == 1;
+    property <bool> can: Studio.studio-mode && Studio.state == 1 && !Studio.preview-inactive;
     background: Theme.surface-raised;
     border-color: Theme.border-subtle;
     border-width: Tokens.size-border;

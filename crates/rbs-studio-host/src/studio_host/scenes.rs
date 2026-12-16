@@ -439,8 +439,16 @@ impl Host {
             return Err(Refusal::Conflict(Message::scene_last_scene_removed()));
         }
         if self.scene == id {
-            let next = if at > 0 { panel[at - 1] } else { panel[at + 1] };
-            self.switch_scene(next)?;
+            // The nearest active scene takes its place; with none, the neighbour does.
+            let active = |s: &SceneId| self.collection.scene(*s).is_some_and(|sc| sc.active);
+            let next = panel[..at]
+                .iter()
+                .rev()
+                .chain(panel[at + 1..].iter())
+                .find(|s| active(s))
+                .copied()
+                .unwrap_or(if at > 0 { panel[at - 1] } else { panel[at + 1] });
+            self.switch_to(next)?;
         }
         // Studio mode keeps a preview scene (ADR-0061): the program takes its place.
         if self.preview() == Some(id) {
@@ -583,9 +591,27 @@ impl Host {
         }
     }
 
+    /// Refuses putting an inactive scene on air (ADR-0195 decision 2): it may be
+    /// selected and previewed, never sent to program.
+    pub(super) fn refuse_inactive_to_program(&self, id: SceneId) -> Result<(), Refusal> {
+        if self.collection.scene(id).is_some_and(|s| !s.active) {
+            return Err(Refusal::Conflict(Message::scene_error_scene_inactive()));
+        }
+        Ok(())
+    }
+
     /// Puts a scene on air: a live action, not on the undo stack (ADR-0021).
-    /// `Ok(false)` when it is on air already.
+    /// `Ok(false)` when it is on air already; refused for an inactive scene.
     pub(super) fn switch_scene(&mut self, id: SceneId) -> Result<bool, Refusal> {
+        if self.scene != id && self.listed(id) {
+            self.refuse_inactive_to_program(id)?;
+        }
+        self.switch_to(id)
+    }
+
+    /// [`Self::switch_scene`] without the inactive check, for the scene that takes a
+    /// removed program scene's place when no active one is left.
+    fn switch_to(&mut self, id: SceneId) -> Result<bool, Refusal> {
         self.studio.cancel_manual(self.canvas);
         if !self.listed(id) {
             return Err(Refusal::NotFound(Message::attribute_there_scene(id.get())));
@@ -903,6 +929,9 @@ impl Host {
             self.studio.cancel_manual(self.canvas);
         }
         let program = self.scene;
+        if preview != program {
+            self.refuse_inactive_to_program(preview)?;
+        }
         if preview == program {
             // `apply` holds the scene as it is now.
             let taken = self.program.held.take();

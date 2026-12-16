@@ -1361,7 +1361,7 @@ const ENTRIES_MAIN: &[Entry] = &[
     Entry {
         id: "ui.scenes.double_click_air",
         title: "Double-click puts on air",
-        tooltip: "In the scenes grid, a double-click on a scene puts it on air at once (in studio mode it runs the transition); off, a double-click renames it",
+        tooltip: "In the Scenes panel, a double-click on a scene puts it on air at once (in studio mode it runs the transition); off, a double-click renames it",
         icon: Some("broadcast"),
         shortcut: None,
         menu: Menu::Scene,

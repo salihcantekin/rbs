@@ -194,7 +194,8 @@ component SceneTileView inherits Rectangle {
         double-clicked => {
             // Off: rename, the list's double-click. On: on air at once (vMix's way),
             // in studio mode by the transition from the preview the click just set.
-            if Sections.scenes-double-click-air && (data.active || root.studio) {
+            // An inactive scene never goes on air (ADR-0195): it is renamed instead.
+            if Sections.scenes-double-click-air && data.active {
                 if root.studio { Studio.transition(); }
             } else {
                 root.editing = true;

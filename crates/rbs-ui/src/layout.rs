@@ -371,8 +371,12 @@ impl TryFrom<RawNode> for Node {
                     children,
                 };
                 // Format 2 (ADR-0064): a studio split becomes the Pictures leaf in its
-                // place; a studio flag on any other shape is dropped (ADR-0073).
-                if let Some(rail) = r.studio {
+                // place; a studio flag on any other shape is dropped (ADR-0073). A
+                // Preview | Program split saved without the flag becomes it too, rail
+                // between, so studio mode always has its Transition rail (owner,
+                // 2026-12-16).
+                {
+                    let rail = r.studio.unwrap_or(RailAt::Between);
                     if split.is_old_studio_shape() {
                         let canvas = match split.children.first() {
                             Some(Node::Tabs(t)) => t

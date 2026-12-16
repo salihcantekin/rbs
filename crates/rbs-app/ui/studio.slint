@@ -648,7 +648,15 @@ component SceneRowView inherits Rectangle {
         drop-enabled: Studio.dragging-scene >= 0;
         // An inactive scene cannot go on air (ADR-0195); only its own button works.
         activated => { if data.active || root.studio { Studio.switch-scene(data.id); } }
-        double-clicked => { self.editing = true; }
+        // Off: rename. On: on air at once, in studio mode by the transition from the
+        // preview the click just set; an inactive scene is renamed (ADR-0195, 0251).
+        double-clicked => {
+            if Sections.scenes-double-click-air && data.active {
+                if root.studio { Studio.transition(); }
+            } else {
+                self.editing = true;
+            }
+        }
         menu-asked(at) => { menu.open(at); }
         renamed(t) => { Studio.rename-scene(data.id, t); }
         delete-asked => { if root.can-remove { self.confirm = true; } }
@@ -2487,7 +2495,7 @@ export component MixerPanel inherits Rectangle {
 export component TransitionPanel inherits Rectangle {
     background: Theme.surface-raised;
     property <bool> narrow: root.width < Tokens.size-transition-narrow;
-    property <bool> can: Studio.studio-mode && Studio.state == 1;
+    property <bool> can: Studio.studio-mode && Studio.state == 1 && !Studio.preview-inactive;
     if !narrow: VerticalLayout {
         padding: Tokens.space-2;
         spacing: Tokens.space-2;

@@ -1692,6 +1692,9 @@ export global Studio {
     // levels (ADR-0091): empty in Shared levels. The Mixer's "This scene" header and
     // Properties › Sound say whose level a fader edits.
     in property <int> program-scene: -1;
+    // The preview scene differs from the program and is inactive (studio mode): it may
+    // be looked at, never sent to program, so Transition and the T-bar are off (ADR-0195).
+    in property <bool> preview-inactive;
     // The Stats panel's lines; empty while nothing records or streams.
     in property <[StatRow]> stats;
     // The most severe problem of the running take on each canvas's picture panel

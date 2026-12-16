@@ -174,8 +174,12 @@ impl ApiTarget<'_> {
                         Message::scene_only_main_canvas_has_t(),
                     )));
                 }
-                if host.preview().is_none() {
+                let Some(preview) = host.preview() else {
                     return Err(refused(&Refusal::Conflict(Message::studio_mode_off())));
+                };
+                if preview != host.scene {
+                    host.refuse_inactive_to_program(preview)
+                        .map_err(|e| refused(&e))?;
                 }
                 host.program.pending_progress = Some(p.t);
                 Ok(Response::Done(Empty {}))
