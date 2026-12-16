@@ -20,7 +20,7 @@ Editors expect a constant frame rate in an intermediate file. A layer whose ever
 ## Decision
 
 1. **One sample per frame.** The layer has exactly one sample for every frame of its length, at the master's frame rate, each one frame long, and every sample holds its own copy of its picture. The renderer encodes a picture only when the layer's state changes; an unchanged frame hands the same `Bytes` to the MOV writer again, which writes it again. The MOV writer (`rbs-mux-fmp4`) is unchanged.
-2. **Indexed PNG.** A picture with at most 256 colours (a cursor and its click rings nearly always) is written as PNG colour type 3: a palette with `tRNS` alpha, one byte a pixel, every fully transparent pixel index 0. A transparent 1080p frame is about 2 KB instead of about 8 KB. A picture with more colours is written as 8-bit RGBA as before. The decoded pixels are exactly the RGBA picture's (no quantising). It is still PNG in MOV, the owner's format decision.
+2. **Indexed PNG.** A picture with at most 256 colours (a cursor and its click rings nearly always) is written as PNG colour type 3: a palette with `tRNS` alpha, one byte a pixel, every fully transparent pixel index 0. A transparent 1080p frame is about 2 KB instead of about 8 KB. A picture with more colours is written as 8-bit RGBA as before. The decoded pixels are exactly the RGBA picture's (no quantising), except that a fully transparent pixel decodes as 0, 0, 0, 0 whatever colour it held, which shows the same with straight alpha. The `png ` sample entry keeps depth 32: it describes the decoded picture, and readers take the colour type from each PNG. It is still PNG in MOV, the owner's format decision.
 3. **The layer's length is the master's frame count**: the master's duration in whole frames rounded to the nearest, not up.
 4. `Rendered` reports `samples` (every frame) and `pictures` (encoded).
 
@@ -43,7 +43,7 @@ Editors expect a constant frame rate in an intermediate file. A layer whose ever
 
 ## Review
 
-Independent review round 1 (independent AI session, 2026-12-16, `/mnt/project-files/cursor-track/adr-0259-review.md`): changes requested. Decisions on constant rate and nearest-frame length approved; shared samples to be dropped unless they pass a Resolve timeline check; recommended indexed PNG; spec and a paused-take count test. All applied: shared samples dropped (both layouts failed the timeline check below), indexed PNG is decision 2, spec updated, test added. Round 2 pending, then the owner's approval.
+Independent review round 1 (independent AI session, 2026-12-16, `/mnt/project-files/cursor-track/adr-0259-review.md`): changes requested. Decisions on constant rate and nearest-frame length approved; shared samples to be dropped unless they pass a Resolve timeline check; recommended indexed PNG; spec and a paused-take count test. All applied: shared samples dropped (both layouts failed the timeline check below), indexed PNG is decision 2, spec updated, test added. Round 2 (same reviewer, 2026-12-16): approve; notes on transparent-pixel wording and the sample entry depth folded into decision 2 and the spec. Accepted needs the owner's approval.
 
 Checks on the owner's SC-PC, Resolve Studio 21, 2026-12-16, a renderer test file of 1920 x 1080 at 30 fps, 20 s, 600 frames, 420 changed pictures, stacked over a master in a timeline:
 
