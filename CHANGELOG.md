@@ -36,6 +36,12 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - A Disappear slide leaves towards the direction it is set to.
 - Properties sliders (zoom, angle) no longer jump back after a fast drag.
 - On Windows with two GPUs (for example an integrated and a discrete one), background removal runs on the GPU RBS draws with instead of whichever one Windows lists first.
+- A stream whose connection dies silently (a pulled cable, a dropped Wi-Fi) reconnects after 10 seconds without data instead of hanging for minutes.
+- A recording to a disk that stops taking data ends with a clear error after holding at most 256 MiB, instead of filling the computer's memory.
+- Saving a long replay clip to a slow disk no longer fails after 30 seconds while the disk is still writing.
+- A scene collection or setting that could not be saved (a full or briefly missing disk) is tried again by itself, not only at the next change.
+- A device's sound no longer repeats a moment of old audio after its stream had a gap, and stays in sync after hours and after the computer slept.
+- An error from the graphics driver no longer closes RBS; it is written to the log.
 
 ## [0.1.0-beta.2] - 2026-12
 

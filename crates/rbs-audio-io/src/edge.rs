@@ -21,7 +21,8 @@ use rbs_core::timing::DriftEstimator;
 pub struct EdgeClock {
     drift: DriftEstimator,
     mapping: Option<ClockMapping>,
-    buckets: usize,
+    /// [`DriftEstimator::closed_buckets`] when `mapping` was fitted.
+    buckets: u64,
     last: Option<Timestamp>,
 }
 
@@ -46,9 +47,9 @@ impl EdgeClock {
     pub fn observe(&mut self, source_nanos: u64, master: Timestamp) {
         let restarted =
             self.drift.observe(source_nanos, master) == rbs_core::timing::Observation::Restarted;
-        if restarted || self.mapping.is_none() || self.drift.buckets() != self.buckets {
+        if restarted || self.mapping.is_none() || self.drift.closed_buckets() != self.buckets {
             self.mapping = self.drift.mapping();
-            self.buckets = self.drift.buckets();
+            self.buckets = self.drift.closed_buckets();
         }
     }
 
@@ -115,5 +116,36 @@ mod tests {
         edge.restart();
         let t = edge.to_master(0, Duration::ZERO, Timestamp::from_nanos(1));
         assert!(t > previous, "monotonic across restart");
+    }
+
+    /// The mapping keeps refreshing after the 64-bucket window is full: the OS clock
+    /// runs at 1.0 for 70 buckets, then slows to 0.95 for 100 more. A mapping frozen
+    /// at bucket 64 places the last packet about half a second early.
+    #[test]
+    fn mapping_follows_a_rate_change_after_the_window_is_full() {
+        let mut edge = EdgeClock::new(Duration::from_millis(100));
+        let change = 7_000_000_000_u64;
+        let os = |master: u64| {
+            if master <= change {
+                5_000_000_000 + master
+            } else {
+                5_000_000_000 + change + (master - change) * 95 / 100
+            }
+        };
+        let mut error = u64::MAX;
+        for k in 1..=1_700_u64 {
+            let now = k * 10_000_000;
+            edge.observe(os(now), Timestamp::from_nanos(now));
+            // A packet captured 4 ms before now.
+            let captured = now - 4_000_000;
+            let t = edge.to_master(
+                os(captured),
+                Duration::from_millis(1),
+                Timestamp::from_nanos(now),
+            );
+            error = t.as_nanos().abs_diff(captured);
+        }
+        assert!(edge.drift.closed_buckets() > 128);
+        assert!(error < 1_000_000, "error {error} ns");
     }
 }

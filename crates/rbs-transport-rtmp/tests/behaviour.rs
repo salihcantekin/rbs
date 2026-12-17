@@ -987,6 +987,57 @@ fn drop_ends_a_tls_write_blocked_by_a_stalled_server() {
 }
 
 #[test]
+#[ignore = "slow: waits out the 10 s stall limit of a real connection"]
+fn slow_a_server_that_stops_reading_is_a_lost_connection() {
+    // The server stops reading after publish without closing, as when the path to it
+    // dies without a reset: once the socket buffers are full the writer stalls, and
+    // the connection must count as lost. A unit test in `io.rs` covers the mechanism
+    // with a short limit in milliseconds.
+    let pause = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let server = TestServer::start(Behaviour {
+        pause: Some(std::sync::Arc::clone(&pause)),
+        ..Behaviour::default()
+    });
+    let config = config(&server.url()).with_reconnect(ReconnectPolicy::Backoff {
+        initial: Duration::from_millis(5),
+        max: Duration::from_millis(20),
+        attempts: Some(1),
+    });
+    let mut t = RtmpTransportFactory.create(&config).unwrap();
+    t.start(&streams()).unwrap();
+    let mut events = Vec::new();
+    wait_for(&mut t, &mut events, |e| *e == TransportEvent::Connected);
+    // Hang guard only: the stall limit is 10 s.
+    let deadline = Instant::now() + Duration::from_secs(40);
+    let mut seen = Vec::new();
+    let mut i = 0_u64;
+    loop {
+        if i < 2000 {
+            // Far more than the loopback buffers hold; drops are expected.
+            let _ = t.send(TransportItem::Packet {
+                stream: VIDEO,
+                packet: &video(1000 + i * 33, i.is_multiple_of(30), 64 * 1024),
+            });
+            i += 1;
+        }
+        seen.clear();
+        t.poll_events(&mut seen);
+        if seen
+            .iter()
+            .any(|e| matches!(e, TransportEvent::Reconnecting { attempt: 1 }))
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the stall was never detected");
+        std::thread::yield_now();
+    }
+    // Before releasing the server: its single thread serves the next connection only
+    // after this one, and must not pause again on a publish.
+    drop(t);
+    pause.wait();
+}
+
+#[test]
 fn a_close_after_publish_says_the_key_may_be_refused() {
     let server = TestServer::start(Behaviour {
         close_on_publish: true,

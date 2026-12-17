@@ -1,14 +1,16 @@
 //! The I/O thread: connects, publishes, writes queued packets and answers the
 //! server's control messages, reconnecting by the session's policy.
 //!
-//! One thread owns the socket and is its only writer. Writes block without a timeout
-//! (a timed-out send leaves the socket in an undefined state on Windows); to abort,
-//! the producer shuts the socket down through a registered clone, which ends any
-//! blocked call. For `rtmps` the socket carries a TLS session ([`crate::tls`]); writes
-//! stay blocking and flush their records, reads see plain text. Reads during set-up use short timeouts ([`SLICE`]) to meet their
-//! deadline. Server messages are read at most every [`READ_INTERVAL`], idle or busy
-//! (between messages), with the socket switched to non-blocking for that read; a
-//! long write of one message delays it.
+//! One thread owns the socket and is its only writer. Writes block, at most
+//! [`STALL_LIMIT`] without progress: a write that times out ends the connection and is
+//! never retried (a timed-out send leaves the socket in an undefined state on Windows,
+//! and with TLS the plain text may already be in records). To abort, the producer
+//! shuts the socket down through a registered clone, which ends any blocked call.
+//! For `rtmps` the socket carries a TLS session ([`crate::tls`]); writes stay
+//! blocking and flush their records, reads see plain text. Reads during set-up use
+//! short timeouts ([`SLICE`]) to meet their deadline. Server messages are read at
+//! most every [`READ_INTERVAL`], idle or busy (between messages), with the socket
+//! switched to non-blocking for that read; a long write of one message delays it.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
@@ -30,6 +32,15 @@ use crate::url::RtmpUrl;
 
 /// Longest single blocking socket call, so aborts are seen promptly.
 pub(crate) const SLICE: Duration = Duration::from_millis(50);
+/// Longest a blocking write may wait with no byte taken by the socket before the
+/// connection counts as lost and the reconnect policy applies. A peer whose path died
+/// without a reset would otherwise hold the write until the kernel stops
+/// retransmitting (minutes). Well above ordinary congestion pauses, which last up to
+/// a few seconds; the socket's send timeout, so it also bounds a write during set-up.
+pub(crate) const STALL_LIMIT: Duration = Duration::from_secs(10);
+/// Most bytes one socket write is given: a link that moves this much in [`STALL_LIMIT`]
+/// (52 kbit/s) is alive. Ordinary packets are smaller and go in one call as before.
+const WRITE_SLICE: usize = 64 * 1024;
 /// Per address, for the TCP connection.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// From the TCP connection to `NetStream.Publish.Start`.
@@ -425,14 +436,50 @@ fn is_timeout(e: &std::io::Error) -> bool {
     )
 }
 
+/// Socket options of every connection: no Nagle delay, set-up reads of at most
+/// [`SLICE`], and writes that give up after `stall` without progress.
+fn configure(stream: &TcpStream, stall: Duration) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    stream.set_read_timeout(Some(SLICE))?;
+    stream.set_write_timeout(Some(stall))
+}
+
+/// The connection is lost: the socket took no byte for the whole send timeout.
+fn stalled() -> Fail {
+    Fail::Error(TransportError::Connection(format!(
+        "the server took no data for {} s",
+        STALL_LIMIT.as_secs()
+    )))
+}
+
+/// Writes all of `data` with the stall limit of a live connection ([`STALL_LIMIT`]).
+fn write_all(stream: &mut Wire, data: &[u8], shared: &Shared) -> Result<(), Fail> {
+    write_all_within(stream, data, shared, STALL_LIMIT)
+}
+
 /// Writes all of `data`, re-checking the abort flag between partial writes. A
-/// blocked write ends when an abort shuts the socket down.
-fn write_all(stream: &mut Wire, mut data: &[u8], shared: &Shared) -> Result<(), Fail> {
+/// blocked write ends when an abort shuts the socket down. The socket is blocking
+/// here, so a `WouldBlock` or `TimedOut` is the send timeout of [`configure`]: the
+/// connection stalled, and the write is not retried. One call hands the socket at most
+/// [`WRITE_SLICE`], so a large message on a slow but living link shows progress well
+/// inside the timeout on every system (a Windows send that times out part-way reports
+/// no count). Where a timed-out send reports the bytes it did place (Linux, macOS), a
+/// write that took `stall` and still did not take its whole slice is the same stall;
+/// without this the error would only come one timeout later, or never while the kernel
+/// takes a trickle.
+fn write_all_within(
+    stream: &mut Wire,
+    mut data: &[u8],
+    shared: &Shared,
+    stall: Duration,
+) -> Result<(), Fail> {
     while !data.is_empty() {
         if shared.abort.load(Ordering::Acquire) {
             return Err(Fail::Aborted);
         }
-        match stream.write(data) {
+        let slice = &data[..data.len().min(WRITE_SLICE)];
+        let began = Instant::now();
+        match stream.write(slice) {
             Ok(0) => return Err(closed()),
             Ok(n) => {
                 data = &data[n..];
@@ -441,8 +488,14 @@ fn write_all(stream: &mut Wire, mut data: &[u8], shared: &Shared) -> Result<(), 
                     .progress
                     .bytes_sent
                     .fetch_add(wire, Ordering::Relaxed);
+                if n < slice.len() && began.elapsed() >= stall {
+                    return Err(stalled());
+                }
             }
-            Err(e) if is_timeout(&e) => {}
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                return Err(stalled());
+            }
             Err(e) => return Err(connection("send", &e)),
         }
     }
@@ -661,8 +714,7 @@ impl Io {
         };
         let deadline = Instant::now() + SETUP_TIMEOUT;
         let setup = |e: std::io::Error| connection("socket", &e);
-        stream.set_nodelay(true).map_err(setup)?;
-        stream.set_read_timeout(Some(SLICE)).map_err(setup)?;
+        configure(&stream, STALL_LIMIT).map_err(setup)?;
         self.shared
             .register(Some(stream.try_clone().map_err(setup)?));
         // An abort that came before the registration found no socket to shut down.
@@ -1036,5 +1088,63 @@ mod tests {
             "nginx echoes the name only"
         );
         assert_eq!(redact(&"é".repeat(300), "").len(), 256);
+    }
+
+    #[test]
+    fn connections_get_the_stall_limit_as_send_timeout() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        configure(&client, STALL_LIMIT).unwrap();
+        // The kernel rounds a timeout up to its own tick, so the value read back may be a
+        // few milliseconds above the one set.
+        let tick = Duration::from_millis(20);
+        let write = client.write_timeout().unwrap().unwrap();
+        assert!(
+            (STALL_LIMIT..=STALL_LIMIT + tick).contains(&write),
+            "{write:?}"
+        );
+        let read = client.read_timeout().unwrap().unwrap();
+        assert!((SLICE..=SLICE + tick).contains(&read), "{read:?}");
+    }
+
+    #[test]
+    fn a_peer_that_stops_taking_data_is_a_lost_connection() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        // Accepted and never read: the socket buffers fill, then no byte is taken.
+        let (_peer, _) = listener.accept().unwrap();
+        // A short limit in place of `STALL_LIMIT`, so the test takes milliseconds.
+        const STALL: Duration = Duration::from_millis(50);
+        configure(&client, STALL).unwrap();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut wire = Wire::Plain(client);
+            let shared = Shared::default();
+            let chunk = vec![0_u8; 1 << 20];
+            // Up to 1 GiB, far more than any socket buffer holds.
+            let mut result = Ok(());
+            for _ in 0..1024 {
+                result = write_all_within(&mut wire, &chunk, &shared, STALL);
+                if result.is_err() {
+                    break;
+                }
+            }
+            let sent = shared.progress.bytes_sent.load(Ordering::Relaxed);
+            let _ = tx.send((result, sent));
+        });
+        // Hang guard only: the write gives up 50 ms after the buffers are full.
+        let (result, sent) = rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("a stalled write must end");
+        assert!(sent > 0, "the buffers took data before the stall");
+        match result {
+            Err(Fail::Error(e @ TransportError::Connection(_))) => {
+                assert!(e.is_recoverable(), "a stall goes to the reconnect policy");
+                assert!(e.to_string().contains("took no data"), "{e}");
+            }
+            Err(Fail::Error(e)) => panic!("not a connection error: {e}"),
+            Err(Fail::Aborted) => panic!("aborted"),
+            Ok(()) => panic!("1 GiB went into a peer that reads nothing"),
+        }
     }
 }

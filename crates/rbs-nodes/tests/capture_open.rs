@@ -154,7 +154,15 @@ struct Rig {
     stats: Arc<CaptureNodeStats>,
     gate: Arc<Gate>,
     calls: Arc<Calls>,
+    /// Held for the rig's life and released last, see [`ONE_RIG`].
+    _alone: std::sync::MutexGuard<'static, ()>,
 }
+
+/// One rig at a time in this process. The rigs share the process's GPU device, and a
+/// tick of one rig can run device work another test queued (allocating on the ticking
+/// thread), so tests that run side by side in one process (plain `cargo test`) made the
+/// allocation count below depend on timing.
+static ONE_RIG: Mutex<()> = Mutex::new(());
 
 impl Drop for Rig {
     fn drop(&mut self) {
@@ -174,6 +182,8 @@ fn activate(graph: &mut GraphDescription, id: NodeId) {
 impl Rig {
     /// A gated capture of `target` linked to a sink, applied: `prepare` has run.
     fn new(target: &str) -> Option<Self> {
+        // A test that failed while it held the lock leaves nothing behind to protect.
+        let alone = ONE_RIG.lock().unwrap_or_else(|e| e.into_inner());
         let ctx = gpu()?;
         let (mut ctl, exec) = channel::<GpuRuntime>(Arc::clone(&ctx), RenderLocal::default());
         let clock = TestClock::new();
@@ -213,6 +223,7 @@ impl Rig {
             stats,
             gate,
             calls,
+            _alone: alone,
         };
         rig.apply();
         Some(rig)

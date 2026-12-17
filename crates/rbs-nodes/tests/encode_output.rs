@@ -15,7 +15,7 @@ use rbs_core::time::{Clock, TestClock, Timestamp};
 use rbs_core::timing::{Cadence, FrameRate};
 use rbs_graph::runtime::{JoinError, PER_TICK_EVENTS, Tick};
 use rbs_nodes::encode::CARRY_PACKETS;
-use rbs_nodes::output::WaitClock;
+use rbs_nodes::output::{DEFAULT_BACKLOG, DEFAULT_BACKLOG_BYTES, WaitClock};
 use rbs_nodes::{KeyframeAt, OutputNode, VideoEncoderNode};
 use rbs_transport::TransportEvent;
 use std::time::Duration;
@@ -66,11 +66,30 @@ fn chain_config(
     keyframes: bool,
     config: rbs_codec::VideoEncoderConfig,
 ) -> (Chain, Option<Arc<KeyframeAt>>) {
+    chain_built(every, packets_per_frame, tx, keyframes, config, 0, |o| {
+        o.with_backlog(backlog)
+    })
+}
+
+/// [`chain_config`] with packets of `payload_bytes` (0: the fake's default) and the
+/// output's backlog set by `backlog`.
+fn chain_built(
+    every: u64,
+    packets_per_frame: u64,
+    tx: Arc<TransportState>,
+    keyframes: bool,
+    config: rbs_codec::VideoEncoderConfig,
+    payload_bytes: u64,
+    backlog: impl FnOnce(OutputNode) -> OutputNode,
+) -> (Chain, Option<Arc<KeyframeAt>>) {
     let mut rig = Rig::new();
     let enc_state = Arc::new(EncoderState::default());
     enc_state
         .packets_per_frame
         .store(packets_per_frame, Ordering::Relaxed);
+    enc_state
+        .payload_bytes
+        .store(payload_bytes, Ordering::Relaxed);
     let encoder =
         VideoEncoderNode::open(Arc::new(FakeEncoderFactory(Arc::clone(&enc_state))), config)
             .unwrap();
@@ -82,13 +101,14 @@ fn chain_config(
     };
     let stream = encoder.stream().clone();
     let enc_stats = encoder.stats();
-    let output = OutputNode::new(
-        vec![stream],
-        Arc::new(FakeTransportFactory(Arc::clone(&tx))),
-        file_config(),
-    )
-    .with_muxer(Arc::new(FakeMuxerFactory), ContainerId::Matroska, None)
-    .with_backlog(backlog);
+    let output = backlog(
+        OutputNode::new(
+            vec![stream],
+            Arc::new(FakeTransportFactory(Arc::clone(&tx))),
+            file_config(),
+        )
+        .with_muxer(Arc::new(FakeMuxerFactory), ContainerId::Matroska, None),
+    );
     let out_stats = output.stats();
 
     let source = rig.add(Box::new(FrameSource::new(every)));
@@ -239,6 +259,81 @@ fn a_backlog_overflow_stops_the_output_instead_of_writing_holes() {
     let health = c.rig.exec.health(c.output).unwrap();
     assert!(health.permanent && health.bypassed, "{health:?}");
     assert_eq!(c.out_stats.backlog_peak.load(Ordering::Relaxed), 2);
+}
+
+/// A one-packet-per-frame chain with packets of `payload_bytes` (0: the fake's 5 bytes)
+/// and the output's backlog set by `backlog`.
+fn backlog_chain(payload_bytes: u64, backlog: impl FnOnce(OutputNode) -> OutputNode) -> Chain {
+    let tx = TransportState::logging();
+    chain_built(1, 1, tx, false, encoder_config(), payload_bytes, backlog).0
+}
+
+/// Ticks with a full transport queue until the output fails (at most `limit` ticks);
+/// returns the ticks it took.
+fn tick_until_failed(c: &mut Chain, limit: u64) -> u64 {
+    for n in 1..=limit {
+        c.rig.tick();
+        if c.out_stats.failure.get().is_some() {
+            return n;
+        }
+    }
+    panic!("the output did not fail within {limit} ticks");
+}
+
+#[test]
+fn large_chunks_hit_the_backlog_byte_bound_long_before_the_item_bound() {
+    // One 64 KiB chunk per frame: a muxed fragment stands in for many such packets. The byte
+    // bound is set small here so the test holds 4 MiB, not the default's 256 MiB.
+    const CHUNK: u64 = 64 * 1024;
+    const BOUND: u64 = 4 * 1024 * 1024;
+    let mut c = backlog_chain(CHUNK, |o| o.with_backlog_bytes(BOUND as usize));
+    c.tx_state.full.store(true, Ordering::Relaxed);
+    let ticks = tick_until_failed(&mut c, DEFAULT_BACKLOG as u64);
+
+    let kept = BOUND / CHUNK;
+    assert_eq!(ticks, kept + 1);
+    assert!(kept < DEFAULT_BACKLOG as u64 / 2);
+    // The default bound stops one-megabyte fragments long before the item bound too.
+    assert!((DEFAULT_BACKLOG_BYTES as u64 >> 20) < DEFAULT_BACKLOG as u64 / 2);
+    assert_eq!(c.out_stats.backlog_peak.load(Ordering::Relaxed), kept);
+    assert_eq!(
+        c.out_stats.backlog_bytes.load(Ordering::Relaxed),
+        kept * CHUNK
+    );
+    let health = c.rig.exec.health(c.output).unwrap();
+    assert!(health.permanent && health.bypassed, "{health:?}");
+    let failure = c.out_stats.failure.get().unwrap();
+    assert!(failure.contains("destination is too slow"), "{failure}");
+}
+
+#[test]
+fn small_packets_still_stop_at_the_backlog_item_bound() {
+    let mut c = backlog_chain(0, |o| o.with_backlog(300));
+    c.tx_state.full.store(true, Ordering::Relaxed);
+    let ticks = tick_until_failed(&mut c, 1000);
+
+    // 300 five-byte chunks are far below the default byte bound.
+    assert_eq!(ticks, 301);
+    assert_eq!(c.out_stats.backlog_peak.load(Ordering::Relaxed), 300);
+    assert_eq!(c.out_stats.backlog_bytes.load(Ordering::Relaxed), 300 * 5);
+    let failure = c.out_stats.failure.get().unwrap();
+    assert!(failure.contains("destination is too slow"), "{failure}");
+}
+
+#[test]
+fn the_backlog_byte_count_returns_to_zero_once_delivered() {
+    let mut c = backlog_chain(0, |o| o.with_backlog(64).with_backlog_bytes(1000));
+    c.rig.ticks(2);
+    assert_eq!(c.out_stats.backlog_bytes.load(Ordering::Relaxed), 0);
+    c.tx_state.full.store(true, Ordering::Relaxed);
+    c.rig.ticks(5);
+    assert_eq!(c.out_stats.backlog_bytes.load(Ordering::Relaxed), 5 * 5);
+    c.tx_state.full.store(false, Ordering::Relaxed);
+    c.rig.ticks(1);
+    assert_eq!(c.out_stats.backlog_bytes.load(Ordering::Relaxed), 0);
+    assert!(c.out_stats.failure.get().is_none());
+    c.rig.drain();
+    assert_eq!(c.out_stats.backlog_bytes.load(Ordering::Relaxed), 0);
 }
 
 #[test]

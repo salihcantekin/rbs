@@ -253,6 +253,22 @@ mod thumbnail_tests {
         ));
     }
 
+    /// Calls `grab` until ScreenCaptureKit answers. A grab that ran out of its budget
+    /// (the recoverable backend error: "may work later") is asked again, because on a
+    /// loaded machine the screenshot service can take longer than the product's budget
+    /// and that budget is not what these tests check. The limit is a hang guard only.
+    fn answered<T>(mut grab: impl FnMut() -> Result<T, CaptureError>) -> Result<T, CaptureError> {
+        let hang_guard = Instant::now() + Duration::from_secs(60);
+        loop {
+            match grab() {
+                Err(CaptureError::Backend {
+                    recoverable: true, ..
+                }) if Instant::now() < hang_guard => {}
+                other => return other,
+            }
+        }
+    }
+
     /// With screen recording permission: the main display yields a picture that fits.
     /// Set `RBS_THUMB_DUMP=<dir>` to also write it as a PPM for a look.
     #[test]
@@ -265,7 +281,7 @@ mod thumbnail_tests {
         let id = TargetId::new(format!("{DISPLAY_PREFIX}{}", CGMainDisplayID()));
         // The preflight can say yes where ScreenCaptureKit still declines (a headless
         // CI runner, 2026-12-15): that is the same missing permission.
-        let thumb = match factory.thumbnail(&id, THUMBNAIL_MAX) {
+        let thumb = match answered(|| factory.thumbnail(&id, THUMBNAIL_MAX)) {
             Err(CaptureError::PermissionDenied) => {
                 eprintln!("skipped: ScreenCaptureKit declined screen recording");
                 return;
@@ -297,7 +313,7 @@ mod thumbnail_tests {
         }
         let factory = SckCaptureFactory::new();
         let id = TargetId::new(format!("{DISPLAY_PREFIX}{}", CGMainDisplayID()));
-        let grab = match factory.region_grab(&id, REGION_GRAB_LONG) {
+        let grab = match answered(|| factory.region_grab(&id, REGION_GRAB_LONG)) {
             Err(CaptureError::PermissionDenied) => {
                 eprintln!("skipped: ScreenCaptureKit declined screen recording");
                 return;
