@@ -560,10 +560,77 @@ impl Consumer {
     }
 }
 
+/// Shortest camera run whose rate is judged at stop: a shorter one (a quick scene
+/// switch) has too few frames to say anything.
+pub(crate) const RATE_JUDGED_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Share of the requested rate below which a run is reported as short of it.
+const RATE_SHORT_BELOW: f64 = 0.9;
+
+/// What a camera run delivered, for the stop line of the diagnostics log.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RunRate {
+    /// Frames the device sent per second over the run, dropped ones included.
+    pub(crate) fps: f64,
+    /// The run lasted [`RATE_JUDGED_AFTER`] or more and stayed under 90 % of the
+    /// requested rate.
+    pub(crate) short_of_request: bool,
+}
+
+/// The rate of a run of `arrived` device frames over `elapsed`, against `requested`.
+pub(crate) fn run_rate(
+    arrived: u64,
+    elapsed: std::time::Duration,
+    requested: rbs_core::timing::FrameRate,
+) -> RunRate {
+    let secs = elapsed.as_secs_f64();
+    // Diagnostics only: a frame count far below 2^52 converts exactly.
+    #[allow(clippy::cast_precision_loss)]
+    let fps = if secs > 0.0 {
+        arrived as f64 / secs
+    } else {
+        0.0
+    };
+    let wanted = requested.per_second().as_f64();
+    RunRate {
+        fps,
+        short_of_request: elapsed >= RATE_JUDGED_AFTER && fps < wanted * RATE_SHORT_BELOW,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use rbs_capture::handoff::FrameMeta;
+    use rbs_core::timing::FrameRate;
+    use std::time::Duration;
+
+    #[test]
+    fn a_full_rate_run_is_not_short() {
+        let r = run_rate(1_800, Duration::from_secs(60), FrameRate::FPS_30);
+        assert!((r.fps - 30.0).abs() < 1e-9);
+        assert!(!r.short_of_request);
+    }
+
+    #[test]
+    fn a_run_under_ninety_percent_is_short() {
+        // 26 frames a second against 30 requested (a camera repeating or holding frames).
+        let r = run_rate(1_560, Duration::from_secs(60), FrameRate::FPS_30);
+        assert!((r.fps - 26.0).abs() < 1e-9);
+        assert!(r.short_of_request);
+        // 29.97 from a device against 30 requested is not short.
+        let r = run_rate(29_970, Duration::from_secs(1_000), FrameRate::FPS_30);
+        assert!(!r.short_of_request);
+    }
+
+    #[test]
+    fn a_short_or_empty_run_is_not_judged() {
+        let r = run_rate(10, Duration::from_secs(4), FrameRate::FPS_30);
+        assert!(!r.short_of_request);
+        let r = run_rate(0, Duration::ZERO, FrameRate::FPS_30);
+        assert_eq!(r.fps, 0.0);
+        assert!(!r.short_of_request);
+    }
     use rbs_core::media::{FramePayload, MemoryKind};
 
     #[test]
