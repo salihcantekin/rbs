@@ -235,4 +235,26 @@ mod tests {
         }
         assert!(ring.is_idle());
     }
+
+    #[test]
+    fn paced_next_does_not_allocate() {
+        // ADR-0265: the paced read on a camera ring, frames on their own time line.
+        let ring = Arc::new(Owner(
+            Ring::new(&[1, 2, 3, 4, 5]).with_pending_limit(super::super::PACED_PENDING_LIMIT),
+        ));
+        let mut consumer = consumer(&ring, PixelFormat::Bgra8);
+        for seq in 0..100u64 {
+            if let Some(slot) = ring.claim() {
+                ring.publish(slot, meta(seq, 1280));
+            }
+            let tick = Timestamp::from_nanos(meta(seq, 1280).timestamp + 1);
+            let info = allocation_counter::measure(|| {
+                drop(std::hint::black_box(consumer.next_due(tick)));
+            });
+            assert_eq!(info.count_total, 0, "frame {seq} allocated");
+        }
+        drop(consumer.next());
+        assert!(ring.is_idle());
+        assert_eq!(ring.misuses(), 0);
+    }
 }
