@@ -127,7 +127,7 @@ fn run(s: Scenario, phase: f64, read: Read, seed: u64) -> Outcome {
             };
             capture += interval;
             let mut next = capture + s.latency + rng.next() * s.jitter;
-            if s.stall_every > 0 && next_frame % s.stall_every == 0 {
+            if s.stall_every > 0 && next_frame.is_multiple_of(s.stall_every) {
                 next += s.stall;
             }
             arrival = next.max(arrival + 1.0);
