@@ -273,6 +273,11 @@ impl Host {
             return;
         };
         let frames = self.frames_of(id);
+        rbs_core::info!(
+            rbs_core::log::Area::Capture,
+            "a missing capture target returned ({}): reloading its source",
+            st.adapter.as_str()
+        );
         let _ = self.reload_source(id);
         self.reload_companions(id);
         // After the reload: the user's Reload forgets a return.
