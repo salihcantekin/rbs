@@ -359,6 +359,9 @@ export global Sources {
     // Degrees clockwise about the box centre, wrapped into 0..360. Moves that share a
     // non-zero `gesture` are one undo step. 0 never joins.
     callback set-source-rotation(int /* id */, float /* degrees */, int /* gesture */);
+    // How opaque the picture is drawn, 0 to 1 (protocol 1.155). Moves that share a
+    // non-zero `gesture` are one undo step. 0 never joins.
+    callback set-source-opacity(int /* id */, float /* opacity */, int /* gesture */);
     // `colour2` is "" for a solid border, "auto" for a gradient the host gives an end colour (ADR-0214).
     // Motion of a gradient border (ADR-0214 phase 2): `kind` 0 off, 1 slide, 2 rotate; a changed kind
     // starts at its default speed (`speed` ignored then when 0).

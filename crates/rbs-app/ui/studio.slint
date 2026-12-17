@@ -3315,6 +3315,76 @@ component ArrangeFields inherits Section {
     }
 }
 
+// How opaque the picture is drawn, 0 to 100 % (protocol 1.155), under its width and
+// height. Drag sets it; one drag is one undo step. Let go, the dragged value stays shown
+// until the studio shows it too (`settling`, at most `delay.drag-settle`), as for the
+// angle. A locked source may still change it: the lock is for the pointer (ADR-0059).
+component OpacityField inherits Field {
+    in property <SourceData> data;
+    property <int> spin: 0;
+    property <float> shown: -1;
+    property <float> from: 1;
+    property <bool> settling;
+    property <float> value: root.shown >= 0 ? root.shown : data.opacity;
+    // Half a percent either way.
+    property <bool> reached: root.shown < 0 || abs(data.opacity - root.shown) < 0.005;
+    changed reached => { if root.settling && root.reached { root.settled(); } }
+    function settled() { root.settling = false; root.shown = -1; }
+    // Another source in Properties shows its own value at once.
+    property <int> opacity-of: data.id;
+    changed opacity-of => { root.settled(); }
+    Timer {
+        interval: Tokens.delay-drag-settle;
+        running: root.settling;
+        triggered => { root.settled(); }
+    }
+    label: @tr("Opacity");
+    HorizontalLayout {
+        spacing: Tokens.size-field-gap;
+        Slider {
+            horizontal-stretch: 1;
+            label: @tr("Opacity of {}", data.name);
+            value: root.value;
+            value-text: round(root.value * 100) + "%";
+            // One percent. Shift moves ten.
+            step: 0.01;
+            moved(v) => {
+                if root.spin == 0 {
+                    root.from = root.value;
+                    Studio.gesture-serial += 1;
+                    root.spin = Studio.gesture-serial;
+                }
+                root.settling = false;
+                root.shown = v;
+                Sources.set-source-opacity(data.id, v, root.spin);
+            }
+            released => {
+                root.spin = 0;
+                if root.reached { root.settled(); } else { root.settling = true; }
+            }
+            cancelled => {
+                if root.spin != 0 { Sources.set-source-opacity(data.id, root.from, root.spin); }
+                root.settled();
+                root.spin = 0;
+            }
+            reset => {
+                Studio.gesture-serial += 1;
+                Sources.set-source-opacity(data.id, 1, Studio.gesture-serial);
+            }
+        }
+        Text {
+            horizontal-stretch: 0;
+            min-width: Tokens.size-control-lg;
+            text: round(root.value * 100) + "%";
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
 // Crop of a picture in source pixels (ADR-0058), under its position and size. Every
 // change is one undo step and keeps the picture's scale; the Region buttons show a part
 // of the picture as large as the canvas allows.
@@ -3696,6 +3766,7 @@ component TransformFields inherits HorizontalLayout {
                     }
                 }
             }
+            OpacityField { data: data; }
         }
         if data.picture: ArrangeFields { data: data; column-width: root.column-width; }
         if data.picture: CropFields { data: data; }
@@ -3735,8 +3806,14 @@ component FilterRowView inherits Rectangle {
         has-check: data.known;
         checked: data.enabled;
         check-label: @tr("Turn {} on or off", data.name);
+        // Turned on, its settings open; turned off, its open settings close (owner,
+        // 2026-12-17), and another filter's open settings stay.
         check-toggled(on) => {
-            Sources.select-filter(source.id, data.id);
+            if on {
+                Sources.select-filter(source.id, data.id);
+            } else if root.selected {
+                Sources.select-filter(source.id, -1);
+            }
             Sources.set-filter-enabled(data.id, on);
         }
         selected: root.selected;

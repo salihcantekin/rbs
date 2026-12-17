@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. Also `item.set_opacity` in the control API.
 - `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.
 - Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
 - Scenes panel grid view with a remembered picture of each scene and a tile size slider.
@@ -18,6 +19,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- Turning a filter off in Properties' Filters tab closes its open settings; turning it on opens them.
 - The Timed show and Source options headers in Properties stand out from their rows.
 - RBS runs on macOS 12.3 (Monterey) and later; it needed macOS 13 before. Reported and first tried on an Intel Mac with macOS 12.7 by @sametcelikbicak (#13). Features that need a newer macOS stay off there as before: source thumbnails need macOS 14, application sound needs macOS 14.4, and the video encoder uses an average bit rate with a 1 s cap instead of true constant bit rate on macOS 12.
 - More room on the toolbar: the area buttons follow the workspace picker, Settings is last, and only End or Stop shows while a recording or stream runs. The search pill stays centred and shrinks with the groups beside it.

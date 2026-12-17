@@ -225,6 +225,27 @@ impl StudioUi {
         }
     }
 
+    /// Sets how opaque the picture is drawn, 0 to 1 (Properties' Opacity slider,
+    /// protocol 1.155). Moves that share `gesture` are one undo step, and one of them
+    /// at a time is with the studio (`drag_pace`).
+    pub fn set_source_opacity(&mut self, id: i32, opacity: f32, gesture: i32) {
+        self.deleted.clear();
+        let Some(item) = self.row_item(id) else {
+            return;
+        };
+        let gesture = super::ui_gesture(gesture);
+        if let Some(call) = opacity_call(item, opacity, self.props_target(id), gesture) {
+            self.call_paced(
+                super::drag_pace::StepKey {
+                    item,
+                    what: "item.set_opacity",
+                    gesture,
+                },
+                call,
+            );
+        }
+    }
+
     /// Remove from scene (ADR-0065): the Sources row's remove button and Delete key.
     pub fn remove_from_scene(&mut self, id: i32) {
         self.deleted.clear();
@@ -319,6 +340,19 @@ impl StudioUi {
 
 /// `item.set_rotation`, wrapped into `0..360` first as the field's value always was; a
 /// value that is not finite changes nothing (`None`).
+/// `item.set_opacity` for a slider value: clamped into 0..=1, rounded to whole percent
+/// so a drag ends on the number it shows; `None` for a value that is not a number.
+fn opacity_call(item: u32, opacity: f32, canvas: OutputCanvas, gesture: u64) -> Option<C> {
+    opacity.is_finite().then(|| {
+        C::ItemSetOpacity(rq::SetItemOpacity {
+            item,
+            opacity: (f64::from(opacity.clamp(0.0, 1.0)) * 100.0).round() / 100.0,
+            canvas,
+            gesture,
+        })
+    })
+}
+
 fn rotation_call(item: u32, degrees: f32, canvas: OutputCanvas, gesture: u64) -> Option<C> {
     degrees.is_finite().then(|| {
         C::ItemSetRotation(rq::SetItemRotation {

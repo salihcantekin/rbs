@@ -19,7 +19,8 @@ use crate::ui::{FilterData, FilterFieldData};
 /// What the Filters tab remembers between updates.
 #[derive(Debug, Default)]
 pub struct FilterUi {
-    /// The selected filter of each source (by id), while it is in the chain.
+    /// The selected filter of each source (by id), while it is in the chain; -1 when
+    /// its settings were closed by turning it off.
     selected: BTreeMap<i32, i32>,
     /// The filters each source had at the last update: a new one is selected.
     known: BTreeMap<i32, Vec<i32>>,
@@ -363,6 +364,17 @@ fn shown(fields: &[rbs_params::Field], values: &Values, f: &rbs_params::Field) -
         .is_some_and(|i| values.get(i) == Some(Value::Choice(*option)))
 }
 
+/// The filter whose settings the Filters tab shows: the chosen one while it is in the
+/// chain, none (-1) when the user closed them by turning their filter off, else the
+/// first.
+fn shown_filter(chosen: Option<i32>, ids: &[i32]) -> i32 {
+    match chosen {
+        Some(-1) => -1,
+        Some(id) if ids.contains(&id) => id,
+        _ => ids.first().copied().unwrap_or(-1),
+    }
+}
+
 impl FilterUi {
     /// The Filters tab's rows of `row` and its selected filter (-1 none).
     pub fn data(
@@ -391,10 +403,7 @@ impl FilterUi {
             self.selected.insert(source, *new);
         }
         self.known.insert(source, ids.clone());
-        let selected = match self.selected.get(&source) {
-            Some(id) if ids.contains(id) => *id,
-            _ => ids.first().copied().unwrap_or(-1),
-        };
+        let selected = shown_filter(self.selected.get(&source).copied(), &ids);
         // Pointer filters stay before the others (ADR-0165 decision 3), so Move up
         // and Move down stop at that line, from the declared need, never a type id.
         let pointer: Vec<bool> = row
@@ -966,6 +975,20 @@ pub fn filter_types_for(audio: bool, pointer: bool) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_closed_by_turning_a_filter_off_stay_closed() {
+        let ids = [4, 9];
+        assert_eq!(shown_filter(None, &ids), 4, "the first opens");
+        assert_eq!(shown_filter(Some(9), &ids), 9);
+        assert_eq!(shown_filter(Some(-1), &ids), -1, "closed stays closed");
+        assert_eq!(
+            shown_filter(Some(3), &ids),
+            4,
+            "a removed one gives the first"
+        );
+        assert_eq!(shown_filter(None, &[]), -1);
+    }
 
     #[test]
     fn moves_stop_at_the_ends_and_at_the_pointer_line() {

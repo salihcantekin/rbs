@@ -71,6 +71,8 @@ pub(crate) enum WireRequest {
     ItemResetTransform(ResetItemTransform),
     #[serde(rename = "item.set_rotation")]
     ItemSetRotation(SetItemRotation),
+    #[serde(rename = "item.set_opacity")]
+    ItemSetOpacity(SetItemOpacity),
     #[serde(rename = "item.align_items")]
     ItemAlignItems(AlignItems),
     #[serde(rename = "item.distribute")]
@@ -773,7 +775,7 @@ wire_conversions! {
     StreamDestinationStart, StreamDestinationSetEnabled, CollectionSetTransition,
     SourceSetRecordSeparately, StreamSafeCut, StreamSafeReturn, StreamRestoreDelay,
     StreamEndNow,
-    ItemSetRotation, ItemAlignItems, ItemDistribute,
+    ItemSetRotation, ItemSetOpacity, ItemAlignItems, ItemDistribute,
     GroupCreate, GroupRemove, GroupRename, GroupList, GroupGet, GroupApply,
     CanvasRehearse,
     AddonUpdate,

@@ -53,7 +53,7 @@ pub(crate) const ENTRIES: [Entry; 16] = [
         "properties.position",
         0,
         "Position and size",
-        "x y width height place move resize",
+        "x y width height place move resize opacity transparency transparent alpha",
     ),
     e(
         "properties.arrange",
@@ -215,6 +215,11 @@ mod tests {
     fn a_field_label_answers_for_its_section() {
         assert!(matches("properties.shape", "Shape and border", "radius"));
         assert!(!matches("properties.crop", "Crop", "radius"));
+        assert!(matches(
+            "properties.position",
+            "Position and size",
+            "transparency"
+        ));
     }
 
     #[test]

@@ -13,47 +13,7 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
             g.$($name).+(move |$($arg: $ty),*| ctx.update(move |$app: &mut App| $body));
         }};
     }
-    on!(
-        sources.on_set_source_box,
-        |app, id: i32, x: f32, y: f32, w: f32, h: f32, gesture: i32| {
-            app.studio.set_source_box(id, x, y, w, h, gesture);
-        }
-    );
-    on!(
-        sources.on_set_source_crop,
-        |app, id: i32, l: i32, t: i32, r: i32, b: i32, gesture: i32| {
-            app.studio.set_source_crop(id, [l, t, r, b], gesture);
-        }
-    );
-    on!(
-        sources.on_set_source_zoom,
-        |app, id: i32, factor: f32, cx: f32, cy: f32, gesture: i32| {
-            app.studio.set_source_zoom(id, factor, cx, cy, gesture);
-        }
-    );
-    on!(sources.on_transform_source, |app, id: i32, op: i32| {
-        use rbs_scene::{CenterAxis, FitMode};
-        let op = match op {
-            0 => studio_host::TransformOp::FlipHorizontal,
-            1 => studio_host::TransformOp::FlipVertical,
-            2 => studio_host::TransformOp::Turn(90.0),
-            3 => studio_host::TransformOp::Turn(-90.0),
-            4 => studio_host::TransformOp::Turn(180.0),
-            5 => studio_host::TransformOp::Fit(FitMode::Fit),
-            6 => studio_host::TransformOp::Fit(FitMode::Fill),
-            7 => studio_host::TransformOp::Fit(FitMode::Stretch),
-            8 => studio_host::TransformOp::Center(CenterAxis::Both),
-            9 => studio_host::TransformOp::Reset,
-            _ => return,
-        };
-        app.studio.transform_source(id, op, None);
-    });
-    on!(
-        sources.on_set_source_rotation,
-        |app, id: i32, degrees: f32, gesture: i32| {
-            app.studio.set_source_rotation(id, degrees, gesture);
-        }
-    );
+    install_transform(g, ctx);
     on!(sources.on_set_source_filled, |app, id: i32, on: bool| {
         app.studio.set_source_filled(id, on);
     });
@@ -205,4 +165,61 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(sources.on_scroll_live, |app, id: i32, action: i32| {
         app.studio.scroll_live(id, action);
     });
+}
+
+/// The box, crop, zoom, transform, angle and opacity of Properties' Transform tab.
+fn install_transform(g: &Globals<'_>, ctx: &Ctx) {
+    macro_rules! on {
+        ($($name:ident).+, |$app:ident $(, $arg:ident : $ty:ty)*| $body:block) => {{
+            let ctx = ctx.clone();
+            g.$($name).+(move |$($arg: $ty),*| ctx.update(move |$app: &mut App| $body));
+        }};
+    }
+    on!(
+        sources.on_set_source_box,
+        |app, id: i32, x: f32, y: f32, w: f32, h: f32, gesture: i32| {
+            app.studio.set_source_box(id, x, y, w, h, gesture);
+        }
+    );
+    on!(
+        sources.on_set_source_crop,
+        |app, id: i32, l: i32, t: i32, r: i32, b: i32, gesture: i32| {
+            app.studio.set_source_crop(id, [l, t, r, b], gesture);
+        }
+    );
+    on!(
+        sources.on_set_source_zoom,
+        |app, id: i32, factor: f32, cx: f32, cy: f32, gesture: i32| {
+            app.studio.set_source_zoom(id, factor, cx, cy, gesture);
+        }
+    );
+    on!(sources.on_transform_source, |app, id: i32, op: i32| {
+        use rbs_scene::{CenterAxis, FitMode};
+        let op = match op {
+            0 => studio_host::TransformOp::FlipHorizontal,
+            1 => studio_host::TransformOp::FlipVertical,
+            2 => studio_host::TransformOp::Turn(90.0),
+            3 => studio_host::TransformOp::Turn(-90.0),
+            4 => studio_host::TransformOp::Turn(180.0),
+            5 => studio_host::TransformOp::Fit(FitMode::Fit),
+            6 => studio_host::TransformOp::Fit(FitMode::Fill),
+            7 => studio_host::TransformOp::Fit(FitMode::Stretch),
+            8 => studio_host::TransformOp::Center(CenterAxis::Both),
+            9 => studio_host::TransformOp::Reset,
+            _ => return,
+        };
+        app.studio.transform_source(id, op, None);
+    });
+    on!(
+        sources.on_set_source_rotation,
+        |app, id: i32, degrees: f32, gesture: i32| {
+            app.studio.set_source_rotation(id, degrees, gesture);
+        }
+    );
+    on!(
+        sources.on_set_source_opacity,
+        |app, id: i32, opacity: f32, gesture: i32| {
+            app.studio.set_source_opacity(id, opacity, gesture);
+        }
+    );
 }

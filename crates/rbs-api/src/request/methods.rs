@@ -233,6 +233,7 @@ impl Command {
     fn method_tail(&self) -> &'static str {
         match self {
             Command::SystemInfo => "system.info",
+            Command::ItemSetOpacity(_) => "item.set_opacity",
             Command::TokensList => "tokens.list",
             Command::TokensCreate(_) => "tokens.create",
             Command::TokensRevoke(_) => "tokens.revoke",
@@ -271,6 +272,7 @@ pub const METHODS: &[MethodInfo] = &[
     m("item.align", Some(Scope::Control), Effect::Edit),
     m("item.reset_transform", Some(Scope::Control), Effect::Edit),
     m("item.set_rotation", Some(Scope::Control), Effect::Edit),
+    m("item.set_opacity", Some(Scope::Control), Effect::Edit),
     m("item.align_items", Some(Scope::Control), Effect::Edit),
     m("item.distribute", Some(Scope::Control), Effect::Edit),
     m("item.fit_text_box", Some(Scope::Control), Effect::Edit),
