@@ -2462,6 +2462,9 @@ component StatusBar inherits Rectangle {
     property <length> pill-w: Tokens.size-control-md + Tokens.space-3;
     property <length> avail: chips.width;
     property <bool> p1: Outputs.bar-rec-note != "";
+    // The note names a saved file: a chip that shows it in its folder (owner,
+    // 2026-12-17). An error note stays red words.
+    property <bool> f1: p1 && Outputs.bar-rec-file != "" && !Outputs.bar-rec-note-bad;
     property <string> t2: Outputs.st-state != 0 ? Outputs.st-text : Outputs.bar-st-note;
     property <bool> p2: t2 != "";
     property <bool> p3: Automation.paused;
@@ -2470,7 +2473,7 @@ component StatusBar inherits Rectangle {
     property <bool> p6: Outputs.rec-markers-shown;
     property <bool> p7: Outputs.vcam-shown && Outputs.vcam-text != "";
     // Each chip's width and the gap after it, summed in priority order.
-    property <length> w1: p1 ? c1.preferred-width + g : 0px;
+    property <length> w1: p1 ? (f1 ? c1f.min-width : c1.preferred-width) + g : 0px;
     property <length> w2: p2 ? c2.preferred-width + g : 0px;
     property <length> w3: p3 ? c3.min-width + g : 0px;
     property <length> w4: p4 ? c4.min-width + g : 0px;
@@ -2498,7 +2501,7 @@ component StatusBar inherits Rectangle {
     property <length> e5: s5 ? w5 : 0px;
     property <length> e6: s6 ? w6 : 0px;
     property <length> e2: s2 ? w2 : 0px;
-    property <length> e1: p1 ? c1.width + g : 0px;
+    property <length> e1: p1 ? (f1 ? c1f.width : c1.width) + g : 0px;
     property <length> e4: s4 ? w4 : 0px;
     property <length> e3: s3 ? w3 : 0px;
     property <length> e7: s7 ? w7 : 0px;
@@ -2585,14 +2588,28 @@ component StatusBar inherits Rectangle {
             // short when it is the only thing that fits.
             c1 := Text {
                 x: e5 + e6 + e2;
-                width: p1 ? min(self.preferred-width, max(avail - e5 - e6 - e2 - (hidden-count > 0 ? pill-w + g : 0px), 0px)) : 0px;
+                width: p1 && !f1 ? min(self.preferred-width, max(avail - e5 - e6 - e2 - (hidden-count > 0 ? pill-w + g : 0px), 0px)) : 0px;
                 height: parent.height;
-                visible: p1;
+                visible: p1 && !f1;
                 text: Outputs.bar-rec-note;
                 color: Outputs.bar-rec-note-bad ? Theme.state-error : Theme.text-secondary;
                 font-size: Tokens.type-caption-size;
                 vertical-alignment: center;
                 overflow: elide;
+            }
+            // The saved file's note: its name, cut short past `size.status.note-max`;
+            // the tooltip has the whole path and a click shows it in its folder.
+            c1f := StatusChip {
+                x: e5 + e6 + e2;
+                y: (parent.height - self.height) / 2;
+                width: p1 && f1 ? self.min-width : 0px;
+                visible: p1 && f1;
+                lead: IconName.folder;
+                text: Outputs.bar-rec-note;
+                text-max: Tokens.size-status-note-max;
+                tooltip: Outputs.bar-rec-file;
+                accessible-name: @tr("{}. Show it in its folder", Outputs.bar-rec-note);
+                clicked => { Outputs.show-rec-file(); }
             }
             c4 := StatusChip {
                 x: e5 + e6 + e2 + e1;

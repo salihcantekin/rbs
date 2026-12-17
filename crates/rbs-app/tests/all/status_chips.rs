@@ -9,7 +9,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)] // Tests fail by panicking.
 
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
-use rbs_app_ui::{Automation, MainWindow, Studio, Theme, Tokens};
+use rbs_app_ui::{Automation, MainWindow, Outputs, Studio, Theme, Tokens};
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition};
@@ -37,7 +37,7 @@ impl Shot {
 }
 
 /// The main window in Dark with the chip of the report, at `scale` times the pixels.
-fn window(scale: f32) -> MainWindow {
+fn window(scale: f32, saved: bool) -> MainWindow {
     let w = MainWindow::new().expect("the main window");
     let file = TokenFile::built_in().unwrap();
     let theme = file.resolve(&ThemeBody::new(Base::Dark)).expect("theme");
@@ -51,6 +51,14 @@ fn window(scale: f32) -> MainWindow {
     .expect("the tokens apply");
     // The chip of the report, alone, so it starts at the left edge of the chips' box.
     w.global::<Automation>().set_paused(true);
+    if saved {
+        // A long saved-file note, as on Windows (the owner's report).
+        let o = w.global::<Outputs>();
+        o.set_bar_rec_note("Saved RBS 2026-12-17 14-30-06 with a long name.mkv".into());
+        o.set_bar_rec_file(
+            r"C:\Users\SC-PC\Videos\RBS 2026-12-17 14-30-06\RBS 2026-12-17 14-30-06 with a long name.mkv".into(),
+        );
+    }
     w.global::<Studio>().set_profile_name("Default".into());
     w.global::<Studio>().set_collection_name("Show".into());
     w.window().dispatch_event(WindowEvent::ScaleFactorChanged {
@@ -75,8 +83,8 @@ struct Bar {
 }
 
 impl Bar {
-    fn new() -> Bar {
-        let w = window(1.0);
+    fn new(saved: bool) -> Bar {
+        let w = window(1.0, saved);
         let t = w.global::<Tokens>();
         let height = t.get_size_control_sm() + t.get_space_1() + 2.0 * t.get_size_border();
         let reach = t.get_size_ring_gap() + t.get_size_border();
@@ -179,11 +187,17 @@ impl Bar {
 #[ignore = "slow: about 60 Skia renders of the main window to find the chips' edges, some 50 ms each in a debug build"]
 fn slow_every_status_chip_keeps_its_whole_hover_ring() {
     on_the_platform_thread(|| {
-        let bar = Bar::new();
+        const SAVED: bool = false;
+        let bar = Bar::new(SAVED);
         let step = bar.w.global::<Tokens>().get_size_control_sm() / 2.0;
         // From the left: past the state words, the first chip is Automation paused.
         let automation = bar.chip(step, step);
         bar.ring_is_whole("Automation paused", automation);
+        bar.w.hide().expect("hide");
+        // With a saved-file note, that note is the first chip.
+        let bar = Bar::new(true);
+        let saved = bar.chip(step, step);
+        bar.ring_is_whole("Saved", saved);
         // From the right: the Scene collection picker.
         let collection = bar.chip(W - step, -step);
         bar.ring_is_whole("Scene collection", collection);
@@ -197,11 +211,12 @@ fn slow_every_status_chip_keeps_its_whole_hover_ring() {
 #[ignore = "a tool: writes a screenshot for the owner"]
 fn status_chip_hover_screenshot() {
     on_the_platform_thread(|| {
-        let bar = Bar::new();
+        const SAVED: bool = true;
+        let bar = Bar::new(SAVED);
         let step = bar.w.global::<Tokens>().get_size_control_sm() / 2.0;
         let (l, t, r, b) = bar.chip(step, step);
         bar.w.hide().expect("hide");
-        let w = window(2.0);
+        let w = window(2.0, SAVED);
         w.window().dispatch_event(WindowEvent::PointerMoved {
             position: LogicalPosition::new((l + r) / 2.0, (t + b) / 2.0),
         });
@@ -210,7 +225,7 @@ fn status_chip_hover_screenshot() {
             std::path::PathBuf::from(std::env::var_os("RBS_SHOTS_DIR").expect("RBS_SHOTS_DIR"));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(format!(
-            "status-chip-hover-dark-{}x{}.rgba",
+            "status-saved-hover-dark-{}x{}.rgba",
             s.width(),
             s.height()
         ));

@@ -222,6 +222,7 @@ pub const LENGTHS: &[&str] = &[
     "size.toast.border",
     "size.toast.rail",
     "size.toast.max",
+    "size.status.note-max",
     "size.toast.wide",
     "size.toast.edge",
     "size.first-run.w",
