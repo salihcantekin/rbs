@@ -73,6 +73,7 @@ pub fn settings_section(name: &str) -> Option<i32> {
         "add_ons" => 12,
         "advanced" => 13,
         "guests" => 14,
+        "automation" => 15,
         _ => return None,
     })
 }

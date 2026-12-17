@@ -76,6 +76,10 @@ impl Row {
         if id.starts_with("ui.guest.") && !rbs_app::guest_feature::enabled() {
             return None;
         }
+        // Automation's commands are listed only while it is turned on in Settings.
+        if crate::automation_page::owns(&id) && !crate::automation_page::on() {
+            return None;
+        }
         Some(Row {
             kind: Kind::Command,
             title,

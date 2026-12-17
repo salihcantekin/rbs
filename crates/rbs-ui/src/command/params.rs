@@ -47,7 +47,7 @@ pub(super) const COMMAND: Param = Param {
 
 /// The sections of the Settings window, as `ui.settings.open {section}` names them,
 /// in the order of the window's section list.
-pub const SETTINGS_SECTIONS: [&str; 15] = [
+pub const SETTINGS_SECTIONS: [&str; 16] = [
     "general",
     "audio",
     "appearance",
@@ -62,6 +62,7 @@ pub const SETTINGS_SECTIONS: [&str; 15] = [
     "virtual_camera",
     "remote_control",
     "ai_tools",
+    "automation",
     "guests",
 ];
 

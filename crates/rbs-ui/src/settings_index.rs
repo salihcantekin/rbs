@@ -122,6 +122,7 @@ const AI_STATUS: &[Place] = &[at("ai_tools", "settings.ai-tools.status")];
 const AI_ACCESS: &[Place] = &[at("ai_tools", "settings.ai-tools.access")];
 const AI_CONNECT: &[Place] = &[at("ai_tools", "settings.ai-tools.connect")];
 const AI_ACTIONS: &[Place] = &[at("ai_tools", "settings.ai-tools.actions")];
+const AUTOMATION_RULES: &[Place] = &[at("automation", "settings.automation.rules")];
 const PERM_DEVICES: &[Place] = &[at("permissions", "settings.permissions.devices")];
 const PERM_HOLDER: &[Place] = &[at("permissions", "settings.permissions.holder")];
 const ADD_ONS: &[Place] = &[at("add_ons", "settings.add-ons.list")];
@@ -1192,6 +1193,20 @@ pub const SETTINGS: &[Setting] = &[
         "Recent actions",
         "mcp agent audit log history",
         AI_ACTIONS,
+    ),
+    // Automation (owner, 2026-12-17)
+    c(
+        "settings.automation.rules",
+        "Automation rules",
+        "automation rules scene switcher trigger macro",
+        AUTOMATION_RULES,
+    ),
+    row(
+        "automation.on",
+        "Use automation rules",
+        "automation rules on off enable turn on scene switcher trigger macro panel",
+        AUTOMATION_RULES,
+        Simple,
     ),
     // Guests
     c(

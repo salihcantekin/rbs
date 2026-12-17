@@ -2467,7 +2467,7 @@ component StatusBar inherits Rectangle {
     property <bool> f1: p1 && Outputs.bar-rec-file != "" && !Outputs.bar-rec-note-bad;
     property <string> t2: Outputs.st-state != 0 ? Outputs.st-text : Outputs.bar-st-note;
     property <bool> p2: t2 != "";
-    property <bool> p3: Automation.paused;
+    property <bool> p3: Automation.paused && Studio.automation-on;
     property <bool> p4: Guests.guest-chip != "";
     property <bool> p5: disk-left != "";
     property <bool> p6: Outputs.rec-markers-shown;

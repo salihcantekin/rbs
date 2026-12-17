@@ -1908,6 +1908,10 @@ export global Studio {
     // recording or stream has a problem (ADR-0237 decision 9).
     in property <bool> show-problems: true;
     callback set-show-problems(bool);
+    // Automation rules are turned on in Settings › Automation (owner, 2026-12-17);
+    // off, its panel, commands and status note are out of sight.
+    in property <bool> automation-on;
+    callback set-automation-on(bool);
     // General (Settings, General): leave the RBS windows out of a screen recording.
     in property <bool> exclude-own-window: false;
     callback set-exclude-own-window(bool);
