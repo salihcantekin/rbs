@@ -30,6 +30,7 @@ impl Entry {
                 target: String::new(),
                 failed: None,
                 fault: None,
+                retrying: false,
                 reason: None,
             },
             instance: None,

@@ -7,6 +7,7 @@ mod api;
 mod app_return;
 mod attributes;
 mod automation;
+mod camera_return;
 mod chapters;
 mod command_path;
 mod cursor_track;

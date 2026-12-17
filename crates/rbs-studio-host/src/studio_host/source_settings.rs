@@ -751,6 +751,7 @@ impl Host {
         if self.collection.source(id).is_none() {
             return Err(Refusal::NotFound(Message::attribute_there_source(id.get())));
         }
+        self.pickers.returns.forget_return(id);
         // A window that was closed and opened again has a new id: when the stored one
         // is gone, exactly one window of the same application with the same title is
         // taken instead (ADR-0077 decision 3b); otherwise nothing is guessed.

@@ -19,6 +19,7 @@ impl Studio {
                 SourceState {
                     failed: health.failed.map(Cow::into_owned),
                     fault: health.fault,
+                    retrying: health.retrying,
                     reason: health.reason,
                     ..e.state.clone()
                 }
@@ -53,11 +54,28 @@ impl Studio {
             })
     }
 
+    /// Frames the capture node of scheduled source `source` has put out since its
+    /// instance was made; `None` for a source that is not scheduled or not a capture.
+    /// A host compares two readings to see a frame delivered after a reload (ADR-0264
+    /// decision 5). Two loads, no allocation.
+    pub fn source_frames(&self, source: rbs_scene::model::SourceId) -> Option<u64> {
+        self.entries
+            .iter()
+            .filter(|e| e.scheduled && e.source == source)
+            .find_map(|e| match e.instance.as_ref().map(|i| &i.watch) {
+                Some(Watch::Video(stats)) => {
+                    Some(stats.frames.load(std::sync::atomic::Ordering::Relaxed))
+                }
+                _ => None,
+            })
+    }
+
     fn health_of<'a>(&'a self, e: &'a Entry) -> SourceHealth<'a> {
         let mut state = SourceHealth {
             source: e.source,
             failed: e.state.failed.as_deref().map(Cow::Borrowed),
             fault: e.state.fault,
+            retrying: false,
             reason: e.state.reason,
         };
         // The node's own counters say why a running instance failed.
@@ -155,6 +173,13 @@ impl Studio {
                 }
             }
         }
+        // The engine's back-off prepares the node again by itself (ADR-0024): a host
+        // waits for that before it watches for the target's return (ADR-0264).
+        state.retrying = state.failed.is_some()
+            && self
+                .engine
+                .fault(e.state.node)
+                .is_some_and(|f| f.waiting && f.retry_at.is_some());
         state
     }
 }

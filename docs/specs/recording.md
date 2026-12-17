@@ -165,7 +165,9 @@ impl Studio {
     pub fn service(&mut self) -> Serviced;
     pub fn failure(&self) -> Option<String>;          // a studio node failed for good
     pub fn sources(&self) -> Vec<SourceState>;        // scheduled sources, binder order
-    pub fn source_health(&self) -> impl Iterator<Item = SourceHealth<'_>>; // why each is not running, borrowed: no allocation (F-10)
+    pub fn source_health(&self) -> impl Iterator<Item = SourceHealth<'_>>; // why each is not running, borrowed: no allocation (F-10); `retrying` while the ADR-0024 back-off will prepare it again (ADR-0264)
+    pub fn source_frames(&self, source: SourceId) -> Option<u64>; // frames a scheduled capture source put out, for a frame after a reload (ADR-0264)
+    pub fn reload_source(&mut self, source: SourceId) -> bool; // ADR-0077: forgets its failure record; true clears its `failed` and `fault` (ADR-0264)
     pub fn problems(&self) -> &[BindProblem];
     pub fn waiting(&self) -> bool;                  // a replacement waits for its predecessor to close
     pub fn progress(&self) -> Progress;               // sources and workers only
@@ -263,7 +265,7 @@ Without audio (`audio: None`) the two audio partitions are not added: three work
 
 ### Running and stopping
 
-- `service` runs `Engine::service` and reads its events, matched to sources by `SourceState::node`: a `Failed` event of a source sets that source's `failed`, `Restarted` or `Recovered` clears it; a permanent failure (`retry_at: None`) of an essential node sets `failure`. `failure()` also returns the output's first permanent failure cause (`OutputNodeStats::failure`). The composition root stops when `failure()` is set.
+- `service` runs `Engine::service` and reads its events, matched to sources by `SourceState::node`: a `Failed` event of a source sets that source's `failed` (and `retrying` from its `retry_at`), `Restarted` or `Recovered` clears it; a permanent failure (`retry_at: None`) of an essential node sets `failure`. `failure()` also returns the output's first permanent failure cause (`OutputNodeStats::failure`). The composition root stops when `failure()` is set.
 - `progress` has the output's connection state: `connects` (times the transport reached its destination, reconnections included; 0: nothing was ever delivered), `reconnect_attempts`, `connected` (now) and `transport_drops` (items a network transport dropped by its drop policy), from `OutputNodeStats`.
 - `progress` counts video frames along the chain: `frames_exported` (canvas frames the export read back), `export_drops` (dropped at the export), `encoder_skipped` (exported frames a newer frame replaced in the one-frame queue into the video encoder's partition before the encoder took them, or that were still queued at stop: `QueueStats::video_drops`), `frames_encoded` and `encoder_drops` (busy, refused or lost in the carry-over). The queues into the encoders' partitions are found after the apply that schedules them and kept with the recording, so the final `Progress` still has their counters after the draining apply removed them (`encoder_skipped`, `audio_queue_drops`).
 - `finish` shuts the engine down (sources first, the output last, which writes the container's trailer and finishes the transport) and returns the final `Progress`, `failure`, shutdown errors, `flush_lost` (packets the video encoder still held after its final-tick flush, ADR-0043; normally 0) and `finish_lost` (output items not delivered). Call `end` first and service until `tail_done` to keep the frames still read back (ADR-0045). `Progress::start_drops` counts audio packets dropped by the output's aligned start.

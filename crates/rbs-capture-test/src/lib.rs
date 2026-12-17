@@ -102,9 +102,14 @@ pub struct TestCaptureFactory {
     prompts: Arc<AtomicUsize>,
     /// `region_grab` fails (a grab session the OS refuses), as `thumbnail` still works.
     region_grab_fails: bool,
-    /// Registered return watches (ADR-0212): id, target, wake.
+    /// Registered return watches (ADR-0212, ADR-0264): id, target, wake.
     returns: Arc<std::sync::Mutex<Vec<(u64, TargetId, ReturnWake)>>>,
     next_watch: AtomicU64,
+    /// Return watches ever registered, dropped ones included (ADR-0264).
+    registrations: AtomicUsize,
+    /// Scripted failures of the next `open` of a present target (ADR-0264): target,
+    /// error. Each is used once.
+    failing_opens: std::sync::Mutex<Vec<(TargetId, CaptureError)>>,
     /// The options of the last `open` (ADR-0212), for tests.
     last_options: std::sync::Mutex<Option<CaptureOptions>>,
     /// The cursor flag of the last `open` (ADR-0249), for tests.
@@ -207,6 +212,8 @@ impl TestCaptureFactory {
             region_grab_fails: false,
             returns: Arc::new(std::sync::Mutex::new(Vec::new())),
             next_watch: AtomicU64::new(0),
+            registrations: AtomicUsize::new(0),
+            failing_opens: std::sync::Mutex::new(Vec::new()),
             last_options: std::sync::Mutex::new(None),
             last_cursor: std::sync::Mutex::new(None),
             opens: AtomicUsize::new(0),
@@ -216,9 +223,10 @@ impl TestCaptureFactory {
         }
     }
 
-    /// Brings back a removed target, as if the application started again, and wakes
-    /// its return watches (ADR-0212). Returns `false` if the id is unknown or the
-    /// target is present already.
+    /// Brings back a removed target, as if the application started again or the
+    /// camera was plugged in again, and wakes its return watches (ADR-0212,
+    /// ADR-0264). Returns `false` if the id is unknown or the target is present
+    /// already.
     pub fn restore_target(&self, id: &TargetId) -> bool {
         let Some(t) = self.targets.iter().find(|t| &t.info.id == id) else {
             return false;
@@ -243,6 +251,36 @@ impl TestCaptureFactory {
     /// Return watches registered now (ADR-0212).
     pub fn return_watches(&self) -> usize {
         self.returns.lock().map_or(0, |list| list.len())
+    }
+
+    /// Return watches ever registered, dropped ones included, so a test can tell a
+    /// host that registers again in a loop (ADR-0264).
+    pub fn return_registrations(&self) -> usize {
+        self.registrations.load(Ordering::Acquire)
+    }
+
+    /// Keeps the target present but makes its next `open` fail with `error`, once:
+    /// a device that is back but does not open yet (`TargetNotFound`, ADR-0264), or
+    /// one that drops again while it opens (`TargetLost`). Returns `false` if the id
+    /// is unknown.
+    pub fn fail_next_open(&self, id: &TargetId, error: CaptureError) -> bool {
+        if !self.targets.iter().any(|t| &t.info.id == id) {
+            return false;
+        }
+        match self.failing_opens.lock() {
+            Ok(mut list) => {
+                list.push((id.clone(), error));
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// The scripted failure of the next `open` of `id`, taken.
+    fn scripted_open_failure(&self, id: &TargetId) -> Option<CaptureError> {
+        let mut list = self.failing_opens.lock().ok()?;
+        let at = list.iter().position(|(t, _)| t == id)?;
+        Some(list.remove(at).1)
     }
 
     /// How many times `open` was called, for tests that check a host reopened a
@@ -472,7 +510,13 @@ impl AdapterFactory for TestCaptureFactory {
                     TargetKind::Application.as_str(),
                 ]),
             )
-            .with(caps::RETURN_EVENT, set(&[TargetKind::Application.as_str()]))
+            .with(
+                caps::RETURN_EVENT,
+                set(&[
+                    TargetKind::Camera.as_str(),
+                    TargetKind::Application.as_str(),
+                ]),
+            )
             .with(
                 caps::REGION_GRAB_SHOW,
                 set(&[
@@ -616,13 +660,17 @@ impl CaptureFactory for TestCaptureFactory {
             .iter()
             .find(|t| &t.info.id == target)
             .ok_or(CaptureError::TargetNotFound)?;
-        if found.info.kind != TargetKind::Application {
+        if !matches!(
+            found.info.kind,
+            TargetKind::Camera | TargetKind::Application
+        ) {
             return Err(CaptureError::Unsupported("watch_return"));
         }
         let id = self.next_watch.fetch_add(1, Ordering::AcqRel);
         if let Ok(mut list) = self.returns.lock() {
             list.push((id, target.clone(), Arc::clone(&wake)));
         }
+        self.registrations.fetch_add(1, Ordering::AcqRel);
         // Present already: one wake at registration (capture-port.md, `watch_return`).
         if found.present.load(Ordering::Acquire) {
             wake();
@@ -640,6 +688,9 @@ impl CaptureFactory for TestCaptureFactory {
         let target = self
             .find(&request.target)
             .ok_or(CaptureError::TargetNotFound)?;
+        if let Some(error) = self.scripted_open_failure(&request.target) {
+            return Err(error);
+        }
         match self.scripted(target.info.kind).map(|p| p.now) {
             None | Some(Permission::Granted) => {}
             Some(Permission::NotDetermined) => return Err(CaptureError::PermissionNotDetermined),

@@ -786,6 +786,11 @@ pub struct SourceState {
     /// The cause of that failure, when the adapter tells it (ADR-0077); `None` while the
     /// source runs or when the cause is unknown.
     pub fault: Option<rbs_core::fault::SourceFault>,
+    /// While it is failed: the ADR-0024 back-off will prepare its node again by itself
+    /// (the engine's fault record has a `retry_at`). False while it runs, and once it
+    /// waits for the user (a permanent error), so a host may wait for its target to
+    /// come back instead (ADR-0264 decision 5).
+    pub retrying: bool,
     /// The control-API reason of a browser source that is not running
     /// (`browser_runtime_missing`, `browser_runtime_mismatch`, `browser_cap`); `None`
     /// otherwise.
@@ -803,6 +808,8 @@ pub struct SourceHealth<'a> {
     pub failed: Option<std::borrow::Cow<'a, str>>,
     /// The cause, as [`SourceState::fault`].
     pub fault: Option<rbs_core::fault::SourceFault>,
+    /// Restarted by the back-off, as [`SourceState::retrying`].
+    pub retrying: bool,
     /// The control-API reason, as [`SourceState::reason`].
     pub reason: Option<&'static str>,
 }
@@ -1192,7 +1199,8 @@ impl Recording {
     /// ([`Recording::failure`]). Call it again after `wait` (at most about 100 ms).
     ///
     /// Source failures come from this call's events, matched by [`SourceState::node`].
-    /// `Failed` sets that source's `failed`; `Restarted` or `Recovered` clears it.
+    /// `Failed` sets that source's `failed`, and `retrying` from its `retry_at`;
+    /// `Restarted` or `Recovered` clears both.
     pub fn service(&mut self) -> Serviced {
         let serviced = self.studio.service();
         note_source_failures(&mut self.started.sources, &serviced.events);
@@ -1260,14 +1268,21 @@ impl Recording {
 fn note_source_failures(sources: &mut [SourceState], events: &[(PartitionId, RuntimeEvent)]) {
     for (_, event) in events {
         match event {
-            RuntimeEvent::Failed { node, cause, .. } => {
+            RuntimeEvent::Failed {
+                node,
+                cause,
+                retry_at,
+                ..
+            } => {
                 for source in sources.iter_mut().filter(|s| s.node == *node) {
                     source.failed = Some(crate::studio::source_fault_message(cause));
+                    source.retrying = retry_at.is_some();
                 }
             }
             RuntimeEvent::Restarted { node, .. } | RuntimeEvent::Recovered { node } => {
                 for source in sources.iter_mut().filter(|s| s.node == *node) {
                     source.failed = None;
+                    source.retrying = false;
                 }
             }
             _ => {}
@@ -1316,6 +1331,7 @@ mod tests {
             target: "desk".to_owned(),
             failed: None,
             fault: None,
+            retrying: false,
             reason: None,
         }
     }
@@ -1342,6 +1358,7 @@ mod tests {
             )],
         );
         assert_eq!(sources[0].failed.as_deref(), Some("Stopped. Press Reload."));
+        assert!(sources[0].retrying, "the back-off prepares it again");
         assert_eq!(sources[0].name, "Camera");
         assert_eq!(sources[1].failed, None);
         assert_eq!(sources[1].name, "Display");
@@ -1381,6 +1398,7 @@ mod tests {
             ],
         );
         assert_eq!(sources[0].failed, None);
+        assert!(!sources[0].retrying, "it runs again");
         assert_eq!(sources[0].name, "Camera");
         assert_eq!(
             sources[1].failed.as_deref(),
