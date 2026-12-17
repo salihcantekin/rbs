@@ -313,6 +313,13 @@ impl Timebase {
 /// Number of averaged points [`DriftEstimator`] keeps.
 pub const DRIFT_WINDOW: usize = 64;
 
+/// A step between two consecutive observations, source time against master time,
+/// larger than this restarts [`DriftEstimator`] (for example a source clock that
+/// counts system sleep against a master clock that does not). It must also exceed a
+/// quarter of the larger of the two elapsed times, so a rate inside the
+/// [`ClockMapping::with_rate`] clamp (0.9 to 1.1, at most a tenth) never triggers it.
+const MAX_CLOCK_STEP_NANOS: u64 = 5_000_000_000;
+
 /// The result of [`DriftEstimator::observe`].
 #[must_use]
 #[non_exhaustive]
@@ -320,7 +327,8 @@ pub const DRIFT_WINDOW: usize = 64;
 pub enum Observation {
     /// The observation was added.
     Accepted,
-    /// The source time went backwards; the estimator restarted from this observation.
+    /// The source time went backwards, or stepped against the master time by more
+    /// than five seconds; the estimator restarted from this observation.
     Restarted,
 }
 
@@ -343,11 +351,14 @@ pub struct DriftEstimator {
     points: [(f64, f64); DRIFT_WINDOW],
     len: usize,
     next: usize,
+    /// Buckets completed since the last reset; unlike `len` it never stops growing.
+    closed: u64,
     /// The bucket being filled: start in source time, sums and count.
     open_start: u64,
     open_sum: (f64, f64),
     open_count: u64,
     latest_source: u64,
+    latest_master: Timestamp,
 }
 
 impl Default for DriftEstimator {
@@ -366,10 +377,12 @@ impl DriftEstimator {
             points: [(0.0, 0.0); DRIFT_WINDOW],
             len: 0,
             next: 0,
+            closed: 0,
             open_start: 0,
             open_sum: (0.0, 0.0),
             open_count: 0,
             latest_source: 0,
+            latest_master: Timestamp::ZERO,
         }
     }
 
@@ -383,6 +396,13 @@ impl DriftEstimator {
         self.len
     }
 
+    /// The number of buckets completed since the last reset. Unlike
+    /// [`buckets`](Self::buckets) it keeps counting once the window is full, so a
+    /// caller that caches [`mapping`](Self::mapping) refits when this changes.
+    pub fn closed_buckets(&self) -> u64 {
+        self.closed
+    }
+
     /// True before the first observation.
     pub fn is_empty(&self) -> bool {
         self.base.is_none()
@@ -392,11 +412,14 @@ impl DriftEstimator {
     /// describe the same instant.
     ///
     /// Source times must not go backwards. If one does (device restart, clock jump),
-    /// the estimator restarts from this observation and returns
-    /// [`Observation::Restarted`] so the caller can log it and re-anchor.
+    /// or the source clock steps against the master clock between two observations by
+    /// more than five seconds and more than a quarter of the elapsed time (a source
+    /// clock that counts system sleep while the master does not), the estimator
+    /// restarts from this observation and returns [`Observation::Restarted`] so the
+    /// caller can log it and re-anchor.
     pub fn observe(&mut self, source_nanos: u64, master: Timestamp) -> Observation {
         let mut outcome = Observation::Accepted;
-        if self.base.is_some() && source_nanos < self.latest_source {
+        if self.base.is_some() && self.is_clock_jump(source_nanos, master) {
             self.reset();
             outcome = Observation::Restarted;
         }
@@ -413,7 +436,26 @@ impl DriftEstimator {
         self.open_sum = (self.open_sum.0 + x, self.open_sum.1 + y);
         self.open_count += 1;
         self.latest_source = source_nanos;
+        self.latest_master = master;
         outcome
+    }
+
+    /// True when `source_nanos` went backwards, or stepped against `master` since the
+    /// previous observation by more than [`MAX_CLOCK_STEP_NANOS`] and more than a
+    /// quarter of the larger elapsed time. Consecutive observations are milliseconds
+    /// apart, so read jitter and any rate the mapping accepts stay far below both.
+    fn is_clock_jump(&self, source_nanos: u64, master: Timestamp) -> bool {
+        if source_nanos < self.latest_source {
+            return true;
+        }
+        // Wrapping 64-bit steps: both clocks count nanoseconds, so a difference only
+        // leaves `i64` after 292 years. The common case ends at the first comparison.
+        let dx = (source_nanos - self.latest_source) as i64;
+        let dy = master
+            .as_nanos()
+            .wrapping_sub(self.latest_master.as_nanos()) as i64;
+        let step = dx.wrapping_sub(dy).unsigned_abs();
+        step > MAX_CLOCK_STEP_NANOS && u128::from(step) * 4 > u128::from(dx.max(dy).max(0) as u64)
     }
 
     fn close_bucket(&mut self) {
@@ -421,6 +463,7 @@ impl DriftEstimator {
         self.points[self.next] = (self.open_sum.0 / n, self.open_sum.1 / n);
         self.next = (self.next + 1) % DRIFT_WINDOW;
         self.len = (self.len + 1).min(DRIFT_WINDOW);
+        self.closed = self.closed.wrapping_add(1);
         self.open_sum = (0.0, 0.0);
         self.open_count = 0;
     }
@@ -671,5 +714,74 @@ mod tests {
         assert_eq!(est.buckets(), 0);
         est.reset();
         assert!(est.mapping().is_none());
+    }
+
+    #[test]
+    fn closed_buckets_keep_counting_past_the_window() {
+        let mut est = DriftEstimator::new(Duration::from_millis(10));
+        for i in 0..200_u64 {
+            let _ = est.observe(i * 10_000_000, Timestamp::from_nanos(i * 10_000_000));
+        }
+        assert_eq!(est.buckets(), DRIFT_WINDOW);
+        assert_eq!(est.closed_buckets(), 199);
+        est.reset();
+        assert_eq!(est.closed_buckets(), 0);
+    }
+
+    /// A source clock that counts system sleep against a master that does not: the
+    /// source steps 30 s ahead while the master moves 10 ms.
+    #[test]
+    fn drift_estimator_restarts_on_a_forward_step() {
+        let mut est = DriftEstimator::new(Duration::from_millis(100));
+        let origin = 2_000_000_000_u64;
+        for i in 0..200_u64 {
+            let t = origin + i * 10_000_000;
+            assert_eq!(
+                est.observe(t, Timestamp::from_nanos(t)),
+                Observation::Accepted
+            );
+        }
+        let master = origin + 200 * 10_000_000;
+        let source = master + 30_000_000_000;
+        assert_eq!(
+            est.observe(source, Timestamp::from_nanos(master)),
+            Observation::Restarted
+        );
+        assert_eq!(est.closed_buckets(), 0);
+        let Some(m) = est.mapping() else {
+            panic!("the restart observation gives a mapping");
+        };
+        assert_eq!(
+            m.to_master(source + 5_000_000),
+            Timestamp::from_nanos(master + 5_000_000)
+        );
+    }
+
+    /// Read jitter, the clamp's extreme rates and a long gap between observations
+    /// never count as a clock step.
+    #[test]
+    fn jitter_extreme_rates_and_gaps_do_not_restart() {
+        let mut rng = Lcg(5);
+        for (num, den) in [(11_u64, 10_u64), (9, 10)] {
+            let mut est = DriftEstimator::new(Duration::from_millis(100));
+            let mut source = 1_000_000_u64;
+            let mut master = 4_000_000_000_u64;
+            for i in 0..3_000_u64 {
+                // A 60 s pause in the middle: at rate 1.1 the clocks part by 6 s.
+                let step = if i == 1_500 {
+                    60_000_000_000
+                } else {
+                    10_000_000
+                };
+                source += step;
+                master += step * num / den;
+                let jitter = rng.next() % 2_000_000;
+                assert_eq!(
+                    est.observe(source, Timestamp::from_nanos(master + jitter)),
+                    Observation::Accepted,
+                    "rate {num}/{den} at observation {i}"
+                );
+            }
+        }
     }
 }

@@ -238,7 +238,7 @@ impl EdgeClock {
 }
 ```
 
-- The adapter calls `observe` with the OS clock and `clock.now()` read back to back (per callback is enough) and `to_master` with the packet's OS capture time. A `DriftEstimator` fits the mapping; the mapping is refreshed when a bucket completes, so it changes at most once per bucket.
+- The adapter calls `observe` with the OS clock and `clock.now()` read back to back (per callback is enough) and `to_master` with the packet's OS capture time. A `DriftEstimator` fits the mapping; the mapping is refreshed when a bucket completes (`DriftEstimator::closed_buckets` changes, for the whole session, not only while the 64-bucket window fills), so it changes at most once per bucket.
 - Results are clamped so the packet ends at `now` at the latest (it is never stamped in the future) and are strictly increasing.
 - When the OS flags a packet's time as invalid (WASAPI `AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR`), the adapter stamps it with the previous packet's time plus that packet's duration instead. Fixed size, no allocation: safe on the OS callback thread.
 

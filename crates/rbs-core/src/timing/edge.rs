@@ -32,7 +32,8 @@ use crate::time::{ClockMapping, Timestamp};
 pub struct EdgeClock {
     drift: DriftEstimator,
     mapping: Option<ClockMapping>,
-    buckets: usize,
+    /// [`DriftEstimator::closed_buckets`] when `mapping` was fitted.
+    buckets: u64,
     last: Option<Timestamp>,
 }
 
@@ -56,9 +57,9 @@ impl EdgeClock {
     /// Records that `source_nanos` (OS clock) and `master` describe the same instant.
     pub fn observe(&mut self, source_nanos: u64, master: Timestamp) {
         let restarted = self.drift.observe(source_nanos, master) == Observation::Restarted;
-        if restarted || self.mapping.is_none() || self.drift.buckets() != self.buckets {
+        if restarted || self.mapping.is_none() || self.drift.closed_buckets() != self.buckets {
             self.mapping = self.drift.mapping();
-            self.buckets = self.drift.buckets();
+            self.buckets = self.drift.closed_buckets();
         }
     }
 
@@ -353,6 +354,41 @@ mod tests {
                 previous = stamp;
             }
         }
+    }
+
+    /// The mapping keeps refreshing after the window is full: the source clock runs
+    /// at 1.0 for 70 buckets (past the 64-bucket window), then slows to 0.95 for 100
+    /// more. The window holds only the new rate at the end, so a frame 50 ms old maps
+    /// back to its capture time. A mapping frozen at bucket 64 is half a second off.
+    #[test]
+    fn mapping_follows_a_rate_change_after_the_window_is_full() {
+        let bucket = Duration::from_millis(100);
+        let mut edge = EdgeClock::new(bucket);
+        let clock = TestClock::new();
+        let origin = 1_000_000_000_u64;
+        let change = origin + 7_000_000_000;
+        clock.set(Timestamp::from_nanos(origin));
+        let offset = 3_000_000_000_u64;
+        let source = |master: u64| {
+            if master <= change {
+                offset + master
+            } else {
+                offset + change + (master - change) * 95 / 100
+            }
+        };
+        for _ in 0..1_700 {
+            clock.advance(Duration::from_millis(10));
+            let now = clock.now();
+            edge.observe(source(now.as_nanos()), now);
+        }
+        let now = clock.now();
+        assert!(edge.drift.closed_buckets() > 2 * super::super::DRIFT_WINDOW as u64);
+        let captured = now.as_nanos() - 50_000_000;
+        let error = edge
+            .map(source(captured), now)
+            .as_nanos()
+            .abs_diff(captured);
+        assert!(error < 1_000_000, "error {error} ns");
     }
 
     /// `source = master + master * ppm / 1_000_000`. Positive `ppm` means the source

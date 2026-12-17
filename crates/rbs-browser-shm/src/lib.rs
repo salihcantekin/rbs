@@ -68,8 +68,9 @@ pub use bell::{BellPush, Doorbell, HelperBell};
 pub use copy_queue::{Collected, CopyDone, CopyQueue};
 pub use sound::{MAX_SOUND_CHANNELS, OwnedSoundPacket, SoundPacket, SoundRing};
 
-/// The OS monotonic clock in nanoseconds (`CLOCK_MONOTONIC` on Unix,
-/// `QueryPerformanceCounter` on Windows). Every process on the machine reads the same
+/// The OS monotonic clock in nanoseconds (`CLOCK_UPTIME_RAW` on macOS,
+/// `CLOCK_MONOTONIC` on other Unix, `QueryPerformanceCounter` on Windows): the clock
+/// `Instant` reads, so it pauses in system sleep exactly when the master clock does. Every process on the machine reads the same
 /// clock, so a helper stamps page sound with it and the studio maps it to master time
 /// at the edge (ADR-0004, ADR-0109 decision 6). Not related to `Instant`'s origin.
 pub fn os_monotonic_nanos() -> u64 {
@@ -504,14 +505,22 @@ mod os {
 
     static NEXT: AtomicU32 = AtomicU32::new(0);
 
+    /// The clock `Instant` reads, so the studio's master clock and these stamps stop
+    /// together in system sleep: `CLOCK_UPTIME_RAW` on Apple platforms
+    /// (`CLOCK_MONOTONIC` there keeps counting in sleep), `CLOCK_MONOTONIC` elsewhere.
+    #[cfg(target_vendor = "apple")]
+    const CLOCK: libc::clockid_t = libc::CLOCK_UPTIME_RAW;
+    #[cfg(not(target_vendor = "apple"))]
+    const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC;
+
     pub fn monotonic_nanos() -> u64 {
         let mut ts = libc::timespec {
             tv_sec: 0,
             tv_nsec: 0,
         };
-        // SAFETY: `ts` is a valid, writable timespec; `CLOCK_MONOTONIC` exists on
-        // every supported Unix.
-        let ok = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } == 0;
+        // SAFETY: `ts` is a valid, writable timespec; `CLOCK` names a clock that
+        // exists on its platform.
+        let ok = unsafe { libc::clock_gettime(CLOCK, &mut ts) } == 0;
         if !ok {
             return 0;
         }
