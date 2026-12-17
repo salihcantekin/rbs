@@ -515,3 +515,5 @@
 "0261" = "done"
 # `system.info`, a short description of this computer in the control API
 "0262" = "done"
+# Keep the computer awake while an output runs
+"0263" = "not started"

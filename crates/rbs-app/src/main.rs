@@ -2076,8 +2076,6 @@ impl Ctx {
         });
     }
 
-    /// Where the studio's panels are and what they show; starts and stops the meter
-    /// timer and places the preview layer.
     /// The live status from the studio, and the 1 Hz duration tick while live or recording.
     fn sync_live(&self, app: &mut App) {
         // The live indicator follows the stream and the recording.
@@ -2643,6 +2641,7 @@ impl Ctx {
         #[cfg(windows)]
         Self::sync_tray(&mut app);
         Self::sync_background(&mut app);
+        rbs_app::keep_awake::sync(quit::outputs(&app));
         // Nothing to draw while hidden; the windows catch up when they show (U5).
         if app.hidden {
             self.meter_timer.stop();

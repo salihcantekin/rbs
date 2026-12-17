@@ -13,7 +13,7 @@ use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
-use crate::{badge, caption, redraw, show_event, system, tray};
+use crate::{awake, badge, caption, redraw, show_event, system, tray};
 
 /// The Windows shell. Building it makes no system call (P13). Not `Send`: each thread
 /// that asks gets its own, and window methods still check the window's thread.
@@ -67,6 +67,12 @@ impl PlatformShell for WinShell {
     fn set_hidden(&self, _hidden: bool) {}
     fn begin_quit_activity(&self) -> Result<(), ShellError> {
         Err(ShellError::NotYet)
+    }
+    fn keep_awake(&self, reason: &str) -> Result<Held, ShellError> {
+        // A power request is a handle: any thread may make and drop it.
+        awake::create(reason)
+            .map(|r| Box::new(r) as Held)
+            .map_err(ShellError::Os)
     }
     fn route_show(&self, _show: fn()) -> Result<(), ShellError> {
         Err(ShellError::NotYet)

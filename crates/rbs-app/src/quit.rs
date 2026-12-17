@@ -64,6 +64,8 @@ fn check_shutdown() {
         None => {}
         Some(shutdown::State::Finished) => {
             SHUTDOWN.with(|s| s.borrow_mut().take());
+            // Every output has ended and its file is closed: the computer may sleep.
+            rbs_app::keep_awake::release();
             entry::quit_loop();
         }
         Some(shutdown::State::Running { left, .. }) => entry::single_shot(left, check_shutdown),
@@ -106,6 +108,18 @@ fn live_state(s: &studio_ui::StudioUi) -> LiveState {
         problem: false,
         paused: false,
         held: false,
+    }
+}
+
+/// The outputs that keep the computer awake (ADR-0263 decision 1): what a quit would
+/// end ([`live_state`]) and the virtual camera. An armed replay buffer alone does not
+/// count: with "arm on start" it would keep the computer awake for as long as RBS runs.
+pub(crate) fn outputs(app: &App) -> rbs_app::keep_awake::Outputs {
+    let live = live_state(&app.studio);
+    rbs_app::keep_awake::Outputs {
+        recording: live.recording,
+        streaming: live.streaming,
+        camera: app.vcam.is_sending(),
     }
 }
 
