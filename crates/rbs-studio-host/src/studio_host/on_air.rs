@@ -53,6 +53,7 @@ const BY_TARGET: &[&str] = &[
     "item.align",
     "item.reset_transform",
     "item.set_rotation",
+    "item.set_opacity",
     "item.align_items",
     "item.distribute",
     "item.set_visible",

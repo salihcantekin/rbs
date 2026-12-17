@@ -73,6 +73,8 @@ pub enum EditKind {
     ShowFor,
     /// How an item appears and disappears changed (ADR-0252).
     ShowStyle,
+    /// How opaque an item is drawn changed (protocol 1.155).
+    Opacity,
     /// A source's capture region changed (ADR-0103). Distinct from [`Self::Crop`].
     Region,
     /// A source was marked to record separately, or the mark was cleared (ADR-0086).

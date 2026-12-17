@@ -10,6 +10,7 @@ mod ai_tools;
 mod command_registry;
 mod effects_render;
 mod entry_points;
+mod filter_toggle;
 mod gate_bar_hidden;
 mod group_rows;
 mod menus;

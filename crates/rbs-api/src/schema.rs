@@ -894,6 +894,10 @@ fn item_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             pair::<SetItemRotation, Empty>(WireRequest::ItemSetRotation)?,
         ),
         (
+            "item.set_opacity".into(),
+            pair::<SetItemOpacity, Empty>(WireRequest::ItemSetOpacity)?,
+        ),
+        (
             "item.move".into(),
             pair::<MoveItem, Empty>(WireRequest::ItemMove)?,
         ),

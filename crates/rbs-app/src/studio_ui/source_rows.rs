@@ -114,6 +114,7 @@ impl StudioUi {
             flip_h: shown.is_some_and(|l| l.flip_state().horizontal),
             flip_v: shown.is_some_and(|l| l.flip_state().vertical),
             rotation: shown.map_or(0.0, |l| l.rotation),
+            opacity: shown.map_or(1.0, |l| l.opacity),
             audio: r.kind.is_some_and(SourceKind::is_audio),
             muted: r.heard.unwrap_or(r.audio).muted,
             volume: fader::position_of(r.heard.unwrap_or(r.audio).volume),

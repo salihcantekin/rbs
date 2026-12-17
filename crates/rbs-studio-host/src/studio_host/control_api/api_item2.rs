@@ -51,6 +51,33 @@ impl ApiTarget<'_> {
                 }
                 Ok(Response::Done(Empty {}))
             }
+            C::ItemSetOpacity(p) => {
+                if !(0.0..=1.0).contains(&p.opacity) {
+                    return Err(ApiError::new(
+                        ErrorKind::InvalidParams,
+                        "opacity is a number from 0 to 1",
+                    ));
+                }
+                let item = ItemId::from_raw(p.item);
+                // -0 is stored as 0.
+                match host.set_item_opacity(item, p.opacity as f32 + 0.0, p.gesture, p.canvas) {
+                    Ok(changed) => {
+                        if changed {
+                            host.apply(notify);
+                        }
+                        Ok(Response::Done(Empty {}))
+                    }
+                    Err(e) => Err(ApiError::new(
+                        match e {
+                            CropRefusal::NotFound(_) => ErrorKind::NotFound,
+                            CropRefusal::Invalid(_) => ErrorKind::InvalidParams,
+                            CropRefusal::Conflict(_) => ErrorKind::Conflict,
+                            CropRefusal::NoPicture | CropRefusal::Failed(_) => ErrorKind::Failed,
+                        },
+                        e.text().english(),
+                    )),
+                }
+            }
             C::ItemSetScroll(p) => {
                 let scroll = match &p.scroll {
                     Some(s) => Some(scene_scroll(s).map_err(|why| refused(&why))?),
