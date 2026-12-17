@@ -164,6 +164,7 @@ Latency: the readback is taken one render tick later, the encoder runs 1/4 frame
 - **Kind:** architectural. **Hot path:** yes (encoder submit/drain).
 
 ### E-08 NVENC and AMF quality-per-bit defaults: preset P3, no AQ, no multipass
+- **Status (2026-12-17):** closed, defaults kept. The preset map is now P2/P4/P5 and P7 gave nothing over P4 (ADR-0211). Spatial AQ plus a quarter-resolution first pass was measured on the RTX 4090 (60 s 1080p60 gameplay, 6 Mbit/s CBR): no VMAF gain (H.264 96.38 to 96.08, two-pass alone 96.36) and 0.3-0.5 ms more per frame, so the owner kept the defaults (plan row P8, closed PR #54).
 - **Location:**
   - NVENC preset mapping: Speed → P1, Balanced (the default) → P3, Quality → P4 (`engine.rs:451-455`).
   - Tuning is `HIGH_QUALITY` unless `low_latency` (`:456-460`).
