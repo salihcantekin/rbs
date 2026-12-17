@@ -4,7 +4,7 @@
 // decides what it lists: Simple only the scene switch, Standard adds recording and
 // the timed show, Pro adds the custom glide (ADR-0113).
 import { Theme, Tokens } from "tokens.slint";
-import { Button, HeaderTap, IconButton, NumberField, ScrollArea, InfoHint, SegmentedControl, Select, Toggle, CaptionField as Field } from "components.slint";
+import { Button, HeaderBand, SectionHeader, IconButton, NumberField, ScrollArea, InfoHint, SegmentedControl, Select, Toggle, CaptionField as Field } from "components.slint";
 import { SourceData, Studio, Sections, Experience, IconName } from "base/types.slint";
 import { Section } from "browser_fields.slint";
 import { Sources } from "base/sources.slint";
@@ -67,12 +67,10 @@ component OptionsSection inherits Rectangle {
     in property <string> key;
     in property <string> title;
     in property <string> summary;
-    in property <string> show-name;
-    in property <string> hide-name;
     // The most height the opened section takes; it scrolls past it.
     in property <length> options-max;
     property <bool> closed: Sections.closed(root.key, Sections.rev);
-    property <length> head-height: Tokens.size-control-lg;
+    property <length> head-height: Tokens.size-control-md;
     property <length> body-height: root.closed ? 0px : min(body.preferred-height, max(0px, root.options-max - root.head-height));
     preferred-height: root.head-height + root.body-height + Tokens.size-border;
     background: Theme.surface-raised;
@@ -84,47 +82,39 @@ component OptionsSection inherits Rectangle {
     }
     VerticalLayout {
         padding-top: Tokens.size-border;
-        // The header is a band in the colour of the Properties section headers, with the
-        // title in the title style, so a section's start stands out from its rows and from
-        // the section above it, open or closed (owner, 2026-12-16).
+        // The header is the header of every other Properties section (owner, 2026-12-17):
+        // the same band, `SectionHeader` with its chevron, title and rule, so the pinned
+        // sections and the cards above them read as one family. The whole row opens and
+        // closes the section; while closed, a few words say what is on.
         Rectangle {
             height: root.head-height;
             background: Theme.surface-overlay;
-            // The whole row opens and closes the section, as the other Properties
-            // sections' headers do (owner, 2026-12-17); the chevron keeps its own press.
-            HeaderTap {
-                clicked => { Sections.set-closed(root.key, !root.closed); }
-            }
-            HorizontalLayout {
-                padding-left: Tokens.size-panel-pad;
-                padding-right: Tokens.size-panel-pad;
-                spacing: Tokens.space-2;
-                Text {
-                    text: root.title;
-                    color: Theme.text-primary;
-                    font-size: Tokens.type-title-size;
-                    font-weight: Tokens.type-title-weight;
-                    vertical-alignment: center;
-                    accessible-role: none;
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    text: root.closed ? (root.summary == "" ? @tr("Nothing on") : root.summary) : "";
-                    color: Theme.text-secondary;
-                    font-size: Tokens.type-caption-size;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    accessible-role: none;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    IconButton {
-                        icon: root.closed ? IconName.chevron-up : IconName.chevron-down;
-                        framed: true;
-                        name: root.closed ? root.show-name : root.hide-name;
-                        accessible-expanded: !root.closed;
-                        clicked => { Sections.set-closed(root.key, !root.closed); }
+            HeaderBand {
+                width: parent.width;
+                open: !root.closed;
+                HorizontalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    padding-left: Tokens.space-2;
+                    padding-right: Tokens.size-panel-pad;
+                    spacing: Tokens.size-field-gap;
+                    SectionHeader {
+                        horizontal-stretch: 1;
+                        title: root.title;
+                        collapsible: true;
+                        open: !root.closed;
+                        band: true;
+                        toggled(o) => { Sections.set-closed(root.key, !o); }
+                    }
+                    if root.closed: Text {
+                        horizontal-stretch: 0;
+                        text: root.summary == "" ? @tr("Nothing on") : root.summary;
+                        color: Theme.text-secondary;
+                        font-size: Tokens.type-caption-size;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-role: none;
                     }
                 }
             }
@@ -156,8 +146,6 @@ export component SourceOptions inherits OptionsSection {
     key: "properties.options";
     title: @tr("Source options");
     summary: root.s-scene + (root.s-scene != "" && root.s-record != "" ? " · " : "") + root.s-record;
-    show-name: @tr("Show source options");
-    hide-name: @tr("Hide source options");
         // Global sources (ADR-0065): on, the source is shown and heard in every scene.
         OptionRow {
             label: @tr("Show in every scene");
@@ -255,8 +243,6 @@ export component TimedShowOptions inherits OptionsSection {
     key: "properties.timed-show";
     title: @tr("Timed show");
     summary: data.show-for-ms > 0 ? @tr("Timed {} ms", data.show-for-ms) : "";
-    show-name: @tr("Show timed show");
-    hide-name: @tr("Hide timed show");
 
         // Timed show (ADR-0105): a duration, then Show now. Live, not undone.
         OptionRow {

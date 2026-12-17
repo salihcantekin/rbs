@@ -3318,7 +3318,8 @@ component ArrangeFields inherits Section {
 // How opaque the picture is drawn, 0 to 100 % (protocol 1.155), under its width and
 // height. Drag sets it; one drag is one undo step. Let go, the dragged value stays shown
 // until the studio shows it too (`settling`, at most `delay.drag-settle`), as for the
-// angle. A locked source may still change it: the lock is for the pointer (ADR-0059).
+// angle. A locked source shows it greyed out, like its other rows (owner, 2026-12-17);
+// the control API still sets it (the lock is for the pointer, ADR-0059).
 component OpacityField inherits Field {
     in property <SourceData> data;
     property <int> spin: 0;
@@ -3344,6 +3345,7 @@ component OpacityField inherits Field {
         Slider {
             horizontal-stretch: 1;
             label: @tr("Opacity of {}", data.name);
+            enabled: !data.locked;
             value: root.value;
             value-text: round(root.value * 100) + "%";
             // One percent. Shift moves ten.

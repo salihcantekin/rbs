@@ -259,14 +259,6 @@ export component MenuArea inherits TouchArea {
     }
 }
 
-// The click target of a section header that draws its own band (the pinned Timed show
-// and Source options sections of Properties): a click anywhere on the row opens or
-// closes the section, as `SectionHeader` does, while the controls in the row keep their
-// own presses. It draws nothing; put it under the row's content.
-export component HeaderTap inherits TouchArea {
-    mouse-cursor: pointer;
-}
-
 // The RBS mark (docs/specs/ui-design-system.md, "Brand mark"): a 6-blade hexagonal
 // aperture embedded from `assets/brand/rbs-mark.svg` and tinted with `Theme.brand`.
 // Decorative: the control that shows it carries the accessible name.

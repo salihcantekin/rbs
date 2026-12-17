@@ -29,12 +29,25 @@ fn select(path: &Path) -> std::io::Result<std::process::Child> {
         .arg("-R")
         .arg(path)
         .spawn();
+    // Explorer reads its own command line: the quotes go around the path alone. Quoting
+    // the whole `/select,...` argument, as `arg` does for a path with a space, makes it
+    // open the Documents folder instead.
     #[cfg(windows)]
-    return std::process::Command::new("explorer")
-        .arg(format!("/select,{}", path.display()))
-        .spawn();
+    return {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer")
+            .raw_arg(select_argument(path))
+            .spawn()
+    };
     #[cfg(not(any(target_os = "macos", windows)))]
     return open(path.parent().unwrap_or(path));
+}
+
+/// Explorer's `/select` argument for `path`: the path alone in quotes. Called on
+/// Windows only; built everywhere so its test runs on every platform.
+#[allow(dead_code)]
+fn select_argument(path: &Path) -> String {
+    format!("/select,\"{}\"", path.display())
 }
 
 fn open(dir: &Path) -> std::io::Result<std::process::Child> {
@@ -79,7 +92,16 @@ pub fn open_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::whats_new_url;
+    use super::{select_argument, whats_new_url};
+
+    #[test]
+    fn explorer_gets_the_path_alone_in_quotes() {
+        let path = std::path::Path::new(r"C:\Users\A\Videos\RBS 2026-12-17 14-29-39\take 1.mp4");
+        assert_eq!(
+            select_argument(path),
+            r#"/select,"C:\Users\A\Videos\RBS 2026-12-17 14-29-39\take 1.mp4""#
+        );
+    }
 
     #[test]
     fn whats_new_opens_the_release_of_the_running_version() {
