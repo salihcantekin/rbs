@@ -18,6 +18,8 @@ rbs-system-probe = { path = "../rbs-system-probe" }
 [target.'cfg(windows)'.dependencies]
 # Microsoft's official bindings (MIT OR Apache-2.0), same version as rbs-capture-wgc.
 windows = { version = "0.62", features = [
+    # `CM_Register_Notification` for the camera return watch (ADR-0264).
+    "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
