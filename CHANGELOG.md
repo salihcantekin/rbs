@@ -28,6 +28,8 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- A hovered chip in the status bar, such as Automation paused, keeps its whole hover outline instead of having it cut off at the edges.
+- Clicking the Timed show or Source options header in Properties opens and closes it, like the other sections; before, only its arrow did.
 - Display capture shows a live picture on macOS 12 instead of staying black. RBS's own windows are left out of a display capture there. Cause found and fix measured on macOS 12.7.6 by @sametcelikbicak (#14).
 - Changing a camera to a mode of another shape crops the picture to the item's box instead of stretching it.
 - Scene pictures in the Scenes grid show the scene's final layout, not a moment of the glide into it.

@@ -3,7 +3,7 @@
 // toolkit-neutral rbs-ui crate: Slint has no recursive components, so Rust flattens
 // each window's layout tree into tab stacks and splitter handles with absolute positions.
 import { Theme, Tokens } from "tokens.slint";
-import { StatusLine, ListRow, Button, PanelCard, GroundTint, CopyText, CountdownClose, SplitButton, IconButton, Icon, FocusRing, RingFocus, EmptyState, Select, NumberField, Toggle, SegmentedControl, ColorPicker, InfoHint, OverlayHost, PopoverLayer, PopoverCard, Checkbox, DialogActions, Slider, VSlider, PanelTab } from "components.slint";
+import { StatusLine, ListRow, Button, RingClip, PanelCard, GroundTint, CopyText, CountdownClose, SplitButton, IconButton, Icon, FocusRing, RingFocus, EmptyState, Select, NumberField, Toggle, SegmentedControl, ColorPicker, InfoHint, OverlayHost, PopoverLayer, PopoverCard, Checkbox, DialogActions, Slider, VSlider, PanelTab } from "components.slint";
 import { CommandMenu } from "context_menu.slint";
 import { AppMenu, AppMenuButton, CommandPalette } from "app_menu.slint";
 import { ProgramPanel, ScenesPanel, SourcesPanel, PropertiesPanel, MixerPanel, LiveControlsPanel, TransitionPanel, OutputsPanel, LibraryPanel, StatsPanel } from "studio.slint";
@@ -2386,12 +2386,19 @@ component FrameBar inherits Rectangle {
 // A status bar item that opens a menu: "<label> <value>", a dense ghost Button in its
 // menu form with an icon and the menu chevron, so it reads as a control without a
 // hover and without a box that touches the bar's edges (ADR-0226).
-component StatusPicker inherits Button {
-    in property <string> label;
-    in property <string> value;
+// Every control in the status bar is a status chip: a dense ghost button at caption
+// size. The bar keeps room round it for its hover ring (`HoverRing`, owner 2026-12-17):
+// the chips that fold under "+N" sit in a `RingClip`, never in a plain clipping box,
+// and the bar is tall enough for the ring above and below (tests/all/status_chips.rs, slow tier).
+component StatusChip inherits Button {
     kind: "ghost";
     dense: true;
     small: true;
+}
+
+component StatusPicker inherits StatusChip {
+    in property <string> label;
+    in property <string> value;
     menu: true;
     caption: label;
     text: value;
@@ -2534,11 +2541,11 @@ component StatusBar inherits Rectangle {
         }
         // The chips that can fold under "+N", placed by hand so a hidden one takes no
         // room and no gap. Their order is the bar's old order.
-        chips := Rectangle {
+        // A `RingClip`, so a hovered chip at its edge keeps its whole ring.
+        chips := RingClip {
             horizontal-stretch: 1;
             preferred-width: 0px;
             min-width: 0px;
-            clip: true;
             c5 := Text {
                 x: 0px;
                 width: p5 && s5 ? self.preferred-width : 0px;
@@ -2551,14 +2558,11 @@ component StatusBar inherits Rectangle {
             }
             // Markers (ADR-0089 decision 10): while a recording that writes an editor
             // project runs, its manual markers; a click adds one.
-            c6 := Button {
+            c6 := StatusChip {
                 x: e5;
                 y: (parent.height - self.height) / 2;
                 width: p6 && s6 ? self.min-width : 0px;
                 visible: p6 && s6;
-                kind: "ghost";
-                dense: true;
-                small: true;
                 lead: IconName.flag;
                 text: Outputs.rec-markers;
                 accessible-name: @tr("Add marker. {} markers so far", Outputs.rec-markers);
@@ -2590,14 +2594,11 @@ component StatusBar inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
-            c4 := Button {
+            c4 := StatusChip {
                 x: e5 + e6 + e2 + e1;
                 y: (parent.height - self.height) / 2;
                 width: p4 && s4 ? self.min-width : 0px;
                 visible: p4 && s4;
-                kind: "ghost";
-                dense: true;
-                small: true;
                 lead: IconName.link;
                 text: Guests.guest-chip;
                 accessible-name: @tr("{}. Open the guest settings", Guests.guest-chip);
@@ -2605,14 +2606,11 @@ component StatusBar inherits Rectangle {
             }
             // While automation is paused no rule runs (ADR-0200 phase 2); a click opens
             // the Automation panel, where Resume is.
-            c3 := Button {
+            c3 := StatusChip {
                 x: e5 + e6 + e2 + e1 + e4;
                 y: (parent.height - self.height) / 2;
                 width: p3 && s3 ? self.min-width : 0px;
                 visible: p3 && s3;
-                kind: "ghost";
-                dense: true;
-                small: true;
                 lead: IconName.pause;
                 text: @tr("Automation paused");
                 accessible-name: @tr("Automation paused. Open the Automation panel");
@@ -2629,14 +2627,11 @@ component StatusBar inherits Rectangle {
                 vertical-alignment: center;
             }
             // The "+N" pill: what does not fit, in a popover (ADR-0254).
-            pill := Button {
+            pill := StatusChip {
                 x: e5 + e6 + e2 + e1 + e4 + e3 + e7;
                 y: (parent.height - self.height) / 2;
                 width: self.min-width;
                 visible: hidden-count > 0;
-                kind: "ghost";
-                dense: true;
-                small: true;
                 text: @tr("+{}", hidden-count);
                 accessible-name: @tr("{} more status items. Show them", hidden-count);
                 clicked => {
