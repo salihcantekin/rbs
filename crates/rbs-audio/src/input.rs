@@ -477,13 +477,20 @@ impl State {
 
     /// Copies the live frames back to the start of each channel.
     fn compact(&mut self) {
+        self.compact_with(0);
+    }
+
+    /// Copies the live frames and the `extra` frames just read after them (not yet
+    /// counted in `len`) back to the start of each channel, so a run being placed
+    /// moves with the frames before it.
+    fn compact_with(&mut self, extra: usize) {
         if self.origin == 0 {
             return;
         }
+        let end = self.origin + self.len + extra;
         for c in 0..self.src_channels {
             let base = c * self.cap;
-            self.fifo
-                .copy_within(base + self.origin..base + self.origin + self.len, base);
+            self.fifo.copy_within(base + self.origin..base + end, base);
         }
         self.origin = 0;
     }
@@ -538,7 +545,8 @@ impl State {
             let gap = (diff / self.dt).round() as usize;
             if self.len + gap + n <= self.cap {
                 if self.origin + self.len + gap + n > self.cap {
-                    self.compact();
+                    // The run just read sits at `len..len + n`: it moves too.
+                    self.compact_with(n);
                 }
                 self.shift(self.len, n, self.len + gap);
                 for c in 0..self.src_channels {
@@ -1051,6 +1059,76 @@ mod copy_mode_tests {
             assert_eq!(p, end);
             assert_eq!(p.fract(), 0.0);
             assert_eq!(copy.slew_left, 0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod fifo_tests {
+    use super::*;
+
+    /// Writes `n` frames of `value(channel, frame)` where a read puts them (after the
+    /// live frames) and places them as a run at master time `ts`, as `ingest` does.
+    fn deliver(
+        st: &mut State,
+        n: usize,
+        value: impl Fn(usize, usize) -> f32,
+        ts: u64,
+        stats: &InputStats,
+    ) {
+        for c in 0..st.src_channels {
+            let at = c * st.cap + st.origin + st.len;
+            for (i, s) in st.fifo[at..at + n].iter_mut().enumerate() {
+                *s = value(c, i);
+            }
+        }
+        st.place(n, Timestamp::from_nanos(ts), false, stats);
+    }
+
+    /// Logical FIFO frame `k` of channel `c`.
+    fn frame(st: &State, c: usize, k: usize) -> f32 {
+        st.fifo[c * st.cap + st.origin + k]
+    }
+
+    #[test]
+    fn a_gap_past_the_fifo_end_keeps_the_run_just_read() {
+        let config = AudioGraphConfig::default();
+        let stats = InputStats::default();
+        let mut st = State::new(AudioFormat::STEREO_48K, &config, Duration::ZERO, false);
+        let cap = st.cap;
+        let base = 1_000_000_000u64;
+        // Run A fills most of the FIFO; the position consumes all but its last 100
+        // frames, so the live span starts near the end.
+        let a = cap - 2_000;
+        let old = |c: usize| -1.0 - c as f32;
+        deliver(&mut st, a, |c, _| old(c), base, &stats);
+        st.drop_front(a - 100);
+        assert_eq!((st.origin, st.len), (a - 100, 100));
+        // `ingest` does not compact before this read: 256 frames of room remain.
+        assert!(st.origin + st.len + 256 <= cap);
+
+        // Run B: distinct values, 1500 frames (31.25 ms) after A's end, so the gap
+        // pushes the run past `cap` and the FIFO is compacted while placing it.
+        let (gap, n) = (1_500, 1_000);
+        assert!(st.origin + st.len + gap + n > cap);
+        let ts = base + ((a + gap) as f64 * st.dt).round() as u64;
+        let new = |c: usize, i: usize| (c * 10_000 + i + 1) as f32;
+        deliver(&mut st, n, new, ts, &stats);
+
+        assert_eq!(st.origin, 0);
+        assert_eq!(st.len, 100 + gap + n);
+        assert_eq!(stats.read().gaps_filled, gap as u64);
+        for c in 0..st.src_channels {
+            for k in 0..100 {
+                assert_eq!(frame(&st, c, k), old(c), "channel {c} frame {k}");
+            }
+            for k in 100..100 + gap {
+                assert_eq!(frame(&st, c, k), 0.0, "channel {c} gap frame {k}");
+            }
+            for i in 0..n {
+                let k = 100 + gap + i;
+                assert_eq!(frame(&st, c, k), new(c, i), "channel {c} run frame {i}");
+            }
         }
     }
 }
