@@ -58,6 +58,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
         }
     });
     // Settings › General, Problems: the strip on the Program panel (ADR-0237).
+    on!(on_set_automation_on, |app, on: bool| {
+        app.set_automation_on(on);
+    });
     on!(on_set_show_problems, |app, on: bool| {
         app.set_show_problems(on);
     });

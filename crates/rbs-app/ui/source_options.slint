@@ -4,7 +4,7 @@
 // decides what it lists: Simple only the scene switch, Standard adds recording and
 // the timed show, Pro adds the custom glide (ADR-0113).
 import { Theme, Tokens } from "tokens.slint";
-import { Button, IconButton, NumberField, ScrollArea, InfoHint, SegmentedControl, Select, Toggle, CaptionField as Field } from "components.slint";
+import { Button, HeaderTap, IconButton, NumberField, ScrollArea, InfoHint, SegmentedControl, Select, Toggle, CaptionField as Field } from "components.slint";
 import { SourceData, Studio, Sections, Experience, IconName } from "base/types.slint";
 import { Section } from "browser_fields.slint";
 import { Sources } from "base/sources.slint";
@@ -90,6 +90,11 @@ component OptionsSection inherits Rectangle {
         Rectangle {
             height: root.head-height;
             background: Theme.surface-overlay;
+            // The whole row opens and closes the section, as the other Properties
+            // sections' headers do (owner, 2026-12-17); the chevron keeps its own press.
+            HeaderTap {
+                clicked => { Sections.set-closed(root.key, !root.closed); }
+            }
             HorizontalLayout {
                 padding-left: Tokens.size-panel-pad;
                 padding-right: Tokens.size-panel-pad;

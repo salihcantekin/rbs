@@ -10,11 +10,61 @@ use rbs_ui::status_bar::{Class, StatusItem};
 const REC: &str = "rec-note";
 const ST: &str = "st-note";
 
+/// The status bar's notes in the registry, and the file the recording note names.
+#[derive(Default)]
+pub(crate) struct BarNotes {
+    pub(crate) items: std::cell::RefCell<rbs_ui::status_bar::StatusItems>,
+    /// The last recording's file, while the recording note names it: the bar shows
+    /// its name alone and a click opens its folder (owner, 2026-12-17).
+    pub(crate) file: Option<std::path::PathBuf>,
+}
+
 impl StudioUi {
+    /// The note of a recording that stopped, and its error text when it failed.
+    pub(super) fn note_stopped(
+        &mut self,
+        path: std::path::PathBuf,
+        failure: Option<rbs_ui::text::Message>,
+        frames: u64,
+        dropped: u64,
+    ) -> Option<String> {
+        let (note, error) = match failure {
+            None if dropped > 0 => (
+                format!(
+                    "Saved {} ({dropped} of {} frames dropped)",
+                    path.display(),
+                    frames + dropped
+                ),
+                None,
+            ),
+            None => (format!("Saved {}", path.display()), None),
+            Some(why) => {
+                let text = format!(
+                    "The recording stopped: {why}. What was recorded is in {}.",
+                    path.display()
+                );
+                (text.clone(), Some(text))
+            }
+        };
+        self.set_note(note, error.is_some());
+        self.status.file = Some(path);
+        error
+    }
+
     /// Sets the recording note shown in Live controls and the status bar.
     pub(super) fn set_note(&mut self, note: String, bad: bool) {
         self.rec_note = note;
         self.rec_note_bad = bad;
+        self.status.file = None;
+    }
+
+    /// The file the status bar's recording note names, while it shows one: a click on
+    /// the note opens its folder (owner, 2026-12-17).
+    pub(crate) fn bar_rec_file(&self) -> Option<&std::path::Path> {
+        let why_not = self.cannot_record.as_ref().is_some_and(|w| !w.is_empty());
+        (self.rec_state == rec_state::OFF && !why_not && !self.rec_note.is_empty())
+            .then_some(self.status.file.as_deref())
+            .flatten()
     }
 
     /// The recording note as the bar shows it: only while no recording runs, and why
@@ -25,7 +75,10 @@ impl StudioUi {
         }
         let (text, error) = match &self.cannot_record {
             Some(why) if !why.is_empty() => (why.clone(), true),
-            _ => (self.rec_note.clone(), self.rec_note_bad),
+            _ => (
+                bar_words(&self.rec_note, self.status.file.as_deref()),
+                self.rec_note_bad,
+            ),
         };
         item(REC, text, error)
     }
@@ -47,7 +100,7 @@ impl StudioUi {
     /// Brings the registry in line with the note fields: publishes what is there
     /// (the same words keep their clock), clears what is gone.
     fn sync_status_notes(&self) {
-        let mut reg = self.status.borrow_mut();
+        let mut reg = self.status.items.borrow_mut();
         for (id, want) in [(REC, self.bar_rec_note()), (ST, self.bar_st_note())] {
             match want {
                 Some(it) => reg.publish(it),
@@ -59,11 +112,17 @@ impl StudioUi {
     /// The bar's note values for the `Outputs` global.
     pub(super) fn push_status_notes(&self, g: &Outputs<'_>) {
         self.sync_status_notes();
-        let reg = self.status.borrow();
+        let reg = self.status.items.borrow();
         let find = |id: &str| reg.ordered().into_iter().find(|i| i.id == id).cloned();
         let (rec, st) = (find(REC), find(ST));
         g.set_bar_rec_note(rec.as_ref().map(|i| i.text.as_str()).unwrap_or("").into());
-        g.set_bar_rec_note_bad(rec.is_some_and(|i| i.class == Class::Error));
+        g.set_bar_rec_note_bad(rec.as_ref().is_some_and(|i| i.class == Class::Error));
+        let file = rec.as_ref().and(self.bar_rec_file());
+        g.set_bar_rec_file(
+            file.map(|f| f.display().to_string())
+                .unwrap_or_default()
+                .into(),
+        );
         g.set_bar_st_note(st.as_ref().map(|i| i.text.as_str()).unwrap_or("").into());
         g.set_bar_st_note_bad(st.is_some_and(|i| i.class == Class::Error));
         g.set_bar_timer(reg.needs_timer());
@@ -83,6 +142,7 @@ impl StudioUi {
         let hidden: &[&str] = if stream_hidden { &[ST] } else { &[] };
         let gone = self
             .status
+            .items
             .borrow_mut()
             .tick(elapsed_ms, crowded, hidden, held, expire_ms);
         for id in &gone {
@@ -97,6 +157,18 @@ impl StudioUi {
         }
         !gone.is_empty()
     }
+}
+
+/// The recording note as the status bar says it: the file by its name alone, since
+/// the bar has little room; the whole path is the note's tooltip (owner, 2026-12-17).
+fn bar_words(note: &str, file: Option<&std::path::Path>) -> String {
+    let Some(file) = file else {
+        return note.to_owned();
+    };
+    let Some(name) = file.file_name() else {
+        return note.to_owned();
+    };
+    note.replace(&file.display().to_string(), &name.to_string_lossy())
 }
 
 /// A note item: an error never expires, anything else is transient.
@@ -126,6 +198,24 @@ mod tests {
         assert!(!ui.status_tick(9_000, 10_000, true, false, false));
         assert!(ui.status_tick(1_000, 10_000, true, false, false));
         assert_eq!(ui.rec_note, "");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn the_bar_names_the_saved_file_by_its_name_and_keeps_its_path() {
+        let (mut ui, d) = super::super::tests::ui("status-file");
+        ui.cannot_record = None;
+        let file = std::path::Path::new("/Videos/RBS 2026-12-17/RBS 2026-12-17 14-30-06.mkv");
+        ui.set_note(format!("Saved {}", file.display()), false);
+        ui.status.file = Some(file.to_path_buf());
+        let it = ui.bar_rec_note().expect("a note");
+        assert_eq!(it.text, "Saved RBS 2026-12-17 14-30-06.mkv");
+        assert_eq!(ui.bar_rec_file(), Some(file));
+        // Live controls keeps the whole sentence.
+        assert_eq!(ui.rec_note, format!("Saved {}", file.display()));
+        // Another note names no file.
+        ui.set_note("Video encoder: x".into(), false);
+        assert_eq!(ui.bar_rec_file(), None);
         let _ = std::fs::remove_dir_all(d);
     }
 

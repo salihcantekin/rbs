@@ -141,6 +141,11 @@ pub struct AppSettings {
     /// 2026-12-16). On when the key is absent.
     #[serde(default = "yes")]
     pub settings_button: bool,
+    /// Automation rules are a feature the user turned on in Settings › Automation
+    /// (owner, 2026-12-17). Off when the key is absent: its panel, commands and status
+    /// note stay out of sight and no rule runs.
+    #[serde(default)]
+    pub automation: bool,
     /// Which section levels are drawn (ADR-0113 decision 2). Absent in files from
     /// older builds: [`AppSettings::settle`] fills it at the first start of this build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -242,6 +247,7 @@ impl Default for AppSettings {
             warn_silent: true,
             show_problems: true,
             settings_button: true,
+            automation: false,
             experience: None,
             first_run_done: None,
             pause_release_s: None,

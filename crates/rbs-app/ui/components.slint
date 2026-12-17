@@ -65,6 +65,28 @@ export component HoverRing inherits Rectangle {
     border-color: Theme.button-ring;
 }
 
+// A clipping box that keeps room for the hover ring of the controls in it: it clips
+// at its own edges grown by the ring's reach (`size.ring.gap` and `size.border`), so a
+// hovered button at its edge keeps its whole `HoverRing` (the status bar's chips, owner
+// 2026-12-17). Put the controls in it as children; inside, `parent` is the box itself.
+export component RingClip inherits Rectangle {
+    out property <length> reach: Tokens.size-ring-gap + Tokens.size-border;
+    Rectangle {
+        x: -root.reach;
+        y: -root.reach;
+        width: root.width + 2 * root.reach;
+        height: root.height + 2 * root.reach;
+        clip: true;
+        Rectangle {
+            x: root.reach;
+            y: root.reach;
+            width: root.width;
+            height: root.height;
+            @children
+        }
+    }
+}
+
 export component FocusRing inherits Rectangle {
     in property <bool> show;
     // The control's own corner radius (a round icon button passes half its height).
@@ -235,6 +257,14 @@ export component MenuArea inherits TouchArea {
             root.menu-at(self.mouse-x, self.mouse-y);
         }
     }
+}
+
+// The click target of a section header that draws its own band (the pinned Timed show
+// and Source options sections of Properties): a click anywhere on the row opens or
+// closes the section, as `SectionHeader` does, while the controls in the row keep their
+// own presses. It draws nothing; put it under the row's content.
+export component HeaderTap inherits TouchArea {
+    mouse-cursor: pointer;
 }
 
 // The RBS mark (docs/specs/ui-design-system.md, "Brand mark"): a 6-blade hexagonal

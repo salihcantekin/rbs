@@ -89,6 +89,12 @@ fn install_outputs(g: &Outputs<'_>, ctx: &Ctx) {
     on!(on_add_marker, |app| {
         app.studio.add_marker();
     });
+    // The status bar's saved note: its file in the file manager (owner, 2026-12-17).
+    on!(on_show_rec_file, |app| {
+        if let Some(file) = app.studio.bar_rec_file() {
+            crate::reveal::show_in_folder(file);
+        }
+    });
     install_bar_tick(g, ctx);
     on!(on_hold_stream, |app| {
         app.studio.hold_stream();

@@ -62,6 +62,10 @@ export global Outputs {
     // stays, whether the pill hides anything, whether the stream note is hidden, whether the pointer or focus holds the bar).
     in property <string> bar-rec-note;
     in property <bool> bar-rec-note-bad;
+    // The file the recording note names, whole, while it names one (its tooltip); a
+    // click on the note calls `show-rec-file`, which shows it in the file manager.
+    in property <string> bar-rec-file;
+    callback show-rec-file();
     in property <string> bar-st-note;
     in property <bool> bar-st-note-bad;
     in property <bool> bar-timer;

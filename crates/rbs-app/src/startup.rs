@@ -51,6 +51,7 @@ pub(crate) fn build_ctx(
     );
     studio.warn_silent = parts.bg.warn_silent;
     studio.problems.shown = parts.bg.show_problems;
+    crate::automation_page::set(parts.bg.automation);
     studio.set_token_keys(keys.clone());
     let app = App {
         theme_choices: RefCell::new(None),

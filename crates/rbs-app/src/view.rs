@@ -224,6 +224,11 @@ fn panel_entries_with(ws: &Workspace, guests: bool) -> Vec<PanelEntry> {
         .filter(|id| id.as_str() != "rbs.live-controls" || ws.is_open(id))
         // Guests is listed only while the guest feature is on (ADR-0209).
         .filter(|id| id.as_str() != "rbs.guests" || guests_listed(ws, guests))
+        // Automation is listed only while it is turned on in Settings (owner,
+        // 2026-12-17), or where the panel is still open.
+        .filter(|id| {
+            id.as_str() != "rbs.automation" || crate::automation_page::on() || ws.is_open(id)
+        })
         .map(|id| PanelEntry {
             open: ws.is_open(&id),
             title: title(&id).into(),
@@ -331,9 +336,11 @@ mod tests {
         let mut ws = builtin::minimal();
         ws.open(plugin).unwrap();
         let entries = panel_entries_with(&ws, false);
-        // Every built-in panel but Transition, Live controls and Guests (the guest
-        // feature is off unless a run turns it on), and the plugin's.
-        assert_eq!(entries.len(), BUILT_IN_PANELS.len() - 2);
+        // Every built-in panel but Transition, Live controls, Guests (the guest
+        // feature is off unless a run turns it on) and Automation (off until turned on
+        // in Settings), and the plugin's.
+        assert_eq!(entries.len(), BUILT_IN_PANELS.len() - 3);
+        assert!(!entries.iter().any(|e| e.id == "rbs.automation"));
         assert!(!entries.iter().any(|e| e.id == "rbs.guests"));
         let with = panel_entries_with(&ws, true);
         assert!(with.iter().any(|e| e.id == "rbs.guests" && !e.open));
