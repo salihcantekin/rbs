@@ -345,9 +345,10 @@ impl Host {
             mixed.extend(heard);
             notify(Update::Heard(mixed));
         }
+        // The rows or the source health changed (the list stamp): ADR-0264 decision 5.
+        self.sync_return_watches();
         let rows = self.rows();
         if rows != self.rows {
-            self.sync_return_watches();
             let mut refused: Vec<PermissionKind> = rows
                 .iter()
                 .filter_map(|r| match r.status {

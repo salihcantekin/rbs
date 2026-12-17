@@ -56,6 +56,8 @@ use crate::{
     fill_slot, pixel_format_of_subtype,
 };
 
+mod arrival;
+
 /// Highest frame rate declared by the probe, which cannot ask devices (50 ms budget).
 /// Real limits are in each target's modes.
 const MAX_RATE: i64 = 240;
@@ -412,6 +414,8 @@ impl AdapterFactory for MfCaptureFactory {
             )
             .with(caps::HDR, CapabilityValue::Flag(false))
             .with(HARDWARE, CapabilityValue::Flag(true))
+            // A replugged camera wakes its watch (ADR-0264, `arrival`).
+            .with(caps::RETURN_EVENT, set(&["camera"]))
             // The privacy switches (ADR-0141); desktop apps get no prompt.
             .with(caps::PERMISSION_CAMERA, CapabilityValue::Flag(true))
             .with(
@@ -435,6 +439,14 @@ impl CaptureFactory for MfCaptureFactory {
             Consent::Denied => Permission::Denied,
             Consent::Restricted => Permission::Restricted,
         }
+    }
+
+    fn watch_return(
+        &self,
+        target: &TargetId,
+        wake: rbs_capture::ReturnWake,
+    ) -> Result<rbs_capture::ReturnWatch, CaptureError> {
+        arrival::watch_return(target, wake)
     }
 
     fn enumerate(&self, kind: TargetKind) -> Result<Vec<CaptureTarget>, CaptureError> {

@@ -36,6 +36,7 @@ mod scroll;
 mod scroll_live;
 mod show_motion;
 mod slideshow_source;
+mod source_retry;
 mod stream_delay;
 mod studio;
 mod sync_measure;

@@ -65,6 +65,7 @@ fn clear_window_gesture(command: &mut rbs_api::Command) {
         C::ItemSetLocked(p) => &mut p.gesture,
         C::ItemSetCrop(p) => &mut p.gesture,
         C::ItemSetRotation(p) => &mut p.gesture,
+        C::ItemSetOpacity(p) => &mut p.gesture,
         C::ItemAlignItems(p) => &mut p.gesture,
         C::ItemDistribute(p) => &mut p.gesture,
         C::ItemSetStyle(p) => &mut p.gesture,

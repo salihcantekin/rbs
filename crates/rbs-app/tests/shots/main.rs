@@ -28,6 +28,7 @@ mod mixer_layout_shots;
 mod modernize_shots;
 mod ndi_shots;
 mod notice_shots;
+mod opacity_shots;
 mod permissions_shots;
 mod picker_shots;
 mod pointer_zoom_shots;

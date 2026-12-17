@@ -1,0 +1,32 @@
+// Settings › Automation (owner, 2026-12-17): automation rules as a feature the user
+// turns on. Off by default; off, the Automation panel, its commands and the status
+// bar's "Automation paused" are out of sight and no rule runs.
+import { Theme, Tokens } from "tokens.slint";
+import { Toggle, SettingRow } from "components.slint";
+import { SettingsCard } from "settings.slint";
+import { Studio } from "base/types.slint";
+
+export component AutomationSettings inherits Rectangle {
+    form := VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        SettingsCard {
+            title: @tr("Automation rules");
+            id: "settings.automation.rules";
+            description: @tr("Rules that act on their own: switch scenes, mute sources or run commands when something happens.");
+            SettingRow {
+                find: "automation.on";
+                divider: false;
+                label: @tr("Use automation rules");
+                summary: Studio.automation-on ? @tr("On: rules run, the Automation panel is in View › Panels") : @tr("Off: no rule runs");
+                hint: @tr("Turning it on opens the Automation panel. Turning it off keeps your rules.");
+                fill: false;
+                Toggle {
+                    label: @tr("Use automation rules");
+                    checked: Studio.automation-on;
+                    toggled(on) => { Studio.set-automation-on(on); }
+                }
+            }
+        }
+    }
+}

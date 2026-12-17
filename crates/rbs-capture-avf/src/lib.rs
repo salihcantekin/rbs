@@ -28,11 +28,17 @@
 //! The importer side is `docs/specs/gpu-compositor.md`, "Native import" (Metal): BGRA
 //! surfaces are aliased, NV12 surfaces are decoded on the GPU.
 //!
+//! `watch_return` tells the host when a watched camera is plugged in again (ADR-0264):
+//! one connect-notification observer while any watch is held, then a short settle of
+//! lookups (`returns`, `mac/camera_return.rs`).
+//!
 //! On other platforms the factory compiles and probes as unavailable, so the engine can
 //! register it unconditionally.
 
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(any(target_os = "macos", test))]
+mod returns;
 
 /// Adapter id.
 pub const ADAPTER_ID: &str = "org.rbs.capture.avf";

@@ -686,7 +686,7 @@ impl Host {
 /// The source pickers' state: thumbnail and region grabs, and the permission prompts.
 #[derive(Default)]
 pub(super) struct Pickers {
-    /// Return watches of application sources whose app is gone (ADR-0212).
+    /// Return watches of capture sources whose target is gone (ADR-0212, ADR-0264).
     pub(super) returns: super::return_watch::ReturnWatches,
     /// The generation of the thumbnail request that may still deliver (ADR-0077).
     pub(super) thumbs: Arc<AtomicU64>,

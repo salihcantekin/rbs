@@ -319,6 +319,8 @@ format = 4
 # The coloured edge down the left side that says what kind of notice it is.
 "size.toast.edge" = 4
 "size.toast.max" = 480
+# The widest the status bar's saved-file note may be; a longer name elides (owner 2026-12-17).
+"size.status.note-max" = 200
 # The widest the error bar may be: its message wraps to two lines first (CopyText).
 "size.toast.wide" = 720
 

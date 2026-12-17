@@ -164,6 +164,10 @@ pub fn shell_update(app: &mut App, u: &Update) {
         Update::Automation(state) => {
             // The status bar's note follows it whether or not the panel shows.
             app.main.global::<Automation>().set_paused(state.paused);
+            // Turned off in Settings: no rule of this collection runs.
+            if !crate::automation_page::on() && !state.paused {
+                call(app, AutomationCommand::Pause);
+            }
             STATE.with(|s| *s.borrow_mut() = Some(state.clone()));
             if shown(app) {
                 push(app);
@@ -176,6 +180,11 @@ pub fn shell_update(app: &mut App, u: &Update) {
 /// Called every window sync: installs the callbacks once the panel is open, draws a
 /// newly opened panel and keeps its times current.
 pub(crate) fn sync(ctx: &Ctx, app: &mut App) {
+    let on = app.bg.automation;
+    app.main.global::<crate::ui::Studio>().set_automation_on(on);
+    if let Some(w) = &app.settings {
+        w.global::<crate::ui::Studio>().set_automation_on(on);
+    }
     if !CHIP.replace(true) {
         let c = ctx.clone();
         app.main.global::<Automation>().on_show_panel(move || {
@@ -318,4 +327,85 @@ fn install(ctx: &Ctx, app: &App) {
     on!(on_edit, |c, app, id| {
         crate::automation_rule::open(&c, app, stored(rule(id).id));
     });
+}
+
+impl App {
+    /// Settings › Automation's switch (owner, 2026-12-17), saved in `app.toml`. On,
+    /// the rules run again and the panel shows once; off, they pause and the panel,
+    /// its commands and the status note go out of sight.
+    pub(crate) fn set_automation_on(&mut self, on: bool) {
+        if self.bg.automation == on {
+            return;
+        }
+        self.bg.automation = on;
+        crate::automation_page::set(on);
+        if let Err(e) = rbs_app::background::save(&self.config, &self.bg) {
+            self.show_error(crate::UiError::Other(format!(
+                "The setting was not saved: {e}"
+            )));
+        }
+        call(
+            self,
+            if on {
+                AutomationCommand::Resume
+            } else {
+                AutomationCommand::Pause
+            },
+        );
+        let open = shown(self);
+        if on && !open {
+            show_panel(self);
+        } else if !on && open {
+            self.toggle_from_panels_menu("rbs.automation");
+        }
+    }
+}
+
+// Whether automation rules are turned on in Settings › Automation (owner,
+// 2026-12-17). Off by default: the Automation panel, its commands and the status
+// bar's "Automation paused" stay out of sight, and the window keeps the rules of the
+// collection in use paused, so none runs. Kept here for the parts that list panels
+// and commands without the app at hand; `App::set_automation_on` changes it with the
+// saved setting.
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static ON: AtomicBool = AtomicBool::new(false);
+
+/// Whether automation is turned on.
+pub(crate) fn on() -> bool {
+    ON.load(Ordering::Relaxed)
+}
+
+/// Sets whether automation is turned on (at start-up from `app.toml`, then from the
+/// Settings switch).
+pub(crate) fn set(on: bool) {
+    ON.store(on, Ordering::Relaxed);
+}
+
+/// Whether the panel or command `id` belongs to automation, so it is hidden while
+/// automation is off.
+pub(crate) fn owns(id: &str) -> bool {
+    id == "rbs.automation"
+        || id.starts_with("automation.")
+        || id.starts_with("ui.automation.")
+        || id.contains("rbs.automation")
+}
+
+#[cfg(test)]
+mod feature_tests {
+    #[test]
+    fn automation_owns_its_panel_and_commands_only() {
+        for id in [
+            "rbs.automation",
+            "automation.run",
+            "automation.paused.toggle",
+            "ui.automation.edit",
+            "ui.panel.open?panel=rbs.automation",
+        ] {
+            assert!(super::owns(id), "{id}");
+        }
+        for id in ["rbs.mixer", "ui.settings.open", "scene.switch"] {
+            assert!(!super::owns(id), "{id}");
+        }
+    }
 }

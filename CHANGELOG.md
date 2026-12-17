@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. Also `item.set_opacity` in the control API.
 - `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.
 - Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
 - Scenes panel grid view with a remembered picture of each scene and a tile size slider.
@@ -18,6 +19,10 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.
+- Turning a filter off in Properties' Filters tab closes its open settings; turning it on opens them.
+- Automation rules are now a feature you turn on in Settings › Automation (off by default). While off, the Automation panel, its commands and the "Automation paused" note stay out of sight and no rule runs; your rules are kept.
+- After a recording, the status bar names the saved file by its name alone, cut short when long; a click shows it in its folder, and its tooltip has the whole path.
 - The Timed show and Source options headers in Properties stand out from their rows.
 - RBS runs on macOS 12.3 (Monterey) and later; it needed macOS 13 before. Reported and first tried on an Intel Mac with macOS 12.7 by @sametcelikbicak (#13). Features that need a newer macOS stay off there as before: source thumbnails need macOS 14, application sound needs macOS 14.4, and the video encoder uses an average bit rate with a 1 s cap instead of true constant bit rate on macOS 12.
 - More room on the toolbar: the area buttons follow the workspace picker, Settings is last, and only End or Stop shows while a recording or stream runs. The search pill stays centred and shrinks with the groups beside it.
@@ -28,6 +33,8 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- A hovered chip in the status bar, such as Automation paused, keeps its whole hover outline instead of having it cut off at the edges.
+- Clicking the Timed show or Source options header in Properties opens and closes it, like the other sections; before, only its arrow did.
 - Display capture shows a live picture on macOS 12 instead of staying black. RBS's own windows are left out of a display capture there. Cause found and fix measured on macOS 12.7.6 by @sametcelikbicak (#14).
 - Changing a camera to a mode of another shape crops the picture to the item's box instead of stretching it.
 - Scene pictures in the Scenes grid show the scene's final layout, not a moment of the glide into it.
@@ -44,6 +51,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - An error from the graphics driver no longer closes RBS; it is written to the log.
 - Recording HEVC (H.265) from an NVIDIA, AMD or Intel encoder to MP4, MOV or MKV works; it failed at the start before.
 - The computer no longer goes to sleep while RBS records, streams or sends the virtual camera. The display can still turn off.
+- A camera or capture card that was unplugged comes back by itself when it is plugged into the same port again, on macOS and Windows. An application source that returned no longer keeps showing as failed.
 
 ## [0.1.0-beta.2] - 2026-12
 

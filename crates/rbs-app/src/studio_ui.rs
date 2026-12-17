@@ -528,8 +528,8 @@ pub struct StudioUi {
     pub rec_note: String,
     /// The note is a problem (shown as an error).
     pub rec_note_bad: bool,
-    /// The status bar's notes and their expiry clocks (ADR-0254).
-    pub(crate) status: std::cell::RefCell<rbs_ui::status_bar::StatusItems>,
+    /// The status bar's notes and their expiry clocks (ADR-0254), and the saved file.
+    pub(crate) status: status_notes::BarNotes,
     /// Why this system cannot record (`None`: it can).
     pub cannot_record: Option<String>,
     encoders: Vec<EncoderInfo>,
@@ -4870,26 +4870,7 @@ impl StudioUi {
                 self.rec_file_audio = false;
                 self.rec_separate.clear();
                 destinations::log_rec_stopped(frames, dropped, flush_lost, failure.as_ref());
-                match failure {
-                    None => {
-                        let mut note = format!("Saved {}", path.display());
-                        if dropped > 0 {
-                            note.push_str(&format!(
-                                " ({dropped} of {} frames dropped)",
-                                frames + dropped
-                            ));
-                        }
-                        self.set_note(note, false);
-                    }
-                    Some(why) => {
-                        let text = format!(
-                            "The recording stopped: {why}. What was recorded is in {}.",
-                            path.display()
-                        );
-                        out.error = Some(text.clone());
-                        self.set_note(text, true);
-                    }
-                }
+                out.error = self.note_stopped(path, failure, frames, dropped);
             }
         }
     }

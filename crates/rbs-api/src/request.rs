@@ -1270,6 +1270,8 @@ pub enum Command {
     ItemResetTransform(ResetItemTransform),
     /// `item.set_rotation` (protocol 1.100, ADR-0166).
     ItemSetRotation(SetItemRotation),
+    /// `item.set_opacity` (protocol 1.155).
+    ItemSetOpacity(SetItemOpacity),
     /// `item.align_items` (protocol 1.106).
     ItemAlignItems(AlignItems),
     /// `item.distribute` (protocol 1.106).

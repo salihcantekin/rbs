@@ -1252,6 +1252,67 @@
       "type": "object"
     }
   },
+  "item.set_opacity": {
+    "input_schema": {
+      "$defs": {
+        "OutputCanvas": {
+          "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
+          "oneOf": [
+            {
+              "const": "main",
+              "description": "The studio's main canvas.",
+              "type": "string"
+            },
+            {
+              "const": "vertical",
+              "description": "The vertical canvas (`canvas.add_vertical`).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`item.set_opacity` (protocol 1.155): how opaque the item is drawn, 0 (not seen) to 1\n(fully opaque). The box, crop, rotation and style stay. One undo step, or part of\n`gesture`'s.",
+      "properties": {
+        "canvas": {
+          "$ref": "#/$defs/OutputCanvas",
+          "description": "The canvas whose layout changes: `\"main\"` (the default) or `\"vertical\"`."
+        },
+        "gesture": {
+          "description": "Calls with the same non-zero gesture and edit kind that follow each other are\none undo step (ADR-0164 decision 2); 0, the default, is a step of its own.",
+          "format": "uint64",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item": {
+          "description": "The item's id.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "opacity": {
+          "description": "0 to 1 inclusive. Anything else is `invalid_params`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "item",
+        "opacity"
+      ],
+      "title": "SetItemOpacity",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
   "item.set_rotation": {
     "input_schema": {
       "$defs": {

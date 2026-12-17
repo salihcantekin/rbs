@@ -60,7 +60,7 @@ pub(super) fn run(
                     | Msg::Thumbnail { .. }
                     | Msg::RegionPreview { .. }
                     | Msg::WindowAreas { .. }
-                    | Msg::AppReturned(_)
+                    | Msg::TargetReturned(_)
                     | Msg::Calibration { .. }
                     | Msg::PermissionAnswered(_)
                     | Msg::StingerLook { .. }
@@ -398,7 +398,7 @@ pub(super) fn take_msg(
                 result: result.map(|list| host.scale_window_areas(id, list)),
             }),
         },
-        Some(Msg::AppReturned(id)) => host.app_returned(id, notify),
+        Some(Msg::TargetReturned(id)) => host.target_returned(id, notify),
         Some(Msg::Calibration { id, msg }) => host.calibration_msg(id, msg),
         Some(Msg::AddOn { index, msg }) => host.addon_msg(index, msg, notify),
         Some(Msg::StingerLook { key, result }) => {
@@ -542,6 +542,10 @@ pub(super) fn drive_timed(
     }
     // A rehearsal ends on the master clock; none arms nothing (P13).
     if let Some(left) = host.studio.rehearsal_wait(now) {
+        arm(wait, armed, left);
+    }
+    // A source reopening after its target came back (ADR-0264); none arms nothing (P13).
+    if let Some(left) = host.drive_target_returns(notify) {
         arm(wait, armed, left);
     }
     // After every settle in this round, including one that timed out and left a swap

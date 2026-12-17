@@ -163,7 +163,7 @@ Nothing is cached, polled or started.
 
 ## Errors and failure behaviour
 
-`SourceError` (non-exhaustive): `UnknownType`, `Image(String)` (a still's picture), `NoAdapter`, `AdapterUnavailable(id)`, `NoTarget`, `InvalidSetting { key, expected }`, `Capture(CaptureError)`, `Audio(AudioIoError)`. A capture target that is gone is found by the node's `prepare` (permanent `TargetNotFound`, ADR-0038); an audio endpoint that is gone fails `instantiate` with `Audio`.
+`SourceError` (non-exhaustive): `UnknownType`, `Image(String)` (a still's picture), `NoAdapter`, `AdapterUnavailable(id)`, `NoTarget`, `InvalidSetting { key, expected }`, `Capture(CaptureError)`, `Audio(AudioIoError)`. A capture target that is gone is found by the node's `prepare` (permanent `TargetNotFound`, ADR-0038); an audio endpoint that is gone fails `instantiate` with `Audio`. The source then waits for the user's Reload, unless its adapter declares the kind in `capture.target.return_event`: the host then holds a return watch once the back-off stopped retrying and reloads the source when the target is back (ADR-0212 decision 9, ADR-0264 decision 5; host rule in the [control API spec](control-api/sources.md), "Automatic return").
 
 ## Performance requirements
 

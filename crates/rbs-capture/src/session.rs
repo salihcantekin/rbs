@@ -465,12 +465,12 @@ pub trait CaptureFactory: AdapterFactory {
     /// [`caps::RETURN_EVENT`](crate::caps); otherwise `Unsupported`.
     ///
     /// `wake` fires when the target goes from absent to present (an application
-    /// starts), and once at registration when it is present already; never again
-    /// while it stays present. It runs on an adapter thread, must not block, and may
-    /// fire more than once over the watch's life. Dropping the returned
-    /// [`ReturnWatch`] unregisters; no call to `wake` starts after the drop returns.
-    /// The adapter keeps threads or OS handles for it only while a watch is held
-    /// (P13). Never prompts; any non-real-time thread.
+    /// starts, a camera is plugged in again, ADR-0264), and once at registration when
+    /// it is present already; never again while it stays present. It runs on an
+    /// adapter thread, must not block, and may fire more than once over the watch's
+    /// life. Dropping the returned [`ReturnWatch`] unregisters; no call to `wake`
+    /// starts after the drop returns. The adapter keeps threads or OS handles for it
+    /// only while a watch is held (P13). Never prompts; any non-real-time thread.
     fn watch_return(
         &self,
         target: &TargetId,

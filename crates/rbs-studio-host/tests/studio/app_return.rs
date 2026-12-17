@@ -1,6 +1,7 @@
 //! An application source comes back by itself when its application starts again
 //! (ADR-0212 decision 9): the host holds a return watch only while the source waits
-//! for its app, reloads it on the wake and drops the watch once it runs. A recording
+//! for its app and no longer retries, reloads it on the wake, and the row runs and the
+//! watch goes with its first frame (ADR-0264 decision 5). A recording
 //! shows the scene, so the source opens. Reference adapters and a `TestClock` that
 //! moves per wait; no real time is waited for, with a bound as a hang guard
 //! (ADR-0032). Needs a GPU adapter (software is fine); skipped without one unless
@@ -25,7 +26,7 @@ const LIMIT: Duration = Duration::from_secs(20);
 
 /// The next Sources rows `ok` accepts. The test clock moves 33 ms per wait so the
 /// studio renders; no real time is waited for.
-fn rows_where(
+pub(crate) fn rows_where(
     rx: &Receiver<Update>,
     clock: &TestClock,
     mut ok: impl FnMut(&[SourceRow]) -> bool,
@@ -86,8 +87,8 @@ fn an_application_source_returns_when_its_app_starts_again() {
         )),
         reply: ApiReply::Shown,
     });
-    // "Retrying…" while the node retries, or Unavailable once it gives up: both
-    // wait for the app.
+    // "Retrying…" while the back-off retries: no watch yet. Once the reopen finds it
+    // gone for good, one watch waits for the app.
     rows_where(&rx, &clock, |rows| {
         matches!(
             status(rows),
@@ -98,9 +99,8 @@ fn an_application_source_returns_when_its_app_starts_again() {
                         ..
                     }
             )
-        )
+        ) && factory.return_watches() == 1
     });
-    assert_eq!(factory.return_watches(), 1, "one watch while it waits");
 
     // The app starts again: the wake reloads the source at once. The clock stands
     // still, so no back-off retry of the studio opens it instead.
@@ -113,6 +113,20 @@ fn an_application_source_returns_when_its_app_starts_again() {
             "the wake did not reopen the source"
         );
         std::thread::yield_now();
+    }
+    // The reload leaves no stale failure: the row runs, and the first frame ends the
+    // watch (P13).
+    rows_where(&rx, &clock, |rows| {
+        status(rows) == Some(&SourceStatus::Running)
+    });
+    let deadline = std::time::Instant::now() + LIMIT;
+    while factory.return_watches() != 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the watch outlived the first frame"
+        );
+        clock.advance(Duration::from_millis(33));
+        let _ = rx.recv_timeout(Duration::from_millis(10));
     }
 
     // Deleting the waiting source drops its watch.

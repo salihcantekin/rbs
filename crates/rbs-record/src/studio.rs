@@ -1703,17 +1703,19 @@ impl Studio {
     /// The user's "reload" of a source (ADR-0077): forgets its failure record so the
     /// engine prepares its node again at its next service, for a window that opened
     /// again or a device that came back. Returns whether the source had a failure
-    /// record; a healthy source is left running.
+    /// record; a healthy source is left running. A forgotten record leaves no
+    /// `Restarted` event, so the source's failure is cleared here, as for a browser
+    /// page; a failed prepare sets it again (ADR-0264).
     pub fn reload_source(&mut self, source: SourceId) -> bool {
-        let Some(node) = self
-            .entries
-            .iter()
-            .find(|e| e.source == source)
-            .map(|e| e.state.node)
-        else {
+        let Some(e) = self.entries.iter_mut().find(|e| e.source == source) else {
             return false;
         };
-        self.engine.retry(node)
+        let retried = self.engine.retry(e.state.node);
+        if retried {
+            e.state.failed = None;
+            e.state.fault = None;
+        }
+        retried
     }
 
     /// Runs the background pages after a slot grant, before the apply (ADR-0149

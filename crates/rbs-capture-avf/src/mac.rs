@@ -5,7 +5,10 @@
 //! `latest_frame` on the render thread; the sample buffer delegate on the session's
 //! serial dispatch queue; notification blocks on whatever thread AVFoundation posts
 //! them. The render thread only touches the lock-free ring and an atomic flag. The
-//! producer state is behind a mutex that only the delegate and `stop` take.
+//! producer state is behind a mutex that only the delegate and `stop` take. Camera
+//! return watches (`camera_return`) settle on their own short-lived threads.
+
+mod camera_return;
 
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,8 +45,8 @@ use rbs_capture::camera::{self, ModeChoice, NativeMode};
 use rbs_capture::handoff::{FrameMeta, Grave, Graveyard, Ring};
 use rbs_capture::{
     CaptureChange, CaptureError, CaptureFactory, CaptureRequest, CaptureSession, CaptureStats,
-    CaptureTarget, ErrorDomain, GpuDeviceId, Permission, RelatedDevice, SyncKind, TargetId,
-    TargetKind, caps,
+    CaptureTarget, ErrorDomain, GpuDeviceId, Permission, RelatedDevice, ReturnWake, ReturnWatch,
+    SyncKind, TargetId, TargetKind, caps,
 };
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
 use rbs_core::media::{ColorSpace, LeaseOwner, MemoryKind, PixelFormat, Size, VideoFormat};
@@ -447,6 +450,7 @@ impl AdapterFactory for AvfCaptureFactory {
             .with(caps::TARGET_KINDS, set(&["camera"]))
             .with(caps::TARGET_ENUMERATE, set(&["camera"]))
             .with(caps::TARGET_PICKER, set(&[]))
+            .with(caps::RETURN_EVENT, set(&["camera"]))
             .with(caps::PIXEL_FORMATS, set(&formats))
             .with(caps::MEMORY, set(&[MemoryKind::Metal.as_str()]))
             .with(caps::CURSOR, CapabilityValue::Flag(false))
@@ -568,6 +572,14 @@ impl CaptureFactory for AvfCaptureFactory {
             Ok(false) => Ok(Permission::Denied),
             Err(_) => Ok(permission_now()),
         }
+    }
+
+    fn watch_return(
+        &self,
+        target: &TargetId,
+        wake: ReturnWake,
+    ) -> Result<ReturnWatch, CaptureError> {
+        camera_return::watch_return(target, wake)
     }
 }
 

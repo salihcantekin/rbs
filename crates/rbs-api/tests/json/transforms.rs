@@ -79,6 +79,12 @@ pub(super) fn requests() -> Vec<Request> {
             canvas: OutputCanvas::Vertical,
             gesture: 3,
         })),
+        c(Command::ItemSetOpacity(SetItemOpacity {
+            item: 7,
+            opacity: 0.5,
+            canvas: OutputCanvas::Vertical,
+            gesture: 3,
+        })),
         c(Command::SourceAdd(AddSource {
             type_id: Default::default(),
             kind: Some(SourceKind::Color),

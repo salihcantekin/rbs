@@ -485,6 +485,31 @@ impl Host {
         Ok(true)
     }
 
+    /// Sets how opaque an item is drawn on `on` (protocol 1.155): one undo step, or
+    /// part of `gesture`'s. `Ok(false)` when it already is. A locked item may change,
+    /// as its shape and border may (ADR-0059: the lock is for the pointer).
+    pub(super) fn set_item_opacity(
+        &mut self,
+        item: ItemId,
+        opacity: f32,
+        gesture: u64,
+        on: OutputCanvas,
+    ) -> Result<bool, CropRefusal> {
+        let (source, mut layout, own) = self.crop_target_on(item, on)?;
+        if layout.opacity == opacity {
+            return Ok(false);
+        }
+        layout.opacity = opacity;
+        let undo = self
+            .save_live_layout(item, own, layout)
+            .map_err(|e| CropRefusal::Failed(edit_error(&e)))?;
+        let name = self.name_of(source);
+        self.edits
+            .history
+            .record(EditKind::Opacity, &name, gesture, vec![undo]);
+        Ok(true)
+    }
+
     /// A live call on an item's scroll run (ADR-0150 decision 11).
     pub(super) fn api_scroll(
         &mut self,

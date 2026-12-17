@@ -15,6 +15,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Application source (one app's windows) | Yes (`rbs-capture-sck`) | No (by decision) | No | ADR-0212, macOS only. Windows keeps Window capture for this on purpose (owner, 2026-12-04) |
 | Windows on other Spaces in the window list | Yes | n/a | n/a | ADR-0212 |
 | Camera | Yes (`rbs-capture-avf`) | Yes (`rbs-capture-mf`) | Built (PipeWire) | Colour space and range: ADR-0175 |
+| A replugged camera comes back (same port) | Built (`rbs-capture-avf`, connect notification; device check owed) | Built (`rbs-capture-mf`, `CM_Register_Notification`; device check owed) | No | ADR-0264; the same camera on another USB port stays Unavailable |
 | Audio input and output | Yes (`rbs-audio-io-coreaudio`) | Yes (`rbs-audio-io-wasapi`) | Built (`rbs-audio-io-pipewire`) | ADR-0033 |
 | Application or loopback audio | Built (Core Audio) | Built (WASAPI) | Not checked | |
 | Device send (mix to a playback device, mix-minus) | Built (Core Audio; the feedback guard also catches an input of the same device, such as BlackHole) | Built (WASAPI; the feedback guard catches loopbacks only) | Built (PipeWire), not checked | ADR-0246; device checks owed |

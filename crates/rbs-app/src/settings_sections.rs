@@ -1,7 +1,7 @@
 //! The folding Settings cards (ADR-0078), split out of `main.rs` for its size.
 
 /// Every folding Settings card (ADR-0078), for "Collapse all"; a test checks it with `ui/*.slint`.
-pub(crate) const SETTINGS_SECTIONS: [&str; 51] = [
+pub(crate) const SETTINGS_SECTIONS: [&str; 52] = [
     "settings.add-ons.list",
     "settings.advanced.logging",
     "settings.advanced.ndi",
@@ -11,6 +11,7 @@ pub(crate) const SETTINGS_SECTIONS: [&str; 51] = [
     "settings.ai-tools.actions",
     "settings.ai-tools.connect",
     "settings.ai-tools.status",
+    "settings.automation.rules",
     "settings.appearance.theme-in-use",
     "settings.audio.monitor",
     "settings.audio.silence",

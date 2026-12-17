@@ -37,7 +37,7 @@ type Job = Box<dyn FnOnce() + Send>;
 /// Runs `test` on the one thread that owns the platform (the testing backend with the
 /// Skia renderer): the platform and its windows belong to the thread that set it, and
 /// each test of this binary has its own thread.
-fn on_the_platform_thread(test: fn()) {
+pub(crate) fn on_the_platform_thread(test: fn()) {
     static JOBS: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Job>>> =
         std::sync::OnceLock::new();
     let jobs = JOBS.get_or_init(|| {

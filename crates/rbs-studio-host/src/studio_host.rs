@@ -438,8 +438,9 @@ enum Msg {
         /// The listed size of a target that delivered no frame yet.
         size: Option<(u32, u32)>,
     },
-    /// The application of an application source started again (ADR-0212).
-    AppReturned(SourceId),
+    /// The target of a watched capture source is back: an application started again
+    /// (ADR-0212) or a camera was plugged in again (ADR-0264).
+    TargetReturned(SourceId),
     /// A window-list worker finished (ADR-0210).
     WindowAreas {
         id: SourceId,
@@ -1229,6 +1230,7 @@ impl Host {
             health.source.hash(&mut hasher);
             health.failed.hash(&mut hasher);
             health.fault.map(|f| f as u8).hash(&mut hasher);
+            health.retrying.hash(&mut hasher);
             health.reason.hash(&mut hasher);
         }
         for source in self.collection.sources() {

@@ -35,6 +35,9 @@ impl Shown<'_> {
     /// Whether an automation entry can run now.
     pub(super) fn automation_enabled(&self, id: &CommandId) -> Result<(), Disabled> {
         self.running()?;
+        if !crate::automation_page::on() {
+            return Err("Automation is off. Turn it on in Settings › Automation.".into());
+        }
         match id.base() {
             "automation.paused.toggle" => Ok(()),
             "automation.run" => {

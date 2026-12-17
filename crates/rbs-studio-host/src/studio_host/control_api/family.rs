@@ -140,6 +140,7 @@ pub(super) fn family(command: &C) -> Family {
         | C::ItemSetCrop(..) => Family::Item,
         C::ItemSetShowStyle(..) | C::ItemShow(..) => Family::Item,
         C::ItemSetStyle(..)
+        | C::ItemSetOpacity(..)
         | C::ItemSetScroll(..)
         | C::ItemScrollPause(..)
         | C::ItemScrollResume(..)

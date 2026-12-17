@@ -189,6 +189,57 @@ fn a_free_angle_wraps_and_a_drag_is_one_undo_step() {
     drop(host);
 }
 
+/// `item.set_opacity` (protocol 1.155): 0 to 1 only, a locked item still changes, an
+/// unchanged value records nothing, calls with one gesture are one undo step, and the
+/// value is what the item is drawn with.
+#[test]
+fn opacity_is_set_from_zero_to_one_and_a_drag_is_one_undo_step() {
+    let Some((host, updates, _api, mut c)) = start() else {
+        return;
+    };
+    let screen = add(&mut c, "screen", "Screen");
+    let item = item_of(&mut c, screen);
+    let opacity = |c: &mut Client| {
+        sources(c)
+            .iter()
+            .find(|s| s["id"] == screen)
+            .and_then(|s| s["layout"]["opacity"].as_f64())
+            .unwrap_or(-1.0)
+    };
+    assert_eq!(opacity(&mut c), 1.0);
+    for bad in [1.01, -0.1] {
+        let r = c.call("item.set_opacity", json!({"item": item, "opacity": bad}));
+        assert_eq!(kind(&r), "invalid_params", "{r}");
+    }
+    ok(&c.call("item.set_locked", json!({"item": item, "locked": true})));
+    ok(&c.call("item.set_opacity", json!({"item": item, "opacity": 0.5})));
+    assert_eq!(opacity(&mut c), 0.5);
+    next(&updates, |u| match u {
+        Update::Sources(r) if r.iter().any(|r| r.layout.is_some_and(|l| l.opacity == 0.5)) => {
+            Some(())
+        }
+        _ => None,
+    });
+    for o in [0.4, 0.3, 0.25] {
+        let p = json!({"item": item, "opacity": o, "gesture": 7});
+        ok(&c.call("item.set_opacity", p));
+    }
+    assert_eq!(opacity(&mut c), 0.25);
+    // The same value again is no step: one undo still ends the drag.
+    ok(&c.call("item.set_opacity", json!({"item": item, "opacity": 0.25})));
+    ok(&c.call("edit.undo", json!({})));
+    assert_eq!(opacity(&mut c), 0.5, "the drag was one step");
+    ok(&c.call("edit.undo", json!({})));
+    assert_eq!(opacity(&mut c), 1.0);
+    let gone = c.call("item.set_opacity", json!({"item": 999, "opacity": 0}));
+    assert_eq!(kind(&gone), "not_found", "{gone}");
+    // No vertical canvas: its layout cannot change.
+    let p = json!({"item": item, "opacity": 0.5, "canvas": "vertical"});
+    let none = c.call("item.set_opacity", p);
+    assert_eq!(kind(&none), "not_found", "{none}");
+    drop(host);
+}
+
 /// `source.add` with `stamp`, `path` or `url` (ADR-0164 decision 6): each belongs to
 /// its kind, a path is absolute and never beside a target, and the source is placed.
 #[test]
