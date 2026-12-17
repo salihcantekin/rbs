@@ -40,9 +40,10 @@
 //!   until the packet that ended it, or for its packet duration or the nominal frame
 //!   interval).
 //!   Composition offsets use `trun` version 1; pts may trail dts by at most 60 s.
-//! - Length-prefixed H.264 is copied as is; Annex B input is converted to 4-byte
-//!   lengths without AUD, SPS and PPS, which live in the sample entry. Annex B input
-//!   needs SPS and PPS in the extradata.
+//! - Length-prefixed H.264 and HEVC are copied as is; Annex B input is converted to
+//!   4-byte lengths without AUD and parameter sets, which live in the sample entry.
+//!   Annex B input needs SPS and PPS (plus the VPS for HEVC) in the extradata; the
+//!   avcC or hvcC is built from them.
 //!
 //! MOV (QuickTime, ADR-0085) is the same writer with a QuickTime header: brand
 //! `qt  `, `mhlr` handler components with Pascal-string names and an `alis` data
