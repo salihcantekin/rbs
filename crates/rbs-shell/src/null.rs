@@ -30,6 +30,9 @@ impl PlatformShell for NullShell {
     fn begin_quit_activity(&self) -> Result<(), ShellError> {
         Err(ShellError::NotYet)
     }
+    fn keep_awake(&self, _reason: &str) -> Result<Held, ShellError> {
+        Err(ShellError::NotYet)
+    }
     fn route_show(&self, _show: fn()) -> Result<(), ShellError> {
         Err(ShellError::NotYet)
     }
@@ -166,6 +169,7 @@ mod tests {
         assert_eq!(s.request_attention(), not_yet);
         s.set_hidden(true);
         assert_eq!(s.begin_quit_activity(), not_yet);
+        assert!(matches!(s.keep_awake("RBS"), Err(ShellError::NotYet)));
         assert_eq!(s.route_show(|| {}), not_yet);
         assert_eq!(s.route_quit(|| {}), not_yet);
         assert_eq!(s.install_tray_handlers(|| {}, || {}), not_yet);

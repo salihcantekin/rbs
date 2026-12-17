@@ -112,7 +112,7 @@ fn app() -> *mut AnyObject {
 }
 
 /// An autoreleased `NSString` for `text`, or null.
-fn ns_string(text: &CStr) -> *mut AnyObject {
+pub(crate) fn ns_string(text: &CStr) -> *mut AnyObject {
     // SAFETY: `stringWithUTF8String:` copies the NUL-terminated UTF-8 text, which lives
     // for the call; it returns an autoreleased object or nil.
     unsafe { msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()] }

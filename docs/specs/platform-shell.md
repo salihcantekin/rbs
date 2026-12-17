@@ -32,6 +32,7 @@ Thread: **main** is the macOS main thread (the toolkit's event loop thread), **w
 | `request_attention` | one Dock bounce | `NotYet` | main | |
 | `set_hidden` | flag for the way back | no-op | any | No OS call. |
 | `begin_quit_activity` | `beginActivityWithOptions` (ADR-0156) | `NotYet` | main | Token kept until the process ends. |
+| `keep_awake` | `NSProcessInfo` `beginActivityWithOptions:reason:` with `NSActivityUserInitiated` (no idle system sleep, no App Nap; the display may sleep); `endActivity:` when the `Held` value drops | power request: `PowerCreateRequest`, `PowerSetRequest(PowerRequestSystemRequired)`; `PowerClearRequest` and `CloseHandle` when the `Held` value drops | any | ADR-0263. `rbs-app` `keep_awake` takes it on the change to "an output runs" (a recording or stream, main or vertical, the armed replay buffer, the virtual camera), drops it on the change back and when the shutdown has finished; no call while nothing runs or nothing changes, no retry after a refusal until the outputs stop. |
 | `route_show` | reopen and activation methods added to winit's application delegate class | `NotYet` | main | After the event loop exists (winit's delegate class exists at run time; no crate edge to winit), before the first show. `show` runs on the main thread. |
 | `route_quit` | `applicationShouldTerminate:` added to winit's delegate class | `NotYet` | main | As `route_show`. `quit` runs inside `terminate:`. |
 | `install_tray_handlers` | `NotYet` | `tray-icon` event handler | window | Once at start; the handler runs on the UI thread. |
@@ -69,3 +70,4 @@ Thread: **main** is the macOS main thread (the toolkit's event loop thread), **w
 | Second launch | reopen Apple event (ADR-0181) | named event | read-only second copy |
 | Leave out of capture | `sharingType` | display affinity | not available |
 | System theme | toolkit's scheme | registry and `WM_SETTINGCHANGE` | toolkit's scheme |
+| No sleep while an output runs (ADR-0263) | idle system sleep and App Nap held off; the display may sleep | idle system sleep held off by a power request; the display may sleep | not held (`NotYet`; no Linux release) |

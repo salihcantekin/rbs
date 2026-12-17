@@ -35,7 +35,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Native encoder input (no CPU readback) | Built (IOSurface) | Built (NVENC, D3D12 buffers) | No | ADR-0147; readback (ADR-0038) is the fallback |
 | AAC | Yes (AudioToolbox) | Yes (Media Foundation) | Built (FFmpeg) | |
 | Opus, FLAC, PCM | Yes | Yes | Built | Pure Rust or shared crates |
-| Recording containers (MKV, MP4, MOV, WAV, FLAC) | Yes | Yes | Built | ADR-0085 |
+| Recording containers (MKV, MP4, MOV, WAV, FLAC) | Yes | Yes | Built | ADR-0085; HEVC from the Annex B encoders (NVENC, AMF, QSV, VA-API) gets its hvcC from the muxer since 2026-12-17: Built, device check owed on Windows |
 | Stream (RTMP, RTMPS, SRT) | Yes | Yes | Built | ADR-0127 |
 | Output size distinct from the canvas | Yes | Built | Built | ADR-0102: the scaled readback and the D3D12 native export are shared code; Windows device check open |
 | Virtual camera | No | Yes (`rbs-vcam-mf`) | No | ADR-0066, ADR-0070 |
@@ -61,6 +61,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Menu bar | Native | RBS menu | RBS menu | ADR-0069, ADR-0137 |
 | Keep running after close | Dock | Tray icon | Not checked | ADR-0056 |
 | Live state on the app icon ("REC", "LIVE") | Dock badge | Taskbar button icon | Not offered | ADR-0056 decision 7 |
+| No sleep while an output runs | Built (activity, also no App Nap; device check owed) | Built (power request; device check owed) | Not offered (`NullShell`) | ADR-0263; the display may sleep |
 | Platform shell (Dock, tray, title bar, capture exclusion) | `rbs-shell-mac` | `rbs-shell-win` | `NullShell` (no Dock or tray; behaviour unchanged) | ADR-0222, [spec](specs/platform-shell.md) |
 | Global shortcuts | Built | Built | Not checked | ADR-0060; global scene hotkeys not yet tested on a device |
 | OS permissions page and prompts | Yes | Yes (privacy switches) | Built (portal consent) | ADR-0141 |

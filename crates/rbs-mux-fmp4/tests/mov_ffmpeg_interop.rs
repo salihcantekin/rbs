@@ -289,8 +289,9 @@ fn find_box<'a>(bytes: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
     None
 }
 
-/// HEVC from libx265 as length-prefixed access units and its hvcC record.
-fn hevc_units(dir: &Path) -> (Vec<u8>, Vec<(bool, Vec<u8>)>) {
+/// HEVC from libx265 as access units (4-byte lengths, or Annex B start codes with
+/// the parameter sets in band on every IDR) and its hvcC record.
+fn hevc_units(dir: &Path, length_prefixed: bool) -> (Vec<u8>, Vec<(bool, Vec<u8>)>) {
     let mp4 = dir.join("in-hevc.mp4");
     ffmpeg(&[
         "-f",
@@ -327,15 +328,34 @@ fn hevc_units(dir: &Path) -> (Vec<u8>, Vec<(bool, Vec<u8>)>) {
         // IDR_W_RADL (19) or IDR_N_LP (20).
         let au = units.last_mut().unwrap();
         au.0 |= matches!(kind, Some(19 | 20));
-        au.1.extend_from_slice(&(unit.len() as u32).to_be_bytes());
+        if length_prefixed {
+            au.1.extend_from_slice(&(unit.len() as u32).to_be_bytes());
+        } else {
+            au.1.extend_from_slice(&[0, 0, 0, 1]);
+        }
         au.1.extend_from_slice(unit);
     }
     (hvcc, units)
 }
 
-/// H.264 or HEVC with AAC, the streams a VideoToolbox or NVENC recording gives.
-fn run_with_aac(hevc_video: bool) {
-    let name = if hevc_video { "hevc_aac" } else { "h264_aac" };
+/// The video of [`run_with_aac`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Video {
+    /// Annex B H.264.
+    H264,
+    /// Length-prefixed HEVC with an hvcC record (VideoToolbox).
+    Hevc,
+    /// Annex B HEVC with the VPS, SPS and PPS as Annex B extradata (NVENC, AMF).
+    HevcAnnexB,
+}
+
+/// H.264 or HEVC with AAC, the streams a VideoToolbox, NVENC or AMF recording gives.
+fn run_with_aac(video: Video) {
+    let name = match video {
+        Video::H264 => "h264_aac",
+        Video::Hevc => "hevc_aac",
+        Video::HevcAnnexB => "hevc_annexb_aac",
+    };
     let dir = scratch(name);
     let aac = dir.join("in.aac");
     ffmpeg(&[
@@ -357,21 +377,36 @@ fn run_with_aac(hevc_video: bool) {
     let origin = Timestamp::from_nanos(5_000_000_000);
     let frames = Cadence::frames(origin, FrameRate::FPS_30);
     let mut packets: Vec<(StreamIndex, EncodedPacket)> = Vec::new();
-    let (codec, bitstream, extradata, units) = if hevc_video {
-        let (hvcc, units) = hevc_units(&dir);
-        (
-            CodecId::Hevc,
-            BitstreamFormat::LengthPrefixed { length_size: 4 },
-            hvcc,
-            units,
-        )
-    } else {
-        let units = h264_units(&dir);
-        let mut avcc = Vec::new();
-        AvcConfig::from_annexb(&units[0].1, &mut avcc)
-            .unwrap()
-            .unwrap();
-        (CodecId::H264, BitstreamFormat::AnnexB, avcc, units)
+    let (codec, bitstream, extradata, units) = match video {
+        Video::Hevc => {
+            let (hvcc, units) = hevc_units(&dir, true);
+            (
+                CodecId::Hevc,
+                BitstreamFormat::LengthPrefixed { length_size: 4 },
+                hvcc,
+                units,
+            )
+        }
+        Video::HevcAnnexB => {
+            // The muxer builds the hvcC from these sets.
+            let (_, units) = hevc_units(&dir, false);
+            let mut sets = Vec::new();
+            for unit in nal::annexb_units(&units[0].1)
+                .filter(|u| matches!(nal::hevc_type(u), Some(hevc::VPS | hevc::SPS | hevc::PPS)))
+            {
+                sets.extend_from_slice(&[0, 0, 0, 1]);
+                sets.extend_from_slice(unit);
+            }
+            (CodecId::Hevc, BitstreamFormat::AnnexB, sets, units)
+        }
+        Video::H264 => {
+            let units = h264_units(&dir);
+            let mut avcc = Vec::new();
+            AvcConfig::from_annexb(&units[0].1, &mut avcc)
+                .unwrap()
+                .unwrap();
+            (CodecId::H264, BitstreamFormat::AnnexB, avcc, units)
+        }
     };
     let video_count = units.len();
     for (i, (key, au)) in units.into_iter().enumerate() {
@@ -423,7 +458,7 @@ fn run_with_aac(hevc_video: bool) {
     std::fs::write(&out, file_bytes(&chunks)).unwrap();
 
     assert_eq!(probe(&out, "format_tags=major_brand", None), "qt");
-    let video_name = if hevc_video { "hevc" } else { "h264" };
+    let video_name = if video == Video::H264 { "h264" } else { "hevc" };
     assert_eq!(probe(&out, "stream=codec_name", Some("v:0")), video_name);
     assert_eq!(probe(&out, "stream=codec_name", Some("a:0")), "aac");
     let duration: f64 = probe(&out, "format=duration", None).parse().unwrap();
@@ -447,13 +482,20 @@ fn run_with_aac(hevc_video: bool) {
 #[test]
 #[ignore = "slow: needs the ffmpeg command-line tool, about 4 s"]
 fn slow_mov_with_h264_and_aac_decodes() {
-    run_with_aac(false);
+    run_with_aac(Video::H264);
 }
 
 #[test]
 #[ignore = "slow: needs the ffmpeg command-line tool with libx265, about 6 s"]
 fn slow_mov_with_hevc_and_aac_decodes() {
-    run_with_aac(true);
+    run_with_aac(Video::Hevc);
+}
+
+/// HEVC as NVENC and AMF give it on Windows: Annex B, no hvcC from the encoder.
+#[test]
+#[ignore = "slow: needs the ffmpeg command-line tool with libx265, about 6 s"]
+fn slow_mov_with_annexb_hevc_and_aac_decodes() {
+    run_with_aac(Video::HevcAnnexB);
 }
 
 #[test]

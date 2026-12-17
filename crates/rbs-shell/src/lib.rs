@@ -2,7 +2,8 @@
 //! around its windows that is not drawing or media. The Dock and the app's identity on
 //! macOS, the tray icon on Windows, the toolbar row as the title bar (ADR-0071,
 //! ADR-0180), leaving a window out of screen capture, the second launch (ADR-0181),
-//! the way back from the background (ADR-0056) and a few reads of the system's state.
+//! the way back from the background (ADR-0056), a few reads of the system's state and
+//! keeping the computer awake while an output runs (ADR-0263).
 //!
 //! The adapters `rbs-shell-mac` and `rbs-shell-win` implement [`PlatformShell`] and
 //! hold all of its `unsafe` code; [`NullShell`] answers on every other system. Only
@@ -125,6 +126,16 @@ pub trait PlatformShell {
     /// Tells the system that user-initiated work runs until the process ends, so it is
     /// not throttled while hidden (ADR-0156 decision 3). Main thread.
     fn begin_quit_activity(&self) -> Result<(), ShellError>;
+
+    // --- Power (ADR-0263) ---
+
+    /// Keeps the system from sleeping while the user is idle, for as long as the
+    /// returned value is held (macOS: App Nap stays off too); the display may still
+    /// sleep. Dropping the value lets the system sleep again, and so does the end of
+    /// the process. `reason` is the text the system shows (`pmset -g assertions`,
+    /// `powercfg /requests`). Any thread; the value is dropped on the thread that
+    /// holds it.
+    fn keep_awake(&self, reason: &str) -> Result<Held, ShellError>;
 
     // --- The way back from the background and quitting ---
 
