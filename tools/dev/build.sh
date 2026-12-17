@@ -75,6 +75,13 @@ prune_target() {
 }
 prune_target
 
+# The oldest macOS the app runs on (Info.plist LSMinimumSystemVersion), for every build
+# this script makes, the browser runner's included. Without it rustc targets 10.12 on an
+# Intel Mac and the app fails at start (no LC_RPATH, see tools/package/package.sh).
+if [ "$(uname -s)" = Darwin ]; then
+    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.3}
+fi
+
 if [ "$app" = 1 ]; then
     step "Building rbs, rbs-mcp and rbs-ndi-runner ($profile, guests $guests)"
     set -- -p rbs-app -p rbs-mcp -p rbs-ndi-runner
