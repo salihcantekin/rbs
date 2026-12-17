@@ -516,6 +516,6 @@
 # `system.info`, a short description of this computer in the control API
 "0262" = "done"
 # Keep the computer awake while an output runs
-"0263" = "not started"
+"0263" = "partial: device checks owed (powercfg /requests, pmset -g assertions, a Modern Standby laptop)"
 # A replugged camera comes back by an arrival event
 "0264" = "not started"

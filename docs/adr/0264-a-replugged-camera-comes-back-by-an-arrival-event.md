@@ -1,6 +1,6 @@
 # ADR-0264: A replugged camera comes back by an arrival event
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Deciders: Salih (owner)
 - Supersedes in part: [ADR-0077](0077-source-health-retarget-and-settings-window.md) decision 5 (automatic reconnect), for camera targets only; [ADR-0212](0212-application-source.md) decision 9, only its limit of the host's return watch to application sources (decision 5 below)
@@ -59,7 +59,7 @@ This is by accepted decision: ADR-0038 decision 2 (missing-target errors are per
    - **When to sync.** Watches are synced when the Sources rows change and also when `Studio::source_health()` changes, so a source placed only in the program scene in studio mode is covered.
    - **Renames** when built: `Msg::AppReturned` becomes `Msg::TargetReturned`, and the factory is looked up by the source's own type id, not `SourceKind::Application.type_id()`.
 6. **Accepted decisions kept.** ADR-0038 decision 2 is unchanged: `TargetNotFound` stays a permanent error, and the return is a fresh start triggered by an event. ADR-0077 decision 1 (no endless polling) holds. ADR-0077's and ADR-0212's files are not edited.
-7. **No setting in v1 (proposal, owner decision D1 pending).** ADR-0077 decision 5 asked for an opt-in setting, off by default. This ADR proposes none, for the reason ADR-0212 owner decision D5 gave for applications: the identity is exact (decision 2). The privacy cost, stated plainly: a camera that the user unplugged on purpose comes back live by itself when it is plugged in again, as long as its source is still in a scene that is shown or scheduled.
+7. **No setting in v1 (owner decision D1, 2026-12-17).** ADR-0077 decision 5 asked for an opt-in setting, off by default. This ADR proposes none, for the reason ADR-0212 owner decision D5 gave for applications: the identity is exact (decision 2). The privacy cost, stated plainly: a camera that the user unplugged on purpose comes back live by itself when it is plugged in again, as long as its source is still in a scene that is shown or scheduled.
 8. **What the user sees.** No change while the device is away: the row stays Unavailable with "Camera unplugged", and "Choose another..." and Reload stay. When the device returns, the source runs, its row turns normal and the picture comes back. No new text and no new control. Wording such as "Waiting for the camera" would change existing UI and need the owner's approval (rule 16). A one-line Changelog entry says that cameras come back by themselves.
 9. **Rollout, each step separately mergeable.**
    1. Host and test adapter (cloud, fully testable): decision 5, the `SourceState::retrying` field, and `reload_source` clearing `failed` and `fault` when `Engine::retry` returns true (as the browser path does). That fix also changes today's application return: the row reaches Running and the watch is dropped. The spec sentences of decision 3, and the tests below.
@@ -72,8 +72,8 @@ This is by accepted decision: ADR-0038 decision 2 (missing-target errors are per
 
 **Owner decisions.**
 
-- D1: no setting in v1 (decision 7). Asked 2026-12-17, answer pending.
-- D2: cameras first; displays later, after a device spike and their own decision (decision 9). Asked 2026-12-17, answer pending.
+- D1: no setting in v1 (decision 7). Accepted by the owner, 2026-12-17.
+- D2: cameras first; displays later, after a device spike and their own decision (decision 9). Accepted by the owner, 2026-12-17.
 
 The other review points were resolved as the reviewer recommended (see Review).
 
@@ -97,7 +97,7 @@ The other review points were resolved as the reviewer recommended (see Review).
 - New `unsafe` blocks in two adapter crates, each with `// SAFETY:` and the `risky-review` skill (callbacks from OS threads, a drop that waits for a wake in progress).
 - A device on another USB port still needs "Choose another..." (decision 2).
 - AVFoundation device notifications need the main run loop, which `rbs-app` runs. `rbs-cli` gets no automatic camera return without its own decision.
-- Privacy: a camera unplugged on purpose comes back live when replugged, while its source is in a shown or scheduled scene (decision 7, D1 pending).
+- Privacy: a camera unplugged on purpose comes back live when replugged, while its source is in a shown or scheduled scene (decision 7, owner decision D1).
 - Follow-ups: displays (decision 9); microphones and other audio endpoints (a port method, its own ADR); matching a camera by name after a port change; PipeWire.
 
 ## Alternatives considered
@@ -107,7 +107,7 @@ The other review points were resolved as the reviewer recommended (see Review).
 - **A poll in the host** that lists the targets of each Unavailable source every few seconds. Simple, but `enumerate` is heavy (Media Foundation opens a media source per camera) and it is polling.
 - **Matching the MF event's symbolic link** instead of the open lookup. The device may be announced before `open` can use it; the settle checks what `open` will see.
 - **Displays in v1** (ScreenCaptureKit reconfiguration callback, a WGC hidden window for `WM_DISPLAYCHANGE`). Moved to decision 9's follow-up: the ids are not proven stable across a replug, and a wrong id would wake nothing or the wrong display.
-- **An opt-in setting, as ADR-0077 decision 5 proposed.** Exact identity removes the wrong-pick risk the setting was for, and a setting adds a row and a stored key with no known user who wants it off (rule 21). Owner decision D1 is pending.
+- **An opt-in setting, as ADR-0077 decision 5 proposed.** Exact identity removes the wrong-pick risk the setting was for, and a setting adds a row and a stored key with no known user who wants it off (rule 21). The owner decided against it (D1, 2026-12-17).
 
 ## Feature need check (rule 21)
 
@@ -128,5 +128,6 @@ Independent review per ADR-0014.
 - S9, tests: total-registration counter, present-but-failing hook, `watch_return` for Camera, and the listed cases and device checks (decision 4, Tests).
 - S10, run loop: the port text only says an adapter may need the main run loop; per-adapter notes at build time; `rbs-cli` needs its own decision (decision 3, Consequences).
 - M11, renames: `Msg::TargetReturned`, factory looked up by the source's own type id (decision 5).
-- M13, no setting: kept as a proposal, marked owner decision D1 pending, with the privacy point (decision 7).
+- M13, no setting: kept, with the privacy point (decision 7); the owner accepted it as D1 on 2026-12-17.
 - M14, need-check wording: limited to the reviewer's unverified knowledge of OBS on macOS and Linux (Feature need check).
+- Owner: Salih accepted the ADR with D1 and D2 on 2026-12-17 (project thread).

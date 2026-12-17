@@ -1,6 +1,6 @@
 # ADR-0263: Keep the computer awake while an output runs
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Deciders: Salih (owner)
 - Builds on: [ADR-0222](0222-platform-shell-adapters.md) (platform shell port and adapters), [ADR-0156](0156-ask-before-quitting-while-recording-and-stop-off-the-ui-thread.md) (what a quit would end), [ADR-0056](0056-keep-running-after-the-main-window-closes.md) (live state on the app icon), [ADR-0013](0013-zero-cost-when-unused.md) (P13)
@@ -66,3 +66,4 @@ Independent review per ADR-0014.
 - Windows Modern Standby may still suspend with the screen off: an open device check, with the fallback named (consequences).
 - Wording of decision 2 (a frozen or black picture, the output goes on) and the termination bits of the macOS mask: corrected (decisions 2 and 5).
 - Tests of the `quit::outputs` mapping: not added; it reads the Slint window state and has no test seam. The `KeepAwake` transitions are covered.
+- Owner: Salih accepted the ADR on 2026-12-17 (project thread), after the review changes above.
