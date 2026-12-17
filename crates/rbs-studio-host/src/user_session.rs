@@ -89,7 +89,7 @@ enum Job {
 }
 
 /// What a job writes, for a wait on one entry only ([`Saver::flush_entry`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Collection(EntryId),
     Profile(EntryId),
@@ -135,6 +135,24 @@ pub const COLLECTION_DELAY: Duration = Duration::from_secs(1);
 /// so a long gesture still reaches the disk.
 pub const COLLECTION_MAX_DELAY: Duration = Duration::from_secs(5);
 
+/// A save that failed (a file another program holds for a moment, a full disk, a
+/// network folder that dropped) is tried again this long after it failed, and twice as
+/// long after each failure in a row, up to [`RETRY_MAX_WAIT`]; until then the newest
+/// state of its entry is only in memory.
+const RETRY_FIRST_WAIT: Duration = Duration::from_secs(2);
+/// The longest wait between two tries of a save that keeps failing.
+const RETRY_MAX_WAIT: Duration = Duration::from_secs(30);
+
+/// A save that failed, kept to be tried again until it is written, a newer save of its
+/// entry replaces it, or its entry is gone.
+struct Retry {
+    job: Job,
+    /// When it is tried again.
+    at: Instant,
+    /// A flush or the stop waits for one more try of it now.
+    now: bool,
+}
+
 #[derive(Default)]
 struct Queue {
     jobs: VecDeque<Job>,
@@ -147,6 +165,8 @@ struct Queue {
     due: Option<Instant>,
     /// When the first change that save holds was asked for.
     since: Option<Instant>,
+    /// Failed saves waiting to be tried again, at most one per entry.
+    retries: Vec<Retry>,
 }
 
 impl Queue {
@@ -164,6 +184,38 @@ impl Queue {
         let wait = self.due?.saturating_duration_since(now);
         (!wait.is_zero()).then_some(wait)
     }
+
+    /// The index of a kept failed save due for another try: at its time, or at once
+    /// when a flush or the stop waits for it.
+    fn due_retry(&self, now: Instant) -> Option<usize> {
+        self.retries.iter().position(|r| r.now || r.at <= now)
+    }
+
+    /// When the next kept failed save is due.
+    fn next_retry(&self) -> Option<Instant> {
+        self.retries.iter().map(|r| r.at).min()
+    }
+
+    /// Asks for one more try now of the kept failed saves of `entry` (of all with
+    /// `None`); true if there is one.
+    fn hurry_retries(&mut self, entry: Option<&Key>) -> bool {
+        let mut any = false;
+        for r in &mut self.retries {
+            if entry.is_none_or(|e| r.job.key().touches(e)) {
+                r.now = true;
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// Whether a kept failed save of `entry` (of any with `None`) still waits for the
+    /// try a flush asked for.
+    fn retry_waits(&self, entry: Option<&Key>) -> bool {
+        self.retries
+            .iter()
+            .any(|r| r.now && entry.is_none_or(|e| r.job.key().touches(e)))
+    }
 }
 
 struct Shared {
@@ -172,6 +224,8 @@ struct Shared {
     names: Names,
     /// [`COLLECTION_DELAY`], shorter or longer in tests.
     delay: Duration,
+    /// [`RETRY_FIRST_WAIT`], shorter or longer in tests.
+    retry: Duration,
 }
 
 impl Shared {
@@ -193,6 +247,8 @@ impl Shared {
             q.since = Some(since);
             q.due = Some((now + self.delay).min(since + COLLECTION_MAX_DELAY.max(self.delay)));
         }
+        // A newer save of an entry replaces its failed one kept for another try.
+        q.retries.retain(|r| !job.replaces(&r.job));
         q.jobs.push_back(job);
         self.changed.notify_all();
     }
@@ -219,11 +275,24 @@ impl Saver {
         on_error: OnError,
         delay: Duration,
     ) -> std::io::Result<Self> {
+        Self::start_retrying(data, lock, on_error, delay, RETRY_FIRST_WAIT)
+    }
+
+    /// [`Self::start_with`] with another first wait before a failed save is tried
+    /// again (tests).
+    fn start_retrying(
+        data: UserData,
+        lock: WriterLock,
+        on_error: OnError,
+        delay: Duration,
+        retry: Duration,
+    ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue::default()),
             changed: Condvar::new(),
             names: Names::default(),
             delay,
+            retry,
         });
         let thread = std::thread::Builder::new()
             .name("rbs-user-data".into())
@@ -238,16 +307,18 @@ impl Saver {
     }
 
     /// Waits until every save asked for so far is written (or has failed); a held
-    /// collection save is written at once.
+    /// collection save is written at once, and a kept failed save is tried once more
+    /// at once (if it fails again, the flush returns and it stays kept).
     pub fn flush(&self) {
         let Ok(mut q) = self.shared.queue.lock() else {
             return;
         };
-        if !q.jobs.is_empty() {
+        let retries = q.hurry_retries(None);
+        if !q.jobs.is_empty() || retries {
             q.hurry = true;
             self.shared.changed.notify_all();
         }
-        while !q.jobs.is_empty() || q.busy.is_some() {
+        while !q.jobs.is_empty() || q.busy.is_some() || q.retry_waits(None) {
             q = match self.shared.changed.wait(q) {
                 Ok(q) => q,
                 Err(_) => return,
@@ -258,7 +329,7 @@ impl Saver {
     /// Waits until every save of `entry` asked for so far, and every task, is written;
     /// returns at once when none is queued or being written, so loading another entry
     /// does not wait for the disk (docs/architecture/threads.md). A held save of it is
-    /// written at once.
+    /// written at once, and a kept failed save of it is tried once more at once.
     fn flush_entry(&self, entry: &Key) {
         let Ok(mut q) = self.shared.queue.lock() else {
             return;
@@ -267,11 +338,12 @@ impl Saver {
             q.jobs.iter().any(|j| j.key().touches(entry))
                 || q.busy.as_ref().is_some_and(|b| b.touches(entry))
         };
-        if q.jobs.iter().any(|j| j.key().touches(entry)) {
+        let retries = q.hurry_retries(Some(entry));
+        if q.jobs.iter().any(|j| j.key().touches(entry)) || retries {
             q.hurry = true;
             self.shared.changed.notify_all();
         }
-        while waits(&q) {
+        while waits(&q) || q.retry_waits(Some(entry)) {
             q = match self.shared.changed.wait(q) {
                 Ok(q) => q,
                 Err(_) => return,
@@ -286,6 +358,8 @@ impl Drop for Saver {
         crate::ui_thread::assert_off_ui("stopping the user data writer");
         if let Ok(mut q) = self.shared.queue.lock() {
             q.stop = true;
+            // A kept failed save gets one last try.
+            q.hurry_retries(None);
             self.shared.changed.notify_all();
         }
         if let Some(t) = self.thread.take() {
@@ -299,72 +373,172 @@ fn write_jobs(shared: &Shared, data: &UserData, lock: &WriterLock, on_error: &dy
     // parse that file again (audit F-09). A task's writes are not noted: the next save
     // of a file a task changed checks it in full.
     let mut written = rbs_user_data::document::Written::default();
-    loop {
-        let job = {
-            let Ok(mut q) = shared.queue.lock() else {
-                return;
-            };
-            loop {
-                if let Some(wait) = q.hold(Instant::now()) {
-                    // A newer change, a job behind it, a flush or the stop wakes it.
-                    q = match shared.changed.wait_timeout(q, wait) {
-                        Ok((q, _)) => q,
-                        Err(_) => return,
-                    };
-                    continue;
-                }
-                if let Some(job) = q.jobs.pop_front() {
-                    if matches!(job, Job::Collection(..)) && q.jobs.is_empty() {
-                        q.due = None;
-                        q.since = None;
-                    }
-                    q.busy = Some(job.key());
-                    break job;
-                }
-                q.hurry = false;
-                if q.stop {
-                    return;
-                }
-                q = match shared.changed.wait(q) {
-                    Ok(q) => q,
-                    Err(_) => return,
-                };
-            }
-        };
-        let names = &shared.names;
-        let failed = match job {
-            Job::Collection(id, col) => {
-                let name = Names::of(&names.collections, &id);
-                data.scene_collections()
-                    .save_known(lock, &id, &Entry::new(name.clone(), *col), &mut written)
-                    .err()
-                    .map(|e| format!("The scene collection {name:?} could not be saved: {e}"))
-            }
-            Job::Profile(id, p) => {
-                let name = Names::of(&names.profiles, &id);
-                data.profiles()
-                    .save_known(lock, &id, &Entry::new(name.clone(), p), &mut written)
-                    .err()
-                    .map(|e| format!("The output profile {name:?} could not be saved: {e}"))
-            }
-            Job::Current(c) => data.set_current(lock, &c).err().map(|e| {
-                format!(
-                    "Which output profile and scene collection are in use could not be saved: {e}"
-                )
-            }),
-            Job::Run(task) => {
-                task(data, lock, names);
+    // The entries whose last save failed: what was reported and the next wait.
+    let mut streaks: HashMap<Key, Streak> = HashMap::new();
+    while let Some((job, retried)) = next_job(shared) {
+        let key = job.key();
+        let kept = match write_job(job, data, lock, &shared.names, &mut written) {
+            None => {
+                streaks.remove(&key);
                 None
             }
+            Some(failed) => settle(failed, retried, shared.retry, &mut streaks, on_error),
         };
-        if let Some(why) = failed {
-            on_error(why);
-        }
         if let Ok(mut q) = shared.queue.lock() {
+            // Kept unless a newer save of its entry is already queued.
+            if let Some(r) = kept.filter(|r| !q.jobs.iter().any(|j| j.replaces(&r.job))) {
+                q.retries.push(r);
+            }
             q.busy = None;
             shared.changed.notify_all();
         }
     }
+}
+
+/// Waits for the next job and marks it busy, with whether it is a kept failed save
+/// tried again: such a save when due, else the queue in order. `None` when the writer
+/// stops.
+fn next_job(shared: &Shared) -> Option<(Job, bool)> {
+    let mut q = shared.queue.lock().ok()?;
+    loop {
+        let now = Instant::now();
+        if let Some(i) = q.due_retry(now) {
+            let job = q.retries.swap_remove(i).job;
+            q.busy = Some(job.key());
+            return Some((job, true));
+        }
+        if let Some(wait) = q.hold(now) {
+            // A newer change, a job behind it, a flush or the stop wakes it.
+            let wait = q
+                .next_retry()
+                .map_or(wait, |at| wait.min(at.saturating_duration_since(now)));
+            q = shared.changed.wait_timeout(q, wait).ok()?.0;
+            continue;
+        }
+        if let Some(job) = q.jobs.pop_front() {
+            if matches!(job, Job::Collection(..)) && q.jobs.is_empty() {
+                q.due = None;
+                q.since = None;
+            }
+            q.busy = Some(job.key());
+            return Some((job, false));
+        }
+        q.hurry = false;
+        if q.stop {
+            return None;
+        }
+        q = match q.next_retry() {
+            Some(at) => {
+                let wait = at.saturating_duration_since(now);
+                shared.changed.wait_timeout(q, wait).ok()?.0
+            }
+            None => shared.changed.wait(q).ok()?,
+        };
+    }
+}
+
+/// A save that failed: the job, to try again, and why it failed.
+struct Failed {
+    job: Job,
+    error: DataError,
+    why: String,
+}
+
+/// The failures in a row of one entry's saves.
+struct Streak {
+    /// The reason last reported.
+    reported: String,
+    /// The wait before the next try.
+    wait: Duration,
+}
+
+/// Applies one job; a save that fails comes back with its reason.
+fn write_job(
+    job: Job,
+    data: &UserData,
+    lock: &WriterLock,
+    names: &Names,
+    written: &mut rbs_user_data::document::Written,
+) -> Option<Failed> {
+    match job {
+        Job::Collection(id, col) => {
+            let name = Names::of(&names.collections, &id);
+            let entry = Entry::new(name.clone(), *col);
+            let error = data
+                .scene_collections()
+                .save_known(lock, &id, &entry, written)
+                .err()?;
+            Some(Failed {
+                why: format!("The scene collection {name:?} could not be saved: {error}"),
+                job: Job::Collection(id, Box::new(entry.document)),
+                error,
+            })
+        }
+        Job::Profile(id, p) => {
+            let name = Names::of(&names.profiles, &id);
+            let entry = Entry::new(name.clone(), p);
+            let error = data
+                .profiles()
+                .save_known(lock, &id, &entry, written)
+                .err()?;
+            Some(Failed {
+                why: format!("The output profile {name:?} could not be saved: {error}"),
+                job: Job::Profile(id, entry.document),
+                error,
+            })
+        }
+        Job::Current(c) => {
+            let error = data.set_current(lock, &c).err()?;
+            Some(Failed {
+                why: format!(
+                    "Which output profile and scene collection are in use could not be saved: {error}"
+                ),
+                job: Job::Current(c),
+                error,
+            })
+        }
+        Job::Run(task) => {
+            task(data, lock, names);
+            None
+        }
+    }
+}
+
+/// Reports a failed save, once for failures in a row with the same reason, and
+/// returns it to be tried again after the streak's wait (`first`, doubled after each
+/// failure up to [`RETRY_MAX_WAIT`]). A save of an entry that does not exist is not
+/// kept: reported on its first try, dropped quietly on a later one (the entry was
+/// deleted meanwhile).
+fn settle(
+    failed: Failed,
+    retried: bool,
+    first: Duration,
+    streaks: &mut HashMap<Key, Streak>,
+    on_error: &dyn Fn(String),
+) -> Option<Retry> {
+    let key = failed.job.key();
+    if matches!(failed.error, DataError::NotFound(_)) {
+        streaks.remove(&key);
+        if !retried {
+            on_error(failed.why);
+        }
+        return None;
+    }
+    let streak = streaks.entry(key).or_insert_with(|| Streak {
+        reported: String::new(),
+        wait: first,
+    });
+    if streak.reported != failed.why {
+        on_error(failed.why.clone());
+        streak.reported = failed.why;
+    }
+    let wait = streak.wait;
+    streak.wait = wait.saturating_mul(2).min(RETRY_MAX_WAIT.max(first));
+    Some(Retry {
+        job: failed.job,
+        at: Instant::now() + wait,
+        now: false,
+    })
 }
 
 /// Gives every kept browser profile of the saved collection `id` a new id (a copied
@@ -1463,6 +1637,137 @@ mod tests {
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 1);
         assert!(seen[0].contains("could not be saved"), "{seen:?}");
+    }
+
+    /// A collection file a newer RBS wrote: never overwritten, so every save of it
+    /// fails until the file changes (a stand-in for a file another program holds).
+    const NEWER: &str = "format = 9999\nkind = \"scene-collection\"\nname = \"Kept\"\n";
+
+    /// A writer over a library with the collection "Kept", whose failed saves wait
+    /// `retry` before their next try; returns its id, its file and what was reported.
+    fn kept(
+        d: &Dir,
+        retry: Duration,
+    ) -> (Saver, EntryId, std::path::PathBuf, Arc<Mutex<Vec<String>>>) {
+        let data = UserData::new(&d.0);
+        let lock = data.try_lock().unwrap().unwrap();
+        let lib = data.scene_collections();
+        let id = lib.create(&lock, "Kept", &SceneCollection::new()).unwrap();
+        let path = lib.path(&id);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        let on_error: OnError = Arc::new(move |why| sink.lock().unwrap().push(why));
+        let saver =
+            Saver::start_retrying(data, lock, on_error, Duration::from_secs(3600), retry).unwrap();
+        Names::set(&saver.shared.names.collections, &id, "Kept");
+        (saver, id, path, seen)
+    }
+
+    fn load_kept(d: &Dir, id: &EntryId) -> SceneCollection {
+        UserData::new(&d.0)
+            .scene_collections()
+            .load(id)
+            .unwrap()
+            .document
+    }
+
+    /// A failed save is kept (S-08): a flush tries it again at once, not after its
+    /// wait, and returns when it fails again; the failure is reported once; when the
+    /// file can be written, a flush writes the newest state with no further change.
+    #[test]
+    fn a_failed_save_is_kept_and_a_flush_tries_it_again() {
+        let d = Dir::new("retry-flush");
+        let (saver, id, path, seen) = kept(&d, Duration::from_secs(3600));
+        let good = std::fs::read(&path).unwrap();
+        std::fs::write(&path, NEWER).unwrap();
+        let newest = starter_collection(&CanvasProfile::default());
+        saver
+            .shared
+            .push(Job::Collection(id.clone(), Box::new(newest.clone())));
+        saver.flush();
+        assert_eq!(saver.shared.queue.lock().unwrap().retries.len(), 1);
+        // Fails again: the flush returns, the save stays kept, nothing new is reported.
+        saver.flush();
+        assert_eq!(saver.shared.queue.lock().unwrap().retries.len(), 1);
+        {
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 1, "{seen:?}");
+            assert!(seen[0].contains("could not be saved"), "{seen:?}");
+        }
+        // The file can be written again: the flush writes it an hour before its wait ends.
+        std::fs::write(&path, &good).unwrap();
+        saver.flush();
+        assert!(saver.shared.queue.lock().unwrap().retries.is_empty());
+        assert_eq!(load_kept(&d, &id), newest);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    /// A kept failed save is tried again on its own after its wait: no change, flush
+    /// or close is needed for the newest state to reach the disk (S-08).
+    #[test]
+    fn a_failed_save_is_written_later_without_another_change() {
+        let d = Dir::new("retry-later");
+        let (saver, id, path, seen) = kept(&d, Duration::from_millis(1));
+        let good = std::fs::read(&path).unwrap();
+        std::fs::write(&path, NEWER).unwrap();
+        let newest = starter_collection(&CanvasProfile::default());
+        saver
+            .shared
+            .push(Job::Collection(id.clone(), Box::new(newest.clone())));
+        saver.flush();
+        // The queue is held while the file is put back, so no try runs meanwhile.
+        let mut q = saver.shared.queue.lock().unwrap();
+        while q.busy.is_some() {
+            q = saver.shared.changed.wait(q).unwrap();
+        }
+        assert_eq!(q.retries.len(), 1);
+        std::fs::write(&path, &good).unwrap();
+        // Hang guard only (twice the longest wait between tries): a passing run waits
+        // a few milliseconds.
+        let guard = Instant::now() + 2 * RETRY_MAX_WAIT;
+        while !q.retries.is_empty() || q.busy.is_some() {
+            let left = guard.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "the kept save was not tried again");
+            q = saver.shared.changed.wait_timeout(q, left).unwrap().0;
+        }
+        drop(q);
+        assert_eq!(load_kept(&d, &id), newest);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    /// A newer save of the entry replaces a kept failed one: the older state is never
+    /// written after it (S-08).
+    #[test]
+    fn a_newer_save_replaces_a_kept_failed_one() {
+        let d = Dir::new("retry-replaced");
+        let (saver, id, path, seen) = kept(&d, Duration::from_secs(3600));
+        let good = std::fs::read(&path).unwrap();
+        std::fs::write(&path, NEWER).unwrap();
+        let older = starter_collection(&CanvasProfile::default());
+        saver
+            .shared
+            .push(Job::Collection(id.clone(), Box::new(older.clone())));
+        saver.flush();
+        let mut newer = older.clone();
+        let canvas = newer.canvases().next().unwrap().id;
+        newer.rename_canvas(canvas, "Horizontal").unwrap();
+        saver
+            .shared
+            .push(Job::Collection(id.clone(), Box::new(newer.clone())));
+        // The writer may already have tried the newer save (and kept it): only the
+        // older one must be gone.
+        let stale = |q: &Queue| {
+            q.retries
+                .iter()
+                .any(|r| matches!(&r.job, Job::Collection(_, c) if **c != newer))
+        };
+        assert!(!stale(&saver.shared.queue.lock().unwrap()));
+        std::fs::write(&path, &good).unwrap();
+        saver.flush();
+        // Closing writes nothing older after it.
+        drop(saver);
+        assert_eq!(load_kept(&d, &id), newer);
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]
