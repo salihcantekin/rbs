@@ -1,6 +1,6 @@
 # ADR-0265: Camera frames are chosen by timestamp on the render tick
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Deciders: Salih (owner), independent reviewer
 
@@ -88,3 +88,7 @@ Independent AI session, 2026-12-17, round 2: **approve with minor changes**. All
 3. Nit: `take_due`'s doc named only the pending limit. Fixed.
 4. Nit: the hysteresis band kept the shortest tick interval forever. Fixed: 8 wide intervals in a row adopt the new one.
 5. Process: rule 12 still needs the `hot-path-review` checklist and a human maintainer's approval (publish, take and release on every ring went from 30.7 to 43.2 ns), and the owner's approval of this ADR. Both are asked in the pull request.
+
+### Owner approval
+
+Salih approved the decision and its hot-path cost on 2026-12-17 (23:21 UTC, decision card): accept the ADR, merge after the SC-PC Cam Link device check.

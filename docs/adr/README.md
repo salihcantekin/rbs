@@ -58,7 +58,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0035](0035-meters-as-native-layers.md) | Draw the moving parts of audio meters as native compositor layers | Accepted |
 | [0036](0036-windows-preview-layer.md) | Cross-process preview on Windows: shared D3D12 textures, a named pipe and a composition swapchain layer | Accepted; amended or superseded in part by ADR-0161 |
 | [0037](0037-audio-graph.md) | Audio graph: block-cadence partitions on the shared executor, drift correction in input nodes, one graph format | Accepted |
-| [0038](0038-io-graph-nodes.md) | Graph nodes for capture, encoding and outputs in an engine crate | Accepted |
+| [0038](0038-io-graph-nodes.md) | Graph nodes for capture, encoding and outputs in an engine crate | Accepted; amended by ADR-0265 |
 | [0039](0039-scene-source-types.md) | Scene source types map to port nodes through a registry; the binder routes audio to a mixer per canvas | Accepted |
 | [0040](0040-recording-composition.md) | A recording of a canvas is assembled by an engine crate; `rbs-cli record` is the first composition root that runs it | Accepted |
 | [0041](0041-studio-recording-on-a-running-engine.md) | A studio keeps a canvas running for preview and meters; recordings start and stop on the running engine | Accepted; amended or superseded in part by ADR-0169 |
@@ -280,4 +280,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0262](0262-system-info-in-the-control-api.md) | `system.info`, a short description of this computer in the control API | Accepted |
 | [0263](0263-keep-the-computer-awake-while-an-output-runs.md) | Keep the computer awake while an output runs | Accepted |
 | [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Accepted |
-| [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Proposed |
+| [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
