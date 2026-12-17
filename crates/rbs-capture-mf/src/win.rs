@@ -40,7 +40,7 @@ use windows::core::{GUID, HRESULT, HSTRING, Interface, PCWSTR, PWSTR};
 use windows_core::{Ref, implement};
 
 use rbs_capture::camera::{self, NativeMode};
-use rbs_capture::handoff::{FrameMeta, Grave, Graveyard};
+use rbs_capture::handoff::{FrameMeta, Grave, Graveyard, Ring};
 use rbs_capture::{
     CaptureChange, CaptureError, CaptureFactory, CaptureRequest, CaptureSession, CaptureStats,
     CaptureTarget, ErrorDomain, GpuDeviceId, Permission, SyncKind, TargetId, TargetKind, caps,
@@ -571,6 +571,33 @@ impl Chosen {
     }
 }
 
+/// Logs a stopped camera run (cold path, `stop`): the rate the device delivered against
+/// the requested one, so a camera that sends fewer frames than asked is visible in the
+/// log (owner, 2026-12-17). `arrived` counts every device frame, dropped ones included.
+fn log_run(chosen: &Chosen, arrived: u64, elapsed: Duration, ring: &Ring, waiting: bool) {
+    let requested = chosen.rate.per_second().as_f64();
+    let run = crate::run_rate(arrived, elapsed, chosen.rate);
+    let dropped = ring.dropped() + u64::from(waiting);
+    rbs_core::info!(
+        rbs_core::log::Area::Capture,
+        "capture stopped ({ADAPTER_ID}, {}x{} at {requested:.2} fps requested, {arrived} frames in {:.1} s = {:.2} fps, {dropped} dropped, peak {} of {} slots in use)",
+        chosen.info.width,
+        chosen.info.height,
+        elapsed.as_secs_f64(),
+        run.fps,
+        ring.peak_busy(),
+        ring.len()
+    );
+    if run.short_of_request {
+        rbs_core::warn!(
+            rbs_core::log::Area::Capture,
+            "camera delivered {:.2} fps of {requested:.2} requested over {:.0} s: the device sent fewer frames than asked",
+            run.fps,
+            elapsed.as_secs_f64()
+        );
+    }
+}
+
 /// Nanoseconds on the performance counter, the clock of
 /// `MFSampleExtension_DeviceReferenceSystemTime` (in 100 ns units).
 fn qpc_nanos(frequency: i64) -> u64 {
@@ -941,6 +968,11 @@ struct Active {
     shared: Arc<Shared>,
     lost: Arc<AtomicBool>,
     copied: Arc<AtomicU64>,
+    /// Master clock time of `start`, for the run's rate at stop.
+    started_at: Timestamp,
+    /// The producer's sequence at `start`: it counts every device frame, dropped ones
+    /// included.
+    first_sequence: u64,
     _runtime: Runtime,
 }
 
@@ -1057,7 +1089,10 @@ impl MfSession {
         // Report errors of the stream's start (privacy settings, a camera busy
         // elsewhere) from `start` itself. A slow camera passes after the wait; its
         // later errors arrive as target loss.
-        if let Ok(Err(error)) = first_rx.recv_timeout(FIRST_SAMPLE_WAIT) {
+        let first = first_rx.recv_timeout(FIRST_SAMPLE_WAIT);
+        // The run's rate counts from here, past the camera's wake-up.
+        let started_at = self.clock.now();
+        if let Ok(Err(error)) = first {
             // Gone before any frame: not found rather than lost.
             let error = match error {
                 CaptureError::TargetLost => CaptureError::TargetNotFound,
@@ -1075,6 +1110,8 @@ impl MfSession {
             shared,
             lost,
             copied,
+            started_at,
+            first_sequence: self.next_sequence,
             _runtime: runtime,
         })
     }
@@ -1100,6 +1137,7 @@ impl CaptureSession for MfSession {
         let Some(active) = self.active.take() else {
             return;
         };
+        let ended_at = self.clock.now();
         {
             // Waits for a callback that is still running, then makes later ones
             // no-ops and stops them from requesting more samples.
@@ -1138,11 +1176,16 @@ impl CaptureSession for MfSession {
         let pacing = active.consumer.pacing();
         rbs_core::info!(
             rbs_core::log::Area::Capture,
-            "camera stopped (paced: delay up to {:.1} ms, {} frames over the cap, peak {} of {} slots in use)",
+            "camera pacing ({ADAPTER_ID}: delay up to {:.1} ms, {} frames over the cap)",
             pacing.max_delay() as f64 / 1e6,
-            pacing.capped(),
-            ring.peak_busy(),
-            ring.len()
+            pacing.capped()
+        );
+        log_run(
+            &self.chosen,
+            self.next_sequence.saturating_sub(active.first_sequence),
+            ended_at.saturating_since(active.started_at),
+            ring,
+            waiting,
         );
         let Active {
             reader,
