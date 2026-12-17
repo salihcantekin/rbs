@@ -3,6 +3,7 @@
 //! Also brings an already-open window to the front when the user asks for it again.
 
 use rbs_app::window_fit;
+use slint::winit_030::WinitWindowAccessor;
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, PlatformError,
 };
@@ -161,14 +162,34 @@ fn open_size(child: &slint::Window, parent: &slint::Window, size: LogicalSize) -
 /// Shows a window that is not a dialog (the main window, a floating panel window)
 /// and, once it is on screen, shrinks and moves it onto its screen's usable area
 /// where it is larger (`window_fit::keep_on_screen`).
+///
+/// The fit waits for the OS window itself, not for a turn of the event loop. The
+/// main window is shown before the loop runs, and the loop's first turn fires its
+/// timers before the OS window is created (winit's `resumed`): a zero-delay timer
+/// found no screen then and left a first-run window at its preferred 1440 x 900
+/// points, which on a 1920 x 1080 laptop at 150 % runs under the taskbar.
 pub fn show_fitted<C: ComponentHandle + 'static>(window: &C) -> Result<(), PlatformError> {
     window.show()?;
     let weak = window.as_weak();
-    crate::entry::single_shot(std::time::Duration::ZERO, move || {
-        if let Some(w) = weak.upgrade() {
+    let fit = crate::entry::spawn_local(async move {
+        let Some(w) = weak.upgrade() else {
+            return;
+        };
+        // Resolves once the OS window exists and has been sized and shown; an error
+        // means it was closed first, and there is nothing to fit.
+        if w.window().winit_window().await.is_ok() {
             window_fit::keep_on_screen(w.window());
         }
     });
+    if fit.is_err() {
+        // No task can start (no event loop): fit on the next turn, as far as it can.
+        let weak = window.as_weak();
+        crate::entry::single_shot(std::time::Duration::ZERO, move || {
+            if let Some(w) = weak.upgrade() {
+                window_fit::keep_on_screen(w.window());
+            }
+        });
+    }
     Ok(())
 }
 

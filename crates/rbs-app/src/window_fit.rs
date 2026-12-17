@@ -139,19 +139,32 @@ pub fn keep_on_screen(window: &slint::Window) {
     let scale = window.scale_factor();
     let now = window.size().to_logical(scale);
     let (least, _) = content_sizes(window);
-    let size = fit(now, least, Some(screen.room()));
+    let at = window.position();
+    let (size, moved) = placed(&screen, at, now, least, scale);
     if (size.width - now.width).abs() > 0.5 || (size.height - now.height).abs() > 0.5 {
         window.set_size(size);
     }
+    if moved != at {
+        window.set_position(moved);
+    }
+}
+
+/// Where and how large a window of `now` points at `at` ends up on `screen`: shrunk
+/// to the room there (never below the layout's `least`), then moved so that its
+/// frame lies on the screen. `scale` is the window's own scale.
+pub fn placed(
+    screen: &Screen,
+    at: PhysicalPosition,
+    now: LogicalSize,
+    least: LogicalSize,
+    scale: f32,
+) -> (LogicalSize, PhysicalPosition) {
+    let size = fit(now, least, Some(screen.room()));
     let outer = PhysicalSize::new(
         (size.width * scale).round() as u32 + screen.frame.width,
         (size.height * scale).round() as u32 + screen.frame.height,
     );
-    let at = window.position();
-    let moved = screen.keep_on(at, outer);
-    if moved != at {
-        window.set_position(moved);
-    }
+    (size, screen.keep_on(at, outer))
 }
 
 #[cfg(test)]
@@ -204,6 +217,32 @@ mod tests {
         let room = screen.room();
         assert!((room.width - 1280.0).abs() < 0.01, "{room:?}");
         assert!((room.height - 986.0 / 1.5).abs() < 0.01, "{room:?}");
+    }
+
+    #[test]
+    fn a_first_run_main_window_fits_a_scaled_laptop_screen() {
+        // A 14-inch laptop at 1920 x 1080 and 150 %, Windows taskbar 48 points (72 px)
+        // at the bottom: the usable area is 1920 x 1008 pixels. The main window opens
+        // at its preferred 1440 x 900 points (2160 x 1350 px, clamped by nothing) where
+        // Windows puts a new window, down and right of the corner.
+        let screen = Screen {
+            at: PhysicalPosition::new(0, 0),
+            size: PhysicalSize::new(1920, 1008),
+            frame: PhysicalSize::new(0, 45),
+            scale: 1.5,
+        };
+        let (size, at) = placed(
+            &screen,
+            PhysicalPosition::new(78, 78),
+            LogicalSize::new(1440.0, 900.0),
+            LogicalSize::new(880.0, 520.0),
+            1.5,
+        );
+        // As large as the area allows, its frame on the area: nothing under the taskbar.
+        assert_eq!(size, LogicalSize::new(1280.0, 642.0));
+        assert_eq!(at, PhysicalPosition::new(0, 0));
+        let bottom = at.y + (size.height * 1.5).round() as i32 + 45;
+        assert!(bottom <= 1008, "{bottom}");
     }
 
     #[test]
