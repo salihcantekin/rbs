@@ -18,6 +18,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.
 - The Timed show and Source options headers in Properties stand out from their rows.
 - RBS runs on macOS 12.3 (Monterey) and later; it needed macOS 13 before. Reported and first tried on an Intel Mac with macOS 12.7 by @sametcelikbicak (#13). Features that need a newer macOS stay off there as before: source thumbnails need macOS 14, application sound needs macOS 14.4, and the video encoder uses an average bit rate with a 1 s cap instead of true constant bit rate on macOS 12.
 - More room on the toolbar: the area buttons follow the workspace picker, Settings is last, and only End or Stop shows while a recording or stream runs. The search pill stays centred and shrinks with the groups beside it.

@@ -129,122 +129,6 @@ export component AudioSettings inherits Rectangle {
             }
         }
         SettingsCard {
-            title: @tr("Send to a device");
-            id: "settings.audio.device-send";
-            description: @tr("Plays the mix on another audio device, such as a virtual cable a call app listens to, and can leave sources out so callers do not hear themselves. These settings belong to this computer.");
-            for s[n] in Mixer.device-sends: VerticalLayout {
-                for f[i] in s.fields: SettingFieldView {
-                    data: f;
-                    owner: s.title;
-                    divider: n > 0 || i > 0;
-                    toggled(on) => { Mixer.device-send-toggled(s.send, f.key, on); }
-                    chose(o) => { Mixer.device-send-chose(s.send, f.key, o); }
-                }
-                if s.set: DeviceSendVolume {
-                    send: s.send;
-                    title: s.title;
-                    volume: s.volume;
-                    volume-text: s.volume-text;
-                }
-                if s.set && s.left-out.options.length > 0: SettingFieldView {
-                    data: s.left-out;
-                    owner: s.title;
-                    picked(o, on) => { Mixer.device-send-leave-out(s.send, o, on); }
-                }
-                if s.status != "": SettingsStatus {
-                    text: s.status;
-                    tone: s.tone;
-                }
-            }
-        }
-        SettingsCard {
-            title: @tr("Silence check");
-            id: "settings.audio.silence";
-            description: @tr("Catches a recording or stream that would carry no sound.");
-            SettingRow {
-                find: "audio.warn-silent";
-                divider: false;
-                label: @tr("Warn without sound");
-                summary: @tr("Before Record and Go live");
-                hint: @tr("Asks first when no sound source in the scene is heard: muted, hidden or missing.");
-                fill: false;
-                Toggle {
-                    label: @tr("Warn without sound");
-                    checked: Studio.warn-silent;
-                    toggled(on) => { Studio.set-warn-silent(on); }
-                }
-            }
-        }
-        SettingsCard {
-            title: @tr("Loudness");
-            id: "settings.audio.loudness";
-            description: @tr("How loud the program sounds, the way streaming sites and broadcasters measure it (LUFS).");
-            SettingRow {
-                find: "audio.loudness-show";
-                divider: false;
-                label: @tr("Show loudness");
-                summary: @tr("On the Master strip");
-                hint: @tr("Measures the master mix while shown. It uses a little CPU and changes nothing you hear.");
-                fill: false;
-                Toggle {
-                    label: @tr("Show loudness");
-                    checked: Mixer.loudness.on;
-                    toggled(on) => { Mixer.set-loudness-shown(on); }
-                }
-            }
-            SettingRow {
-                find: "audio.loudness-target";
-                label: @tr("Target");
-                summary: @tr("The mark on the loudness bar");
-                hint: @tr("YouTube and most streaming sites play at about −14 LUFS, podcasts at −16.");
-                changed: Mixer.loudness-target != 0;
-                default-text: @tr("Streaming");
-                reset => { Mixer.set-loudness-target(0); }
-                Select {
-                    label: @tr("Loudness target");
-                    options: Mixer.loudness-targets;
-                    index: Mixer.loudness-target;
-                    selected(i) => { Mixer.set-loudness-target(i); }
-                }
-            }
-            if Mixer.loudness-target == Mixer.loudness-targets.length - 1: SettingRow {
-                find: "audio.loudness-custom";
-                label: @tr("Custom target");
-                summary: @tr("In LUFS");
-                fill: false;
-                NumberField {
-                    live: false;
-                    label: @tr("Custom target");
-                    unit: "LUFS";
-                    value: Mixer.loudness-target-lufs;
-                    minimum: Sources.limit-min("settings.loudness_target");
-                    maximum: Sources.limit-max("settings.loudness_target");
-                    step: 0.5;
-                    edited(v) => { Mixer.set-loudness-target-lufs(v); }
-                }
-            }
-            SettingRow {
-                find: "audio.loudness-limit";
-                label: @tr("True-peak limit");
-                summary: @tr("Lights the dot when passed");
-                hint: @tr("Peaks above this may distort after encoding. −1 dBTP suits most sites.");
-                changed: Mixer.loudness-limit != -1;
-                default-text: @tr("−1 dBTP");
-                reset => { Mixer.set-loudness-limit(-1); }
-                fill: false;
-                NumberField {
-                    live: false;
-                    label: @tr("True-peak limit");
-                    unit: "dBTP";
-                    value: Mixer.loudness-limit;
-                    minimum: Sources.limit-min("settings.loudness_limit");
-                    maximum: Sources.limit-max("settings.loudness_limit");
-                    step: 0.1;
-                    edited(v) => { Mixer.set-loudness-limit(v); }
-                }
-            }
-        }
-        SettingsCard {
             title: @tr("Voice check");
             id: "settings.audio.voice-check";
             description: @tr("Records a few seconds of a microphone, measures it and suggests its filters. Nothing runs until you start.");
@@ -346,6 +230,122 @@ export component AudioSettings inherits Rectangle {
                     kind: "primary";
                     enabled: Mixer.voice.can-apply;
                     clicked => { Mixer.voice-apply(); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Loudness");
+            id: "settings.audio.loudness";
+            description: @tr("How loud the program sounds, the way streaming sites and broadcasters measure it (LUFS).");
+            SettingRow {
+                find: "audio.loudness-show";
+                divider: false;
+                label: @tr("Show loudness");
+                summary: @tr("On the Master strip");
+                hint: @tr("Measures the master mix while shown. It uses a little CPU and changes nothing you hear.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show loudness");
+                    checked: Mixer.loudness.on;
+                    toggled(on) => { Mixer.set-loudness-shown(on); }
+                }
+            }
+            SettingRow {
+                find: "audio.loudness-target";
+                label: @tr("Target");
+                summary: @tr("The mark on the loudness bar");
+                hint: @tr("YouTube and most streaming sites play at about −14 LUFS, podcasts at −16.");
+                changed: Mixer.loudness-target != 0;
+                default-text: @tr("Streaming");
+                reset => { Mixer.set-loudness-target(0); }
+                Select {
+                    label: @tr("Loudness target");
+                    options: Mixer.loudness-targets;
+                    index: Mixer.loudness-target;
+                    selected(i) => { Mixer.set-loudness-target(i); }
+                }
+            }
+            if Mixer.loudness-target == Mixer.loudness-targets.length - 1: SettingRow {
+                find: "audio.loudness-custom";
+                label: @tr("Custom target");
+                summary: @tr("In LUFS");
+                fill: false;
+                NumberField {
+                    live: false;
+                    label: @tr("Custom target");
+                    unit: "LUFS";
+                    value: Mixer.loudness-target-lufs;
+                    minimum: Sources.limit-min("settings.loudness_target");
+                    maximum: Sources.limit-max("settings.loudness_target");
+                    step: 0.5;
+                    edited(v) => { Mixer.set-loudness-target-lufs(v); }
+                }
+            }
+            SettingRow {
+                find: "audio.loudness-limit";
+                label: @tr("True-peak limit");
+                summary: @tr("Lights the dot when passed");
+                hint: @tr("Peaks above this may distort after encoding. −1 dBTP suits most sites.");
+                changed: Mixer.loudness-limit != -1;
+                default-text: @tr("−1 dBTP");
+                reset => { Mixer.set-loudness-limit(-1); }
+                fill: false;
+                NumberField {
+                    live: false;
+                    label: @tr("True-peak limit");
+                    unit: "dBTP";
+                    value: Mixer.loudness-limit;
+                    minimum: Sources.limit-min("settings.loudness_limit");
+                    maximum: Sources.limit-max("settings.loudness_limit");
+                    step: 0.1;
+                    edited(v) => { Mixer.set-loudness-limit(v); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Silence check");
+            id: "settings.audio.silence";
+            description: @tr("Catches a recording or stream that would carry no sound.");
+            SettingRow {
+                find: "audio.warn-silent";
+                divider: false;
+                label: @tr("Warn without sound");
+                summary: @tr("Before Record and Go live");
+                hint: @tr("Asks first when no sound source in the scene is heard: muted, hidden or missing.");
+                fill: false;
+                Toggle {
+                    label: @tr("Warn without sound");
+                    checked: Studio.warn-silent;
+                    toggled(on) => { Studio.set-warn-silent(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Send to a device");
+            id: "settings.audio.device-send";
+            description: @tr("Plays the mix on another audio device, such as a virtual cable a call app listens to, and can leave sources out so callers do not hear themselves. These settings belong to this computer.");
+            for s[n] in Mixer.device-sends: VerticalLayout {
+                for f[i] in s.fields: SettingFieldView {
+                    data: f;
+                    owner: s.title;
+                    divider: n > 0 || i > 0;
+                    toggled(on) => { Mixer.device-send-toggled(s.send, f.key, on); }
+                    chose(o) => { Mixer.device-send-chose(s.send, f.key, o); }
+                }
+                if s.set: DeviceSendVolume {
+                    send: s.send;
+                    title: s.title;
+                    volume: s.volume;
+                    volume-text: s.volume-text;
+                }
+                if s.set && s.left-out.options.length > 0: SettingFieldView {
+                    data: s.left-out;
+                    owner: s.title;
+                    picked(o, on) => { Mixer.device-send-leave-out(s.send, o, on); }
+                }
+                if s.status != "": SettingsStatus {
+                    text: s.status;
+                    tone: s.tone;
                 }
             }
         }

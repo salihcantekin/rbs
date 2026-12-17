@@ -474,6 +474,111 @@ export component RecordingSettings inherits Rectangle {
                 }
             }
         }
+        rec-card := SettingsCard {
+            title: @tr("Encoding");
+            id: "settings.recording.encoding";
+            more-hidden: !Outputs.out-audio-only && !Experience.expert;
+            if Outputs.out-audio-only && !Outputs.out-flac: SettingRow {
+                find: "recording.pcm";
+                divider: false;
+                label: @tr("PCM");
+                summary: @tr("16-bit is the usual choice");
+                hint: @tr("16-bit is the usual choice. 24-bit keeps more of a quiet recording. 32-bit float does not clip.");
+                enabled: idle;
+                changed: idle && Outputs.out-bit-depth != Outputs.out-bit-depth-default;
+                default-text: Outputs.out-pcm-widths[Outputs.out-bit-depth-default];
+                reset => { Outputs.set-bit-depth(Outputs.out-bit-depth-default); }
+                fill: false;
+                SegmentedControl {
+                    label: @tr("PCM");
+                    options: Outputs.out-pcm-widths;
+                    index: Outputs.out-bit-depth;
+                    enabled: idle;
+                    selected(i) => { Outputs.set-bit-depth(i); }
+                }
+            }
+            if Outputs.out-flac: SettingRow {
+                find: "recording.flac-width";
+                divider: false;
+                label: @tr("Width");
+                summary: @tr("16-bit is the usual choice");
+                hint: @tr("16-bit is the usual choice. 24-bit keeps more of a quiet recording.");
+                enabled: idle;
+                changed: idle && Outputs.out-bit-depth != Outputs.out-bit-depth-default;
+                default-text: Outputs.out-pcm-widths[Outputs.out-bit-depth-default];
+                reset => { Outputs.set-bit-depth(Outputs.out-bit-depth-default); }
+                fill: false;
+                SegmentedControl {
+                    label: @tr("Width");
+                    options: Outputs.out-pcm-widths;
+                    index: Outputs.out-bit-depth;
+                    enabled: idle;
+                    selected(i) => { Outputs.set-bit-depth(i); }
+                }
+            }
+            if !Outputs.out-audio-only: SettingBlock {
+                find: "encoding.output-size";
+                divider: false;
+                label: @tr("Output size");
+                help: @tr("Same as canvas keeps this canvas's size. Turn it off to pick another, or type a long side. It applies to the next recording.");
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-3;
+                    Toggle {
+                        label: @tr("Same as canvas");
+                        text: @tr("Same as canvas");
+                        checked: Outputs.out-same;
+                        enabled: idle;
+                        toggled(on) => { Outputs.set-output-same(0, on); }
+                    }
+                    if Outputs.out-same: Text {
+                        text: Outputs.out-value;
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-caption-size;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+                if !Outputs.out-same: SizeNest {
+                    label: @tr("Output size");
+                    bands: Outputs.out-bands;
+                    extras: Outputs.out-extras;
+                    index: Outputs.out-choice;
+                    portrait: Outputs.out-portrait;
+                    value: Outputs.out-value;
+                    enabled: idle;
+                    selected(i, w, h) => { Outputs.set-output-size(0, i); }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-2;
+                        Text {
+                            text: @tr("Long side");
+                            color: idle ? Theme.text-secondary : Theme.text-disabled;
+                            font-size: Tokens.type-caption-size;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                        NumberField {
+                            live: false;
+                            label: @tr("Long side");
+                            preferred-width: Tokens.size-field-compact;
+                            value: Outputs.out-long;
+                            step: 2;
+                            enabled: idle;
+                            edited(v) => { Outputs.set-output-long-side(0, v); }
+                        }
+                    }
+                }
+            }
+            if !Outputs.out-audio-only: fields := EncoderFields {
+                data: Outputs.out-enc;
+                idle: idle;
+                show-all: rec-card.show-all;
+                set(field, value) => { Outputs.set-encoding(0, field, value); }
+            }
+        }
+        // The replay buffer belongs to the main canvas (ADR-0093 decision 6).
+        if Outputs.settings-canvas == 0: ReplaySettings { }
         // Separate files (ADR-0086 decision 4, step 3.5): the profile's switch, then
         // what the marked sources write. Marks are set on each source in Properties.
         SettingsCard {
@@ -612,111 +717,6 @@ export component RecordingSettings inherits Rectangle {
                 }
             }
         }
-        rec-card := SettingsCard {
-            title: @tr("Encoding");
-            id: "settings.recording.encoding";
-            more-hidden: !Outputs.out-audio-only && !Experience.expert;
-            if Outputs.out-audio-only && !Outputs.out-flac: SettingRow {
-                find: "recording.pcm";
-                divider: false;
-                label: @tr("PCM");
-                summary: @tr("16-bit is the usual choice");
-                hint: @tr("16-bit is the usual choice. 24-bit keeps more of a quiet recording. 32-bit float does not clip.");
-                enabled: idle;
-                changed: idle && Outputs.out-bit-depth != Outputs.out-bit-depth-default;
-                default-text: Outputs.out-pcm-widths[Outputs.out-bit-depth-default];
-                reset => { Outputs.set-bit-depth(Outputs.out-bit-depth-default); }
-                fill: false;
-                SegmentedControl {
-                    label: @tr("PCM");
-                    options: Outputs.out-pcm-widths;
-                    index: Outputs.out-bit-depth;
-                    enabled: idle;
-                    selected(i) => { Outputs.set-bit-depth(i); }
-                }
-            }
-            if Outputs.out-flac: SettingRow {
-                find: "recording.flac-width";
-                divider: false;
-                label: @tr("Width");
-                summary: @tr("16-bit is the usual choice");
-                hint: @tr("16-bit is the usual choice. 24-bit keeps more of a quiet recording.");
-                enabled: idle;
-                changed: idle && Outputs.out-bit-depth != Outputs.out-bit-depth-default;
-                default-text: Outputs.out-pcm-widths[Outputs.out-bit-depth-default];
-                reset => { Outputs.set-bit-depth(Outputs.out-bit-depth-default); }
-                fill: false;
-                SegmentedControl {
-                    label: @tr("Width");
-                    options: Outputs.out-pcm-widths;
-                    index: Outputs.out-bit-depth;
-                    enabled: idle;
-                    selected(i) => { Outputs.set-bit-depth(i); }
-                }
-            }
-            if !Outputs.out-audio-only: SettingBlock {
-                find: "encoding.output-size";
-                divider: false;
-                label: @tr("Output size");
-                help: @tr("Same as canvas keeps this canvas's size. Turn it off to pick another, or type a long side. It applies to the next recording.");
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: Tokens.space-3;
-                    Toggle {
-                        label: @tr("Same as canvas");
-                        text: @tr("Same as canvas");
-                        checked: Outputs.out-same;
-                        enabled: idle;
-                        toggled(on) => { Outputs.set-output-same(0, on); }
-                    }
-                    if Outputs.out-same: Text {
-                        text: Outputs.out-value;
-                        color: Theme.text-primary;
-                        font-size: Tokens.type-caption-size;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-                }
-                if !Outputs.out-same: SizeNest {
-                    label: @tr("Output size");
-                    bands: Outputs.out-bands;
-                    extras: Outputs.out-extras;
-                    index: Outputs.out-choice;
-                    portrait: Outputs.out-portrait;
-                    value: Outputs.out-value;
-                    enabled: idle;
-                    selected(i, w, h) => { Outputs.set-output-size(0, i); }
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: Tokens.space-2;
-                        Text {
-                            text: @tr("Long side");
-                            color: idle ? Theme.text-secondary : Theme.text-disabled;
-                            font-size: Tokens.type-caption-size;
-                            vertical-alignment: center;
-                            accessible-role: none;
-                        }
-                        NumberField {
-                            live: false;
-                            label: @tr("Long side");
-                            preferred-width: Tokens.size-field-compact;
-                            value: Outputs.out-long;
-                            step: 2;
-                            enabled: idle;
-                            edited(v) => { Outputs.set-output-long-side(0, v); }
-                        }
-                    }
-                }
-            }
-            if !Outputs.out-audio-only: fields := EncoderFields {
-                data: Outputs.out-enc;
-                idle: idle;
-                show-all: rec-card.show-all;
-                set(field, value) => { Outputs.set-encoding(0, field, value); }
-            }
-        }
-        // The replay buffer belongs to the main canvas (ADR-0093 decision 6).
-        if Outputs.settings-canvas == 0: ReplaySettings { }
         // Rarely used, so last on the page (owner, 2026-12-16).
         if !Outputs.out-audio-only: CursorTrackCard { }
     }
@@ -1059,186 +1059,6 @@ export component StreamSettings inherits Rectangle {
         // (ADR-0148 decision 8).
         if Outputs.st-available: VerticalLayout {
             spacing: Tokens.space-4;
-            conn-card := SettingsCard {
-                title: @tr("Connection");
-                id: "settings.stream.connection";
-                more-hidden: Outputs.st-srt && !Experience.advanced;
-                SettingRow {
-                    find: "stream.reconnect";
-                    divider: false;
-                    label: @tr("Reconnect when the connection drops");
-                    summary: @tr("Up to 10 tries");
-                    hint: @tr("Tries up to 10 times, waiting longer each time. On by default.");
-                    enabled: idle;
-                    fill: false;
-                    Toggle {
-                        label: @tr("Reconnect when the connection drops");
-                        checked: Outputs.st-reconnect;
-                        enabled: idle;
-                        toggled(on) => { Outputs.set-reconnect(on); }
-                    }
-                }
-                if Experience.advanced || conn-card.show-all: Shown {
-                    shown: Outputs.st-srt;
-                    gap: 0;
-                    SettingRow {
-                        find: "stream.srt-latency";
-                        // Hidden with its Shown: search shows the card instead.
-                        findable: Outputs.st-srt;
-                        label: @tr("SRT latency");
-                        summary: @tr("More survives a worse network");
-                        hint: @tr("More latency survives a worse network; viewers see the picture a little later.");
-                        enabled: idle;
-                        // The first choice is the protocol's own default.
-                        changed: idle && Outputs.st-srt && Outputs.st-latency != 0;
-                        default-text: Outputs.st-latencies[0];
-                        reset => { Outputs.set-latency(0); }
-                        latency := Select {
-                            label: @tr("SRT latency");
-                            options: Outputs.st-latencies;
-                            index: Outputs.st-latency;
-                            enabled: idle && Outputs.st-srt;
-                            selected(i) => { Outputs.set-latency(i); }
-                        }
-                    }
-                }
-            }
-            SettingsCard {
-                title: @tr("While live");
-                id: "settings.stream.while-live";
-                SettingRow {
-                    find: "stream.record-on-start";
-                    divider: false;
-                    label: @tr("Record when the stream starts");
-                    summary: @tr("Uses the Recording settings");
-                    hint: @tr("Uses the Recording settings. Ending the stream stops this recording. Off by default.");
-                    enabled: idle;
-                    fill: false;
-                    Toggle {
-                        label: @tr("Record when the stream starts");
-                        checked: Outputs.st-auto-record;
-                        enabled: idle;
-                        toggled(on) => { Outputs.set-auto-record(on); }
-                    }
-                }
-                if Outputs.st-auto-record: SettingsNotice { text: Outputs.st-auto-record-note; }
-                SettingRow {
-                    find: "stream.hold-picture";
-                    label: @tr("While on hold");
-                    summary: @tr("What viewers see");
-                    hint: @tr("What viewers see while the stream is on hold. Last frame and Black go out with silence. It applies to the next hold.");
-                    changed: Outputs.st-hold-picture != 0;
-                    default-text: @tr("Last frame");
-                    reset => { Outputs.set-hold-picture(0); }
-                    Select {
-                        label: @tr("While on hold");
-                        options: [@tr("Last frame"), @tr("Black"), @tr("A scene")];
-                        index: Outputs.st-hold-picture;
-                        selected(i) => { Outputs.set-hold-picture(i); }
-                    }
-                }
-                if Outputs.st-hold-picture == 2: SettingRow {
-                    find: "stream.hold-scene";
-                    label: @tr("Hold scene");
-                    summary: @tr("Opens only while on hold");
-                    hint: @tr("The scene viewers see while the stream is on hold. Its sources open only then. If it cannot open, the last frame is shown.");
-                    Select {
-                        label: @tr("Hold scene");
-                        options: Outputs.st-hold-scenes;
-                        index: Outputs.st-hold-scene;
-                        placeholder: @tr("Choose a scene");
-                        selected(i) => { Outputs.set-hold-scene(i); }
-                    }
-                }
-                if Outputs.st-hold-picture == 2: SettingRow {
-                    find: "stream.hold-sound";
-                    label: @tr("Sound while on hold");
-                    summary: @tr("Silence or the scene's sound");
-                    hint: @tr("The scene's sound mixes its own sources at their levels.");
-                    changed: Outputs.st-hold-sound-scene;
-                    default-text: @tr("Silence");
-                    reset => { Outputs.set-hold-sound(0); }
-                    Select {
-                        label: @tr("Sound while on hold");
-                        options: [@tr("Silence"), @tr("The scene's sound")];
-                        index: Outputs.st-hold-sound-scene ? 1 : 0;
-                        selected(i) => { Outputs.set-hold-sound(i); }
-                    }
-                }
-            }
-            // Stream delay (ADR-0250): viewers see the stream late, so a mistake can be
-            // cut away before they see it. Off by default; it applies to the next stream.
-            SettingsCard {
-                title: @tr("Stream delay");
-                id: "settings.stream.delay";
-                SettingRow {
-                    find: "stream.delay";
-                    divider: false;
-                    label: @tr("Stream delay");
-                    summary: @tr("Viewers see the stream late");
-                    hint: @tr("Viewers see the stream this many seconds late, so you can cut to safe before they see a mistake. It applies to the next stream.");
-                    enabled: idle && !Outputs.st-delay-quality;
-                    changed: idle && Outputs.st-delay-on;
-                    default-text: @tr("Off");
-                    reset => { Outputs.set-stream-delay(false); }
-                    fill: false;
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: Tokens.space-3;
-                        Toggle {
-                            label: @tr("Stream delay");
-                            checked: Outputs.st-delay-on;
-                            enabled: idle && !Outputs.st-delay-quality;
-                            toggled(on) => { Outputs.set-stream-delay(on); }
-                        }
-                        if Outputs.st-delay-on: NumberField {
-                            live: false;
-                            label: @tr("Delay in seconds");
-                            unit: @tr("s");
-                            preferred-width: Tokens.size-field-compact;
-                            value: Outputs.st-delay-secs;
-                            minimum: Sources.limit-min("settings.stream_delay_s");
-                            maximum: Sources.limit-max("settings.stream_delay_s");
-                            enabled: idle && !Outputs.st-delay-quality;
-                            edited(v) => { Outputs.set-stream-delay-secs(v); }
-                        }
-                    }
-                }
-                if Outputs.st-delay-quality: SettingsNotice {
-                    text: @tr("A delayed stream needs CBR or VBR: constant quality has no bitrate to size its delay by.");
-                }
-                if Outputs.st-delay-on && !Outputs.st-delay-quality: SettingsNotice {
-                    text: @tr("Uses at most about {} MB of memory while live.", Outputs.st-delay-mb);
-                }
-                if Outputs.st-delay-on: SettingRow {
-                    find: "stream.safe-target";
-                    label: @tr("Cut to safe goes to");
-                    summary: @tr("A live scene or a still picture");
-                    hint: @tr("A scene goes on air at once and the stream runs without delay until Restore delay. A still picture is the While on hold picture: black, or the hold scene held still.");
-                    changed: Outputs.st-safe-target != 0;
-                    default-text: @tr("A scene");
-                    reset => { Outputs.set-safe-target(0); }
-                    Select {
-                        label: @tr("Cut to safe goes to");
-                        options: [@tr("A scene"), @tr("A still picture")];
-                        index: Outputs.st-safe-target;
-                        selected(i) => { Outputs.set-safe-target(i); }
-                    }
-                }
-                if Outputs.st-delay-on && Outputs.st-safe-target == 0: SettingRow {
-                    find: "stream.safe-scene";
-                    label: @tr("Safe scene");
-                    summary: @tr("Goes on air on Cut to safe");
-                    hint: @tr("Cut to safe puts this scene on air at once. Without one, the still picture is used.");
-                    Select {
-                        label: @tr("Safe scene");
-                        options: Outputs.st-hold-scenes;
-                        index: Outputs.st-safe-scene;
-                        placeholder: @tr("Choose a scene");
-                        selected(i) => { Outputs.set-safe-scene(i); }
-                    }
-                }
-            }
             enc-card := SettingsCard {
                 title: @tr("Encoding");
                 id: "settings.stream.encoding";
@@ -1324,6 +1144,186 @@ export component StreamSettings inherits Rectangle {
                     stream: true;
                     show-all: enc-card.show-all;
                     set(field, value) => { Outputs.set-encoding(1, field, value); }
+                }
+            }
+            SettingsCard {
+                title: @tr("While live");
+                id: "settings.stream.while-live";
+                SettingRow {
+                    find: "stream.record-on-start";
+                    divider: false;
+                    label: @tr("Record when the stream starts");
+                    summary: @tr("Uses the Recording settings");
+                    hint: @tr("Uses the Recording settings. Ending the stream stops this recording. Off by default.");
+                    enabled: idle;
+                    fill: false;
+                    Toggle {
+                        label: @tr("Record when the stream starts");
+                        checked: Outputs.st-auto-record;
+                        enabled: idle;
+                        toggled(on) => { Outputs.set-auto-record(on); }
+                    }
+                }
+                if Outputs.st-auto-record: SettingsNotice { text: Outputs.st-auto-record-note; }
+                SettingRow {
+                    find: "stream.hold-picture";
+                    label: @tr("While on hold");
+                    summary: @tr("What viewers see");
+                    hint: @tr("What viewers see while the stream is on hold. Last frame and Black go out with silence. It applies to the next hold.");
+                    changed: Outputs.st-hold-picture != 0;
+                    default-text: @tr("Last frame");
+                    reset => { Outputs.set-hold-picture(0); }
+                    Select {
+                        label: @tr("While on hold");
+                        options: [@tr("Last frame"), @tr("Black"), @tr("A scene")];
+                        index: Outputs.st-hold-picture;
+                        selected(i) => { Outputs.set-hold-picture(i); }
+                    }
+                }
+                if Outputs.st-hold-picture == 2: SettingRow {
+                    find: "stream.hold-scene";
+                    label: @tr("Hold scene");
+                    summary: @tr("Opens only while on hold");
+                    hint: @tr("The scene viewers see while the stream is on hold. Its sources open only then. If it cannot open, the last frame is shown.");
+                    Select {
+                        label: @tr("Hold scene");
+                        options: Outputs.st-hold-scenes;
+                        index: Outputs.st-hold-scene;
+                        placeholder: @tr("Choose a scene");
+                        selected(i) => { Outputs.set-hold-scene(i); }
+                    }
+                }
+                if Outputs.st-hold-picture == 2: SettingRow {
+                    find: "stream.hold-sound";
+                    label: @tr("Sound while on hold");
+                    summary: @tr("Silence or the scene's sound");
+                    hint: @tr("The scene's sound mixes its own sources at their levels.");
+                    changed: Outputs.st-hold-sound-scene;
+                    default-text: @tr("Silence");
+                    reset => { Outputs.set-hold-sound(0); }
+                    Select {
+                        label: @tr("Sound while on hold");
+                        options: [@tr("Silence"), @tr("The scene's sound")];
+                        index: Outputs.st-hold-sound-scene ? 1 : 0;
+                        selected(i) => { Outputs.set-hold-sound(i); }
+                    }
+                }
+            }
+            conn-card := SettingsCard {
+                title: @tr("Connection");
+                id: "settings.stream.connection";
+                more-hidden: Outputs.st-srt && !Experience.advanced;
+                SettingRow {
+                    find: "stream.reconnect";
+                    divider: false;
+                    label: @tr("Reconnect when the connection drops");
+                    summary: @tr("Up to 10 tries");
+                    hint: @tr("Tries up to 10 times, waiting longer each time. On by default.");
+                    enabled: idle;
+                    fill: false;
+                    Toggle {
+                        label: @tr("Reconnect when the connection drops");
+                        checked: Outputs.st-reconnect;
+                        enabled: idle;
+                        toggled(on) => { Outputs.set-reconnect(on); }
+                    }
+                }
+                if Experience.advanced || conn-card.show-all: Shown {
+                    shown: Outputs.st-srt;
+                    gap: 0;
+                    SettingRow {
+                        find: "stream.srt-latency";
+                        // Hidden with its Shown: search shows the card instead.
+                        findable: Outputs.st-srt;
+                        label: @tr("SRT latency");
+                        summary: @tr("More survives a worse network");
+                        hint: @tr("More latency survives a worse network; viewers see the picture a little later.");
+                        enabled: idle;
+                        // The first choice is the protocol's own default.
+                        changed: idle && Outputs.st-srt && Outputs.st-latency != 0;
+                        default-text: Outputs.st-latencies[0];
+                        reset => { Outputs.set-latency(0); }
+                        latency := Select {
+                            label: @tr("SRT latency");
+                            options: Outputs.st-latencies;
+                            index: Outputs.st-latency;
+                            enabled: idle && Outputs.st-srt;
+                            selected(i) => { Outputs.set-latency(i); }
+                        }
+                    }
+                }
+            }
+            // Stream delay (ADR-0250): viewers see the stream late, so a mistake can be
+            // cut away before they see it. Off by default; it applies to the next stream.
+            SettingsCard {
+                title: @tr("Stream delay");
+                id: "settings.stream.delay";
+                SettingRow {
+                    find: "stream.delay";
+                    divider: false;
+                    label: @tr("Stream delay");
+                    summary: @tr("Viewers see the stream late");
+                    hint: @tr("Viewers see the stream this many seconds late, so you can cut to safe before they see a mistake. It applies to the next stream.");
+                    enabled: idle && !Outputs.st-delay-quality;
+                    changed: idle && Outputs.st-delay-on;
+                    default-text: @tr("Off");
+                    reset => { Outputs.set-stream-delay(false); }
+                    fill: false;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-3;
+                        Toggle {
+                            label: @tr("Stream delay");
+                            checked: Outputs.st-delay-on;
+                            enabled: idle && !Outputs.st-delay-quality;
+                            toggled(on) => { Outputs.set-stream-delay(on); }
+                        }
+                        if Outputs.st-delay-on: NumberField {
+                            live: false;
+                            label: @tr("Delay in seconds");
+                            unit: @tr("s");
+                            preferred-width: Tokens.size-field-compact;
+                            value: Outputs.st-delay-secs;
+                            minimum: Sources.limit-min("settings.stream_delay_s");
+                            maximum: Sources.limit-max("settings.stream_delay_s");
+                            enabled: idle && !Outputs.st-delay-quality;
+                            edited(v) => { Outputs.set-stream-delay-secs(v); }
+                        }
+                    }
+                }
+                if Outputs.st-delay-quality: SettingsNotice {
+                    text: @tr("A delayed stream needs CBR or VBR: constant quality has no bitrate to size its delay by.");
+                }
+                if Outputs.st-delay-on && !Outputs.st-delay-quality: SettingsNotice {
+                    text: @tr("Uses at most about {} MB of memory while live.", Outputs.st-delay-mb);
+                }
+                if Outputs.st-delay-on: SettingRow {
+                    find: "stream.safe-target";
+                    label: @tr("Cut to safe goes to");
+                    summary: @tr("A live scene or a still picture");
+                    hint: @tr("A scene goes on air at once and the stream runs without delay until Restore delay. A still picture is the While on hold picture: black, or the hold scene held still.");
+                    changed: Outputs.st-safe-target != 0;
+                    default-text: @tr("A scene");
+                    reset => { Outputs.set-safe-target(0); }
+                    Select {
+                        label: @tr("Cut to safe goes to");
+                        options: [@tr("A scene"), @tr("A still picture")];
+                        index: Outputs.st-safe-target;
+                        selected(i) => { Outputs.set-safe-target(i); }
+                    }
+                }
+                if Outputs.st-delay-on && Outputs.st-safe-target == 0: SettingRow {
+                    find: "stream.safe-scene";
+                    label: @tr("Safe scene");
+                    summary: @tr("Goes on air on Cut to safe");
+                    hint: @tr("Cut to safe puts this scene on air at once. Without one, the still picture is used.");
+                    Select {
+                        label: @tr("Safe scene");
+                        options: Outputs.st-hold-scenes;
+                        index: Outputs.st-safe-scene;
+                        placeholder: @tr("Choose a scene");
+                        selected(i) => { Outputs.set-safe-scene(i); }
+                    }
                 }
             }
         }
@@ -1462,112 +1462,6 @@ export component GeneralSettings inherits Rectangle {
         spacing: Tokens.space-4;
         alignment: start;
         SettingsCard {
-            title: @tr("Closing the main window");
-            id: "settings.general.closing";
-            SettingRow {
-                find: "general.close-window";
-                divider: false;
-                label: @tr("When I close the main window");
-                help: Studio.platform == 2 ? @tr("Not available on Linux yet. Closing the main window quits RBS.")
-                    : !Studio.way-back ? @tr("Keeping RBS running is not available on this computer yet, so closing the main window quits RBS.")
-                    : Studio.platform == 0 ? @tr("Keep RBS running: recording, streaming and remote control go on, and RBS stays in the Dock. Click its Dock icon to get the window back; quit with Cmd+Q. Default on Mac: Keep RBS running.")
-                    : @tr("Keep RBS running: recording, streaming and remote control go on, and RBS stays in the notification area. Click its icon there to get the window back, or quit from its menu. Default on Windows: Quit RBS.");
-                enabled: Studio.platform != 2;
-                fill: false;
-                SegmentedControl {
-                    label: @tr("When I close the main window");
-                    options: [@tr("Quit RBS"), @tr("Keep RBS running")];
-                    index: Studio.platform == 2 ? 0 : Studio.on-close;
-                    enabled: Studio.platform != 2;
-                    selected(i) => { Studio.set-on-close(i); }
-                }
-            }
-        }
-        SettingsCard {
-            title: @tr("Toolbar");
-            id: "settings.general.toolbar";
-            SettingRow {
-                find: "general.settings-button";
-                divider: false;
-                label: @tr("Show the Settings button");
-                summary: @tr("At the right end of the toolbar");
-                hint: @tr("The gear before the window buttons opens Settings. Off: open Settings from the RBS menu.");
-                fill: false;
-                Toggle {
-                    label: @tr("Show the Settings button");
-                    checked: Studio.show-settings-button;
-                    toggled(on) => { Studio.set-show-settings-button(on); }
-                }
-            }
-        }
-        SettingsCard {
-            title: @tr("Screen capture");
-            id: "settings.general.capture";
-            SettingRow {
-                find: "general.hide-from-capture";
-                divider: false;
-                label: @tr("Leave RBS out of screen recordings");
-                help: Studio.platform == 2 ? @tr("Not available on this system yet. A screen recording can include the RBS windows.")
-                    : Studio.platform == 0 ? @tr("The RBS windows can be recorded, shared and captured. Turn this on to keep them out of screen recordings and screen sharing.")
-                    : @tr("The RBS windows can be captured with a screen or a window. Turn this on to keep them out, including from a recording RBS makes of the display.");
-                enabled: Studio.platform != 2;
-                fill: false;
-                Toggle {
-                    label: @tr("Leave RBS out of screen recordings");
-                    checked: Studio.platform != 2 && Studio.exclude-own-window;
-                    enabled: Studio.platform != 2;
-                    toggled(on) => { Studio.set-exclude-own-window(on); }
-                }
-            }
-        }
-        SettingsCard {
-            title: @tr("Studio mode");
-            id: "settings.general.studio";
-            SettingRow {
-                find: "general.swap-scenes";
-                label: @tr("Swap scenes after a transition");
-                summary: @tr("Preview shows what was on air");
-                hint: @tr("After Transition, Preview shows the scene that was on air. Off: Preview keeps the scene that went on air.");
-                fill: false;
-                Toggle {
-                    label: @tr("Swap scenes after a transition");
-                    checked: Studio.swap-after-transition;
-                    toggled(on) => { Studio.set-swap-after-transition(on); }
-                }
-            }
-            SettingRow {
-                find: "general.show-tbar";
-                divider: false;
-                label: @tr("Show the T-bar");
-                summary: @tr("Run a transition by hand");
-                hint: @tr("The transition rail shows a T-bar for running a transition by hand. Off by default.");
-                fill: false;
-                Toggle {
-                    label: @tr("Show the T-bar");
-                    checked: Studio.show-tbar;
-                    toggled(on) => { Studio.set-show-tbar(on); }
-                }
-            }
-        }
-        SettingsCard {
-            title: @tr("Problems");
-            id: "settings.general.problems";
-            description: @tr("What RBS shows when a recording or stream runs into trouble.");
-            SettingRow {
-                find: "general.show-problems";
-                divider: false;
-                label: @tr("Show problems on the Program panel");
-                summary: @tr("While recording or streaming");
-                hint: @tr("A strip over the picture names the cause and opens the setting that helps.");
-                fill: false;
-                Toggle {
-                    label: @tr("Show problems on the Program panel");
-                    checked: Studio.show-problems;
-                    toggled(on) => { Studio.set-show-problems(on); }
-                }
-            }
-        }
-        SettingsCard {
             title: @tr("Scene changes");
             id: "settings.general.glide";
             description: @tr("How shared sources move when the program scene changes, including outside studio mode.");
@@ -1623,6 +1517,112 @@ export component GeneralSettings inherits Rectangle {
                     index: Studio.glide-easing;
                     enabled: Studio.glide-duration > 0;
                     selected(i) => { Studio.set-glide(Studio.glide-duration, i); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Studio mode");
+            id: "settings.general.studio";
+            SettingRow {
+                find: "general.swap-scenes";
+                label: @tr("Swap scenes after a transition");
+                summary: @tr("Preview shows what was on air");
+                hint: @tr("After Transition, Preview shows the scene that was on air. Off: Preview keeps the scene that went on air.");
+                fill: false;
+                Toggle {
+                    label: @tr("Swap scenes after a transition");
+                    checked: Studio.swap-after-transition;
+                    toggled(on) => { Studio.set-swap-after-transition(on); }
+                }
+            }
+            SettingRow {
+                find: "general.show-tbar";
+                divider: false;
+                label: @tr("Show the T-bar");
+                summary: @tr("Run a transition by hand");
+                hint: @tr("The transition rail shows a T-bar for running a transition by hand. Off by default.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show the T-bar");
+                    checked: Studio.show-tbar;
+                    toggled(on) => { Studio.set-show-tbar(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Closing the main window");
+            id: "settings.general.closing";
+            SettingRow {
+                find: "general.close-window";
+                divider: false;
+                label: @tr("When I close the main window");
+                help: Studio.platform == 2 ? @tr("Not available on Linux yet. Closing the main window quits RBS.")
+                    : !Studio.way-back ? @tr("Keeping RBS running is not available on this computer yet, so closing the main window quits RBS.")
+                    : Studio.platform == 0 ? @tr("Keep RBS running: recording, streaming and remote control go on, and RBS stays in the Dock. Click its Dock icon to get the window back; quit with Cmd+Q. Default on Mac: Keep RBS running.")
+                    : @tr("Keep RBS running: recording, streaming and remote control go on, and RBS stays in the notification area. Click its icon there to get the window back, or quit from its menu. Default on Windows: Quit RBS.");
+                enabled: Studio.platform != 2;
+                fill: false;
+                SegmentedControl {
+                    label: @tr("When I close the main window");
+                    options: [@tr("Quit RBS"), @tr("Keep RBS running")];
+                    index: Studio.platform == 2 ? 0 : Studio.on-close;
+                    enabled: Studio.platform != 2;
+                    selected(i) => { Studio.set-on-close(i); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Screen capture");
+            id: "settings.general.capture";
+            SettingRow {
+                find: "general.hide-from-capture";
+                divider: false;
+                label: @tr("Leave RBS out of screen recordings");
+                help: Studio.platform == 2 ? @tr("Not available on this system yet. A screen recording can include the RBS windows.")
+                    : Studio.platform == 0 ? @tr("The RBS windows can be recorded, shared and captured. Turn this on to keep them out of screen recordings and screen sharing.")
+                    : @tr("The RBS windows can be captured with a screen or a window. Turn this on to keep them out, including from a recording RBS makes of the display.");
+                enabled: Studio.platform != 2;
+                fill: false;
+                Toggle {
+                    label: @tr("Leave RBS out of screen recordings");
+                    checked: Studio.platform != 2 && Studio.exclude-own-window;
+                    enabled: Studio.platform != 2;
+                    toggled(on) => { Studio.set-exclude-own-window(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Problems");
+            id: "settings.general.problems";
+            description: @tr("What RBS shows when a recording or stream runs into trouble.");
+            SettingRow {
+                find: "general.show-problems";
+                divider: false;
+                label: @tr("Show problems on the Program panel");
+                summary: @tr("While recording or streaming");
+                hint: @tr("A strip over the picture names the cause and opens the setting that helps.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show problems on the Program panel");
+                    checked: Studio.show-problems;
+                    toggled(on) => { Studio.set-show-problems(on); }
+                }
+            }
+        }
+        SettingsCard {
+            title: @tr("Toolbar");
+            id: "settings.general.toolbar";
+            SettingRow {
+                find: "general.settings-button";
+                divider: false;
+                label: @tr("Show the Settings button");
+                summary: @tr("At the right end of the toolbar");
+                hint: @tr("The gear before the window buttons opens Settings. Off: open Settings from the RBS menu.");
+                fill: false;
+                Toggle {
+                    label: @tr("Show the Settings button");
+                    checked: Studio.show-settings-button;
+                    toggled(on) => { Studio.set-show-settings-button(on); }
                 }
             }
         }
@@ -2487,6 +2487,50 @@ export component AdvancedSettings inherits Rectangle {
     form := VerticalLayout {
         spacing: Tokens.space-4;
         alignment: start;
+        SettingsCard {
+            title: @tr("Bug report");
+            id: "settings.advanced.report";
+            SettingRow {
+                find: "advanced.save-logs";
+                divider: false;
+                label: @tr("Save logs");
+                summary: @tr("One zip to attach to a bug report");
+                hint: @tr("The last three runs, crash reports, and a summary of this computer and of the app settings. Stream keys, passwords and your home folder are left out. Look the files over before you send them.");
+                fill: false;
+                Button {
+                    text: @tr("Save logs…");
+                    kind: "primary";
+                    enabled: Studio.can-save-logs;
+                    clicked => { Studio.save-logs(); }
+                }
+            }
+            SettingRow {
+                find: "advanced.logs-folder";
+                label: @tr("Logs folder");
+                summary: @tr("Where RBS writes its log files");
+                fill: false;
+                Button {
+                    text: @tr("Open the logs folder");
+                    enabled: Studio.can-save-logs;
+                    clicked => { Studio.open-logs-folder(); }
+                }
+            }
+            SettingRow {
+                find: "advanced.report-problem";
+                label: @tr("Report a problem");
+                summary: @tr("A new issue on GitHub, with the version filled in");
+                hint: @tr("Opens a new issue on the RBS GitHub page with the RBS version and system filled in. Attach the saved zip there.");
+                fill: false;
+                Button {
+                    text: @tr("Report on GitHub…");
+                    clicked => { Studio.report-problem(); }
+                }
+            }
+            if Studio.log-save-status != "": SettingsStatus {
+                text: Studio.log-save-status;
+                tone: Studio.log-save-tone;
+            }
+        }
         log-card := SettingsCard {
             title: @tr("Logging");
             id: "settings.advanced.logging";
@@ -2560,50 +2604,6 @@ export component AdvancedSettings inherits Rectangle {
                         selected(i) => { Studio.set-log-area(r.name, i - 1); }
                     }
                 }
-            }
-        }
-        SettingsCard {
-            title: @tr("Bug report");
-            id: "settings.advanced.report";
-            SettingRow {
-                find: "advanced.save-logs";
-                divider: false;
-                label: @tr("Save logs");
-                summary: @tr("One zip to attach to a bug report");
-                hint: @tr("The last three runs, crash reports, and a summary of this computer and of the app settings. Stream keys, passwords and your home folder are left out. Look the files over before you send them.");
-                fill: false;
-                Button {
-                    text: @tr("Save logs…");
-                    kind: "primary";
-                    enabled: Studio.can-save-logs;
-                    clicked => { Studio.save-logs(); }
-                }
-            }
-            SettingRow {
-                find: "advanced.logs-folder";
-                label: @tr("Logs folder");
-                summary: @tr("Where RBS writes its log files");
-                fill: false;
-                Button {
-                    text: @tr("Open the logs folder");
-                    enabled: Studio.can-save-logs;
-                    clicked => { Studio.open-logs-folder(); }
-                }
-            }
-            SettingRow {
-                find: "advanced.report-problem";
-                label: @tr("Report a problem");
-                summary: @tr("A new issue on GitHub, with the version filled in");
-                hint: @tr("Opens a new issue on the RBS GitHub page with the RBS version and system filled in. Attach the saved zip there.");
-                fill: false;
-                Button {
-                    text: @tr("Report on GitHub…");
-                    clicked => { Studio.report-problem(); }
-                }
-            }
-            if Studio.log-save-status != "": SettingsStatus {
-                text: Studio.log-save-status;
-                tone: Studio.log-save-tone;
             }
         }
         if !Studio.second-copy: SettingsCard {
