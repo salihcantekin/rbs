@@ -24,6 +24,8 @@ fn passes_conformance_without_gpu() {
     let factory = AvfCaptureFactory::new();
     let options = Options {
         measure_allocations: Some(measure),
+        // Camera adapters pace (ADR-0265): read as the capture source node does.
+        paced_reads: true,
         ..Options::default()
     };
     match conformance::run(&factory, &mut RealTimePacer::new(), &options) {
@@ -70,6 +72,7 @@ fn hardware_session_passes_conformance() {
     let options = Options {
         measure_allocations: Some(measure),
         gpu: Some(&gpu),
+        paced_reads: true,
         ..Options::default()
     };
     match conformance::run(&factory, &mut RealTimePacer::new(), &options) {

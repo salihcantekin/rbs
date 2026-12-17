@@ -29,6 +29,10 @@ const PHASE_GAIN: i64 = 8;
 const PERIOD_GAIN: i64 = 128;
 /// A gap of more periods than this restarts the track.
 const MAX_GAP: i64 = 8;
+/// Frames per block of the lateness window (the window spans one to two blocks).
+const LATENESS_BLOCK: usize = 32;
+/// A delay above what the window needs falls by 1/`DELAY_DECAY` of the gap per frame.
+const DELAY_DECAY: u64 = 512;
 /// The hysteresis band around a deadline is the tick interval divided by this.
 const HYSTERESIS_FRACTION: u64 = 8;
 /// Added to the measured lateness when the delay grows.
@@ -52,11 +56,19 @@ pub struct FramePacing {
     last_raw: i64,
     last_paced: i64,
     delay: u64,
+    /// The two largest lateness values (ns, 0 when on time) of the current block of
+    /// [`LATENESS_BLOCK`] frames and of the block before: a window of one to two
+    /// blocks, updated in constant time.
+    current: (u64, u64),
+    previous: (u64, u64),
+    /// Frames in the current block.
+    in_block: usize,
     /// The tick of the previous [`super::Ring::take_due`] call.
     last_tick: Option<u64>,
     /// Highest ring publish order observed.
     last_order: u64,
-    /// Tick interval seen between the last two calls, ns (0 while unknown).
+    /// Shortest interval seen between two calls, ns (0 while unknown): the render
+    /// cadence, not widened by a skipped tick.
     tick_interval: u64,
     /// How far before its deadline the frame taken at the last tick was, ns; `None`
     /// when the last tick took none.
@@ -82,6 +94,9 @@ impl FramePacing {
             last_raw: 0,
             last_paced: 0,
             delay: 0,
+            current: (0, 0),
+            previous: (0, 0),
+            in_block: 0,
             last_tick: None,
             last_order: 0,
             tick_interval: 0,
@@ -129,10 +144,28 @@ impl FramePacing {
         if let Some(previous) = self.last_tick {
             // The frame was not there at the previous tick, so its deadline must lie
             // after that tick: previous < paced + delay.
-            let late = previous.saturating_sub(paced);
-            if late > 0 {
-                let wanted = late.saturating_add(DELAY_MARGIN_NS);
-                self.delay = self.delay.max(wanted.min(self.delay_cap(waiting_limit)));
+            if self.in_block == LATENESS_BLOCK {
+                self.previous = self.current;
+                self.current = (0, 0);
+                self.in_block = 0;
+            }
+            self.current = top_two(self.current, previous.saturating_sub(paced));
+            self.in_block += 1;
+            // The second largest lateness of the window: one stalled delivery does
+            // not set the delay for the rest of the session.
+            let (_, second) = top_two(top_two(self.current, self.previous.0), self.previous.1);
+            let target = match second {
+                0 => 0,
+                late => late
+                    .saturating_add(DELAY_MARGIN_NS)
+                    .min(self.delay_cap(waiting_limit)),
+            };
+            if target >= self.delay {
+                self.delay = target;
+            } else {
+                // Decays slowly toward the window's need (about 12 s half-life at
+                // 30 fps), so a past stall does not cost latency for hours.
+                self.delay -= (self.delay - target).div_ceil(DELAY_DECAY);
             }
         }
         paced
@@ -143,6 +176,7 @@ impl FramePacing {
     pub(crate) fn end_tick(&mut self, tick: u64, taken: Option<u64>) {
         if let Some(previous) = self.last_tick
             && tick > previous
+            && (self.tick_interval == 0 || tick - previous < self.tick_interval)
         {
             self.tick_interval = tick - previous;
         }
@@ -240,6 +274,15 @@ impl FramePacing {
     }
 }
 
+/// `pair` (largest first) with `value` added, keeping the two largest.
+fn top_two((first, second): (u64, u64), value: u64) -> (u64, u64) {
+    if value > first {
+        (value, first)
+    } else {
+        (first, second.max(value))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,26 +348,49 @@ mod tests {
         assert!(again > after);
     }
 
+    /// Feeds frames every 33 ms; frame `i` is seen `late(i)` ns after the previous
+    /// tick (0 = on time). Returns the delay after each frame.
+    fn feed(
+        p: &mut FramePacing,
+        frames: std::ops::RangeInclusive<u64>,
+        late: impl Fn(u64) -> u64,
+    ) -> Vec<u64> {
+        let period = 33 * MS;
+        frames
+            .map(|i| {
+                let paced_guess = 1_000 * MS + i * period;
+                // The previous tick sits `late` after the frame's time.
+                p.end_tick(paced_guess + late(i), None);
+                p.observe(i, paced_guess, 3);
+                p.delay()
+            })
+            .collect()
+    }
+
     #[test]
-    fn delay_grows_with_lateness_and_is_capped() {
+    fn delay_follows_repeated_lateness_not_a_single_stall() {
         let mut p = FramePacing::new();
-        p.observe(1, 100 * MS, 3);
-        p.end_tick(110 * MS, None);
-        p.observe(2, 133 * MS, 3);
-        p.end_tick(143 * MS, None);
-        // Seen at the tick after 143 ms, captured at 140 ms: 3 ms late.
-        p.observe(3, 140 * MS, 3);
-        assert!(p.delay() >= 3 * MS + DELAY_MARGIN_NS - 1_000);
-        let before = p.delay();
-        p.end_tick(150 * MS, None);
-        // On time: no change.
-        p.observe(4, 160 * MS, 3);
-        assert_eq!(p.delay(), before);
-        // Far too late: capped at (limit - 1) periods.
-        p.end_tick(400 * MS, None);
-        p.observe(5, 190 * MS, 3);
-        let cap = p.period().map_or(0, |x| 2 * x);
-        assert_eq!(p.delay(), cap.min(MAX_DELAY_NS));
+        // Every frame 4 ms late: the delay is 4 ms plus the margin.
+        let delays = feed(&mut p, 1..=40, |_| 4 * MS);
+        assert_eq!(delays.last().copied(), Some(4 * MS + DELAY_MARGIN_NS));
+        // One 60 ms stall among on-time frames: ignored.
+        let mut p = FramePacing::new();
+        let delays = feed(&mut p, 1..=40, |i| if i == 20 { 60 * MS } else { 0 });
+        assert!(delays.iter().all(|d| *d == 0), "{delays:?}");
+    }
+
+    #[test]
+    fn delay_is_capped_and_decays_after_the_lateness_stops() {
+        let mut p = FramePacing::new();
+        let delays = feed(&mut p, 1..=40, |i| if i < 30 { 300 * MS } else { 0 });
+        // Capped at (limit - 1) periods while frames are far too late.
+        let cap = p.period().map_or(0, |x| 2 * x).min(MAX_DELAY_NS);
+        assert_eq!(delays[28], cap);
+        // Then it falls: the window still holds old lateness for up to 64 frames, after
+        // which it decays toward 0.
+        let mut more = feed(&mut p, 41..=6_040, |_| 0);
+        let end = more.pop().unwrap_or(u64::MAX);
+        assert!(end < MS, "delay {end} ns after the stall");
     }
 
     #[test]

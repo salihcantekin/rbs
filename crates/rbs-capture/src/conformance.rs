@@ -161,6 +161,10 @@ pub struct Options<'a> {
     pub hooks: Option<&'a dyn TestHooks>,
     /// Treat every skipped check as a failure (hardware runners).
     pub strict: bool,
+    /// Read frames with `frame_for_tick` at the pacer clock's time instead of
+    /// `latest_frame` (ADR-0265), for adapters that pace. Invariant 5 ("latest wins")
+    /// is a rule of `latest_frame` and is still checked through it.
+    pub paced_reads: bool,
     /// The import target to request GPU memory kinds with: the device the test
     /// harness will import frames into. Without it, declared GPU memory kinds are
     /// skipped (a failure in strict mode).
@@ -226,6 +230,7 @@ impl Default for Options<'_> {
             measure_allocations: None,
             hooks: None,
             strict: false,
+            paced_reads: false,
             gpu: None,
             process_threads: None,
         }
@@ -244,6 +249,7 @@ impl fmt::Debug for Options<'_> {
             .field("measure_allocations", &self.measure_allocations.is_some())
             .field("hooks", &self.hooks.is_some())
             .field("strict", &self.strict)
+            .field("paced_reads", &self.paced_reads)
             .field("gpu", &self.gpu)
             .field("process_threads", &self.process_threads.is_some())
             .finish()
@@ -334,6 +340,21 @@ struct Suite<'a> {
     pixel_formats: Vec<PixelFormat>,
     memory: Vec<MemoryKind>,
     in_flight: u64,
+    /// The clock paced reads take their tick time from, with
+    /// [`Options::paced_reads`].
+    read_clock: Option<Arc<dyn Clock>>,
+}
+
+/// One read as the suite's options ask: `frame_for_tick` at the clock's time for
+/// paced reads (ADR-0265), else `latest_frame`.
+fn read_frame(
+    session: &mut dyn CaptureSession,
+    clock: Option<&dyn Clock>,
+) -> Result<Option<VideoFrame>, CaptureError> {
+    match clock {
+        Some(clock) => session.frame_for_tick(clock.now()),
+        None => session.latest_frame(),
+    }
 }
 
 /// Longest a probe may take before the suite calls it hung (capture-port.md,
@@ -410,7 +431,11 @@ pub fn run(
         pixel_formats,
         memory,
         in_flight,
+        read_clock: None,
     };
+    if options.paced_reads {
+        suite.read_clock = Some(suite.pacer.clock());
+    }
     suite.pass("probe");
     if caps.is_empty() {
         suite.skip("all", "probe declared no capabilities");
@@ -621,13 +646,14 @@ impl Suite<'_> {
         id: &TargetId,
         session: &mut dyn CaptureSession,
     ) -> Result<VideoFrame, Failure> {
+        let rc = self.read_clock.clone();
         let deadline = self.options.frame_timeout;
         let mut waited = Duration::ZERO;
         loop {
             if let Some(hooks) = self.options.hooks {
                 hooks.stimulate(id);
             }
-            match session.latest_frame() {
+            match read_frame(&mut *session, rc.as_deref()) {
                 Ok(Some(frame)) => return Ok(frame),
                 Ok(None) => {}
                 Err(e) => return fail(check, format!("{id}: latest_frame failed: {e}")),
@@ -942,6 +968,7 @@ impl Suite<'_> {
 
     /// Invariants 1, 2, 3, 5, 6, 8 and 9 on one target, plus the allocation check.
     fn check_session(&mut self, kind: TargetKind, id: &TargetId) -> Result<(), Failure> {
+        let rc = self.read_clock.clone();
         let baseline = self.resources();
         let mut session = self.open(id, &[], &[]).map_err(|e| Failure {
             check: "open",
@@ -951,7 +978,7 @@ impl Suite<'_> {
 
         // Invariant 1: nothing before start, no resources while in Standby.
         self.pacer.wait(self.options.poll_interval * 4);
-        match session.latest_frame() {
+        match read_frame(&mut *session, rc.as_deref()) {
             Ok(None) => {}
             other => {
                 return fail(
@@ -1054,7 +1081,7 @@ impl Suite<'_> {
         session.stop();
         session.stop();
         self.pacer.wait(self.options.poll_interval * 4);
-        match session.latest_frame() {
+        match read_frame(&mut *session, rc.as_deref()) {
             Ok(None) => {}
             other => {
                 return fail(
@@ -1158,6 +1185,7 @@ impl Suite<'_> {
         id: &TargetId,
         session: &mut dyn CaptureSession,
     ) -> Result<(), Failure> {
+        let rc = self.read_clock.clone();
         let Some(measure) = self.options.measure_allocations else {
             self.skip("no allocation", "no allocation counter given");
             return Ok(());
@@ -1169,7 +1197,7 @@ impl Suite<'_> {
             }
             let mut failed = None;
             let used = measure(&mut || {
-                if let Err(e) = session.latest_frame() {
+                if let Err(e) = read_frame(&mut *session, rc.as_deref()) {
                     failed = Some(e);
                 }
             });
@@ -1193,6 +1221,7 @@ impl Suite<'_> {
         clock: &dyn Clock,
         last: &mut Option<Last>,
     ) -> Result<(), Failure> {
+        let rc = self.read_clock.clone();
         const CHECK: &str = "in flight";
         let mut held = Vec::new();
         while (held.len() as u64) < self.in_flight {
@@ -1206,7 +1235,7 @@ impl Suite<'_> {
                 hooks.stimulate(id);
             }
             let started = Instant::now();
-            let result = session.latest_frame();
+            let result = read_frame(&mut *session, rc.as_deref());
             let took = started.elapsed();
             ensure(CHECK, took < LATEST_FRAME_GUARD, || {
                 format!("{id}: latest_frame took {took:?} while every frame was held")
@@ -1276,6 +1305,7 @@ impl Suite<'_> {
 
     /// Invariant 7: a target that goes away gives `TargetLost`, not silence.
     fn check_target_lost(&mut self, id: &TargetId) -> Result<(), Failure> {
+        let rc = self.read_clock.clone();
         const CHECK: &str = "target lost";
         let Some(hooks) = self.options.hooks else {
             return Ok(());
@@ -1295,7 +1325,7 @@ impl Suite<'_> {
         }
         let mut waited = Duration::ZERO;
         loop {
-            match session.latest_frame() {
+            match read_frame(&mut *session, rc.as_deref()) {
                 Err(CaptureError::TargetLost) => break,
                 Err(e) => return fail(CHECK, format!("{id}: expected TargetLost, got {e}")),
                 Ok(_) => {}

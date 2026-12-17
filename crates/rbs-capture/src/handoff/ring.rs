@@ -208,7 +208,7 @@ impl Ring {
         });
         let claimed = free.or_else(|| {
             // The waiting slot's reference becomes the producer's claim.
-            let taken = self.take_back_oldest();
+            let taken = self.take_back_oldest(u64::MAX);
             if taken.is_some() {
                 self.dropped.fetch_add(1, Ordering::Relaxed);
             }
@@ -270,7 +270,8 @@ impl Ring {
             if self.waiting_count() <= self.pending_limit {
                 break;
             }
-            if let Some(old) = self.take_back_oldest() {
+            // Never this frame: a consumer may have taken the older ones meanwhile.
+            if let Some(old) = self.take_back_oldest(order) {
                 self.release(old as u64);
                 self.dropped.fetch_add(1, Ordering::Relaxed);
             }
@@ -336,10 +337,11 @@ impl Ring {
                 .rev()
                 .find(|w| pacing.paced(w.order).unwrap_or(w.timestamp) <= deadline)
                 .or_else(|| {
-                    // Full and nothing due: the oldest would be taken back next.
-                    (count >= self.pending_limit)
-                        .then(|| seen.first())
-                        .flatten()
+                    // Nothing due, but the oldest would be taken back by the next claim
+                    // (the limit is reached, or consumers hold every other slot): show
+                    // it now, so the picture never stalls.
+                    let full = count >= self.pending_limit || !self.has_free_slot();
+                    full.then(|| seen.first()).flatten()
                 })
                 .copied();
             let Some(due) = due else {
@@ -400,13 +402,14 @@ impl Ring {
         }
     }
 
-    /// Takes back the oldest waiting slot; the caller owns its reference.
-    fn take_back_oldest(&self) -> Option<usize> {
+    /// Takes back the oldest waiting slot published before order `below`; the caller
+    /// owns its reference.
+    fn take_back_oldest(&self, below: u64) -> Option<usize> {
         for _ in 0..=self.slots.len() {
             let mut oldest: Option<Waiting> = None;
             for (slot, s) in self.slots.iter().enumerate() {
                 let order = s.waiting.load(Ordering::Acquire);
-                if order != 0 && oldest.is_none_or(|o| order < o.order) {
+                if order != 0 && order < below && oldest.is_none_or(|o| order < o.order) {
                     oldest = Some(Waiting {
                         order,
                         slot,
@@ -420,6 +423,12 @@ impl Ring {
             }
         }
         None
+    }
+
+    fn has_free_slot(&self) -> bool {
+        self.slots
+            .iter()
+            .any(|s| s.refs.load(Ordering::Relaxed) == 0)
     }
 
     fn waiting_count(&self) -> usize {

@@ -46,6 +46,8 @@ fn passes_conformance() {
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut options = Options {
         measure_allocations: Some(measure),
+        // Camera adapters pace (ADR-0265): read as the capture source node does.
+        paced_reads: true,
         ..Options::default()
     };
     #[cfg(target_os = "linux")]

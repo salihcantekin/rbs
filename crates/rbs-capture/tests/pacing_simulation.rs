@@ -43,6 +43,17 @@ struct Scenario {
     stamped_at_arrival: bool,
     /// Simulated seconds.
     seconds: f64,
+    /// Frames the consumer holds at once (the capture node holds 1; invariant 9
+    /// allows `capture.frames.in_flight`, 3 for the camera adapters).
+    held: usize,
+    /// Every this many frames, one delivery stalls by `stall` ns (0: never).
+    stall_every: u64,
+    stall: f64,
+    /// Every this many ticks, the render worker misses one (0: never).
+    skip_tick_every: u64,
+    /// From this second on the camera runs at `late_source` ns per frame (0: never).
+    switch_at: f64,
+    late_source: f64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -60,6 +71,8 @@ struct Outcome {
     repeats: u64,
     /// Largest delay the pacing learned, ns.
     delay: u64,
+    /// The delay at the end of the run, ns.
+    end_delay: u64,
 }
 
 fn run(s: Scenario, phase: f64, read: Read, seed: u64) -> Outcome {
@@ -69,21 +82,22 @@ fn run(s: Scenario, phase: f64, read: Read, seed: u64) -> Outcome {
     let start = 1_000.0 * MS;
     let end = start + s.seconds * 1_000.0 * MS;
     let warm_up = start + 1_000.0 * MS;
-    let ratio = s.render / s.source;
-    let (low, high) = (ratio.floor() as i64, ratio.ceil() as i64);
 
     let mut next_frame = 0u64;
     let mut arrival = start + s.latency + rng.next() * s.jitter;
     let mut capture = start;
     let mut tick_index = 0u64;
-    let mut held: Option<usize> = None;
     let mut shown: Option<u64> = None;
     let mut out = Outcome {
         bad: 0,
         ticks: 0,
         repeats: 0,
         delay: 0,
+        end_delay: 0,
     };
+    let mut held_slots = std::collections::VecDeque::new();
+    let mut max_delay = 0;
+    let switch = start + s.switch_at * 1_000.0 * MS;
     loop {
         let tick = start + phase + tick_index as f64 * s.render;
         if tick > end {
@@ -106,9 +120,22 @@ fn run(s: Scenario, phase: f64, read: Read, seed: u64) -> Outcome {
                 ring.count_drop();
             }
             next_frame += 1;
-            capture = start + next_frame as f64 * s.source;
-            let next = capture + s.latency + rng.next() * s.jitter;
+            let interval = if s.switch_at > 0.0 && capture >= switch {
+                s.late_source
+            } else {
+                s.source
+            };
+            capture += interval;
+            let mut next = capture + s.latency + rng.next() * s.jitter;
+            if s.stall_every > 0 && next_frame % s.stall_every == 0 {
+                next += s.stall;
+            }
             arrival = next.max(arrival + 1.0);
+        }
+        if s.skip_tick_every > 0 && tick_index % s.skip_tick_every == s.skip_tick_every - 1 {
+            // The worker missed this tick: nothing reads, the picture stays.
+            tick_index += 1;
+            continue;
         }
         let taken = match read {
             Read::Newest => ring.take(),
@@ -116,7 +143,10 @@ fn run(s: Scenario, phase: f64, read: Read, seed: u64) -> Outcome {
         };
         let advance = match taken {
             Some((slot, meta)) => {
-                if let Some(old) = held.replace(slot) {
+                held_slots.push_back(slot);
+                if held_slots.len() > s.held.max(1)
+                    && let Some(old) = held_slots.pop_front()
+                {
                     ring.release(old as u64);
                 }
                 let advance = shown.map_or(1, |s| meta.sequence as i64 - s as i64);
@@ -130,19 +160,29 @@ fn run(s: Scenario, phase: f64, read: Read, seed: u64) -> Outcome {
             if advance == 0 {
                 out.repeats += 1;
             }
+            // The rates in effect at this tick (a camera may switch rate).
+            let source = if s.switch_at > 0.0 && tick >= switch {
+                s.late_source
+            } else {
+                s.source
+            };
+            let ratio = s.render / source;
+            let (low, high) = (ratio.floor() as i64, ratio.ceil() as i64);
             if advance < low || advance > high {
                 out.bad += 1;
             }
         }
+        max_delay = max_delay.max(pacing.delay());
         tick_index += 1;
     }
-    if let Some(old) = held {
+    for old in held_slots {
         ring.release(old as u64);
     }
     ring.clear();
     assert!(ring.is_idle());
     assert_eq!(ring.misuses(), 0);
-    out.delay = pacing.delay();
+    out.delay = max_delay;
+    out.end_delay = pacing.delay();
     out
 }
 
@@ -167,8 +207,11 @@ fn report(name: &str, s: Scenario) -> ((u64, u64, u64), (u64, u64, u64)) {
     let pct = |(bad, ticks, _): (u64, u64, u64)| 100.0 * bad as f64 / ticks.max(1) as f64;
     // Test output for the measurement note, not library logging (CLAUDE.md rule 20).
     println!(
-        "{name:<34} newest {:>6.2}% bad ticks | paced {:>6.2}% bad ticks, delay {:.1} ms",
+        "{name:<34} newest {:>5} of {} bad ({:.2}%) | paced {:>3} bad ({:.2}%), delay up to {:.1} ms",
+        newest.0,
+        newest.1,
         pct(newest),
+        paced.0,
         pct(paced),
         paced.2 as f64 / MS
     );
@@ -182,6 +225,12 @@ const CAM_LINK: Scenario = Scenario {
     jitter: 6.0 * MS,
     stamped_at_arrival: false,
     seconds: 10.0,
+    held: 1,
+    stall_every: 0,
+    stall: 0.0,
+    skip_tick_every: 0,
+    switch_at: 0.0,
+    late_source: 0.0,
 };
 
 #[test]
@@ -267,9 +316,77 @@ fn late_frames_raise_the_delay_once_then_stay_smooth() {
         ..CAM_LINK
     };
     let (_, paced) = report("30 on 30, 20-28 ms latency", s);
-    assert!(
-        paced.0 <= 2 * 34,
-        "at most a couple per phase while learning"
-    );
+    assert!(paced.0 <= 2, "paced read: {} bad ticks", paced.0);
     assert!(paced.2 >= 20 * MS as u64 && paced.2 <= 40 * MS as u64);
+}
+
+#[test]
+fn three_frames_held_and_one_stall_never_halve_the_rate() {
+    // The consumer holds `in_flight` frames, and one delivery in 300 stalls 60 ms
+    // (review of ADR-0265, finding 1): the picture keeps one frame per tick.
+    let s = Scenario {
+        held: 3,
+        stall_every: 300,
+        stall: 60.0 * MS,
+        seconds: 40.0,
+        ..CAM_LINK
+    };
+    let newest = run(s, 5.0 * MS, Read::Newest, 3);
+    let paced = run(s, 5.0 * MS, Read::Paced, 3);
+    println!(
+        "{:<34} newest {} bad, {} repeats | paced {} bad, {} repeats of {} ticks, end delay {:.1} ms",
+        "30 on 30, 3 held, 60 ms stalls",
+        newest.bad,
+        newest.repeats,
+        paced.bad,
+        paced.repeats,
+        paced.ticks,
+        paced.end_delay as f64 / MS
+    );
+    // Each stall costs at most a repeat and a skip around it (three stalls).
+    assert!(paced.bad <= 3 * 4, "paced read: {} bad ticks", paced.bad);
+    assert!(
+        paced.repeats <= 3 * 3,
+        "paced read: {} repeats",
+        paced.repeats
+    );
+    // A stall does not set the delay for the rest of the session.
+    assert!(
+        paced.end_delay < 15 * MS as u64,
+        "end delay {} ns",
+        paced.end_delay
+    );
+}
+
+#[test]
+fn a_late_render_worker_does_not_disturb_the_pacing() {
+    // Every 50th tick is missed by the worker (its frames go to the next tick).
+    let s = Scenario {
+        skip_tick_every: 50,
+        ..CAM_LINK
+    };
+    let paced = run(s, 5.0 * MS, Read::Paced, 5);
+    println!(
+        "{:<34} paced {} bad of {} ticks",
+        "30 on 30, every 50th tick missed", paced.bad, paced.ticks
+    );
+    // Only the tick after each missed one advances by two (the missed frame), about
+    // 9 in 10 s; nothing else.
+    assert!(paced.bad <= 10, "paced read: {} bad ticks", paced.bad);
+}
+
+#[test]
+fn a_camera_that_changes_rate_keeps_up() {
+    // Low light: the camera drops from 30 to 25 fps after 4 s.
+    let s = Scenario {
+        switch_at: 4.0,
+        late_source: 1_000.0 * MS / 25.0,
+        ..CAM_LINK
+    };
+    let paced = run(s, 5.0 * MS, Read::Paced, 9);
+    println!(
+        "{:<34} paced {} bad of {} ticks",
+        "30 then 25 on 30", paced.bad, paced.ticks
+    );
+    assert!(paced.bad <= 3, "paced read: {} bad ticks", paced.bad);
 }

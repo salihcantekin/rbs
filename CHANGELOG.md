@@ -33,6 +33,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
 - Windows: Show in folder (the Saved note, replay clips, bug report files) opens the file's own folder with the file selected; a path with a space opened Documents instead.
 - A hovered chip in the status bar, such as Automation paused, keeps its whole hover outline instead of having it cut off at the edges.
 - Clicking the Timed show or Source options header in Properties opens and closes it, like the other sections; before, only its arrow did.

@@ -50,9 +50,12 @@ pub(crate) struct Shared {
 unsafe impl Sync for Shared {}
 
 impl Shared {
-    pub(crate) fn new() -> Self {
+    /// A ring for a session; `paced` (cameras, ADR-0265) lets frames wait for their
+    /// tick.
+    pub(crate) fn new(paced: bool) -> Self {
+        let limit = if paced { PACED_PENDING_LIMIT } else { 1 };
         Self {
-            ring: Ring::new(&[0; RING_SLOTS]).with_pending_limit(PACED_PENDING_LIMIT),
+            ring: Ring::new(&[0; RING_SLOTS]).with_pending_limit(limit),
             slots: (0..RING_SLOTS)
                 .map(|_| {
                     UnsafeCell::new(Slot {
@@ -256,7 +259,7 @@ mod tests {
 
     #[test]
     fn system_copies_become_system_frames() {
-        let shared = Arc::new(Shared::new());
+        let shared = Arc::new(Shared::new(false));
         let mut consumer = consumer(&shared);
         assert!(consumer.next().is_none());
         publish(
@@ -282,7 +285,7 @@ mod tests {
 
     #[test]
     fn dmabufs_become_native_frames() {
-        let shared = Arc::new(Shared::new());
+        let shared = Arc::new(Shared::new(false));
         let mut consumer = consumer(&shared);
         let plane = DmaBufPlane {
             fd: 42,
@@ -311,7 +314,7 @@ mod tests {
 
     #[test]
     fn next_does_not_allocate() {
-        let shared = Arc::new(Shared::new());
+        let shared = Arc::new(Shared::new(false));
         let mut consumer = consumer(&shared);
         let data = system_bytes(64 * 4 * 32);
         for seq in 0..100 {
