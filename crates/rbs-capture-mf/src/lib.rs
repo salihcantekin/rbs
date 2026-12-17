@@ -509,6 +509,12 @@ impl Consumer {
         self.delivered
     }
 
+    /// The pacing state, for the stop report (ADR-0265).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn pacing(&self) -> &FramePacing {
+        &self.pacing
+    }
+
     /// The newest published frame, if one arrived since the last call. Does not
     /// allocate, free, lock or block.
     pub(crate) fn next(&mut self) -> Option<VideoFrame> {

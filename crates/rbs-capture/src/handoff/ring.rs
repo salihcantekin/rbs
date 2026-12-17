@@ -309,7 +309,7 @@ impl Ring {
     /// decision 2): the newest waiting frame whose paced time is at or before
     /// `tick - pacing.delay()`. Older waiting frames are released and counted as
     /// dropped; newer ones keep waiting. When none is due and the pending limit is
-    /// reached, the oldest is taken, so the picture never freezes. Frames seen for the
+    /// reached or no slot is free, the oldest is taken, so the picture never freezes. Frames seen for the
     /// first time are observed by `pacing` first. The caller owns one reference to the
     /// returned slot, as with [`Ring::take`].
     pub fn take_due(

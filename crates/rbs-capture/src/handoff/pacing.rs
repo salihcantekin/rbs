@@ -33,6 +33,9 @@ const MAX_GAP: i64 = 8;
 const LATENESS_BLOCK: usize = 32;
 /// A delay above what the window needs falls by 1/`DELAY_DECAY` of the gap per frame.
 const DELAY_DECAY: u64 = 512;
+/// Tick intervals more than 1.5 times the shortest seen, in a row, after which the
+/// shortest is forgotten (the canvas rate fell).
+const WIDE_TICKS_TO_RESET: u32 = 8;
 /// The hysteresis band around a deadline is the tick interval divided by this.
 const HYSTERESIS_FRACTION: u64 = 8;
 /// Added to the measured lateness when the delay grows.
@@ -56,6 +59,11 @@ pub struct FramePacing {
     last_raw: i64,
     last_paced: i64,
     delay: u64,
+    /// The largest delay of the session, ns.
+    max_delay: u64,
+    /// Frames whose wanted delay was cut by the cap: their lateness is more than the
+    /// ring can wait for, so they may still repeat or skip.
+    capped: u64,
     /// The two largest lateness values (ns, 0 when on time) of the current block of
     /// [`LATENESS_BLOCK`] frames and of the block before: a window of one to two
     /// blocks, updated in constant time.
@@ -70,6 +78,8 @@ pub struct FramePacing {
     /// Shortest interval seen between two calls, ns (0 while unknown): the render
     /// cadence, not widened by a skipped tick.
     tick_interval: u64,
+    /// Wide intervals in a row (see [`WIDE_TICKS_TO_RESET`]).
+    wide_ticks: u32,
     /// How far before its deadline the frame taken at the last tick was, ns; `None`
     /// when the last tick took none.
     last_slack: Option<i64>,
@@ -94,12 +104,15 @@ impl FramePacing {
             last_raw: 0,
             last_paced: 0,
             delay: 0,
+            max_delay: 0,
+            capped: 0,
             current: (0, 0),
             previous: (0, 0),
             in_block: 0,
             last_tick: None,
             last_order: 0,
             tick_interval: 0,
+            wide_ticks: 0,
             last_slack: None,
             table: [(0, 0); MAX_WAITING],
         }
@@ -114,6 +127,17 @@ impl FramePacing {
     /// `tick - delay`.
     pub fn delay(&self) -> u64 {
         self.delay
+    }
+
+    /// The largest delay of the session, ns (a stop report, ADR-0265).
+    pub fn max_delay(&self) -> u64 {
+        self.max_delay
+    }
+
+    /// Frames whose lateness was above the delay cap (`(pending limit - 1)` periods
+    /// or 100 ms): pacing cannot fully help such a device (a stop report).
+    pub fn capped(&self) -> u64 {
+        self.capped
     }
 
     /// The estimated frame period in nanoseconds, `None` before two frames.
@@ -154,12 +178,15 @@ impl FramePacing {
             // The second largest lateness of the window: one stalled delivery does
             // not set the delay for the rest of the session.
             let (_, second) = top_two(top_two(self.current, self.previous.0), self.previous.1);
-            let target = match second {
+            let cap = self.delay_cap(waiting_limit);
+            let wanted = match second {
                 0 => 0,
-                late => late
-                    .saturating_add(DELAY_MARGIN_NS)
-                    .min(self.delay_cap(waiting_limit)),
+                late => late.saturating_add(DELAY_MARGIN_NS),
             };
+            if wanted > cap {
+                self.capped += 1;
+            }
+            let target = wanted.min(cap);
             if target >= self.delay {
                 self.delay = target;
             } else {
@@ -168,6 +195,7 @@ impl FramePacing {
                 self.delay -= (self.delay - target).div_ceil(DELAY_DECAY);
             }
         }
+        self.max_delay = self.max_delay.max(self.delay);
         paced
     }
 
@@ -176,9 +204,22 @@ impl FramePacing {
     pub(crate) fn end_tick(&mut self, tick: u64, taken: Option<u64>) {
         if let Some(previous) = self.last_tick
             && tick > previous
-            && (self.tick_interval == 0 || tick - previous < self.tick_interval)
         {
-            self.tick_interval = tick - previous;
+            let interval = tick - previous;
+            if self.tick_interval == 0 || interval < self.tick_interval {
+                self.tick_interval = interval;
+                self.wide_ticks = 0;
+            } else if interval > self.tick_interval + self.tick_interval / 2 {
+                // A missed tick is one wide interval; a slower canvas makes them all
+                // wide, and then the band follows it.
+                self.wide_ticks += 1;
+                if self.wide_ticks >= WIDE_TICKS_TO_RESET {
+                    self.tick_interval = interval;
+                    self.wide_ticks = 0;
+                }
+            } else {
+                self.wide_ticks = 0;
+            }
         }
         self.last_slack = taken.map(|paced| {
             let deadline = i128::from(tick) - i128::from(self.delay);

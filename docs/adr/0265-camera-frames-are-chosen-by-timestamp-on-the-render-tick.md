@@ -42,6 +42,7 @@ Simulation (`cargo test -p rbs-capture --test pacing_simulation -- --nocapture`)
 | 30 on 30, 3 frames held, a 60 ms stall every 10 s, 40 s | 587 bad, 295 repeats | 6 bad, 3 repeats of 1170; delay back to 7.0 ms | |
 | 30 on 30, every 50th tick missed by the worker | | 5 of 264 (the tick after each miss) | |
 | 30 fps falling to 25 fps after 4 s | | 0 of 270 | |
+| 30 on 30, 80-88 ms latency, above the cap (sweep) | 746 of 9181 (8.13%) | 746 (8.13%) | 66.7 ms (the cap) |
 
 The percentages average every phase, also those where the beat never hits; the device's 13% came from long stretches at an unlucky phase.
 
@@ -50,7 +51,8 @@ The percentages average every phase, also those where the beat never hits; the d
 - Each tick gets exactly one new frame when the camera and the canvas run at the same rate, whatever their phase. A camera whose clock drifts from the render clock still gives one repeat or one skip per beat period (seconds to minutes), as in OBS; that cannot be removed without resampling.
 - The camera picture is shown later than today by about `delay` on average and by at most one tick, depending on the camera's phase against the render tick; sound is not delayed. Because the phase drifts, the picture's offset against sound moves within that range over time. The device test measures it.
 - `frame_for_tick` is an added trait method with a default, a minor change of the port. `Ring::take` now also releases older waiting frames and counts them as dropped, and a full ring's `claim` takes the oldest waiting frame back instead of failing (capture port invariant 9 reworded).
-- The conformance suite gets `Options::paced_reads`: it reads through `frame_for_tick` at the pacer clock's time, and still checks invariant 5 through `latest_frame`. The camera adapters' conformance tests set it; the synthetic adapter runs it in its own test binary.
+- The conformance suite gets `Options::paced_reads`: it reads through `frame_for_tick` at the pacer clock's time, and still checks invariant 5 through `latest_frame`. The camera adapters' conformance tests set it (they run on devices). The synthetic adapter runs it in its own test binary, but it has no ring of its own kind, so that run covers only the default method; in the cloud the paced path is covered by the ring and pacing unit tests and the simulations.
+- Pacing helps only while a device's timestamp-to-arrival latency stays under the delay cap, `(pending_limit - 1)` periods (about 66 ms at 30 fps). Above it the paced read is no better and no worse than newest-at-tick (simulation row "80-88 ms latency"). `FramePacing` counts such frames (`capped`) and the largest delay (`max_delay`); Media Foundation logs both with the ring's peak at stop (`camera stopped (paced: ...)`), so the SC-PC run shows whether the Cam Link hits the cap.
 - Up to two more camera surfaces are held while waiting. Slot counts do not change; a full ring drops the oldest waiting frame instead of the newest.
 - Tests: deterministic ring tests (queue, limit, take-back on claim, take, `take_due`, clear, a two-thread race test), `FramePacing` unit tests, and simulations on a virtual clock with seeded jitter (30 on 30, 60 on 30, 30 on 60, 25 on 30, clock drift, delivery-stamped timestamps, a phase sweep) that count repeated and lost frames for newest-at-tick and for the paced read.
 - Spec updates (in this change): capture port (`frame_for_tick`, ring queue, pacing, "Pull, not push"), io-nodes (capture source node `process`), hot paths list. On acceptance, ADR-0038's status line names this ADR as amending decision 2 (the node takes `frame_for_tick`, not `latest_frame`).
@@ -79,4 +81,10 @@ Independent AI session, 2026-12-17, round 1: **changes requested**. The ring's m
 9. Nit: a skipped tick widened the hysteresis band. Resolved: the band uses the shortest tick interval seen.
 10. Nit: semver. Stated in Consequences.
 
-Round 2: pending. The owner's approval is pending.
+Independent AI session, 2026-12-17, round 2: **approve with minor changes**. All ten round 1 resolutions verified against the code; the simulation printed exactly the table's values. Remaining points and how each was resolved:
+
+1. Above the delay cap pacing gives no benefit and the ADR did not say so. Resolved: Consequences say so, a simulation row above the cap, `capped` and `max_delay` counters, Media Foundation's stop log, and the SC-PC check reads it.
+2. The synthetic adapter's paced conformance run never reaches `take_due`. Resolved: stated in Consequences and the spec.
+3. Nit: `take_due`'s doc named only the pending limit. Fixed.
+4. Nit: the hysteresis band kept the shortest tick interval forever. Fixed: 8 wide intervals in a row adopt the new one.
+5. Process: rule 12 still needs the `hot-path-review` checklist and a human maintainer's approval (publish, take and release on every ring went from 30.7 to 43.2 ns), and the owner's approval of this ADR. Both are asked in the pull request.

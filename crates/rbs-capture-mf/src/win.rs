@@ -1133,6 +1133,17 @@ impl CaptureSession for MfSession {
         self.base.dropped += ring.dropped() + u64::from(waiting);
         self.base.cpu_copied += active.copied.load(Ordering::Relaxed);
         self.format = active.consumer.format();
+        // Stop report of the timestamp pacing (ADR-0265): how far behind the tick
+        // frames were shown, and how many were later than the ring can wait for.
+        let pacing = active.consumer.pacing();
+        rbs_core::info!(
+            rbs_core::log::Area::Capture,
+            "camera stopped (paced: delay up to {:.1} ms, {} frames over the cap, peak {} of {} slots in use)",
+            pacing.max_delay() as f64 / 1e6,
+            pacing.capped(),
+            ring.peak_busy(),
+            ring.len()
+        );
         let Active {
             reader,
             source,

@@ -390,3 +390,22 @@ fn a_camera_that_changes_rate_keeps_up() {
     );
     assert!(paced.bad <= 3, "paced read: {} bad ticks", paced.bad);
 }
+
+#[test]
+fn latency_above_the_cap_is_no_worse_than_newest() {
+    // Timestamps 80-88 ms before arrival: more than the two periods three waiting
+    // frames can cover. Pacing cannot help such a device (the ADR says so; adapters
+    // report frames over the cap at stop), but it must not make it worse.
+    let s = Scenario {
+        latency: 80.0 * MS,
+        jitter: 8.0 * MS,
+        ..CAM_LINK
+    };
+    let (newest, paced) = report("30 on 30, 80-88 ms latency (cap)", s);
+    assert!(
+        paced.0 <= newest.0,
+        "paced {} vs newest {}",
+        paced.0,
+        newest.0
+    );
+}
