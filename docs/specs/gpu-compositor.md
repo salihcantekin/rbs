@@ -263,7 +263,7 @@ impl CompositorNode {   // CompositorNode<R: ReadySignal = NoReady, D: Redraw = 
 
 All fallible calls return `GpuError` (no panics, no `unwrap` in library code). Variants: `NoAdapter`, `DeviceRequest`, `StaleTexture`, `UnknownTexture`, `TargetMismatch`, `TooManyLayers`, `Unsupported`, `WrongAdapter`, `Import`, `ExportBusy`, `Export`, `DeviceLost`, `PoolFull`, `InvalidSize`, `Readback`. Errors on the render path carry only `Copy` data so building them does not allocate.
 
-Device loss is reported by wgpu through the device-lost callback and surfaced as a metric; recovery (recreate context, re-warm sources) is a graph-level concern for a later spec.
+Device loss is reported by wgpu through the device-lost callback (one closure per device: it logs the loss at Error, or the release at Debug, and sets `GpuMetrics::device_lost`) and surfaced as a metric. Errors outside any error scope go to one uncaptured-error handler (wgpu's default panics): it counts them in `GpuMetrics::uncaptured_errors` and logs only the first at Error, and a debug build then still panics unless the device is already lost, so a validation bug fails its test; recovery (recreate context, re-warm sources) is a graph-level concern for a later spec.
 
 ## Performance requirements
 

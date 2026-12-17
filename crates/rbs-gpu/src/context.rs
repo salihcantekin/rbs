@@ -65,6 +65,7 @@ pub struct GpuMetrics {
     frames_cpu_copied: AtomicU64,
     surfaces_opened: AtomicU64,
     device_lost: AtomicBool,
+    uncaptured_errors: AtomicU64,
 }
 
 impl GpuMetrics {
@@ -76,6 +77,12 @@ impl GpuMetrics {
     /// Whether the device reported itself lost.
     pub fn device_lost(&self) -> bool {
         self.device_lost.load(Ordering::Relaxed)
+    }
+
+    /// Errors wgpu reported outside any error scope (validation, out of memory,
+    /// internal). Only the first is logged.
+    pub fn uncaptured_errors(&self) -> u64 {
+        self.uncaptured_errors.load(Ordering::Relaxed)
     }
 
     /// Native surfaces opened by importers (first sight of a producer surface).
@@ -91,6 +98,31 @@ impl GpuMetrics {
     pub(crate) fn count_cpu_copy(&self) {
         // Relaxed: a statistic, no ordering with other memory is implied.
         self.frames_cpu_copied.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// The device-lost closure: the loss is logged and the flag is set. A device released
+/// when its context drops (`Destroyed`) is logged at Debug and sets the flag too, as
+/// `Device::destroy` is how the loss is injected in tests; nobody reads it afterwards.
+pub(crate) fn on_device_lost(reason: wgpu::DeviceLostReason, message: &str, metrics: &GpuMetrics) {
+    metrics.device_lost.store(true, Ordering::Relaxed);
+    match reason {
+        wgpu::DeviceLostReason::Destroyed => {
+            rbs_core::debug!(rbs_core::log::Area::Gpu, "device released");
+        }
+        _ => rbs_core::error!(rbs_core::log::Area::Gpu, "device lost: {message}"),
+    }
+}
+
+/// The uncaptured-error handler: counts every error and logs only the first, because
+/// a lost device can fail every call of a render loop.
+pub(crate) fn on_uncaptured_error(error: &dyn std::fmt::Display, metrics: &GpuMetrics) {
+    // Relaxed: a statistic, and the previous value alone decides the first.
+    if metrics.uncaptured_errors.fetch_add(1, Ordering::Relaxed) == 0 {
+        rbs_core::error!(
+            rbs_core::log::Area::Gpu,
+            "uncaptured GPU error (later ones are only counted): {error}"
+        );
     }
 }
 
@@ -221,14 +253,26 @@ impl GpuContext {
             ..Default::default()
         };
         let (device, queue, sync_file) = request_device(&adapter, &device_desc)?;
-        // Called once, by wgpu, when the device goes: lost (a driver reset, a removed
-        // GPU) or destroyed when the context is dropped.
-        device.set_device_lost_callback(|reason, message| match reason {
-            wgpu::DeviceLostReason::Destroyed => {
-                rbs_core::debug!(rbs_core::log::Area::Gpu, "device released");
-            }
-            _ => rbs_core::error!(rbs_core::log::Area::Gpu, "device lost: {message}"),
+        // wgpu keeps one closure per device (a second set replaces the first), so one
+        // closure logs and sets the flag. wgpu calls it once, when the device goes: lost
+        // (a driver reset, a removed GPU) or destroyed when the context is dropped.
+        // Without an uncaptured-error handler wgpu panics on the first such error, in
+        // release builds too.
+        let metrics = Arc::new(GpuMetrics::default());
+        let lost = Arc::clone(&metrics);
+        device.set_device_lost_callback(move |reason, message| {
+            on_device_lost(reason, &message, &lost);
         });
+        let uncaptured = Arc::clone(&metrics);
+        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+            on_uncaptured_error(&error, &uncaptured);
+            // A debug build stays as loud as wgpu's default handler, so a validation
+            // bug fails its test; errors that follow a lost device are expected.
+            assert!(
+                !cfg!(debug_assertions) || uncaptured.device_lost(),
+                "uncaptured GPU error: {error}"
+            );
+        }));
         let capabilities = CapabilitySet::new()
             .with(CAP_SOFTWARE, CapabilityValue::Flag(is_software(&info)))
             .with(
@@ -263,12 +307,6 @@ impl GpuContext {
                     norm16 && features.contains(wgpu::Features::TEXTURE_FORMAT_P010),
                 ),
             );
-
-        let metrics = Arc::new(GpuMetrics::default());
-        let lost = Arc::clone(&metrics);
-        device.set_device_lost_callback(move |_reason, _message| {
-            lost.device_lost.store(true, Ordering::Relaxed);
-        });
 
         let sampled_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("rbs-gpu sampled texture"),
@@ -591,6 +629,26 @@ fn rank(info: &wgpu::AdapterInfo, power: PowerPreference) -> u8 {
 mod tests {
     use super::*;
     use wgpu::Backends as B;
+
+    #[test]
+    fn every_loss_reason_sets_the_flag() {
+        let m = GpuMetrics::default();
+        assert!(!m.device_lost());
+        on_device_lost(wgpu::DeviceLostReason::Destroyed, "", &m);
+        assert!(m.device_lost());
+        let m = GpuMetrics::default();
+        on_device_lost(wgpu::DeviceLostReason::Unknown, "reset", &m);
+        assert!(m.device_lost());
+    }
+
+    #[test]
+    fn uncaptured_errors_are_all_counted() {
+        let m = GpuMetrics::default();
+        for _ in 0..3 {
+            on_uncaptured_error(&"validation failed", &m);
+        }
+        assert_eq!(m.uncaptured_errors(), 3);
+    }
 
     #[test]
     fn windows_tries_d3d12_alone_then_vulkan() {
