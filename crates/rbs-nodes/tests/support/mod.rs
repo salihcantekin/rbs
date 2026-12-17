@@ -147,6 +147,9 @@ pub struct EncoderState {
     pub refuse_reconfigure: AtomicBool,
     /// Rate controls applied through `EncoderChange::Bitrate`, in order.
     pub bitrates: Mutex<Vec<RateControl>>,
+    /// Payload size of the packets of sessions created from now on; 0 for the
+    /// 5-byte default.
+    pub payload_bytes: AtomicU64,
 }
 
 pub struct FakeEncoderFactory(pub Arc<EncoderState>);
@@ -160,6 +163,11 @@ impl VideoEncoderFactory for FakeEncoderFactory {
         self.0.sessions.fetch_add(1, Ordering::Relaxed);
         self.0.live.fetch_add(1, Ordering::Relaxed);
         let extradata = self.0.extradata.lock().unwrap().clone();
+        // One shared buffer: every packet clones it without a copy.
+        let payload = match self.0.payload_bytes.load(Ordering::Relaxed) {
+            0 => Bytes::from_static(b"frame"),
+            n => Bytes::from(vec![0u8; n as usize]),
+        };
         Ok(Box::new(FakeEncoder {
             state: Arc::clone(&self.0),
             stream: StreamDescriptor::new(
@@ -171,7 +179,7 @@ impl VideoEncoderFactory for FakeEncoderFactory {
             pending: Vec::with_capacity(256),
             count: 0,
             force_next: false,
-            payload: Bytes::from_static(b"frame"),
+            payload,
         }))
     }
 }

@@ -27,6 +27,13 @@ pub const OUTPUT_NODE_TYPE: &str = "org.rbs.output";
 /// Items kept by default when the transport's queue is full (`QueueFull`), before the
 /// output stops with an error.
 pub const DEFAULT_BACKLOG: usize = 4096;
+/// Bytes kept by default in that backlog before the output stops with an error. The
+/// backlog rides out a short stall past the transport's own queue (8 MiB or 3 s by
+/// default); counted in items alone, a container output (one item a muxed fragment of
+/// up to about a second) could hold an hour of media in memory before stopping.
+/// 256 MiB is about 40 s at 50 Mbit/s: longer than a sleeping disk takes to spin up, far
+/// less than the item bound alone would hold.
+pub const DEFAULT_BACKLOG_BYTES: usize = 256 * 1024 * 1024;
 /// Default time `release` waits to deliver the tail and close the transport.
 pub const DEFAULT_FINISH_TIMEOUT: Duration = Duration::from_secs(5);
 /// Packets of each other stream an output with video keeps while it waits for the
@@ -62,6 +69,8 @@ pub struct OutputNodeStats {
     pub mux_drops: AtomicU64,
     /// Largest backlog seen.
     pub backlog_peak: AtomicU64,
+    /// Bytes in the backlog now; stored only when the backlog changes.
+    pub backlog_bytes: AtomicU64,
     /// `KeyframeRequested` events from the transport.
     pub keyframe_requests: AtomicU64,
     /// Keyframe requests forwarded to the encoder (an output that owns its encoder
@@ -107,6 +116,7 @@ impl Default for OutputNodeStats {
             transport_drops: AtomicU64::new(0),
             mux_drops: AtomicU64::new(0),
             backlog_peak: AtomicU64::new(0),
+            backlog_bytes: AtomicU64::new(0),
             keyframe_requests: AtomicU64::new(0),
             keyframes_forwarded: AtomicU64::new(0),
             bitrate_hints: AtomicU64::new(0),
@@ -220,6 +230,14 @@ impl Item {
             Item::Chunk(chunk) => TransportItem::Chunk(chunk),
         }
     }
+
+    /// The payload bytes it holds (what the backlog's byte bound counts).
+    fn bytes(&self) -> usize {
+        match self {
+            Item::Packet(_, packet) => packet.data().len(),
+            Item::Chunk(chunk) => chunk.data.len(),
+        }
+    }
 }
 
 /// Where the output's media starts (aligned start, spec `io-nodes.md`).
@@ -329,6 +347,10 @@ pub struct OutputNode<S: SpanPolicy = NoSpan, G: PacketGate = NoCut, D: DelayPol
     transport_config: TransportConfig,
     muxer_setup: Option<MuxerSetup>,
     backlog_limit: usize,
+    /// Most bytes the backlog holds (besides its first item).
+    backlog_byte_limit: usize,
+    /// Bytes in the backlog now.
+    backlog_bytes: usize,
     finish_timeout: Duration,
     clock: Arc<dyn WaitClock>,
     /// Media reached the transport: a new session would truncate the destination.
@@ -395,6 +417,8 @@ impl OutputNode {
             transport_config: config,
             muxer_setup: None,
             backlog_limit: DEFAULT_BACKLOG,
+            backlog_byte_limit: DEFAULT_BACKLOG_BYTES,
+            backlog_bytes: 0,
             finish_timeout: DEFAULT_FINISH_TIMEOUT,
             clock: Arc::new(SystemWaitClock::default()),
             wrote_media: false,
@@ -442,6 +466,8 @@ impl<S: SpanPolicy, G: PacketGate> OutputNode<S, G> {
             transport_config: self.transport_config,
             muxer_setup: self.muxer_setup,
             backlog_limit: self.backlog_limit,
+            backlog_byte_limit: self.backlog_byte_limit,
+            backlog_bytes: self.backlog_bytes,
             finish_timeout: self.finish_timeout,
             clock: self.clock,
             wrote_media: self.wrote_media,
@@ -481,6 +507,8 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy> OutputNode<S, G, D> {
             transport_config: self.transport_config,
             muxer_setup: self.muxer_setup,
             backlog_limit: self.backlog_limit,
+            backlog_byte_limit: self.backlog_byte_limit,
+            backlog_bytes: self.backlog_bytes,
             finish_timeout: self.finish_timeout,
             clock: self.clock,
             wrote_media: self.wrote_media,
@@ -526,6 +554,14 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy> OutputNode<S, G, D> {
     /// error rather than write a file with holes (output ports spec).
     pub fn with_backlog(mut self, items: usize) -> Self {
         self.backlog_limit = items.max(1);
+        self
+    }
+
+    /// Bytes kept while the transport's queue is full (default
+    /// [`DEFAULT_BACKLOG_BYTES`]); past it the output stops like [`Self::with_backlog`].
+    /// The first backlogged item is always kept, however large.
+    pub fn with_backlog_bytes(mut self, bytes: usize) -> Self {
+        self.backlog_byte_limit = bytes.max(1);
         self
     }
 
@@ -596,15 +632,23 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy> OutputNode<S, G, D> {
                 }
             }
         }
-        if self.backlog.len() >= self.backlog_limit {
+        let bytes = item.bytes();
+        let held = self.backlog_bytes.saturating_add(bytes);
+        if self.backlog.len() >= self.backlog_limit
+            || (held > self.backlog_byte_limit && !self.backlog.is_empty())
+        {
             return Err(self.fail(
                 NodeError::Permanent("output backlog full: the destination is too slow"),
                 || "output backlog full: the destination is too slow".into(),
             ));
         }
         self.backlog.push_back(item);
+        self.backlog_bytes = held;
         let len = self.backlog.len() as u64;
         self.stats.backlog_peak.fetch_max(len, Ordering::Relaxed);
+        self.stats
+            .backlog_bytes
+            .store(held as u64, Ordering::Relaxed);
         Ok(())
     }
 
@@ -612,10 +656,14 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy> OutputNode<S, G, D> {
     fn drain_backlog(&mut self) -> Result<bool, NodeError> {
         let transport = self.transport.as_mut().ok_or(NodeError::NotReady)?;
         while let Some(item) = self.backlog.front() {
+            let bytes = item.bytes();
             match transport.send(item.as_transport()) {
                 Ok(outcome) => {
                     count(&self.stats, outcome);
                     self.backlog.pop_front();
+                    self.backlog_bytes = self.backlog_bytes.saturating_sub(bytes);
+                    let held = self.backlog_bytes as u64;
+                    self.stats.backlog_bytes.store(held, Ordering::Relaxed);
                 }
                 Err(TransportError::QueueFull) => return Ok(false),
                 Err(e) => {
@@ -791,6 +839,13 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy> OutputNode<S, G, D> {
         result
     }
 
+    /// Frees the backlog and zeroes its byte count (control thread, `release`).
+    fn clear_backlog(&mut self) {
+        self.backlog = VecDeque::new();
+        self.backlog_bytes = 0;
+        self.stats.backlog_bytes.store(0, Ordering::Relaxed);
+    }
+
     /// Blocks up to `deadline` until the backlog is delivered (control thread only).
     fn drain_until(&mut self, deadline: Timestamp) -> bool {
         loop {
@@ -877,6 +932,7 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy, X: Runtime> Node<X> for Outpu
             .map_err(|e| self.transport_error("transport start", e))?;
         self.transport = Some(transport);
         self.backlog = VecDeque::with_capacity(self.backlog_limit);
+        self.backlog_bytes = 0;
         if let Some(video) = self.video {
             self.start = Start::Waiting;
             self.dropped_to = None;
@@ -1001,7 +1057,7 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy, X: Runtime> Node<X> for Outpu
             add(&self.stats.finish_lost, lost as u64);
             self.start = Start::Open;
             self.holds = Vec::new();
-            self.backlog = VecDeque::new();
+            self.clear_backlog();
             self.muxer = None;
             self.transport = None;
             self.stats.connected.store(false, Ordering::Relaxed);
@@ -1027,7 +1083,7 @@ impl<S: SpanPolicy, G: PacketGate, D: DelayPolicy, X: Runtime> Node<X> for Outpu
         if !delivered {
             add(&self.stats.finish_lost, self.backlog.len() as u64);
         }
-        self.backlog = VecDeque::new();
+        self.clear_backlog();
         if let Some(mut transport) = self.transport.take() {
             let left = deadline.saturating_since(self.clock.now());
             let _ = transport.finish(left);

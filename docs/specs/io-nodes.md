@@ -83,10 +83,11 @@ impl OutputNode {                                             // Node<X> for eve
     pub fn with_muxer(self, factory: Arc<dyn MuxerFactory>, container: ContainerId,
         fragment_duration: Option<Duration>) -> Self;
     pub fn with_backlog(self, items: usize) -> Self;          // default 4096
+    pub fn with_backlog_bytes(self, bytes: usize) -> Self;    // default 256 MiB
     pub fn with_finish_timeout(self, timeout: Duration) -> Self; // default 5 s
     pub fn with_wait_clock(self, clock: Arc<dyn WaitClock>) -> Self; // default SystemWaitClock
     pub fn stats(&self) -> Arc<OutputNodeStats>;              // packets, sent, transport_drops, mux_drops,
-                                                              // backlog_peak, keyframe_requests, finish_lost, start_drops,
+                                                              // backlog_peak, backlog_bytes, keyframe_requests, finish_lost, start_drops,
                                                               // connects, reconnect_attempts, connected: AtomicBool,
                                                               // failure: OnceLock<String>
 }
@@ -277,7 +278,7 @@ Keyframe at a time (ADR-0124 decision 7): `with_keyframe_requests()` returns the
 Invariants:
 
 1. Items reach the transport in the order they were produced; the backlog keeps that order.
-2. The backlog is preallocated; a full backlog fails the node permanently (no holes in a recording).
+2. The backlog is preallocated; a full backlog fails the node permanently (no holes in a recording), with the cause `output backlog full: the destination is too slow`. It is bounded twice: in items (`DEFAULT_BACKLOG` = 4096, the preallocated slots) and in payload bytes (`DEFAULT_BACKLOG_BYTES` = 256 MiB, `with_backlog_bytes`), whichever is reached first; the first backlogged item is always kept, however large. For a container output one item is a muxed fragment of up to about a second, so the item bound alone would hold an hour of media in memory; the byte bound stops a stalled recording after tens of seconds (about 40 s at 50 Mbit/s, longer than a sleeping disk takes to spin up, on top of the transport's own queue of 8 MiB or 3 s). Network transports never answer `QueueFull` (they drop by their own policy), so neither bound applies to them. `backlog_bytes` publishes the bytes held now, stored only when the backlog changes; the fast path (empty backlog, the transport takes the item) is unchanged.
 3. Any transport error other than `QueueFull`, any muxer error other than `NonMonotonic` (dropped, counted) and a `Disconnected` event fail permanently, so a file output is never restarted (which would truncate it).
 4. After `release` the transport has been finished, or dropped when abandoned; undelivered items are counted (`finish_lost`).
 4b. Abandon (ADR-0127 decision 5): `abandon_switch()` gives an `Arc<AtomicBool>` the owner sets before it removes the node without a drain (`Studio::abort_output`, a destination that failed or stalls). It is read once, in `release`, never per tick, so `process` is unchanged. A transport's `Drop` is bounded (output ports spec), so `release` never waits for a stalled destination.
@@ -362,7 +363,7 @@ Nodes report through `NodeError` (ADR-0020): `Permanent` for what retrying canno
 
 ## Conformance tests
 
-- `crates/rbs-nodes/tests/encode_output.rs`: frames submitted once; header, media and trailer in order; backlog on `QueueFull` delivered in order; backlog overflow is permanent; carry-over in order; carry overflow resumes at a keyframe and requests one; a changed stream after restart is permanent; no session while installed or in Standby; a refused frame loses no packet; an output that wrote media refuses to restart; a failure keeps its cause; `release` gives up on a full queue on the wait clock without sleeping; an abandoned output releases with no wait, no tail and no `finish`, counting what was backlogged; no allocation per tick.
+- `crates/rbs-nodes/tests/encode_output.rs`: frames submitted once; header, media and trailer in order; backlog on `QueueFull` delivered in order; backlog overflow is permanent; large chunks stop at the byte bound long before the item bound, small packets still at the item bound, and the byte count returns to zero once delivered; carry-over in order; carry overflow resumes at a keyframe and requests one; a changed stream after restart is permanent; no session while installed or in Standby; a refused frame loses no packet; an output that wrote media refuses to restart; a failure keeps its cause; `release` gives up on a full queue on the wait clock without sleeping; an abandoned output releases with no wait, no tail and no `finish`, counting what was backlogged; no allocation per tick.
 - `crates/rbs-nodes/tests/pipeline_gpu.rs` (any GPU adapter; CI uses lavapipe, WARP and Metal): a BGRA window and an NV12 camera from the synthetic adapter go through capture, compositor and export, and arrive as NV12 with the right format, times and luma; an ended export passes on every canvas up to the end and none after (ADR-0045).
 - `crates/rbs-nodes/tests/vcam_gpu.rs` (any GPU adapter, the `rbs-vcam-test` camera): a 60 fps canvas feeds a 30 fps camera on even ticks only, every due frame sent or counted, delivered in order; a stalled consumer fills the three slots and then skips before conversion without failing a tick, and on resume the newest frame wins; a frame the session refuses is counted and frees its slot.
 - `crates/rbs-gpu/tests/all/upload_download.rs`: download codes, busy ring, stale frames, buffer recycling, `frames_cpu_copied`; upload of padded BGRA rows and NV12.
