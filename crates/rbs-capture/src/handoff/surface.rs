@@ -10,7 +10,7 @@ use rbs_core::media::{
 };
 use rbs_core::time::Timestamp;
 
-use super::{FrameMeta, Ring};
+use super::{FrameMeta, FramePacing, Ring};
 
 /// Builds frames from published ring slots on the render thread.
 ///
@@ -22,6 +22,7 @@ pub struct SurfaceConsumer<O: AsRef<Ring> + LeaseOwner + 'static> {
     format: VideoFormat,
     delivered: u64,
     last_slot: Option<usize>,
+    pacing: FramePacing,
 }
 
 impl<O: AsRef<Ring> + LeaseOwner + 'static> SurfaceConsumer<O> {
@@ -41,6 +42,7 @@ impl<O: AsRef<Ring> + LeaseOwner + 'static> SurfaceConsumer<O> {
             format,
             delivered: 0,
             last_slot: None,
+            pacing: FramePacing::new(),
         }
     }
 
@@ -66,8 +68,24 @@ impl<O: AsRef<Ring> + LeaseOwner + 'static> SurfaceConsumer<O> {
     /// already call it that way; it is not an iterator.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<VideoFrame> {
+        let taken = (*self.shared).as_ref().take()?;
+        self.deliver(taken)
+    }
+
+    /// The frame due at render tick `tick` (ADR-0265, [`Ring::take_due`]), if any.
+    /// Does not allocate, free, lock or block.
+    pub fn next_due(&mut self, tick: Timestamp) -> Option<VideoFrame> {
+        let taken = (*self.shared).as_ref().take_due(&mut self.pacing, tick)?;
+        self.deliver(taken)
+    }
+
+    /// The pacing state, for diagnostics and tests.
+    pub fn pacing(&self) -> &FramePacing {
+        &self.pacing
+    }
+
+    fn deliver(&mut self, (slot, meta): (usize, FrameMeta)) -> Option<VideoFrame> {
         let ring = (*self.shared).as_ref();
-        let (slot, meta) = ring.take()?;
         let Some(surface) = ring.handle(slot) else {
             ring.release(slot as u64);
             return None;

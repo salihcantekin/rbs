@@ -1,4 +1,4 @@
-//! The lock-free latest-frame ring.
+//! The lock-free frame ring: a short queue of published frames (ADR-0265).
 //!
 //! The ring holds a fixed number of slots; each slot names one surface by a `u64`
 //! value (an NT handle, an `IOSurfaceRef`, a DMA-BUF index). The producer may replace a
@@ -6,14 +6,21 @@
 //! never see a value change under them. A slot's reference count says who uses it:
 //!
 //! - `0`: free; the producer may claim it and write into its surface.
-//! - `1` while claimed by the producer, then owned by `latest` once published.
+//! - `1` while claimed by the producer, then owned by the waiting queue once published.
 //! - `n`: owned by consumers through leases (the importer releases the lease after its
 //!   GPU read completes).
 //!
-//! `latest` holds the newest published slot (index + 1, or 0 for none). Publishing a
-//! slot over an unconsumed one releases the older slot and counts it as dropped.
-//! Taking the latest slot moves its reference to the consumer. No call except
-//! [`Ring::new`] allocates, frees, locks or blocks.
+//! A published slot *waits*: it carries its publish order (a ring-wide counter, 0 for
+//! none). At most `pending_limit` slots wait (1 by default: the newest replaces the
+//! one waiting, as before ADR-0265). Publishing past the limit releases the oldest
+//! waiting slot and counts it as dropped; a claim that finds no free slot takes back
+//! the oldest waiting one (also dropped) instead of losing the new frame. A consumer
+//! takes a waiting slot by compare-and-swap of its order, so a slot the producer took
+//! back and published again is never taken under its old metadata. [`Ring::take`]
+//! takes the newest waiting slot, [`Ring::take_due`] the one a [`FramePacing`] says
+//! is due at a render tick; both release the waiting slots older than the one they
+//! take. No call except [`Ring::new`] allocates, frees, locks or blocks, and every call
+//! scans the fixed slots a bounded number of times.
 //!
 //! # Calling protocol
 //!
@@ -28,7 +35,11 @@
 //!   [`Ring::retain`]. An unmatched release is refused (the count never goes below
 //!   zero) and counted in [`Ring::misuses`], so it shows up in tests.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
+
+use rbs_core::time::Timestamp;
+
+use super::pacing::{FramePacing, MAX_WAITING};
 
 /// Metadata of one published frame, written by the producer before publishing.
 /// Built with [`FrameMeta::new`], so fields can be added in a minor version.
@@ -83,6 +94,8 @@ struct Slot {
     /// Whether a consumer took a frame of the current handle (it may be cached by
     /// value somewhere).
     handed_out: AtomicBool,
+    /// Publish order while the slot waits for a consumer, 0 otherwise.
+    waiting: AtomicU64,
     timestamp: AtomicU64,
     sequence: AtomicU64,
     source_time: AtomicU64,
@@ -90,10 +103,20 @@ struct Slot {
     size: AtomicU64,
 }
 
+/// A waiting slot seen by a scan.
+#[derive(Clone, Copy, Default)]
+struct Waiting {
+    order: u64,
+    slot: usize,
+    timestamp: u64,
+}
+
 /// The ring of slots shared by the producer, the session and every lease.
 pub struct Ring {
     slots: Box<[Slot]>,
-    latest: AtomicU64,
+    /// The next publish order; starts at 1.
+    order: AtomicU64,
+    pending_limit: usize,
     dropped: AtomicU64,
     misuses: AtomicU64,
     /// Most slots referenced at once, seen at a claim (audit C-11/C-12).
@@ -102,7 +125,7 @@ pub struct Ring {
 
 impl Ring {
     /// A ring over the given surface handles, one slot per handle. Allocates; call it
-    /// when a session starts, not per frame.
+    /// when a session starts, not per frame. One frame waits at a time.
     pub fn new(handles: &[u64]) -> Self {
         Self {
             slots: handles
@@ -112,11 +135,26 @@ impl Ring {
                     ..Slot::default()
                 })
                 .collect(),
-            latest: AtomicU64::new(0),
+            order: AtomicU64::new(1),
+            pending_limit: 1,
             dropped: AtomicU64::new(0),
             misuses: AtomicU64::new(0),
             peak_busy: AtomicU32::new(0),
         }
+    }
+
+    /// The same ring letting up to `limit` published frames wait for a paced consumer
+    /// (ADR-0265 decision 3). Clamped to `1..=len - 1` and to [`MAX_WAITING`].
+    #[must_use]
+    pub fn with_pending_limit(mut self, limit: usize) -> Self {
+        let most = self.slots.len().saturating_sub(1).clamp(1, MAX_WAITING);
+        self.pending_limit = limit.clamp(1, most);
+        self
+    }
+
+    /// How many published frames may wait at once.
+    pub fn pending_limit(&self) -> usize {
+        self.pending_limit
     }
 
     /// Number of slots.
@@ -146,7 +184,8 @@ impl Ring {
         }
     }
 
-    /// Frames replaced before delivery or not delivered because every slot was held.
+    /// Frames replaced or released before delivery, or not delivered because every
+    /// slot was held.
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
     }
@@ -156,23 +195,31 @@ impl Ring {
         self.dropped.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Producer: claims a free slot for writing, or `None` when consumers hold all.
-    /// Records how many slots are referenced once it holds the claim (see
-    /// [`Ring::peak_busy`]); a failed claim records every slot.
+    /// Producer: claims a free slot for writing. When consumers and waiting frames
+    /// hold every slot, takes back the oldest waiting frame (counted as dropped);
+    /// `None` only when consumers hold all. Records how many slots are referenced once
+    /// it holds the claim (see [`Ring::peak_busy`]); a claim that found no free slot
+    /// records every slot.
     pub fn claim(&self) -> Option<usize> {
-        let claimed = self.slots.iter().position(|s| {
+        let free = self.slots.iter().position(|s| {
             s.refs
                 .compare_exchange(0, 1, Ordering::Acquire, Ordering::Relaxed)
                 .is_ok()
         });
+        let claimed = free.or_else(|| {
+            // The waiting slot's reference becomes the producer's claim.
+            let taken = self.take_back_oldest();
+            if taken.is_some() {
+                self.dropped.fetch_add(1, Ordering::Relaxed);
+            }
+            taken
+        });
         // A handful of relaxed loads on the producer thread; no lock, no allocation.
-        let busy = self
-            .slots
-            .iter()
-            .filter(|s| s.refs.load(Ordering::Relaxed) != 0)
-            .count() as u32;
-        let busy = if claimed.is_some() {
-            busy
+        let busy = if free.is_some() {
+            self.slots
+                .iter()
+                .filter(|s| s.refs.load(Ordering::Relaxed) != 0)
+                .count() as u32
         } else {
             self.slots.len() as u32
         };
@@ -182,7 +229,7 @@ impl Ring {
         claimed
     }
 
-    /// The most slots referenced at once (by the producer's claim, `latest` and
+    /// The most slots referenced at once (by the producer's claim, waiting frames and
     /// consumer leases), sampled at each [`Ring::claim`]. Equal to [`Ring::len`] when a
     /// claim found no free slot. Adapters report it when a session stops, so a device
     /// run can size `RING_SLOTS` from need (perf audit C-11, C-12).
@@ -195,13 +242,18 @@ impl Ring {
         self.release(slot as u64);
     }
 
-    /// Producer: publishes a claimed slot as the newest frame. Its reference moves to
-    /// `latest`. An older slot still waiting in `latest` is released and counted as
-    /// dropped. Only on a claimed, unpublished slot (see the calling protocol).
+    /// Producer: publishes a claimed slot as the newest waiting frame; its reference
+    /// moves to the waiting queue. Past the pending limit the oldest waiting frames are
+    /// released and counted as dropped. Only on a claimed, unpublished slot (see the
+    /// calling protocol).
     pub fn publish(&self, slot: usize, meta: FrameMeta) {
         let Some(s) = self.slots.get(slot) else {
             return;
         };
+        // Orders a take-back of this slot (its order set to 0) before the metadata
+        // stores, so a consumer scan that read the old order never pairs it with new
+        // metadata (seqlock writer side; a compiler barrier on x86).
+        fence(Ordering::Release);
         s.timestamp.store(meta.timestamp, Ordering::Relaxed);
         s.sequence.store(meta.sequence, Ordering::Relaxed);
         s.source_time.store(meta.source_time, Ordering::Relaxed);
@@ -210,48 +262,219 @@ impl Ring {
             (u64::from(meta.width) << 32) | u64::from(meta.height),
             Ordering::Relaxed,
         );
-        // Release: the metadata stores above happen before a consumer's Acquire swap.
-        let previous = self.latest.swap(slot as u64 + 1, Ordering::AcqRel);
-        if previous != 0 {
-            self.release(previous - 1);
-            self.dropped.fetch_add(1, Ordering::Relaxed);
+        let order = self.order.fetch_add(1, Ordering::Relaxed);
+        // Release: the metadata stores above happen before a consumer's Acquire load.
+        s.waiting.store(order, Ordering::Release);
+        // Bounded: each round releases one slot or finds nothing to release.
+        for _ in 0..self.slots.len() {
+            if self.waiting_count() <= self.pending_limit {
+                break;
+            }
+            if let Some(old) = self.take_back_oldest() {
+                self.release(old as u64);
+                self.dropped.fetch_add(1, Ordering::Relaxed);
+            }
         }
     }
 
-    /// Consumer: takes the newest published slot and its metadata. The caller now owns
-    /// one reference to the slot and must release it (through a lease).
+    /// Consumer: takes the newest waiting slot and its metadata, and releases the
+    /// older waiting ones (counted as dropped). The caller now owns one reference to
+    /// the slot and must release it (through a lease).
     pub fn take(&self) -> Option<(usize, FrameMeta)> {
-        let taken = self.latest.swap(0, Ordering::AcqRel);
-        if taken == 0 {
-            return None;
+        // A failed swap means the producer took that slot back meanwhile; the next scan
+        // sees the new state. Bounded by the slot count.
+        for _ in 0..=self.slots.len() {
+            let mut newest: Option<Waiting> = None;
+            for (slot, s) in self.slots.iter().enumerate() {
+                let order = s.waiting.load(Ordering::Acquire);
+                if order != 0 && newest.is_none_or(|n| order > n.order) {
+                    newest = Some(Waiting {
+                        order,
+                        slot,
+                        timestamp: 0,
+                    });
+                }
+            }
+            let newest = newest?;
+            if self.take_waiting(newest) {
+                self.release_older(newest.order);
+                return Some((newest.slot, self.handed(newest.slot)));
+            }
         }
-        let slot = (taken - 1) as usize;
-        let s = self.slots.get(slot)?;
+        None
+    }
+
+    /// Consumer: takes the frame `pacing` says is due at render time `tick` (ADR-0265
+    /// decision 2): the newest waiting frame whose paced time is at or before
+    /// `tick - pacing.delay()`. Older waiting frames are released and counted as
+    /// dropped; newer ones keep waiting. When none is due and the pending limit is
+    /// reached, the oldest is taken, so the picture never freezes. Frames seen for the
+    /// first time are observed by `pacing` first. The caller owns one reference to the
+    /// returned slot, as with [`Ring::take`].
+    pub fn take_due(
+        &self,
+        pacing: &mut FramePacing,
+        tick: Timestamp,
+    ) -> Option<(usize, FrameMeta)> {
+        let tick = tick.as_nanos();
+        let mut taken = None;
+        let mut taken_paced = None;
+        // A second round only when the producer took the chosen slot back meanwhile.
+        for _ in 0..2 {
+            let mut seen = [Waiting::default(); MAX_WAITING];
+            let count = self.scan_waiting(&mut seen);
+            let seen = &mut seen[..count];
+            seen.sort_unstable_by_key(|w| w.order);
+            for w in seen.iter() {
+                if w.order > pacing.last_order() {
+                    pacing.observe(w.order, w.timestamp, self.pending_limit);
+                }
+            }
+            let deadline = pacing.deadline(tick);
+            let due = seen
+                .iter()
+                .rev()
+                .find(|w| pacing.paced(w.order).unwrap_or(w.timestamp) <= deadline)
+                .or_else(|| {
+                    // Full and nothing due: the oldest would be taken back next.
+                    (count >= self.pending_limit)
+                        .then(|| seen.first())
+                        .flatten()
+                })
+                .copied();
+            let Some(due) = due else {
+                break;
+            };
+            if self.take_waiting(due) {
+                self.release_older(due.order);
+                taken = Some((due.slot, self.handed(due.slot)));
+                taken_paced = Some(pacing.paced(due.order).unwrap_or(due.timestamp));
+                break;
+            }
+        }
+        pacing.end_tick(tick, taken_paced);
+        taken
+    }
+
+    /// Drops every frame still waiting (used when stopping). Returns whether one was
+    /// waiting; they are not counted in [`Ring::dropped`].
+    pub fn clear(&self) -> bool {
+        let mut any = false;
+        for (slot, s) in self.slots.iter().enumerate() {
+            let order = s.waiting.load(Ordering::Acquire);
+            if order != 0
+                && s.waiting
+                    .compare_exchange(order, 0, Ordering::AcqRel, Ordering::Relaxed)
+                    .is_ok()
+            {
+                self.release(slot as u64);
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// Whether `w` still waits under the same order; if so the caller now owns its
+    /// reference.
+    fn take_waiting(&self, w: Waiting) -> bool {
+        self.slots.get(w.slot).is_some_and(|s| {
+            s.waiting
+                .compare_exchange(w.order, 0, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        })
+    }
+
+    /// Releases every waiting slot published before `order`, counting each as dropped.
+    fn release_older(&self, order: u64) {
+        for (slot, s) in self.slots.iter().enumerate() {
+            let o = s.waiting.load(Ordering::Acquire);
+            if o != 0
+                && o < order
+                && s.waiting
+                    .compare_exchange(o, 0, Ordering::AcqRel, Ordering::Relaxed)
+                    .is_ok()
+            {
+                self.release(slot as u64);
+                self.dropped.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Takes back the oldest waiting slot; the caller owns its reference.
+    fn take_back_oldest(&self) -> Option<usize> {
+        for _ in 0..=self.slots.len() {
+            let mut oldest: Option<Waiting> = None;
+            for (slot, s) in self.slots.iter().enumerate() {
+                let order = s.waiting.load(Ordering::Acquire);
+                if order != 0 && oldest.is_none_or(|o| order < o.order) {
+                    oldest = Some(Waiting {
+                        order,
+                        slot,
+                        timestamp: 0,
+                    });
+                }
+            }
+            let oldest = oldest?;
+            if self.take_waiting(oldest) {
+                return Some(oldest.slot);
+            }
+        }
+        None
+    }
+
+    fn waiting_count(&self) -> usize {
+        self.slots
+            .iter()
+            .filter(|s| s.waiting.load(Ordering::Relaxed) != 0)
+            .count()
+    }
+
+    /// Fills `out` with the waiting slots and their timestamps; returns how many. A
+    /// slot whose order changed while its timestamp was read is left out (seqlock
+    /// reader side).
+    fn scan_waiting(&self, out: &mut [Waiting; MAX_WAITING]) -> usize {
+        let mut count = 0;
+        for (slot, s) in self.slots.iter().enumerate() {
+            if count == MAX_WAITING {
+                break;
+            }
+            let order = s.waiting.load(Ordering::Acquire);
+            if order == 0 {
+                continue;
+            }
+            let timestamp = s.timestamp.load(Ordering::Relaxed);
+            fence(Ordering::Acquire);
+            if s.waiting.load(Ordering::Relaxed) != order {
+                continue;
+            }
+            out[count] = Waiting {
+                order,
+                slot,
+                timestamp,
+            };
+            count += 1;
+        }
+        count
+    }
+
+    /// Marks a slot the caller just took as handed out and reads its metadata, which
+    /// stays put while the caller holds the reference.
+    fn handed(&self, slot: usize) -> FrameMeta {
+        let Some(s) = self.slots.get(slot) else {
+            return FrameMeta::default();
+        };
         // Ordered before the producer's next claim of this slot by the lease's Release
         // decrement and the claim's Acquire.
         s.handed_out.store(true, Ordering::Relaxed);
         let size = s.size.load(Ordering::Relaxed);
-        Some((
-            slot,
-            FrameMeta {
-                timestamp: s.timestamp.load(Ordering::Relaxed),
-                sequence: s.sequence.load(Ordering::Relaxed),
-                source_time: s.source_time.load(Ordering::Relaxed),
-                sync_value: s.sync_value.load(Ordering::Relaxed),
-                width: (size >> 32) as u32,
-                height: size as u32,
-            },
-        ))
-    }
-
-    /// Drops a frame still waiting in `latest` (used when stopping). Returns whether
-    /// one was waiting; it is not counted in [`Ring::dropped`].
-    pub fn clear(&self) -> bool {
-        let previous = self.latest.swap(0, Ordering::AcqRel);
-        if previous != 0 {
-            self.release(previous - 1);
+        FrameMeta {
+            timestamp: s.timestamp.load(Ordering::Relaxed),
+            sequence: s.sequence.load(Ordering::Relaxed),
+            source_time: s.source_time.load(Ordering::Relaxed),
+            sync_value: s.sync_value.load(Ordering::Relaxed),
+            width: (size >> 32) as u32,
+            height: size as u32,
         }
-        previous != 0
     }
 
     /// Adds a reference to `slot` (a lease was cloned). Unknown slots are ignored.
@@ -409,7 +632,7 @@ mod tests {
     }
 
     #[test]
-    fn held_slots_are_not_reused() {
+    fn held_slots_are_not_reused_and_a_full_ring_takes_back_the_waiting_frame() {
         let ring = Ring::new(&[1, 2]);
         let a = some(ring.claim());
         ring.publish(a, meta(0));
@@ -417,20 +640,120 @@ mod tests {
         let b = some(ring.claim());
         assert_ne!(b, held);
         ring.publish(b, meta(1));
-        // Both slots are referenced now: one by the consumer, one by `latest`.
+        // Both slots are referenced now: one by the consumer, one waiting. The claim
+        // takes the waiting frame back (dropped) instead of losing the new one.
+        let again = some(ring.claim());
+        assert_eq!(again, b);
+        assert_eq!(ring.dropped(), 1);
+        assert!(
+            ring.take().is_none(),
+            "the taken-back frame no longer waits"
+        );
+        // Consumer and producer hold everything: nothing to claim.
         assert!(ring.claim().is_none());
+        ring.abandon(again);
         ring.release(held as u64);
-        assert!(ring.claim().is_some());
+        assert!(ring.is_idle());
+        assert_eq!(ring.misuses(), 0);
     }
 
     #[test]
-    fn clear_releases_the_waiting_frame() {
+    fn a_pending_limit_keeps_a_queue_and_take_still_returns_the_newest() {
+        let ring = Ring::new(&[1, 2, 3, 4, 5]).with_pending_limit(3);
+        assert_eq!(ring.pending_limit(), 3);
+        for seq in 0..4 {
+            let slot = some(ring.claim());
+            ring.publish(slot, meta(seq));
+        }
+        // Four published, limit three: the oldest was released.
+        assert_eq!(ring.dropped(), 1);
+        let (slot, m) = some(ring.take());
+        assert_eq!(m, meta(3));
+        // The two older waiting frames are dropped by the take.
+        assert_eq!(ring.dropped(), 3);
+        assert!(ring.take().is_none());
+        ring.release(slot as u64);
+        assert!(ring.is_idle());
+        assert_eq!(ring.misuses(), 0);
+    }
+
+    #[test]
+    fn pending_limit_is_clamped_to_the_ring() {
+        assert_eq!(
+            Ring::new(&[1, 2, 3]).with_pending_limit(9).pending_limit(),
+            2
+        );
+        assert_eq!(Ring::new(&[1]).with_pending_limit(4).pending_limit(), 1);
+        assert_eq!(Ring::new(&[1, 2]).with_pending_limit(0).pending_limit(), 1);
+    }
+
+    #[test]
+    fn take_due_takes_the_newest_due_frame_and_keeps_later_ones() {
+        const MS: u64 = 1_000_000;
+        let ring = Ring::new(&[1, 2, 3, 4, 5]).with_pending_limit(3);
+        let mut pacing = FramePacing::new();
+        let publish = |seq: u64, at_ms: u64| {
+            let slot = some(ring.claim());
+            ring.publish(slot, FrameMeta::new(at_ms * MS, seq, 0, 64, 32));
+        };
+        publish(0, 100);
+        publish(1, 110);
+        publish(2, 120);
+        // Tick at 115 ms, no delay learned yet: frames at 100 and 110 are due; the
+        // newest due one is taken, 100 dropped, 120 waits.
+        let (slot, m) = some(ring.take_due(&mut pacing, Timestamp::from_nanos(115 * MS)));
+        assert_eq!(m.sequence, 1);
+        assert_eq!(ring.dropped(), 1);
+        ring.release(slot as u64);
+        // Next tick before 120 ms: nothing due, the queue is not full.
+        assert!(
+            ring.take_due(&mut pacing, Timestamp::from_nanos(118 * MS))
+                .is_none()
+        );
+        let (slot, m) = some(ring.take_due(&mut pacing, Timestamp::from_nanos(125 * MS)));
+        assert_eq!(m.sequence, 2);
+        ring.release(slot as u64);
+        assert!(ring.is_idle());
+        assert_eq!(ring.misuses(), 0);
+    }
+
+    #[test]
+    fn take_due_takes_the_oldest_when_full_and_nothing_is_due() {
+        const MS: u64 = 1_000_000;
+        let ring = Ring::new(&[1, 2, 3, 4]).with_pending_limit(2);
+        let mut pacing = FramePacing::new();
+        for seq in 0..2 {
+            let slot = some(ring.claim());
+            ring.publish(slot, FrameMeta::new((500 + seq * 10) * MS, seq, 0, 64, 32));
+        }
+        // Frames stamped after the tick (a clock error): still shown, oldest first.
+        let (slot, m) = some(ring.take_due(&mut pacing, Timestamp::from_nanos(100 * MS)));
+        assert_eq!(m.sequence, 0);
+        ring.release(slot as u64);
+        let rest = ring.take();
+        assert!(rest.is_some_and(|(_, m)| m.sequence == 1));
+        if let Some((slot, _)) = rest {
+            ring.release(slot as u64);
+        }
+        assert!(ring.is_idle());
+    }
+
+    #[test]
+    fn clear_releases_the_waiting_frames() {
         let ring = Ring::new(&[1]);
         let a = some(ring.claim());
         ring.publish(a, meta(0));
         assert!(ring.clear());
         assert!(!ring.clear());
         assert!(ring.is_idle());
+        let ring = Ring::new(&[1, 2, 3, 4]).with_pending_limit(3);
+        for seq in 0..3 {
+            let slot = some(ring.claim());
+            ring.publish(slot, meta(seq));
+        }
+        assert!(ring.clear());
+        assert!(ring.is_idle());
+        assert_eq!(ring.dropped(), 0);
     }
 
     #[test]
@@ -487,6 +810,66 @@ mod tests {
         assert!(ring.is_idle());
         assert_eq!(ring.misuses(), 0);
         assert_eq!(produced + skipped, 20_000);
+        assert_eq!(
+            taken + ring.dropped(),
+            20_000,
+            "every frame delivered or dropped"
+        );
+    }
+
+    #[test]
+    fn concurrent_paced_consumer_keeps_counts_exact() {
+        let ring = Arc::new(Ring::new(&[1, 2, 3, 4, 5]).with_pending_limit(3));
+        let producer = {
+            let ring = Arc::clone(&ring);
+            thread::spawn(move || {
+                let mut skipped = 0u64;
+                for seq in 0..20_000 {
+                    match ring.claim() {
+                        Some(slot) => ring.publish(slot, meta(seq)),
+                        None => {
+                            ring.count_drop();
+                            skipped += 1;
+                        }
+                    }
+                }
+                skipped
+            })
+        };
+        let mut pacing = FramePacing::new();
+        let mut taken = 0u64;
+        let mut last = None;
+        let mut held = Vec::with_capacity(4);
+        let mut tick = 0u64;
+        while !producer.is_finished() || taken == 0 {
+            // Ticks on the frames' own time line (sequence * 10 ns), running ahead.
+            tick += 25;
+            if let Some((slot, m)) = ring.take_due(&mut pacing, Timestamp::from_nanos(tick)) {
+                assert!(
+                    last.is_none_or(|l| m.sequence > l),
+                    "sequence must increase"
+                );
+                assert_eq!(m.timestamp, m.sequence * 10, "metadata is consistent");
+                last = Some(m.sequence);
+                taken += 1;
+                held.push(slot);
+                if held.len() > 1 {
+                    ring.release(held.remove(0) as u64);
+                }
+            }
+        }
+        let Ok(_skipped) = producer.join() else {
+            panic!("producer panicked")
+        };
+        if let Some((slot, _)) = ring.take() {
+            taken += 1;
+            held.push(slot);
+        }
+        for slot in held {
+            ring.release(slot as u64);
+        }
+        assert!(ring.is_idle());
+        assert_eq!(ring.misuses(), 0);
         assert_eq!(
             taken + ring.dropped(),
             20_000,

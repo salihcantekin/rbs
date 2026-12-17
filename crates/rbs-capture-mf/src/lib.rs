@@ -29,7 +29,7 @@ use std::cell::UnsafeCell;
 use std::sync::Arc;
 
 use bytes::BytesMut;
-use rbs_capture::handoff::Ring;
+use rbs_capture::handoff::{FrameMeta, FramePacing, PACED_PENDING_LIMIT, Ring};
 use rbs_core::media::{
     Bytes, ColorPrimaries, ColorRange, ColorSpace, D3dApi, Lease, LeaseOwner, MatrixCoefficients,
     NativeSurface, PixelFormat, PlaneLayout, Size, SurfaceSync, SystemFrame, TransferFunction,
@@ -348,7 +348,7 @@ impl Shared {
 
     fn build(#[cfg(windows)] gpu: Option<gpu_nv12::GpuRing>) -> Self {
         Self {
-            ring: Ring::new(&[0; RING_SLOTS]),
+            ring: Ring::new(&[0; RING_SLOTS]).with_pending_limit(PACED_PENDING_LIMIT),
             slots: (0..RING_SLOTS)
                 .map(|_| {
                     UnsafeCell::new(Slot {
@@ -482,6 +482,7 @@ pub(crate) struct Consumer {
     owner: Arc<dyn LeaseOwner>,
     format: VideoFormat,
     delivered: u64,
+    pacing: FramePacing,
 }
 
 impl Consumer {
@@ -494,6 +495,7 @@ impl Consumer {
             owner,
             format,
             delivered: 0,
+            pacing: FramePacing::new(),
         }
     }
 
@@ -510,9 +512,19 @@ impl Consumer {
     /// The newest published frame, if one arrived since the last call. Does not
     /// allocate, free, lock or block.
     pub(crate) fn next(&mut self) -> Option<VideoFrame> {
-        let ring = &self.shared.ring;
-        let (slot, meta) = ring.take()?;
-        // SAFETY: `take` moved exactly one reference of `slot` to this call; the lease
+        let taken = self.shared.ring.take()?;
+        self.deliver(taken)
+    }
+
+    /// The frame due at render tick `tick` (ADR-0265, `Ring::take_due`), if any. Does
+    /// not allocate, free, lock or block.
+    pub(crate) fn next_due(&mut self, tick: Timestamp) -> Option<VideoFrame> {
+        let taken = self.shared.ring.take_due(&mut self.pacing, tick)?;
+        self.deliver(taken)
+    }
+
+    fn deliver(&mut self, (slot, meta): (usize, FrameMeta)) -> Option<VideoFrame> {
+        // SAFETY: `take` and `take_due` move exactly one reference of `slot` to this call; the lease
         // adopts it and releases it when the frame and its clones are dropped.
         let lease = unsafe { Lease::adopt(Arc::clone(&self.owner), slot as u64) };
         let cell = self.shared.slots.get(slot)?;
@@ -563,7 +575,7 @@ impl Consumer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rbs_capture::handoff::FrameMeta;
+
     use rbs_core::media::{FramePayload, MemoryKind};
 
     #[test]
@@ -743,6 +755,30 @@ mod tests {
         drop(frame);
         assert!(shared.ring.is_idle());
         assert_eq!(consumer.delivered(), 1);
+        assert_eq!(shared.ring.misuses(), 0);
+    }
+
+    #[test]
+    fn paced_reads_show_the_frame_due_at_each_tick() {
+        // ADR-0265: three frames wait; each tick shows the one due by timestamp.
+        let shared = Arc::new(Shared::new());
+        assert_eq!(shared.ring.pending_limit(), PACED_PENDING_LIMIT);
+        let mut consumer = consumer(&shared);
+        let src = vec![7u8; 128 * 32];
+        for sequence in 0..3 {
+            assert!(publish(&shared, sequence, &src));
+        }
+        // Stamps are 100, 101 and 102 ns.
+        let first = consumer.next_due(Timestamp::from_nanos(101));
+        assert_eq!(first.as_ref().map(VideoFrame::sequence), Some(1));
+        assert!(consumer.next_due(Timestamp::from_nanos(101)).is_none());
+        drop(first);
+        let second = consumer.next_due(Timestamp::from_nanos(150));
+        assert_eq!(second.as_ref().map(VideoFrame::sequence), Some(2));
+        drop(second);
+        assert!(shared.ring.is_idle());
+        assert_eq!(shared.ring.dropped(), 1);
+        assert_eq!(consumer.delivered(), 2);
         assert_eq!(shared.ring.misuses(), 0);
     }
 

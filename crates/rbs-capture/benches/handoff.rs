@@ -6,7 +6,8 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use rbs_capture::handoff::{FrameMeta, Ring};
+use rbs_capture::handoff::{FrameMeta, FramePacing, PACED_PENDING_LIMIT, Ring};
+use rbs_core::time::Timestamp;
 
 fn handoff(c: &mut Criterion) {
     let ring = Ring::new(&[1, 2, 3, 4, 5]);
@@ -23,6 +24,29 @@ fn handoff(c: &mut Criterion) {
         })
     });
     c.bench_function("handoff/take_none", |b| b.iter(|| black_box(ring.take())));
+
+    // The paced read (ADR-0265) on a camera ring: one frame per tick, 30 fps time line.
+    let paced = Ring::new(&[1, 2, 3, 4, 5]).with_pending_limit(PACED_PENDING_LIMIT);
+    let mut pacing = FramePacing::new();
+    let mut seq = 0u64;
+    c.bench_function("handoff/publish+take_due+release", |b| {
+        b.iter(|| {
+            seq += 1;
+            let time = seq * 33_333_333;
+            if let Some(slot) = paced.claim() {
+                paced.publish(slot, black_box(FrameMeta::new(time, seq, time, 1920, 1080)));
+            }
+            if let Some((slot, m)) = paced.take_due(&mut pacing, Timestamp::from_nanos(time + 1)) {
+                black_box(m);
+                paced.release(slot as u64);
+            }
+        })
+    });
+    c.bench_function("handoff/take_due_none", |b| {
+        b.iter(|| {
+            black_box(paced.take_due(&mut pacing, Timestamp::from_nanos(seq * 33_333_333 + 2)))
+        })
+    });
 }
 
 criterion_group!(benches, handoff);

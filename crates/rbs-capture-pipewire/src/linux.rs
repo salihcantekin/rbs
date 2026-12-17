@@ -1837,6 +1837,20 @@ impl CaptureSession for PipeWireSession {
         Ok(active.consumer.next())
     }
 
+    /// Paced by timestamp (ADR-0265): the frame due at `tick`.
+    fn frame_for_tick(
+        &mut self,
+        tick: rbs_core::time::Timestamp,
+    ) -> Result<Option<VideoFrame>, CaptureError> {
+        let Some(active) = self.active.as_mut() else {
+            return Ok(None);
+        };
+        if active.status.lost.load(Ordering::Acquire) {
+            return Err(CaptureError::TargetLost);
+        }
+        Ok(active.consumer.next_due(tick))
+    }
+
     fn stats(&self) -> CaptureStats {
         let mut stats = self.base;
         if let Some(active) = self.active.as_ref() {
