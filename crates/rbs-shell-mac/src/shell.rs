@@ -13,7 +13,7 @@ use rbs_shell::caption::Regions;
 use rbs_shell::tray::LiveState;
 use rbs_shell::{Button, CaptionEvent, Held, PlatformShell, ShellError, TrayIcon, WindowHandle};
 
-use crate::{background, capture, instance, quit, screen, titlebar};
+use crate::{awake, background, capture, instance, quit, screen, titlebar};
 
 /// The macOS shell. Building it makes no system call (P13). Not `Send`: AppKit is
 /// used from the main thread only, and every method that touches it checks.
@@ -103,6 +103,12 @@ impl PlatformShell for MacShell {
         main()?;
         background::begin_quit_activity();
         Ok(())
+    }
+    fn keep_awake(&self, reason: &str) -> Result<Held, ShellError> {
+        // NSProcessInfo may be used from any thread; no AppKit object is touched.
+        awake::begin(&c_string(reason)?)
+            .map(|a| Box::new(a) as Held)
+            .ok_or_else(|| ShellError::Os("macOS gave no activity to keep awake".into()))
     }
     fn route_show(&self, show: fn()) -> Result<(), ShellError> {
         main()?;

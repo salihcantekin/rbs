@@ -233,8 +233,9 @@ fn avcc_for(stream: &StreamDescriptor) -> Result<(Vec<u8>, Option<u8>), CreateEr
     }
 }
 
-/// Length-prefixed HEVC whose extradata is an hvcC record. Annex B waits until a
-/// muxer builds hvcC from VPS, SPS and PPS.
+/// Length-prefixed HEVC whose extradata is an hvcC record, or Annex B HEVC whose
+/// extradata holds the VPS, SPS and PPS (or an hvcC record): the record is then
+/// built with 4-byte lengths and the packets converted, as for H.264.
 fn hvcc_for(stream: &StreamDescriptor) -> Result<(Vec<u8>, Option<u8>), CreateError> {
     let invalid = |e| CreateError::InvalidConfig(format!("HEVC extradata: {e}"));
     match stream.bitstream {
@@ -251,6 +252,25 @@ fn hvcc_for(stream: &StreamDescriptor) -> Result<(Vec<u8>, Option<u8>), CreateEr
                 ));
             }
             Ok((stream.extradata.to_vec(), Some(length_size)))
+        }
+        BitstreamFormat::AnnexB => {
+            let extradata = stream.extradata.as_ref();
+            let mut hvcc = Vec::new();
+            let built = if extradata.first() == Some(&1) {
+                let parsed = Hvcc::parse(extradata).map_err(invalid)?;
+                Hvcc::from_units(parsed.parameter_sets.iter().copied(), &mut hvcc)
+            } else {
+                Hvcc::from_annexb(extradata, &mut hvcc)
+            };
+            match built {
+                Some(result) => result.map_err(invalid)?,
+                None => {
+                    return Err(CreateError::InvalidConfig(
+                        "Annex B HEVC in Matroska needs VPS, SPS and PPS in the extradata".into(),
+                    ));
+                }
+            }
+            Ok((hvcc, None))
         }
         other => Err(CreateError::Unsupported {
             what: format!("HEVC in {other:?} framing"),

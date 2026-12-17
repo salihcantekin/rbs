@@ -7,7 +7,7 @@
 //! - [`nal`]: H.264 / HEVC NAL unit iteration and Annex B <-> length-prefixed
 //!   conversion.
 //! - [`avc`]: `AVCDecoderConfigurationRecord` (avcC) parsing and building.
-//! - [`hvcc`]: `HEVCDecoderConfigurationRecord` (hvcC) parsing.
+//! - [`hvcc`]: `HEVCDecoderConfigurationRecord` (hvcC) parsing and building.
 //! - [`av1`]: `AV1CodecConfigurationRecord` (av1C) parsing and building.
 //! - [`aac`]: `AudioSpecificConfig` parsing and ADTS headers.
 //! - [`h273`]: ITU-T H.273 colour code points for encoder adapters.

@@ -3,7 +3,7 @@
 //! Pure Rust, no external libraries, all platforms. Writes Matroska (RFC 9559) for
 //! live recording: an EBML header and a Segment of unknown size with `Info` and
 //! `Tracks`, then one Cluster per chunk. H.264 is `V_MPEG4/ISO/AVC` with the avcC as
-//! codec private data; length-prefixed HEVC is `V_MPEGH/ISO/HEVC` with the hvcC;
+//! codec private data; HEVC is `V_MPEGH/ISO/HEVC` with the hvcC;
 //! AV1 is `V_AV1` with the av1C; AAC is `A_AAC` with the AudioSpecificConfig. Every Cluster is
 //! complete, so a recording is playable up to its last Cluster after a crash
 //! (`mux.live`).
@@ -35,10 +35,11 @@
 //!   for late blocks, so every 16-bit block timestamp is exact. Players show the recording from its first
 //!   block, about one second in. Block timestamps are presentation times; the Cluster
 //!   timestamp is the earliest in the Cluster.
-//! - Length-prefixed H.264 and HEVC are copied as is; Annex B H.264 is converted to
-//!   4-byte lengths without AUD and parameter sets, which live in the codec private
-//!   data. An in-band parameter set that differs from the extradata is refused
-//!   (`InvalidPacket`). Annex B HEVC is refused until hvcC can be built from it.
+//! - Length-prefixed H.264 and HEVC are copied as is; Annex B H.264 and HEVC are
+//!   converted to 4-byte lengths without AUD and parameter sets, which live in the
+//!   codec private data (an avcC or hvcC built from the SPS and PPS, plus the VPS for
+//!   HEVC, of the extradata). An in-band parameter set that differs from the
+//!   extradata is refused (`InvalidPacket`).
 //!
 //! Chapters (ADR-0089 decision 14): [`append_chapters`] adds a `Chapters` element (one
 //! default edition, one atom per chapter with its start and title, language `und`) to
@@ -52,7 +53,7 @@
 //! reserved `Void` (another writer, or chapters added already) or without a Cluster
 //! is refused and left untouched.
 //!
-//! Limitations: H.264, HEVC (length-prefixed), AV1 (OBU samples) and AAC (Opus to come); no Cues or
+//! Limitations: H.264, HEVC, AV1 (OBU samples) and AAC (Opus to come); no Cues or
 //! tags; no WebM doc type yet (it needs VP9/AV1 and Opus).
 
 mod chapters;

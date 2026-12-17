@@ -1006,3 +1006,181 @@ fn sets() -> Vec<Vec<u8>> {
         .map(|s| s.to_vec())
         .collect()
 }
+
+// HEVC as NVENC and AMF give it on Windows: Annex B packets, the VPS, SPS and PPS in
+// band on every IDR and, as Annex B, in the extradata. The units are a 64x64 libx265
+// Main stream (`info=0`, one temporal layer, temporal id nesting, Main tier, profile
+// idc 1 compatible with Main and Main 10, progressive and frame-only constraint
+// flags, level 30, 4:2:0, 8-bit); `X265_HVCC` is the hvcC FFmpeg wrote for it.
+const X265_VPS: &[u8] = &[
+    0x40, 0x01, 0x0c, 0x01, 0xff, 0xff, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03,
+    0x00, 0x00, 0x03, 0x00, 0x1e, 0x92, 0x80, 0x90,
+];
+const X265_SPS: &[u8] = &[
+    0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03,
+    0x00, 0x1e, 0xa0, 0x20, 0x81, 0x05, 0x96, 0x4a, 0x92, 0x4c, 0xaf, 0x01, 0x68, 0x08, 0x00, 0x00,
+    0x03, 0x00, 0x08, 0x00, 0x00, 0x03, 0x00, 0xf0, 0x40,
+];
+const X265_PPS: &[u8] = &[0x44, 0x01, 0xc1, 0x72, 0xb4, 0x22, 0x40];
+/// IDR_N_LP slice (type 20).
+const X265_IDR: &[u8] = &[
+    0x28, 0x01, 0xaf, 0x08, 0x60, 0xf9, 0x2a, 0x5c, 0xf3, 0x65, 0x62, 0xe8,
+];
+/// TRAIL_R slice (type 1) of the next picture.
+const X265_TRAIL: &[u8] = &[
+    0x02, 0x01, 0xd0, 0x09, 0x7e, 0x10, 0xc6, 0x10, 0xc0, 0xfb, 0x8c,
+];
+/// Access unit delimiter (type 35) and a prefix SEI (type 39).
+const HEVC_AUD: &[u8] = &[0x46, 0x01, 0x10];
+const HEVC_SEI: &[u8] = &[0x4e, 0x01, 0x05, 0x02, 0xaa, 0xbb, 0x80];
+const X265_HVCC: &[u8] = &[
+    0x01, 0x01, 0x60, 0x00, 0x00, 0x00, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1e, 0xf0, 0x00, 0xfc,
+    0xfd, 0xf8, 0xf8, 0x00, 0x00, 0x0f, 0x03, 0xa0, 0x00, 0x01, 0x00, 0x18, 0x40, 0x01, 0x0c, 0x01,
+    0xff, 0xff, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00,
+    0x1e, 0x92, 0x80, 0x90, 0xa1, 0x00, 0x01, 0x00, 0x29, 0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00,
+    0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x1e, 0xa0, 0x20, 0x81, 0x05, 0x96,
+    0x4a, 0x92, 0x4c, 0xaf, 0x01, 0x68, 0x08, 0x00, 0x00, 0x03, 0x00, 0x08, 0x00, 0x00, 0x03, 0x00,
+    0xf0, 0x40, 0xa2, 0x00, 0x01, 0x00, 0x07, 0x44, 0x01, 0xc1, 0x72, 0xb4, 0x22, 0x40,
+];
+
+/// `units` with 4-byte start codes.
+fn annexb(units: &[&[u8]]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for unit in units {
+        out.extend_from_slice(&[0, 0, 0, 1]);
+        out.extend_from_slice(unit);
+    }
+    out
+}
+
+fn hevc_annexb_stream(extradata: Vec<u8>) -> rbs_core::media::StreamDescriptor {
+    use rbs_core::media::VideoFormat;
+    use rbs_core::media::{ColorSpace, PixelFormat, Size, StreamDescriptor, StreamParams};
+    use rbs_core::timing::FrameRate;
+
+    StreamDescriptor::new(
+        CodecId::Hevc,
+        BitstreamFormat::AnnexB,
+        Bytes::from(extradata),
+        StreamParams::video(
+            VideoFormat::new(
+                Size::new(64, 64),
+                PixelFormat::Nv12,
+                ColorSpace::BT709_LIMITED,
+            ),
+            FrameRate::FPS_30,
+        ),
+    )
+}
+
+fn hevc_packet(ms: u64, keyframe: bool, data: Vec<u8>) -> EncodedPacket {
+    let format = BitstreamFormat::AnnexB;
+    EncodedPacket::new(
+        CodecId::Hevc,
+        format,
+        at(ms),
+        at(ms),
+        keyframe,
+        Bytes::from(data),
+    )
+    .unwrap()
+}
+
+/// (NAL type, unit) of each unit of a sample with 4-byte lengths.
+fn hevc_units(mut sample: &[u8]) -> Vec<(u8, &[u8])> {
+    let mut units = Vec::new();
+    while !sample.is_empty() {
+        let len = u32::from_be_bytes(sample[..4].try_into().unwrap()) as usize;
+        let unit = &sample[4..4 + len];
+        units.push(((unit[0] >> 1) & 0x3f, unit));
+        sample = &sample[4 + len..];
+    }
+    units
+}
+
+/// The fixed fields of the hvcC built for the x265 stream, one by one.
+fn check_x265_hvcc(hvcc: &[u8]) {
+    assert_eq!(hvcc[0], 1, "configurationVersion");
+    assert_eq!(
+        hvcc[1], 0x01,
+        "profile space 0, Main tier, profile idc 1 (Main)"
+    );
+    assert_eq!(
+        hvcc[2..6],
+        [0x60, 0, 0, 0],
+        "compatible with Main and Main 10"
+    );
+    assert_eq!(
+        hvcc[6..12],
+        [0x90, 0, 0, 0, 0, 0],
+        "progressive, frame only"
+    );
+    assert_eq!(hvcc[12], 30, "level_idc");
+    assert_eq!(hvcc[13..15], [0xf0, 0x00], "min_spatial_segmentation_idc 0");
+    assert_eq!(hvcc[15], 0xfc, "parallelismType 0");
+    assert_eq!(hvcc[16], 0xfc | 1, "chroma_format_idc 1 (4:2:0)");
+    assert_eq!(hvcc[17..19], [0xf8, 0xf8], "8-bit luma and chroma");
+    assert_eq!(hvcc[19..21], [0, 0], "avgFrameRate 0");
+    // constantFrameRate 0, numTemporalLayers 1, temporalIdNested 1, 4-byte lengths.
+    assert_eq!(hvcc[21], (1 << 3) | (1 << 2) | 3);
+    assert_eq!(hvcc[22], 3, "VPS, SPS and PPS arrays");
+    let mut pos = 23;
+    for (kind, set) in [(32u8, X265_VPS), (33, X265_SPS), (34, X265_PPS)] {
+        assert_eq!(hvcc[pos], 0x80 | kind, "array_completeness 1, NAL type");
+        assert_eq!(hvcc[pos + 1..pos + 3], [0, 1], "one set");
+        let len = usize::from(u16::from_be_bytes([hvcc[pos + 3], hvcc[pos + 4]]));
+        assert_eq!(&hvcc[pos + 5..pos + 5 + len], set);
+        pos += 5 + len;
+    }
+    assert_eq!(pos, hvcc.len());
+    assert_eq!(hvcc, X265_HVCC, "the record FFmpeg writes");
+}
+
+/// Annex B HEVC (NVENC, AMF) is `V_MPEGH/ISO/HEVC` with an hvcC built from its
+/// parameter sets, whether the extradata holds them as Annex B or as a record; its
+/// blocks are 4-byte lengths without the delimiter and the in-band sets; a keyframe
+/// whose SPS differs from the record is refused.
+#[test]
+fn annexb_hevc_gets_an_hvcc_and_length_prefixed_blocks() {
+    let extradata = [annexb(&[X265_VPS, X265_SPS, X265_PPS]), X265_HVCC.to_vec()];
+    for extradata in extradata {
+        let config = MuxerConfig::new(MKV, vec![hevc_annexb_stream(extradata)]);
+        let mut muxer = MatroskaMuxerFactory.create(&config).unwrap();
+        let mut chunks = Vec::new();
+        muxer.begin(&mut chunks).unwrap();
+        let header = parse(&chunks[0].data);
+        let entry = header[1].child(0x1654_ae6b).child(0xae);
+        assert_eq!(entry.child(0x86).data, b"V_MPEGH/ISO/HEVC");
+        check_x265_hvcc(&entry.child(0x63a2).data);
+
+        let idr = annexb(&[HEVC_AUD, X265_VPS, X265_SPS, X265_PPS, HEVC_SEI, X265_IDR]);
+        let trail = annexb(&[HEVC_AUD, X265_TRAIL]);
+        let mut changed_sps = X265_SPS.to_vec();
+        *changed_sps.last_mut().unwrap() ^= 1;
+        let changed = annexb(&[X265_VPS, &changed_sps[..], X265_PPS, X265_IDR]);
+        muxer
+            .write(StreamIndex(0), &hevc_packet(0, true, idr), &mut chunks)
+            .unwrap();
+        muxer
+            .write(StreamIndex(0), &hevc_packet(33, false, trail), &mut chunks)
+            .unwrap();
+        assert!(matches!(
+            muxer.write(StreamIndex(0), &hevc_packet(66, true, changed), &mut chunks),
+            Err(MuxError::InvalidPacket(_))
+        ));
+        muxer.finish(&mut chunks).unwrap();
+        chunks.retain(MuxChunk::is_sequential); // Clusters only, no patches.
+        let blocks: Vec<SimpleBlock> = chunks[1..]
+            .iter()
+            .flat_map(|c| cluster(&c.data).1)
+            .collect();
+        assert_eq!(blocks.len(), 2);
+        assert!(blocks[0].keyframe && !blocks[1].keyframe);
+        assert_eq!(
+            hevc_units(&blocks[0].data),
+            [(39, HEVC_SEI), (20, X265_IDR)],
+            "delimiter and parameter sets left out"
+        );
+        assert_eq!(hevc_units(&blocks[1].data), [(1, X265_TRAIL)]);
+    }
+}

@@ -44,6 +44,8 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - A scene collection or setting that could not be saved (a full or briefly missing disk) is tried again by itself, not only at the next change.
 - A device's sound no longer repeats a moment of old audio after its stream had a gap, and stays in sync after hours and after the computer slept.
 - An error from the graphics driver no longer closes RBS; it is written to the log.
+- Recording HEVC (H.265) from an NVIDIA, AMD or Intel encoder to MP4, MOV or MKV works; it failed at the start before.
+- The computer no longer goes to sleep while RBS records, streams or sends the virtual camera. The display can still turn off.
 
 ## [0.1.0-beta.2] - 2026-12
 
