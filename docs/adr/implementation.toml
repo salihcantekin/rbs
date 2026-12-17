@@ -517,3 +517,5 @@
 "0262" = "done"
 # Keep the computer awake while an output runs
 "0263" = "not started"
+# A replugged camera comes back by an arrival event
+"0264" = "not started"

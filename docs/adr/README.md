@@ -279,3 +279,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0261](0261-show-and-hide-apart-from-timed-show.md) | Show and hide apart from Timed show | Accepted |
 | [0262](0262-system-info-in-the-control-api.md) | `system.info`, a short description of this computer in the control API | Accepted |
 | [0263](0263-keep-the-computer-awake-while-an-output-runs.md) | Keep the computer awake while an output runs | Proposed |
+| [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Proposed |
