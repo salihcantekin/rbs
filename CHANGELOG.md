@@ -44,6 +44,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - An error from the graphics driver no longer closes RBS; it is written to the log.
 - Recording HEVC (H.265) from an NVIDIA, AMD or Intel encoder to MP4, MOV or MKV works; it failed at the start before.
 - The computer no longer goes to sleep while RBS records, streams or sends the virtual camera. The display can still turn off.
+- A camera or capture card that was unplugged comes back by itself when it is plugged into the same port again, on macOS and Windows. An application source that returned no longer keeps showing as failed.
 
 ## [0.1.0-beta.2] - 2026-12
 

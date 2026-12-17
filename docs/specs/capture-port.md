@@ -181,15 +181,19 @@ pub trait CaptureFactory: AdapterFactory {
     /// windows and applications and counts the calls.
     fn region_grab_shown(&self, target: &TargetId, max_long: u32) -> Result<RegionGrab, CaptureError>;
 
-    /// Tells the host when a missing target may be back (ADR-0212), so it can reload a
-    /// source without polling of its own. Declared per kind by `capture.target.return_event`;
-    /// default `Unsupported`. `wake` fires when the target goes from absent to present
-    /// (an application starts) and once at registration when it is present already;
-    /// never again while it stays present. It runs on an adapter thread, must not block,
-    /// and may fire more than once over the watch's life. Dropping the `ReturnWatch`
-    /// unregisters; no call to `wake` starts after the drop returns. Threads or OS
-    /// handles for it exist only while a watch is held (P13). Never prompts; any
-    /// non-real-time thread.
+    /// Tells the host when a missing target may be back (ADR-0212, ADR-0264), so it can
+    /// reload a source without polling of its own. Declared per kind by
+    /// `capture.target.return_event`; default `Unsupported`. `wake` fires when the target
+    /// goes from absent to present (an application starts, a camera is plugged in again)
+    /// and once at registration when it is present already; never again while it stays
+    /// present. An adapter may register a well-formed id that is absent now (the watch
+    /// then never fires if the target never comes back), and answers `TargetNotFound`
+    /// only for an id it cannot parse. An adapter may need the host's main run loop to
+    /// deliver its wake; its adapter notes say so. It runs on an adapter thread, must not
+    /// block, and may fire more than once over the watch's life. Dropping the
+    /// `ReturnWatch` unregisters; no call to `wake` starts after the drop returns.
+    /// Threads or OS handles for it exist only while a watch is held (P13). Never
+    /// prompts; any non-real-time thread.
     fn watch_return(&self, target: &TargetId, wake: ReturnWake) -> Result<ReturnWatch, CaptureError>;
 }
 
@@ -345,7 +349,7 @@ Constants in `rbs_capture::caps`.
 | `capture.region_grab.show` | Set of kinds | Kinds for which `region_grab_shown` can show a target the OS does not draw now and grab it (ADR-0212). Absent for a kind: `Unsupported`, and a UI does not offer "Show it and take a picture". ScreenCaptureKit and the test adapter declare {window, application} |
 | `capture.hdr` | Flag | Can deliver HDR (`rgba16f`, PQ or scRGB) for HDR displays |
 | `capture.start.instant` | Flag | `open` and `start` return at once, without waiting on the OS or a device (the synthetic test adapter). The capture source node then opens in `prepare` on the control thread; without it the node opens on a thread of its own and `prepare` does not wait (ADR-0152 decision 5, io-nodes spec). No OS adapter declares it |
-| `capture.target.return_event` | Set of kinds | Kinds for which `watch_return` tells the host that a missing target may be back (ADR-0212). Absent: `Unsupported`. ScreenCaptureKit declares `application` |
+| `capture.target.return_event` | Set of kinds | Kinds for which `watch_return` tells the host that a missing target may be back (ADR-0212, ADR-0264). Absent: `Unsupported`. ScreenCaptureKit declares `application`; AVFoundation `camera`; Media Foundation `camera`; the test adapter `camera` and `application` |
 | `capture.option.menu_bar` | Set of kinds | Kinds that honour `CaptureOptions::menu_bar` (ADR-0212). Absent for a kind: the option is ignored and a UI does not offer it. ScreenCaptureKit: `application` on macOS 14.2 and later |
 | `capture.option.window_shadows` | Set of kinds | Kinds that honour `CaptureOptions::window_shadows`, same rules. ScreenCaptureKit: `application` on macOS 14.0 and later |
 | `capture.permission.<camera\|display\|window\|application>` | Flag | The OS has a user permission for this kind (ADR-0141). Absent: `permission` is always `Granted` and a UI says no permission is needed |
