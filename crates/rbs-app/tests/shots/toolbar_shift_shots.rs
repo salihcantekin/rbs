@@ -105,6 +105,9 @@ fn shot(file: &TokenFile, width: f32, step: Step, name: &str, dir: &std::path::P
         }
     }
     sh.set_toolbar_fixed(model(vec![go, rec]));
+    // The rest titles the frame measures Go live's and Record's slots with.
+    sh.set_go_live_title("Go live".into());
+    sh.set_record_title("Record".into());
     w.window()
         .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
     w.window()

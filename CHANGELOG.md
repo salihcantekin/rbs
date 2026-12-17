@@ -20,6 +20,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- Go live and Record keep one width whether they rest or run, and the REC/LIVE chip now shows just before Go live, so starting, pausing or stopping a recording or stream no longer moves the toolbar buttons or the search box.
 - Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.
 - Turning a filter off in Properties' Filters tab closes its open settings; turning it on opens them.
 - Automation rules are now a feature you turn on in Settings › Automation (off by default). While off, the Automation panel, its commands and the "Automation paused" note stay out of sight and no rule runs; your rules are kept.
