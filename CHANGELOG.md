@@ -9,6 +9,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 ### Added
 
 - Automation: a Media ended trigger runs a rule when a media file or slide show plays to its end (Loop off), for example to switch to the next scene after an intro video. Also the `media.state` event in the control API.
+- Zoom in Source settings › Visible area: with Use a region on, a slider zooms the region 1x to 8x around the frame's centre and keeps its shape; drag the frame on the preview to choose the centre. Applies on Apply, to every scene.
 - Test this computer (Settings › Recording): measures how many recordings and separate files this computer's encoders and graphics card can take at once and how fast the recording folder writes, so separate files use real numbers instead of a fixed guess.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.

@@ -335,6 +335,12 @@ export global Sources {
     // #rrggbbaa is ignored.
     // Source pixels cut from each edge (ADR-0058); the box changes so the scale stays.
     // Zoom of the item's crop (ADR-0242): factor 1 to 8, centre 0..1 of the region's rectangle.
+    // Zoom of a draft region in Source settings (ADR-0242 decision 4), from the shared
+    // `rbs_scene::zoom` maths: the insets [left, top, right, bottom] of the rectangle of
+    // `aspect` (0: the picture's) at `factor` around the centre (0..1 of the picture),
+    // empty while the picture size is unknown; and the factor a draft rectangle shows.
+    pure callback area-zoom(int /* picture w */, int /* picture h */, float /* aspect */, float /* factor */, float /* centre x */, float /* centre y */) -> [int];
+    pure callback area-zoom-of(int /* picture w */, int /* picture h */, int /* left */, int /* top */, int /* right */, int /* bottom */) -> float;
     callback set-source-zoom(int /* id */, float /* factor */, float /* centre x */, float /* centre y */, int /* gesture: a drag's number, 0 for none */);
     callback set-source-crop(int /* id */, int /* left */, int /* top */, int /* right */, int /* bottom */, int /* gesture: a dragged field's, 0 for none */);
     // 0 full picture, 1 canvas size centred, 2 left half, 3 right half.
