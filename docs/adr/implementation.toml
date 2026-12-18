@@ -520,3 +520,5 @@
 # A replugged camera comes back by an arrival event
 "0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built; device checks owed (unplug and replug a camera on the Mac and on SC-PC); displays are a later decision"
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
+# Pressed shortcuts are a kind of the text source
+"0266" = "not started"
