@@ -1,6 +1,6 @@
 # ADR-0272: Groups get opacity, rotation and their own Show and hide motion
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: Salih (owner)
 - Supersedes: ADR-0182 decision 7 and its Consequences line on overlap in part (group rotation and opacity); ADR-0184 decision 3 in part ("group rotation, opacity ... remain unavailable"); ADR-0252 decisions 1 and 2 in part (group Show uses each member's own style; the offset and scale come from the item's box), for groups that have a style
@@ -57,3 +57,5 @@ Independent AI review, 2026-12-18, round 3 (another fresh session): changes requ
 Independent AI review, 2026-12-18, round 4 (another fresh session): changes requested, 2 blocking: text still relied on nested scenes, which ADR-0188 forbids; the freeze at a scene change (`freeze_show_motions`) computed its own boxes. Notes: one picture predicate across crates, per-operation on-air cases, ADR-0252 decision 14. Resolved: nesting removed, the box function takes (scene, group, canvas); group boxes go to the freeze too, with a test; the host passes the picture predicate; on-air cases per operation; decision 14 already dropped by ADR-0261.
 
 Independent AI review, 2026-12-18, round 5 (another fresh session): approve with notes (box units, one hidden edge per group run, crate names in test paths, public `rbs-sources` signatures). All four taken into the text.
+
+Owner approval: Salih, 2026-12-18 (decision card, after five independent review rounds).
