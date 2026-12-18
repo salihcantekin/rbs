@@ -127,8 +127,9 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
       - So does one with control characters, bidi override characters, or line breaks the English does not have.
       
       The list and the file come from the same origin, so the hash catches a broken or cut transfer, not a hostile repository. Repository review is the trust boundary.
-      - `translations/` gets a CODEOWNERS line for the owner.
-      - Today's `main` ruleset does not require code-owner review. What protects users is the project rule that nothing merges without the owner's approval. Turning on code-owner review is the owner's choice and is recorded here when made.
+      - `translations/` has a CODEOWNERS line for the owner.
+      - CLAUDE.md ("The gate") says a change under `translations/` merges only with the owner's own approval on its pull request.
+      - The owner turns on "Require review from Code Owners" in the `main` ruleset, so GitHub enforces the rule for agents and outside contributors alike (owner, 2026-12-18).
     - **A language needs no catalog entry once installed.** The `language` kind gets its own rules in the add-ons spec:
       - Resolve takes the highest version whose `.complete` marker matches, found by listing `org.rbs.language.*` on disk.
       - `addon.list` lists installed packs from disk.
@@ -211,7 +212,7 @@ Round 2. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes re
 1. An installed pack had no catalog entry after a restart. Resolved in decision 10: `language` kind rules (resolve from disk, list from disk, remove and clean without a list, install and update need the list).
 2. Redirects are followed within `hosts`, not refused. Fixed.
 3. Two sources for the decimal separator, and `set_locale` is "testing only". Resolved: a table-equals-Slint test, the risk noted in decision 4, and the `1.5` case defined in decision 8.
-4. The trust boundary cites a merge rule that is not in CLAUDE.md. Open: the owner decides how approval of changes under `translations/` becomes binding (decision 10).
+4. The trust boundary cited a merge rule that is not in CLAUDE.md. Resolved: the owner chose both measures (2026-12-18). This change adds the CLAUDE.md rule and the CODEOWNERS line, and the owner turns on code-owner review in the ruleset (decision 10).
 5. "Five UI crates" was left in Alternatives. Fixed.
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
