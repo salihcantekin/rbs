@@ -344,15 +344,15 @@ fn render(
     gate: &Gate,
 ) -> Result<PathBuf, String> {
     let made = make(job, order, write, gate);
-    if let Some(e) = write_project(order) {
-        if let Ok((_, keep)) = &made {
-            // The layer is made and listed; the kept manifest lets the project
-            // be exported again, so the cursor data still goes (ADR-0255).
-            clean_up(job, order, *keep);
-            return Err(format!(
-                "The cursor layer was made but the editor project was not written: {e}"
-            ));
-        }
+    if let Some(e) = write_project(order)
+        && let Ok((_, keep)) = &made
+    {
+        // The layer is made and listed; the kept manifest lets the project
+        // be exported again, so the cursor data still goes (ADR-0255).
+        clean_up(job, order, *keep);
+        return Err(format!(
+            "The cursor layer was made but the editor project was not written: {e}"
+        ));
     }
     let (out, keep_manifest) = made?;
     clean_up(job, order, keep_manifest);

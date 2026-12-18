@@ -119,6 +119,7 @@ const SHARDS: &[(&str, &str)] = &[
     ("project", include_str!("../schemas/project.json")),
     ("protection", include_str!("../schemas/protection.json")),
     ("record", include_str!("../schemas/record.json")),
+    ("recording", include_str!("../schemas/recording.json")),
     ("replay", include_str!("../schemas/replay.json")),
     ("scene", include_str!("../schemas/scene.json")),
     ("screenshot", include_str!("../schemas/screenshot.json")),
