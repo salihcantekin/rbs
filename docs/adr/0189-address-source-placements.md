@@ -75,14 +75,17 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    `Command::OpenSourceSettings` and the host's source settings view stay
    keyed by source. That item's crop on that canvas fills the crop fields,
    and every write of the window names them, whatever is selected meanwhile:
-   every region write, a manual region (including a Crop to window choice)
-   or a clear, sends `area.set {item, source_part}` for that item and canvas
-   (a clear is `insets: null`), so only that box is re-fitted; any other crop
-   write of the window (alone, or after a chrome write) sends `item.set_crop`
-   for them (its own path, not Properties' `set-source-crop`, which follows
-   the selection). Display chrome writes stay source-wide
-   (`source.set_chrome`) and move no box; turning chrome off already clears
-   the region, so the clear that follows changes nothing. The "Show it and take a picture" button keeps them. An opener
+   a region write, a manual region (including a Crop to window choice) or a
+   clear (`insets: null`), is `area.set {item, source_part, scene_part}` with
+   the window's crop as `scene_part`, one undo step, so only that item's box
+   is re-fitted (on its main-canvas layout, as `area.set` does today); a
+   crop write without a region write sends `item.set_crop` for the kept item
+   and canvas (its own path, not Properties' `set-source-crop`, which
+   follows the selection). Display chrome writes stay source-wide
+   (`source.set_chrome`) and move no box; for a display source, turning
+   chrome off already clears a manual region, so the region clear that
+   follows changes nothing and re-fits no box. The "Show it and take a
+   picture" button keeps the kept item and canvas. An opener
    that names only a source (`Run::OpenSourceSettings` from the menu, the
    command palette or a control surface, and Help on a source problem) uses
    the selected item if it places that source, else the source's first item
@@ -289,3 +292,9 @@ region paste open. This 2026-12-18 rewrite replaces it after the need check.
   write of the window with a kept item, set or clear, is `area.set {item}`;
   `source.set_region` only without an item, re-fitting as today. Spec
   wording aligned.
+- Independent AI session, 2026-12-18, round 7: **approve**. The round 6
+  change matches the code (`area.set` with `insets: null` clears and re-fits
+  only the named item; `source.set_region` re-fits the edited scene's first
+  item). Non-blocking notes taken: a display source's clear re-fits nothing;
+  a region write with the crop is one `area.set` both-parts step; the re-fit
+  uses the item's main-canvas layout; wording of the Show button line.
