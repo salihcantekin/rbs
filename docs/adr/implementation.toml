@@ -187,7 +187,7 @@
 # Per-scene audio levels: a scene can remember its own volumes and mutes
 "0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
 # Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
-"0092" = "partial: stage 1 metering and its UI built; the master chain (decision 2, as Canvas::master_filters, scene format 38) built; per-recording measurement (stage 2) and the leveler (stage 3) not built"
+"0092" = "partial: stage 1 metering and its UI built; the master chain (decision 2, as Canvas::master_filters, scene format 38) built; the leveler (stage 3, as ADR-0271) built with leveler_gain in loudness.status; per-recording measurement (stage 2) not built"
 # A vertical (9:16) second canvas running at the same time as the main one
 "0093" = "partial: vertical canvas built; per-canvas visibility and order are not built (items and order are shared per scene)"
 # UI interaction patterns (info hints, feature sections, one menu system) and the Tabler icon set
@@ -520,3 +520,4 @@
 # A replugged camera comes back by an arrival event
 "0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built; device checks owed (unplug and replug a camera on the Mac and on SC-PC); displays are a later decision"
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
+"0271" = "not started"

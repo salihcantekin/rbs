@@ -28,6 +28,7 @@ pub mod echo;
 pub mod equaliser;
 pub mod gain;
 pub mod gate;
+pub mod leveler;
 pub mod limiter;
 pub mod node;
 pub mod noise;

@@ -420,7 +420,8 @@ fn audio_filters_are_listed_by_domain_and_edited_on_sound_sources_only() {
             "org.rbs.audio-filter.noise-suppression",
             "org.rbs.audio-filter.compressor",
             "org.rbs.audio-filter.limiter",
-            "org.rbs.audio-filter.equaliser"
+            "org.rbs.audio-filter.equaliser",
+            "org.rbs.audio-filter.leveler"
         ]
     );
     let attack = types[1]["fields"]

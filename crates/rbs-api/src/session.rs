@@ -222,7 +222,8 @@ use ui_routing::PendingUi;
 /// 1.155 adds `item.set_opacity`.
 /// 1.162 adds bus filter chains and the master chain: `filter.add` with `bus`, and
 /// `filters` and `latency_ms` on `bus.list` rows and its `main` (ADR-0097 decision 6,
-/// ADR-0092 decision 2). 1.156 to 1.161 are held by other branches.
+/// ADR-0092 decision 2), and `leveler_gain` in `loudness.status` (ADR-0271). 1.156
+/// to 1.161 are held by other branches.
 pub const PROTOCOL_VERSION: &str = "1.162";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
