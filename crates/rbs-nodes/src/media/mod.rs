@@ -28,12 +28,15 @@
 //! and the decoder of a source paused or cued for `pause_release_s`.
 //!
 //! A released worker is signalled to stop and joined on `rbs-media-reaper`, not on
-//! the control path (ADR-0108 decision 7). The next start waits for that join, so
-//! two decoders of one source are never open together.
+//! the control path (ADR-0108 decision 7). The next worker waits for that join on its
+//! own thread before it opens, so two decoders of one source are never open together.
 //!
-//! Not in this step (ADR-0108 decisions 3, 5, 11, 12): the probe and the open on a
-//! worker thread instead of the control thread, the play range, live
-//! keys, native surfaces, and NV12/P010 upload.
+//! A pair built by [`media_pair_probing`], or one whose control was set to
+//! [`MediaControl::set_open_in_background`], opens on the worker thread: the probe
+//! (ADR-0108 decision 3), the open, the seek and the first picture never block the
+//! control path. [`MediaControl::service`] takes the result.
+//!
+//! Not in this step (ADR-0108 decision 5): NV12/P010 upload.
 
 mod control;
 mod pcm;
@@ -511,6 +514,38 @@ pub fn media_pair(
     let shared = Shared::new(
         player::Player::new(
             factory,
+            path,
+            loop_playback,
+            restart_when_shown,
+            clock,
+            audio,
+        ),
+        audio.period(),
+    );
+    MediaPair {
+        picture: MediaPictureNode::new(Arc::clone(&shared)),
+        control: MediaControl::new(Arc::clone(&shared)),
+        sound: MediaSoundNode::new(audio, shared),
+    }
+}
+
+/// The picture node and sound node of one media source whose adapter is not known
+/// yet: the first run probes `candidates` in order (zero-copy before cpu-upload, then
+/// registration order) on its worker thread, and the first that yields a picture
+/// becomes the source's adapter until the source is replaced (ADR-0108 decision 3).
+/// Every open runs in the background. Until then [`MediaControl::adapter`] is `None`
+/// and the duration unknown; a refusal is [`MediaControl::open_failure`].
+pub fn media_pair_probing(
+    candidates: Vec<Arc<dyn rbs_media_decode::MediaDecoderFactory>>,
+    path: std::path::PathBuf,
+    loop_playback: bool,
+    restart_when_shown: bool,
+    clock: Arc<dyn rbs_core::time::Clock>,
+    audio: rbs_audio::AudioGraphConfig,
+) -> MediaPair {
+    let shared = Shared::new(
+        player::Player::probing(
+            candidates,
             path,
             loop_playback,
             restart_when_shown,

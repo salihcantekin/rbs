@@ -233,6 +233,7 @@ impl Command {
     fn method_tail(&self) -> &'static str {
         match self {
             Command::SystemInfo => "system.info",
+            Command::PermissionsStatus => "permissions.status",
             Command::ItemSetOpacity(_) => "item.set_opacity",
             Command::TokensList => "tokens.list",
             Command::TokensCreate(_) => "tokens.create",
@@ -545,6 +546,8 @@ pub const METHODS: &[MethodInfo] = &[
     m("protection.status", Some(Scope::Read), Effect::Read),
     // ADR-0262 decision 3: `control`, so a `read` token never sees the device facts.
     m("system.info", Some(Scope::Control), Effect::Read),
+    // ADR-0141 decision 13: `read`, so a View-only agent can tell why a camera is black.
+    m("permissions.status", Some(Scope::Read), Effect::Read),
     m("calibration.run", Some(Scope::Admin), Effect::Live),
     m("calibration.cancel", Some(Scope::Admin), Effect::Live),
     m("calibration.status", Some(Scope::Read), Effect::Read),

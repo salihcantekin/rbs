@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// What Settings › Recording › Test this computer shows (ADR-0087 decision 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalibrationView {
+    /// The run's state, as `calibration.status` answers it.
+    pub state: rbs_api::types::CalibrationState,
+    /// When `calibration.toml` was last written by a run, in seconds since the Unix
+    /// epoch; `None` when this computer was never measured.
+    pub measured_at: Option<u64>,
+}
+
 /// What happened to the recording.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RecordingUpdate {
@@ -16,6 +26,9 @@ pub enum RecordingUpdate {
         /// The names of the sources written as files of their own (ADR-0086), in
         /// track order; empty for a recording of one file.
         separate: Vec<String>,
+        /// Video files of marked sources left out because this computer could not
+        /// take them all at once (`skipped`, reason `limit`, ADR-0087 decision 6).
+        left_out: usize,
     },
     /// It could not start, in words; nothing records.
     NotStarted(Message),
@@ -227,6 +240,10 @@ pub enum Update {
     VoiceCheck(rbs_api::request::VoiceCheckChanged),
     /// The device sends changed (ADR-0246): the same state as `device_send.changed`.
     DeviceSends(rbs_api::request::DeviceSendChanged),
+    /// *Test this computer* changed (ADR-0087 decision 4): the same state as
+    /// `calibration.state`, and when this computer was last measured. Sent once at the
+    /// start and after each change, for the Settings › Recording card.
+    Calibration(CalibrationView),
     /// What the attribute clipboard holds (ADR-0133); `None` while it is empty.
     AttributesClipboard(Option<rbs_api::types::AttributesClipboard>),
     /// What the Reset source or Paste attributes dialog shows (ADR-0133).

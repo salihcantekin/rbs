@@ -8,7 +8,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
@@ -18,7 +18,7 @@ use rbs_core::media::{
 };
 use rbs_core::registry::{AdapterFactory, AdapterId, ProbeError};
 use rbs_core::time::Timestamp;
-use rbs_media_decode::caps::PIXEL;
+use rbs_media_decode::caps::{OPEN_INSTANT, PIXEL};
 use rbs_media_decode::pixel::{CPU_UPLOAD, ZERO_COPY};
 use rbs_media_decode::{
     DecodeError, DecodeTarget, InterleavedPcm, MediaDecoder, MediaDecoderFactory, Picture,
@@ -239,6 +239,68 @@ impl ScriptClip {
     }
 }
 
+/// Holds every `open` of a [`ScriptFactory`] until [`OpenGate::release`], so a test
+/// sees what the host does while a file opens slowly (a cloud placeholder, a sleeping
+/// disk, a network drive). It waits on a condition variable, never on time; only a
+/// hang guard of [`OpenGate::HANG_GUARD`] ends a wait, and that open fails.
+#[derive(Debug, Default)]
+pub struct OpenGate {
+    state: Mutex<GateState>,
+    changed: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct GateState {
+    released: bool,
+    waiting: u32,
+}
+
+impl OpenGate {
+    /// The longest an open or [`OpenGate::wait_for_opens`] waits before it gives up.
+    pub const HANG_GUARD: Duration = Duration::from_secs(10);
+
+    /// A closed gate.
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// Lets every waiting open, and every later one, through.
+    pub fn release(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.released = true;
+        self.changed.notify_all();
+    }
+
+    /// Opens waiting at the gate now.
+    pub fn waiting(&self) -> u32 {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).waiting
+    }
+
+    /// Blocks until `count` opens wait at the gate. False when the hang guard ended
+    /// the wait first.
+    pub fn wait_for_opens(&self, count: u32) -> bool {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(state, Self::HANG_GUARD, |s| s.waiting < count)
+            .unwrap_or_else(|e| e.into_inner());
+        state.waiting >= count
+    }
+
+    /// Waits until released. False when the hang guard ended the wait.
+    fn pass(&self) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.waiting += 1;
+        self.changed.notify_all();
+        let (mut state, _) = self
+            .changed
+            .wait_timeout_while(state, Self::HANG_GUARD, |s| !s.released)
+            .unwrap_or_else(|e| e.into_inner());
+        state.waiting -= 1;
+        state.released
+    }
+}
+
 /// `cpu-upload` factory. Id `org.rbs.media-decode.test`.
 pub struct ScriptFactory {
     id: AdapterId,
@@ -254,6 +316,10 @@ pub struct ScriptFactory {
     /// [`MediaDecoderFactory::reusable_after_probe`]; false unless
     /// [`ScriptFactory::reusable_after_probe`] is set.
     reusable: bool,
+    /// Declares `media.open.instant` (true unless [`ScriptFactory::opens_slowly`]).
+    instant: bool,
+    /// Holds each `open` ([`ScriptFactory::opens_slowly`]).
+    gate: Option<Arc<OpenGate>>,
 }
 
 impl ScriptFactory {
@@ -283,7 +349,27 @@ impl ScriptFactory {
             alpha: None,
             sound_chunk_frames: SOUND_CHUNK_FRAMES,
             reusable: false,
+            instant: true,
+            gate: None,
         }
+    }
+
+    /// Every `open` waits at `gate`, and the factory no longer declares
+    /// `media.open.instant`, so the host opens on the source's worker thread
+    /// (ADR-0108 decisions 3 and 7).
+    #[must_use]
+    pub fn opens_slowly(mut self, gate: Arc<OpenGate>) -> Self {
+        self.instant = false;
+        self.gate = Some(gate);
+        self
+    }
+
+    /// The factory does not declare `media.open.instant`, as a real adapter, but
+    /// opens at once.
+    #[must_use]
+    pub fn opens_in_background(mut self) -> Self {
+        self.instant = false;
+        self
     }
 
     /// The probe may keep this factory's decoder for the first run (ADR-0218).
@@ -320,7 +406,9 @@ impl AdapterFactory for ScriptFactory {
     }
 
     fn probe(&self) -> Result<CapabilitySet, ProbeError> {
-        Ok(CapabilitySet::new().with(PIXEL, CapabilityValue::Set(vec![self.pixel.to_owned()])))
+        Ok(CapabilitySet::new()
+            .with(PIXEL, CapabilityValue::Set(vec![self.pixel.to_owned()]))
+            .with(OPEN_INSTANT, CapabilityValue::Flag(self.instant)))
     }
 }
 
@@ -347,6 +435,11 @@ impl MediaDecoderFactory for ScriptFactory {
 
     fn open(&self, _path: &Path) -> Result<Box<dyn MediaDecoder>, DecodeError> {
         self.counts.opens.fetch_add(1, Ordering::Relaxed);
+        if let Some(gate) = &self.gate
+            && !gate.pass()
+        {
+            return Err(DecodeError::Failed("open gate hang guard".into()));
+        }
         if let Some(text) = &self.clip.fail_open {
             return Err(DecodeError::Failed(text.clone()));
         }

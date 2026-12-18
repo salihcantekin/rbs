@@ -807,6 +807,7 @@ fn a_refused_record_keeps_showing_the_recording_that_started_with_the_stream() {
         video_encoder: "x".into(),
         audio_encoder: None,
         separate: Vec::new(),
+        left_out: 0,
     }));
     ui.apply(Update::Recording(RecordingUpdate::NotStarted(
         Message::error_detail("A recording is already running."),
@@ -822,6 +823,27 @@ fn a_refused_record_keeps_showing_the_recording_that_started_with_the_stream() {
     ui.apply(Update::Recording(no));
     assert_eq!(ui.rec_state, rec_state::OFF);
     assert!(ui.rec_note_bad);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_start_that_left_separate_video_files_out_says_so_and_where_to_test() {
+    let (mut ui, d) = ui("left-out");
+    ui.rec_state = rec_state::STARTING;
+    ui.apply(Update::Recording(RecordingUpdate::Started {
+        path: d.join("take.mkv"),
+        video_encoder: "x".into(),
+        audio_encoder: None,
+        separate: vec!["Camera (video)".into()],
+        left_out: 2,
+    }));
+    assert_eq!(ui.rec_state, rec_state::RECORDING);
+    assert!(
+        ui.rec_note_bad,
+        "a left-out file is a problem, not a passing note"
+    );
+    assert!(ui.rec_note.contains("2 separate video files were left out"));
+    assert!(ui.rec_note.contains("Test this computer"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -880,6 +902,7 @@ fn a_paused_recording_reads_resume_and_its_recorded_time_stands_still() {
         video_encoder: "x".into(),
         audio_encoder: None,
         separate: Vec::new(),
+        left_out: 0,
     }));
     assert!(!ui.record_paused());
     assert_eq!(ui.paused_for(), None);
@@ -1626,6 +1649,7 @@ fn the_vertical_output_commands_follow_the_vertical_canvas_and_its_outputs() {
         video_encoder: "x".into(),
         audio_encoder: None,
         separate: Vec::new(),
+        left_out: 0,
     }));
     assert_eq!(ui.vertical_rec, VerticalOut::On);
     // Each running vertical output has its chip (ADR-0111 decision 6): the stream
