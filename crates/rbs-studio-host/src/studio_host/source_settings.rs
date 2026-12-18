@@ -608,6 +608,8 @@ impl Host {
             self.slides_follow -= 1;
             playing = true;
         }
+        // A film that goes on air starts on a later render tick (ADR-0200 d13).
+        playing |= self.media_sent.take_follow();
         if self.media_sent.ticks.as_ref() != Some(&ticks) {
             self.media_sent.ticks = Some(ticks.clone());
             notify(Update::Media(ticks));

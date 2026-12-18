@@ -1095,6 +1095,7 @@ impl Host {
         self.publish_transitions();
         self.publish_scroll_finished();
         self.look_at_stinger();
+        self.media_sent.follow();
         self.publish(notify);
     }
 
