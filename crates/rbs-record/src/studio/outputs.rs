@@ -513,12 +513,12 @@ impl Studio {
             nodes.extend([e, v]);
         }
 
-        let mixer = self.mixer.as_ref().map(|m| m.node);
+        let outs = self.mixer.as_ref().map(|m| &m.outs);
         let first_pin = usize::from(video_slot.is_some());
         let pending_audio = |i| pending.contains(&parts.audio_encoder_of(i));
         let (audio_slot, new_audio) = p.audio.add_to(
             &mut graph,
-            mixer,
+            outs,
             &self.encoders.chains,
             &parts,
             pending_audio,

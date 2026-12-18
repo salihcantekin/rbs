@@ -178,11 +178,11 @@ impl Studio {
         let (video_slot, new_video) =
             self.link_video(&mut graph, &video, self.compositor, ring_id, &pending)?;
         let video_slot = video_slot.ok_or(RecordError::NotBound("video encoder"))?;
-        let mixer = self.mixer.as_ref().map(|m| m.node);
+        let outs = self.mixer.as_ref().map(|m| &m.outs);
         let pending_audio = |i| pending.contains(&parts.audio_encoder_of(i));
         let (audio_slot, new_audio) = audio.add_to(
             &mut graph,
-            mixer,
+            outs,
             &self.encoders.chains,
             &parts,
             pending_audio,

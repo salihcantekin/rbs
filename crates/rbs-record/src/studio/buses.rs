@@ -6,12 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rbs_audio::{
-    BUS_PINS, LevelMeter, MAX_BUS_OUTPUTS, MAX_RETURN_TAPS, MAX_SEND_TAPS, MixerParams,
-    MonitorMode, RETURN_PINS, Strip,
+    LevelMeter, MAX_BUS_OUTPUTS, MAX_RETURN_TAPS, MAX_SEND_TAPS, MixerParams, MonitorMode, Strip,
 };
 use rbs_scene::SceneCollection;
 use rbs_scene::model::{
-    BusId, CanvasId, MAIN_BUS_NAME, MAX_BUSES, MasterAudio, Sends, SourceId, SourceMonitor,
+    BusId, CanvasId, Filter, MAIN_BUS_NAME, MAX_BUSES, MasterAudio, Sends, SourceId, SourceMonitor,
 };
 
 use super::{MixStrip, OutputSettings};
@@ -91,6 +90,12 @@ pub(super) struct MixBuses {
     backstage: BTreeSet<SourceId>,
     /// The device send taps, by tap (send number minus one).
     device_sends: [Option<DeviceSendTap>; MAX_SEND_TAPS],
+    /// Whether `main` (0) and each bus slot (`slot + 1`) runs filters: its meter is
+    /// then its bus out's, not the mixer's (recording spec, "Bus filter chains").
+    chained: [bool; 1 + MAX_BUS_OUTPUTS],
+    /// Every bus's filter chain by bus and name, `main` first: what the bus chains are
+    /// brought in line with (taken in `refresh`, so `set_mix` sees the edits too).
+    filters: Vec<(BusId, String, Vec<Filter>)>,
 }
 
 impl MixBuses {
@@ -106,7 +111,41 @@ impl MixBuses {
             returns: Default::default(),
             backstage: BTreeSet::new(),
             device_sends: Default::default(),
+            chained: [false; 1 + MAX_BUS_OUTPUTS],
+            filters: Vec::new(),
         }
+    }
+
+    /// The bus a slot carries now.
+    pub(super) fn bus_on(&self, slot: usize) -> Option<BusId> {
+        self.slots.get(slot).copied().flatten()
+    }
+
+    /// Which mixes run filters now (`main` first, then the bus slots).
+    pub(super) fn set_chained(&mut self, chained: [bool; 1 + MAX_BUS_OUTPUTS]) {
+        self.chained = chained;
+    }
+
+    /// Whether `main` runs a master chain now.
+    pub(super) fn main_chained(&self) -> bool {
+        self.chained[0]
+    }
+
+    /// The meters of `main` (given `master`) and the bus slots, for their bus outs.
+    pub(super) fn out_meters<'a>(
+        &'a self,
+        master: &'a Arc<LevelMeter>,
+        meters_on: bool,
+    ) -> [Option<&'a Arc<LevelMeter>>; 1 + MAX_BUS_OUTPUTS] {
+        std::array::from_fn(|i| {
+            if !meters_on {
+                return None;
+            }
+            match i.checked_sub(1) {
+                None => Some(master),
+                Some(slot) => self.slots[slot].is_some().then(|| &self.meters[slot]),
+            }
+        })
     }
 
     /// Sets the guest sources that are backstage while muted. Returns whether anything
@@ -217,6 +256,35 @@ impl MixBuses {
             .canvas(canvas)
             .map(|c| c.sends.clone())
             .unwrap_or_default();
+        self.filters.clear();
+        if let Some(c) = collection.canvas(canvas) {
+            self.filters.push((
+                BusId::MAIN,
+                MAIN_BUS_NAME.to_owned(),
+                c.master_filters.clone(),
+            ));
+        }
+        self.filters.extend(
+            buses
+                .iter()
+                .map(|b| (b.id, b.name.clone(), b.filters.clone())),
+        );
+    }
+
+    /// The filter chain of `bus` as last refreshed; empty for an unknown bus.
+    pub(super) fn filters_of(&self, bus: BusId) -> &[Filter] {
+        self.filters
+            .iter()
+            .find(|(id, ..)| *id == bus)
+            .map_or(&[], |(.., f)| f.as_slice())
+    }
+
+    /// The bus called `name` as last refreshed (`main` included).
+    pub(super) fn bus_named(&self, name: &str) -> Option<BusId> {
+        self.filters
+            .iter()
+            .find(|(_, n, _)| n == name)
+            .map(|(id, ..)| *id)
     }
 
     /// The slot of the bus an output names: `None` for `main` (or no name).
@@ -335,7 +403,9 @@ impl MixBuses {
     fn outputs(&self, mut params: MixerParams, meters_on: bool) -> MixerParams {
         for (slot, bus) in self.slots.iter().enumerate() {
             if bus.is_some() {
-                let meter = meters_on.then(|| Arc::clone(&self.meters[slot]));
+                // A bus with filters is metered by its bus out, after them.
+                let meter =
+                    (meters_on && !self.chained[1 + slot]).then(|| Arc::clone(&self.meters[slot]));
                 params = params.with_bus(slot, self.levels[slot].gain(), meter);
             }
         }
@@ -377,6 +447,9 @@ impl super::Studio {
             &self.solo,
             self.meters_on,
         ));
+        // A whole-mix return runs the master chain as its own instance (ADR-0206
+        // decision 5); a return of chosen sources runs none.
+        self.apply_bus_sinks();
         true
     }
 
@@ -462,11 +535,13 @@ impl super::Studio {
 }
 
 /// The mixer pin of a slot (`None`: `main`). Slots `0..MAX_BUS_OUTPUTS` are the buses;
-/// the slots after them are the return taps (`MAX_BUS_OUTPUTS + tap`).
+/// the slots after them are the return taps (`MAX_BUS_OUTPUTS + tap`). Readers link
+/// the slot's bus out (`bus_chains`), which reads this pin.
+#[cfg(test)]
 pub(super) fn pin(slot: Option<usize>) -> &'static str {
     slot.and_then(|s| match s.checked_sub(MAX_BUS_OUTPUTS) {
-        Some(tap) => RETURN_PINS.get(tap).copied(),
-        None => BUS_PINS.get(s).copied(),
+        Some(tap) => rbs_audio::RETURN_PINS.get(tap).copied(),
+        None => rbs_audio::BUS_PINS.get(s).copied(),
     })
     .unwrap_or(MAIN_PIN)
 }
@@ -549,7 +624,9 @@ pub(super) fn mixer_params(
         MixerParams::new(strips).with_master(buses.master.gain()),
         meters_on,
     );
-    if meters_on {
+    // A master chain meters `main` at its bus out, after the filters (ADR-0092
+    // decision 2).
+    if meters_on && !buses.main_chained() {
         params.with_master_meter(Arc::clone(meter))
     } else {
         params

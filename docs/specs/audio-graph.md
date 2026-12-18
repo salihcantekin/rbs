@@ -13,7 +13,7 @@ Turns audio from input streams into mixed, master-clock-timed blocks for audio e
 
 In scope: the graph format and block timing, the audio partition's pacing, audio values on links and across partitions, the input node, the resampler and channel matrix, the mixer, level meters, the audio encoder node.
 
-Out of scope (later): bus filters (ADR-0097 F2, ADR-0170; bus meter sinks are in the recording spec, "Bus meters"), audio filters, the mixer's monitor output and the host wiring of monitoring (ADR-0097 F1, later steps), the scene model's audio items and the binder that creates these nodes, mux and transport nodes, adaptive latency.
+Out of scope (later): audio filters, the mixer's monitor output and the host wiring of monitoring (ADR-0097 F1, later steps), the scene model's audio items and the binder that creates these nodes, mux and transport nodes, adaptive latency.
 
 ## Contract
 
@@ -218,6 +218,16 @@ impl LevelTapNode { pub fn new(meter: Arc<LevelMeter>) -> Self; }
 ```
 
 An output that records each block's peak and power per channel into the `LevelMeter` (`record_block`) and discards the block. The studio adds one per source that a sound-level rule listens to while the source is not an input of the program mixer, and removes it when the source is heard, no longer listened to or Deactivated. It measures before any fader, so a muted or lowered source reads at its input level while off air; the mixer's strip meter is post-fader once the source is on air. It records whether or not the mixer's meters are on, and keeps the audio branch awake while it exists. With no listened source there is no tap node.
+
+### Bus out (`rbs_audio::BusOutNode`, ADR-0097 decision 6, ADR-0092 decision 2)
+
+```rust
+pub const BUS_OUT_NODE_TYPE: &str = "org.rbs.audio.bus-out";
+#[non_exhaustive] #[derive(Clone, Default)] pub struct BusOutParams { pub meter: Option<Arc<LevelMeter>> }
+impl BusOutNode { pub fn new() -> (Self, ParamSender<BusOutParams>); }
+```
+
+Descriptor `org.rbs.audio.bus-out`, kind `AudioFilter`, input `in` (Audio), output `out` (Audio). The stable last node of one bus (recording spec, "Bus filter chains"): every reader of the bus links it, so a chain edit upstream never relinks a reader. `process` takes the newest parameters (one relaxed load when none are pending), copies the input block to its output with the input's timestamp and, while `meter` is set, records each channel's peak and power into it like the level tap (one pass over the samples); with no input block it publishes nothing. A block whose format or length is not the graph's is dropped and counted (`invalid_inputs`). No allocation after `prepare`, no latency, no state but the parameters. Tests: `crates/rbs-audio/tests/bus_out.rs` (copy and timestamp, metering only while a meter is set, nothing without an input, wrong format counted, allocation guard).
 
 ### Meter sink (`rbs_audio::MeterSinkNode`, ADR-0041)
 

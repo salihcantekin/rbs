@@ -6,6 +6,7 @@
 mod support;
 
 mod background_removal;
+mod bus_chains;
 mod buses;
 mod calibration;
 mod calibration_export;

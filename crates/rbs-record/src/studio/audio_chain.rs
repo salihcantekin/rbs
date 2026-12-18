@@ -16,8 +16,7 @@ use rbs_mux::caps as mux_caps;
 use rbs_scene::model::MAIN_BUS_NAME;
 
 use super::{
-    AUDIO_ENCODER_PACKETS, Added, Chains, MAX_CHAINS, OutputSettings, buses, free_chain,
-    never_paused,
+    AUDIO_ENCODER_PACKETS, Added, Chains, MAX_CHAINS, OutputSettings, free_chain, never_paused,
 };
 use crate::recording::{
     AudioSettings, Partitions, RecordAdapters, RecordError, TrackProgress, TrackReport, add_active,
@@ -299,7 +298,7 @@ impl AudioPlan {
     pub(super) fn add_to(
         &self,
         graph: &mut GraphDescription,
-        mixer: Option<NodeId>,
+        outs: Option<&super::bus_chains::Outs>,
         running: &Chains,
         parts: &Partitions,
         pending: impl Fn(usize) -> bool,
@@ -319,7 +318,7 @@ impl AudioPlan {
             AudioPlan::New {
                 node, bus, more, ..
             } => {
-                let mixer = mixer.ok_or(RecordError::NotBound("mixer"))?;
+                let outs = outs.ok_or(RecordError::NotBound("mixer"))?;
                 let i = free_chain(&running.audio, pending)?;
                 let part = parts.audio_encoder_of(i);
                 let nodes =
@@ -327,7 +326,12 @@ impl AudioPlan {
                 let mut added = Vec::with_capacity(1 + more.len());
                 for (k, (node, bus)) in nodes.enumerate() {
                     let id = add_active(graph, node.descriptor(), part)?;
-                    graph.connect(mixer, buses::pin(bus), id, "in")?;
+                    // The bus's bus out: after its filters, a link that a chain
+                    // edit never moves (recording spec, "Bus filter chains").
+                    let out = outs
+                        .node(super::bus_chains::out_of(bus))
+                        .ok_or(RecordError::NotBound("bus out"))?;
+                    graph.connect(out, "out", id, "in")?;
                     graph.connect(id, "packets", output, &pin(k))?;
                     added.push(Added {
                         node: id,

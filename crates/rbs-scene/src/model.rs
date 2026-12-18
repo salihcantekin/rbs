@@ -143,6 +143,10 @@ pub struct Canvas {
     /// Each source's send levels on this canvas; a source without an entry has the
     /// default sends (`main` at 1.0, every other bus at 0).
     pub sends: BTreeMap<SourceId, Sends>,
+    /// `main`'s audio filters, the master chain (ADR-0092 decisions 2 and 6a, scene
+    /// format 38): run after [`Self::master`]'s volume and mute, before every reader of
+    /// `main`. Edits of the canvas itself keep them, as they keep the buses.
+    pub master_filters: Vec<Filter>,
 }
 
 /// What a following canvas shows when the followed canvas's program scene is scoped to
@@ -225,6 +229,7 @@ impl Canvas {
             audio_from: AudioFrom::default(),
             order: Vec::new(),
             buses: Vec::new(),
+            master_filters: Vec::new(),
             sends: BTreeMap::new(),
         }
     }

@@ -14,6 +14,9 @@
 //! [[canvases.left_out]]               # format 36, ADR-0246: device sends a source
 //! source = 5                          # is left out of (mix-minus)
 //! sends = [1]
+//! [[canvases.master_filters]]         # format 38, ADR-0092 decision 6a: `main`'s
+//! id = 9                              # chain, like a bus's filters
+//! type = "org.rbs.audio-filter.limiter"
 //! ```
 
 use rbs_graph::node::NodeTypeId;
@@ -124,22 +127,73 @@ pub(super) fn bus_docs(c: &Canvas) -> Result<Vec<BusDoc>, BodyError> {
                     volume: wide(b.level.volume),
                     muted: b.level.muted,
                 }),
-                filters: b
-                    .filters
-                    .iter()
-                    .map(|f| {
-                        Ok(FilterDoc {
-                            id: f.id.get(),
-                            type_id: f.type_id.as_str().to_owned(),
-                            enabled: f.enabled,
-                            settings: settings_doc(&f.settings)?,
-                            live: std::collections::BTreeMap::new(),
-                        })
-                    })
-                    .collect::<Result<_, BodyError>>()?,
+                filters: filter_docs(&b.filters)?,
             })
         })
         .collect()
+}
+
+/// A bus's or the master's filters for the document, with their live values
+/// (format 33, ADR-0202).
+pub(super) fn filter_docs(filters: &[Filter]) -> Result<Vec<FilterDoc>, BodyError> {
+    filters
+        .iter()
+        .map(|f| {
+            Ok(FilterDoc {
+                id: f.id.get(),
+                type_id: f.type_id.as_str().to_owned(),
+                enabled: f.enabled,
+                settings: settings_doc(&f.settings)?,
+                live: settings_doc(&f.live)?,
+            })
+        })
+        .collect()
+}
+
+/// Reads a bus's or the master's filters.
+pub(super) fn read_filters(docs: Vec<FilterDoc>) -> Vec<Filter> {
+    docs.into_iter()
+        .map(|f| {
+            let mut filter = Filter::new(
+                FilterId::from_raw(f.id),
+                NodeTypeId::new(f.type_id),
+                settings(f.settings),
+            );
+            filter.enabled = f.enabled;
+            filter.live = settings(f.live);
+            filter
+        })
+        .collect()
+}
+
+/// A bus or master filter with a live value needs format 33 (ADR-0202).
+pub(super) fn needs_33(col: &SceneCollection) -> bool {
+    col.canvases().any(|c| {
+        c.master_filters
+            .iter()
+            .chain(c.buses.iter().flat_map(|b| b.filters.iter()))
+            .any(|f| !f.live.is_empty())
+    })
+}
+
+/// A collection whose canvas has a master filter is written as format 38.
+pub(super) fn needs_38(col: &SceneCollection) -> bool {
+    col.canvases().any(|c| !c.master_filters.is_empty())
+}
+
+/// An older file that carries `master_filters` was not written by a build that knew it.
+pub(super) fn refuse_before_38(from: u32, body: &toml::Table) -> Result<(), BodyError> {
+    let used = body
+        .get("canvases")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .any(|c| c.contains_key("master_filters"));
+    if from < 38 && used {
+        return Err(later(from, "canvas `master_filters`", 38));
+    }
+    Ok(())
 }
 
 /// The canvas's stored send levels for the document, by source then bus.
@@ -170,19 +224,7 @@ pub(super) fn read(
             if let Some(m) = b.master {
                 bus.level = MasterAudio::new(m.volume as f32, m.muted);
             }
-            bus.filters = b
-                .filters
-                .into_iter()
-                .map(|f| {
-                    let mut filter = Filter::new(
-                        FilterId::from_raw(f.id),
-                        NodeTypeId::new(f.type_id),
-                        settings(f.settings),
-                    );
-                    filter.enabled = f.enabled;
-                    filter
-                })
-                .collect();
+            bus.filters = read_filters(b.filters);
             bus
         })
         .collect();

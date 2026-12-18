@@ -109,6 +109,7 @@ use adopt::{adopt_slideshow, adopt_with_sound, render_instance, text_worker};
 pub use estimate_plan::{PlannedOutput, StartPlanRequest};
 use vcam::{CameraDownload, CameraRun, download_share};
 pub use vcam::{VirtualCameraSettings, VirtualCameraState};
+mod bus_chains;
 mod device_send;
 mod glide;
 mod guest;
@@ -812,6 +813,8 @@ struct Queues {
 /// The mixer of the canvas and what the studio keeps of it.
 struct Mixer {
     node: NodeId,
+    /// The bus out of every mix and the bus filter chains before them.
+    outs: bus_chains::Outs,
     /// The meter sinks on `main` and the buses, left out of the engine's graph while resting.
     sinks: meters::Sinks,
     /// Counts what it sends, so a cut to the safe scene knows when its mix is heard
@@ -1631,6 +1634,8 @@ impl Studio {
             &self.solo,
             self.meters_on,
         ));
+        let meters = self.buses.out_meters(&mixer.master, self.meters_on);
+        mixer.outs.send_meters(meters);
         true
     }
 
@@ -1696,7 +1701,7 @@ impl Studio {
                 instance.sender().send(values);
                 true
             }
-            None => false,
+            None => self.preview_bus_filter(filter, values),
         }
     }
 
@@ -1841,7 +1846,9 @@ impl Studio {
     /// The live meter of a running audio filter that has one (a noise gate's input
     /// level and gain reduction, ADR-0082); read it only while an editor shows it.
     pub fn audio_filter_meter(&self, filter: FilterId) -> Option<&Arc<FilterMeter>> {
-        let f = self.filters.iter().find(|f| f.filter == filter)?;
+        let Some(f) = self.filters.iter().find(|f| f.filter == filter) else {
+            return self.bus_filter_meter(filter);
+        };
         match f.instance.as_ref()? {
             FilterInstance::Audio { meter, .. } => meter.as_ref(),
             FilterInstance::Video(..) => None,
@@ -1856,7 +1863,9 @@ impl Studio {
 
     /// Blocks an audio filter dropped because they were not in the graph's format.
     pub fn audio_filter_invalid_inputs(&self, filter: FilterId) -> Option<u64> {
-        let f = self.filters.iter().find(|f| f.filter == filter)?;
+        let Some(f) = self.filters.iter().find(|f| f.filter == filter) else {
+            return self.bus_filter_invalid_inputs(filter);
+        };
         match f.instance.as_ref()? {
             FilterInstance::Audio { stats, .. } => Some(stats.invalid_inputs()),
             FilterInstance::Video(..) => None,
