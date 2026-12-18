@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
+use super::po::Translation;
 use super::{Arg, Entry, Message, entries};
 
 /// The words of one language. [`Catalogue::english`] uses the table's templates; a
@@ -30,20 +31,42 @@ impl Catalogue {
         }
     }
 
-    /// A translation: `forms` maps an id to its forms (singular or only form first),
-    /// `plural` picks the form for a count. Ids that are not in the table, and entries
-    /// without a form, are left out, so the English is shown for them.
+    /// A translation. Each [`Translated`] names a message by id and carries the English
+    /// text it was translated from; it is kept only when that text (and its plural)
+    /// equals the table's template today (ADR-0273 decision 3), so a reworded template
+    /// shows in English until it is translated again. Unknown ids and entries without a
+    /// form are left out too. `plural` picks the form for a count.
     #[must_use]
-    pub fn translated<I>(forms: I, plural: fn(u64) -> usize) -> Self
+    pub fn translated<I>(translated: I, plural: fn(u64) -> usize) -> Self
     where
-        I: IntoIterator<Item = (String, Vec<String>)>,
+        I: IntoIterator<Item = Translated>,
     {
-        let forms = forms
+        let forms = translated
             .into_iter()
-            .filter(|(_, f)| !f.is_empty())
-            .filter_map(|(id, f)| super::entry(&id).map(|e| (e.id, f)))
+            .filter(|t| !t.forms.is_empty())
+            .filter_map(|t| {
+                let e = super::entry(&t.id)?;
+                (t.msgid == e.template && t.msgid_plural.as_deref() == e.plural)
+                    .then_some((e.id, t.forms))
+            })
             .collect();
         Self { forms, plural }
+    }
+
+    /// The host text of a `.po` translation: each message is looked up by its id as
+    /// context and its current English template (ADR-0273 decisions 1 and 3).
+    #[must_use]
+    pub fn from_translation(translation: &Translation) -> Self {
+        let forms = entries()
+            .filter_map(|e| {
+                let forms = translation.forms(Some(e.id), e.template, e.plural)?;
+                Some((e.id, forms.to_vec()))
+            })
+            .collect();
+        Self {
+            forms,
+            plural: translation.rules().plural,
+        }
     }
 
     /// The template for `entry`, choosing the plural form for `count`.
@@ -60,6 +83,19 @@ impl Catalogue {
             _ => entry.template,
         }
     }
+}
+
+/// One translated message given to [`Catalogue::translated`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Translated {
+    /// The message id (the `.po` context).
+    pub id: String,
+    /// The English template the translation was made from (`msgid`).
+    pub msgid: String,
+    /// The English plural it was made from (`msgid_plural`).
+    pub msgid_plural: Option<String>,
+    /// The forms: the singular (or only) form first, then plural forms.
+    pub forms: Vec<String>,
 }
 
 impl Default for Catalogue {

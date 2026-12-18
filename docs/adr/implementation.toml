@@ -533,4 +533,4 @@
 # Groups get opacity, rotation and their own Show and hide motion
 "0272" = "done"
 # UI languages load `.po` files at run time, with English built in and more from Add-ons
-"0273" = "not started"
+"0273" = "partial: step (a) built (the `.po` reader `rbs_ui::text::po`, `Catalogue` matching the English template, the guarded Slint translator `rbs_app::translator`; idle CPU and RAM before/after owed on the next device build); steps (b)-(f) not built, no language offered"

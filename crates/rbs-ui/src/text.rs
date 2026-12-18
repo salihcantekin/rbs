@@ -12,14 +12,17 @@
 //! - [`catalogue`]: the table of every message, by area.
 //! - [`Catalogue`]: the words for one language; [`Catalogue::english`] is built in.
 //! - [`export_pot`]: the gettext template of the table (decision 8).
+//! - [`po`]: a `.po` file read into a [`Translation`] (ADR-0273).
 
 mod args;
 pub mod catalogue;
+pub mod po;
 mod render;
 mod serde_form;
 
 pub use args::{Arg, Decimal, Kind, param};
-pub use render::{Catalogue, export_pot, render, render_english};
+pub use po::{PoError, Translation};
+pub use render::{Catalogue, Translated, export_pot, render, render_english};
 
 /// One message of the table: its id, English template and arguments.
 #[derive(Debug)]
