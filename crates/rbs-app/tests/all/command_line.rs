@@ -2,6 +2,8 @@
 //! spec, "Command line"; SC-PC 2026-12-18: `--help` opened RBS with the real
 //! settings). Runs the real executable with a settings folder that must stay unmade.
 
+#![allow(clippy::expect_used)] // Tests fail by panicking.
+
 use std::process::Command;
 
 fn run(arg: &str) -> (std::process::Output, std::path::PathBuf) {
