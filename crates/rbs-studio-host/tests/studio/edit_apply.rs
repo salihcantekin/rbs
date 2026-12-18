@@ -1,4 +1,4 @@
-//! `edit.apply` against a running studio (protocol 1.163, ADR-0052 decision 7): a list
+//! `edit.apply` against a running studio (protocol 1.164, ADR-0052 decision 7): a list
 //! of scene edits is one undo step, references reach earlier answers, and a refused
 //! operation leaves the collection and the history as they were. Also `item.set_box`
 //! with `scene`.

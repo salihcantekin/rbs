@@ -26,7 +26,7 @@ A second operation type would mean a second way to edit the scene. Its validatio
 6. **The MCP task tools are always listed.** `studio_summary`, and `scene_build` when the session may call `scene.list` and `edit.apply`, are listed in every tool mode, beside ADR-0196's fixed tools or the generated ones. Their names are reserved in the catalog check.
 7. **`scene_build`** sends `scene.list` to find a scene by name, then one `edit.apply` labelled with the scene's name. The list is: `scene.add` if no scene has that name, then for each source `source.add`, plus `source.set_settings` and `item.set_box` when the source asks for them. At most 21 sources, so the list stays within 64 operations.
 
-Protocol 1.163 (reserved as 1.156; moved past the numbers main took before the merge). Specs: `control-api/scenes.md` (Protocol 1.163), `control-api/items.md`, `control-api.md`, `mcp-server.md`.
+Protocol 1.164 (reserved as 1.156; moved past the numbers main took before the merge). Specs: `control-api/scenes.md` (Protocol 1.164), `control-api/items.md`, `control-api.md`, `mcp-server.md`.
 
 ## Consequences
 
@@ -61,4 +61,4 @@ Protocol 1.163 (reserved as 1.156; moved past the numbers main took before the m
   12. The audit names only `edit.apply`, with the operation in `data`. Left as is: the refusal is audited with its reason.
   13. Spec facts. Resolved: `--tools all` wording, CHANGELOG line, answer round trip.
 - Owner (Salih), 2026-12-18 12:49 UTC: accepted.
-- Fact fix, 2026-12-18 (decision unchanged): the protocol number moved from 1.156 to 1.163, because main and other branches took 1.156 to 1.162 before this merged (`cargo xtask next protocol`).
+- Fact fix, 2026-12-18 (decision unchanged): the protocol number moved from 1.156 to 1.164, because main and other branches took 1.156 to 1.163 before this merged (`cargo xtask next protocol`).

@@ -71,7 +71,7 @@ impl Api for FakeApi {
                 Ok(json!({ "protocol": "1.110", "methods": methods }))
             }
             "scene.list" => Ok(json!({ "data": { "scenes": [{ "id": 1, "name": "Main" }] } })),
-            // Answers like 1.163: `scene.add` makes scene 5, each `source.add` a source
+            // Answers like 1.164: `scene.add` makes scene 5, each `source.add` a source
             // numbered by its place; a box of size zero is refused as RBS refuses it.
             "edit.apply" => {
                 let ops = params["operations"].as_array().cloned().unwrap_or_default();

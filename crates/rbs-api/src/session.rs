@@ -221,8 +221,8 @@ use ui_routing::PendingUi;
 /// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
 /// 1.155 adds `item.set_opacity`.
 /// 1.158 adds `permissions.status` (ADR-0141 decision 13): the OS permissions, read only.
-/// 1.163 adds `edit.apply` (ADR-0052 decision 7) and `scene` in `item.set_box`.
-pub const PROTOCOL_VERSION: &str = "1.163";
+/// 1.164 adds `edit.apply` (ADR-0052 decision 7) and `scene` in `item.set_box`.
+pub const PROTOCOL_VERSION: &str = "1.164";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

@@ -27,7 +27,7 @@
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "`edit.apply` (protocol 1.163).",
+      "description": "`edit.apply` (protocol 1.164).",
       "properties": {
         "label": {
           "description": "The undo step's name: 1 to 100 characters, not only spaces.",

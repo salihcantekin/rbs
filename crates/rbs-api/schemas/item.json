@@ -1031,7 +1031,7 @@
           "type": "array"
         },
         "scene": {
-          "description": "The scene whose item of `source` is placed (protocol 1.163); absent: the scene\nbeing edited.",
+          "description": "The scene whose item of `source` is placed (protocol 1.164); absent: the scene\nbeing edited.",
           "format": "uint32",
           "maximum": 4294967295,
           "minimum": 0,

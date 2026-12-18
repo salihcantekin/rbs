@@ -153,7 +153,7 @@ pub(super) struct EditHistory {
     pub(super) history: History<Undo>,
     /// The next undo and redo as last sent.
     pub(super) history_shown: (Option<StepInfo>, Option<StepInfo>),
-    /// An `edit.apply` runs its operations (protocol 1.163): [`Host::apply`] waits, so
+    /// An `edit.apply` runs its operations (protocol 1.164): [`Host::apply`] waits, so
     /// the studio, the disk and subscribers see the list once, applied or put back.
     pub(super) deferring_apply: bool,
 }

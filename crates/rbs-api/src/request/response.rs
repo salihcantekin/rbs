@@ -278,7 +278,7 @@ pub enum Response {
     AddOnList(crate::types::AddOnList),
     /// `item.set_box` (protocol 1.34).
     BoxPlaced(BoxPlaced),
-    /// `edit.apply` (protocol 1.163).
+    /// `edit.apply` (protocol 1.164).
     EditApplied(super::EditApplied),
     /// `canvas.auto_layout` (protocol 1.44).
     AutoLayoutDone(AutoLayoutDone),

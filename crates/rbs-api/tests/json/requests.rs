@@ -642,7 +642,7 @@ fn show_style_requests() -> Vec<Request> {
     ]
 }
 
-/// `edit.apply` (protocol 1.163): operations in wire form, a reference to an answer.
+/// `edit.apply` (protocol 1.164): operations in wire form, a reference to an answer.
 fn edit_apply_requests() -> Vec<Request> {
     let c = Request::Command;
     vec![c(Command::EditApply(EditApply {

@@ -180,7 +180,7 @@ impl ApiTarget<'_> {
 }
 
 impl ApiTarget<'_> {
-    /// `item.set_box`, in `scene` when the call names one (protocol 1.163).
+    /// `item.set_box`, in `scene` when the call names one (protocol 1.164).
     fn answer_set_box(&mut self, p: rbs_api::request::SetItemBox) -> Result<Response, ApiError> {
         let notify = self.notify;
         let host = &mut *self.host;
@@ -192,7 +192,7 @@ impl ApiTarget<'_> {
             }
             .map_err(|e| refused(&e))
         };
-        // `scene` (protocol 1.163): the item of that scene, never a global one;
+        // `scene` (protocol 1.164): the item of that scene, never a global one;
         // absent, the scene being edited (the preview in studio mode), as before.
         let changed = match p.scene {
             Some(raw) => {

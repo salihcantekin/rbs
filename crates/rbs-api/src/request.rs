@@ -941,7 +941,7 @@ pub struct SetItemBox {
     /// vertical canvas's own layout (protocol 1.44, ADR-0093 decision 4).
     #[serde(default, skip_serializing_if = "is_main")]
     pub canvas: OutputCanvas,
-    /// The scene whose item of `source` is placed (protocol 1.163); absent: the scene
+    /// The scene whose item of `source` is placed (protocol 1.164); absent: the scene
     /// being edited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<u32>,
@@ -1490,7 +1490,7 @@ pub enum Command {
     EditRedo,
     /// `edit.undo_delete` (protocol 1.100).
     EditUndoDelete,
-    /// `edit.apply` (protocol 1.163, ADR-0052 decision 7): several scene edits as one
+    /// `edit.apply` (protocol 1.164, ADR-0052 decision 7): several scene edits as one
     /// undo step.
     EditApply(EditApply),
     /// `output.profiles`.
