@@ -51,6 +51,7 @@ mod check_text;
 mod check_ui;
 mod control_schema;
 mod device_check;
+mod i18n_export;
 mod make_stinger;
 mod next;
 mod perf_snapshot;
@@ -128,6 +129,18 @@ fn main() -> ExitCode {
                 Err(error) => {
                     eprintln!("affected: {error}");
                     ExitCode::from(2)
+                }
+            }
+        }
+        Some("i18n-export") => {
+            let rest: Vec<String> = args.collect();
+            match i18n_export::run(&workspace_root(), &rest) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(errors) => {
+                    for error in errors {
+                        eprintln!("i18n-export: {error}");
+                    }
+                    ExitCode::from(1)
                 }
             }
         }

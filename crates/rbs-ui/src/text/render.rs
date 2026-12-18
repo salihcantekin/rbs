@@ -15,6 +15,8 @@ pub struct Catalogue {
     forms: HashMap<&'static str, Vec<String>>,
     /// Which form a count picks.
     plural: fn(u64) -> usize,
+    /// The decimal separator of numbers, sizes and durations (ADR-0273 decision 8).
+    separator: char,
 }
 
 fn english_plural(n: u64) -> usize {
@@ -28,6 +30,7 @@ impl Catalogue {
         Self {
             forms: HashMap::new(),
             plural: english_plural,
+            separator: '.',
         }
     }
 
@@ -50,7 +53,11 @@ impl Catalogue {
                     .then_some((e.id, t.forms))
             })
             .collect();
-        Self { forms, plural }
+        Self {
+            forms,
+            plural,
+            separator: '.',
+        }
     }
 
     /// The host text of a `.po` translation: each message is looked up by its id as
@@ -66,7 +73,22 @@ impl Catalogue {
         Self {
             forms,
             plural: translation.rules().plural,
+            separator: translation.rules().decimal_separator,
         }
+    }
+
+    /// This catalogue with `separator` as its decimal separator, for a language whose
+    /// numbers differ from its [`Translation`]'s table entry (a test, an override).
+    #[must_use]
+    pub fn with_decimal_separator(mut self, separator: char) -> Self {
+        self.separator = separator;
+        self
+    }
+
+    /// The decimal separator numbers are written with.
+    #[must_use]
+    pub fn decimal_separator(&self) -> char {
+        self.separator
     }
 
     /// The template for `entry`, choosing the plural form for `count`.
@@ -154,11 +176,11 @@ fn write_arg(out: &mut String, arg: &Arg, catalogue: &Catalogue) {
         Arg::Count(n) => write!(out, "{n}"),
         Arg::Int(n) => write!(out, "{n}"),
         Arg::Number(d) => {
-            out.push_str(&decimal_text(d.value, d.decimals));
+            out.push_str(&decimal_text_with(d.value, d.decimals, catalogue.separator));
             Ok(())
         }
-        Arg::Duration(ms) => write_duration(out, *ms),
-        Arg::Bytes(n) => write_bytes(out, *n),
+        Arg::Duration(ms) => write_duration(out, *ms, catalogue.separator),
+        Arg::Bytes(n) => write_bytes(out, *n, catalogue.separator),
         Arg::Message(m) => {
             out.push_str(&render(m, catalogue));
             Ok(())
@@ -168,6 +190,11 @@ fn write_arg(out: &mut String, arg: &Arg, catalogue: &Catalogue) {
 
 /// `value` divided by ten to the power of `decimals`, with exactly that many decimals.
 pub(crate) fn decimal_text(value: i64, decimals: u8) -> String {
+    decimal_text_with(value, decimals, '.')
+}
+
+/// [`decimal_text`] with `separator` between the whole and the fraction.
+pub(crate) fn decimal_text_with(value: i64, decimals: u8, separator: char) -> String {
     if decimals == 0 {
         return value.to_string();
     }
@@ -176,11 +203,11 @@ pub(crate) fn decimal_text(value: i64, decimals: u8) -> String {
     let digits = format!("{digits:0>width$}");
     let (int, frac) = digits.split_at(digits.len() - usize::from(decimals));
     let sign = if value < 0 { "-" } else { "" };
-    format!("{sign}{int}.{frac}")
+    format!("{sign}{int}{separator}{frac}")
 }
 
 /// Under a second in milliseconds, else seconds with at most one decimal.
-fn write_duration(out: &mut String, ms: u64) -> std::fmt::Result {
+fn write_duration(out: &mut String, ms: u64, sep: char) -> std::fmt::Result {
     if ms < 1000 {
         return write!(out, "{ms} ms");
     }
@@ -188,12 +215,12 @@ fn write_duration(out: &mut String, ms: u64) -> std::fmt::Result {
     if tenths.is_multiple_of(10) {
         write!(out, "{} s", tenths / 10)
     } else {
-        write!(out, "{}.{} s", tenths / 10, tenths % 10)
+        write!(out, "{}{sep}{} s", tenths / 10, tenths % 10)
     }
 }
 
 /// Bytes, KB, MB or GB (powers of 1000), one decimal above bytes.
-fn write_bytes(out: &mut String, n: u64) -> std::fmt::Result {
+fn write_bytes(out: &mut String, n: u64, sep: char) -> std::fmt::Result {
     const UNITS: [&str; 3] = ["KB", "MB", "GB"];
     if n < 1000 {
         return write!(out, "{n} bytes");
@@ -205,7 +232,7 @@ fn write_bytes(out: &mut String, n: u64) -> std::fmt::Result {
         scale *= 1000;
     }
     let tenths = (u128::from(n) * 10 + u128::from(scale) / 2) / u128::from(scale);
-    write!(out, "{}.{} {}", tenths / 10, tenths % 10, UNITS[unit])
+    write!(out, "{}{sep}{} {}", tenths / 10, tenths % 10, UNITS[unit])
 }
 
 /// The gettext template (`.pot` entries) of the whole table: `msgctxt` is the id,
@@ -214,14 +241,24 @@ fn write_bytes(out: &mut String, n: u64) -> std::fmt::Result {
 pub fn export_pot() -> String {
     let mut out = String::new();
     for e in entries() {
-        let _ = writeln!(out, "msgctxt {}", po_quote(e.id));
-        let _ = writeln!(out, "msgid {}", po_quote(e.template));
-        if let Some(plural) = e.plural {
-            let _ = writeln!(out, "msgid_plural {}", po_quote(plural));
-            let _ = writeln!(out, "msgstr[0] \"\"\nmsgstr[1] \"\"\n");
-        } else {
-            let _ = writeln!(out, "msgstr \"\"\n");
-        }
+        out.push_str(&pot_entry(e.id, e.template, e.plural));
+    }
+    out
+}
+
+/// One `.pot` entry: `context`, the English `msgid` and its plural, with empty
+/// translations and a blank line after it. Used for the catalogue and for the labels
+/// of ADR-0273 decision 7.
+#[must_use]
+pub fn pot_entry(context: &str, msgid: &str, plural: Option<&str>) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "msgctxt {}", po_quote(context));
+    let _ = writeln!(out, "msgid {}", po_quote(msgid));
+    if let Some(plural) = plural {
+        let _ = writeln!(out, "msgid_plural {}", po_quote(plural));
+        let _ = writeln!(out, "msgstr[0] \"\"\nmsgstr[1] \"\"\n");
+    } else {
+        let _ = writeln!(out, "msgstr \"\"\n");
     }
     out
 }

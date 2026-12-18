@@ -69,7 +69,7 @@ Each indexed row in `crates/rbs-app/ui` carries its key, `find: "<key>";` (a pro
 
 ### Search
 
-`search` splits the query at white space and matches without case. An entry's own text is its section title, its card title (for a row), its own title and its words. An entry matches in a place when at least one query word is in its own text and every word is in its own text or in `context`. So the menu's "File Settings" never matches every entry by itself, and "settings keyframe" still finds the keyframe interval. One hit per matching place. Hits whose own title holds every word come first, then the others, each group in index order. A blank query has no hits.
+`search` splits the query at white space and matches without case. Case folds by the language on screen (ADR-0273 decision 8, `rbs_ui::text::fold`): in Turkish, `I` is `ı` and `İ` is `i`, and a word also matches by the default fold, so English titles and a query typed on an English keyboard still match. The translated title and the English title both count (the translated title joins once the settings titles are catalogue messages). An entry's own text is its section title, its card title (for a row), its own title and its words. An entry matches in a place when at least one query word is in its own text and every word is in its own text or in `context`. So the menu's "File Settings" never matches every entry by itself, and "settings keyframe" still finds the keyframe interval. One hit per matching place. Hits whose own title holds every word come first, then the others, each group in index order. A blank query has no hits.
 
 The cost is a scan of the table (under 100 entries, one short string built per place) per call; nothing is kept between calls.
 

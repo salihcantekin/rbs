@@ -1,0 +1,188 @@
+//! The translation template and the committed `.po` files (ADR-0273 decisions 5 and 9).
+//!
+//! `translations/rbs.pot` is written by `cargo xtask i18n-export`, which runs
+//! `slint-tr-extractor` and then this test with `RBS_I18N_WRITE=1` to rewrite the part
+//! built in Rust. Without that variable the test only compares.
+
+#![allow(clippy::expect_used)] // Tests fail by panicking.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use rbs_app::i18n;
+use rbs_ui::text::po::{EntryKey, Required, Translation, audit, entry_keys};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn translations() -> PathBuf {
+    root().join("translations")
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn pot_text() -> String {
+    read(&translations().join("rbs.pot"))
+}
+
+fn slint_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).expect("the ui folder") {
+        let path = entry.expect("a directory entry").path();
+        if path.is_dir() {
+            slint_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "slint") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn the_rust_part_of_the_template_is_current() {
+    let path = translations().join("rbs.pot");
+    let fresh = i18n::rust_part();
+    if std::env::var_os("RBS_I18N_WRITE").is_some() {
+        let current = std::fs::read_to_string(&path).unwrap_or_default();
+        let (slint, _) = i18n::split(&current);
+        std::fs::write(&path, i18n::join(slint, &fresh)).expect("write rbs.pot");
+        return;
+    }
+    let pot = read(&path);
+    let (_, rust) = i18n::split(&pot);
+    let rust =
+        rust.unwrap_or_else(|| panic!("rbs.pot has no Rust part: run `cargo xtask i18n-export`"));
+    assert!(
+        rust == fresh,
+        "translations/rbs.pot is out of date for text built in Rust: run `cargo xtask i18n-export`"
+    );
+}
+
+#[test]
+fn the_template_has_every_text_the_slint_files_mark() {
+    let pot = pot_text();
+    let (slint_part, _) = i18n::split(&pot);
+    let known: BTreeSet<String> = entry_keys(slint_part)
+        .expect("the Slint part is valid .pot")
+        .into_iter()
+        .map(|k| k.msgid)
+        .collect();
+    let mut files = Vec::new();
+    slint_files(&root().join("crates/rbs-app/ui"), &mut files);
+    assert!(!files.is_empty(), "no .slint files found");
+    let mut missing = BTreeSet::new();
+    for file in files {
+        for text in i18n::slint_msgids(&read(&file)) {
+            if !known.contains(&text) {
+                missing.insert(text);
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "rbs.pot lacks texts the .slint files mark; run `cargo xtask i18n-export`: {missing:?}"
+    );
+}
+
+#[test]
+fn the_template_is_valid_and_has_no_repeated_entry() {
+    let keys = entry_keys(&pot_text()).expect("rbs.pot is valid .pot");
+    assert!(!keys.is_empty());
+    let unique: BTreeSet<&EntryKey> = keys.iter().collect();
+    assert_eq!(
+        unique.len(),
+        keys.len(),
+        "an entry appears twice in rbs.pot"
+    );
+}
+
+#[test]
+fn required_names_something_in_the_template() {
+    let required = Required::parse(&read(&translations().join("required.toml")))
+        .expect("required.toml is valid");
+    let keys = entry_keys(&pot_text()).expect("rbs.pot is valid .pot");
+    assert!(
+        !required.entries(&keys).is_empty(),
+        "required.toml lists no entry of rbs.pot (a misspelled component or prefix?)"
+    );
+}
+
+/// Every committed `translations/<tag>/<n>.po`, newest `n` last for each tag.
+fn committed_po_files() -> Vec<(String, u32, PathBuf)> {
+    let mut out = Vec::new();
+    let Ok(dirs) = std::fs::read_dir(translations()) else {
+        return out;
+    };
+    for dir in dirs.flatten().filter(|d| d.path().is_dir()) {
+        let tag = dir.file_name().to_string_lossy().into_owned();
+        for file in std::fs::read_dir(dir.path())
+            .expect("a language folder")
+            .flatten()
+        {
+            let path = file.path();
+            if path.extension().is_some_and(|e| e == "po")
+                && let Some(n) = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.parse().ok())
+            {
+                out.push((tag.clone(), n, path));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn every_committed_po_file_is_sound() {
+    let pot = entry_keys(&pot_text()).expect("rbs.pot is valid .pot");
+    for (tag, n, path) in committed_po_files() {
+        let name = format!("{tag}/{n}.po");
+        let audit =
+            audit(&tag, &read(&path), &pot).unwrap_or_else(|e| panic!("{name} is refused: {e}"));
+        assert!(
+            audit.refused.is_empty(),
+            "{name}: entries fail the checks (placeholders, plural forms, length or characters): {:?}",
+            audit
+                .refused
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        );
+        // Reported, not failed (decision 9): the id or the English text has moved on.
+        if !audit.unknown.is_empty() {
+            eprintln!(
+                "{name}: {} entries are no longer in rbs.pot",
+                audit.unknown.len()
+            );
+        }
+    }
+}
+
+#[test]
+fn the_newest_file_of_each_language_covers_what_required_lists() {
+    let required = Required::parse(&read(&translations().join("required.toml")))
+        .expect("required.toml is valid");
+    let pot = entry_keys(&pot_text()).expect("rbs.pot is valid .pot");
+    let mut newest = std::collections::BTreeMap::new();
+    for (tag, n, path) in committed_po_files() {
+        newest.insert(tag, (n, path));
+    }
+    for (tag, (n, path)) in newest {
+        let translation = Translation::parse(&tag, &read(&path))
+            .unwrap_or_else(|e| panic!("{tag}/{n}.po is refused: {e}"));
+        let missing = required.missing(&pot, &translation);
+        assert!(
+            missing.is_empty(),
+            "{tag}/{n}.po lacks {} entries required for the first-run page and menus, such as {:?}",
+            missing.len(),
+            missing
+                .iter()
+                .take(5)
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        );
+    }
+}

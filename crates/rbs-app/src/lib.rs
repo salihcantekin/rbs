@@ -60,6 +60,7 @@ pub use rbs_studio_host::edit_history;
 pub mod encoder_form;
 pub mod host_text;
 pub mod hotkeys;
+pub mod i18n;
 pub mod instance;
 pub mod keep_awake;
 pub mod latest;
