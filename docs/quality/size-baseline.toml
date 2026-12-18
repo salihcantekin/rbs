@@ -5,7 +5,7 @@
 
 [files]
 "crates/rbs-api/tests/json.rs" = 2139
-"crates/rbs-app/src/main.rs" = 3895
+"crates/rbs-app/src/main.rs" = 3891
 "crates/rbs-app/src/studio_ui.rs" = 5119
 "crates/rbs-record/tests/all/studio.rs" = 3091
 "crates/rbs-scene/tests/binder.rs" = 2473

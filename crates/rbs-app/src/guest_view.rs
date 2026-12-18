@@ -361,7 +361,7 @@ pub fn source_line(state: State, size: Option<(u32, u32)>, reason: Option<&str>)
         State::Failed | State::Closed => (
             match reason {
                 Some(r) => t(&Msg::app_g_not_connected_reason(Msg::error_detail(
-                    &reason_text(r),
+                    reason_text(r),
                 ))),
                 None => t(&Msg::app_g_not_connected()),
             },
