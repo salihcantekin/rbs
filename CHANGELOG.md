@@ -9,6 +9,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 ### Added
 
 - Filters on audio tracks and on the master mix (Advanced level: Filters… in a track's or Master's menu in the Mixer): a compressor, limiter, EQ or other audio filter on one track changes only that track's recording and stream, and one on the master changes everything that hears the main mix. Also `filter.add` with `bus` in the control API.
+- Send levels… in a source's Mixer menu (Advanced level, with a track): one slider each for Master and every track, so music can be quieter in one track than in the stream. Send to tracks shows a partial level, as "Music · 50 %".
 - Import from OBS brings OBS's audio tracks: every track the OBS recording or stream used becomes an RBS track with OBS's name, each source goes to the tracks it was on in OBS, and the recording and stream use the same tracks.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.

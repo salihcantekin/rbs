@@ -303,6 +303,7 @@ pub const CONTEXT_LAYOUT: &[(Context, &[&str])] = &[
             "source.monitor",
             "source.monitor_solo.toggle",
             "source.sends",
+            "ui.mixer.send_levels",
             "|",
             "source.rename",
             "ui.properties.show?tab=audio",

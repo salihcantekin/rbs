@@ -699,6 +699,7 @@ pub const UI_METHODS: &[&str] = &[
     "ui.source.reset",
     "ui.scene.transition",
     "ui.mixer.bus_filters",
+    "ui.mixer.send_levels",
     "ui.transition.rehearse",
     "ui.properties.show",
     "ui.app_menu.open",

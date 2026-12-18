@@ -175,7 +175,12 @@ fn resolve_run(run: Run, state: &Shown<'_>) -> Result<Resolution, ApiError> {
         | SaveWorkspaceAs(None)
         | OpenAttributes(..)
         | SceneTransition(_)
-        | Track(TrackOp::Add(None) | TrackOp::Rename(_, None) | TrackOp::Filters(_))
+        | Track(
+            TrackOp::Add(None)
+            | TrackOp::Rename(_, None)
+            | TrackOp::Filters(_)
+            | TrackOp::SendLevels(_),
+        )
         | AddVertical => {
             return Err(ApiError::new(
                 ErrorKind::InvalidParams,

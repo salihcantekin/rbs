@@ -5,6 +5,7 @@
 import { Theme, Tokens } from "tokens.slint";
 import { StatusLine, ListRow, Button, RingClip, PanelCard, GroundTint, CopyText, CountdownClose, SplitButton, IconButton, Icon, FocusRing, RingFocus, EmptyState, Select, NumberField, Toggle, SegmentedControl, ColorPicker, InfoHint, OverlayHost, PopoverLayer, PopoverCard, Checkbox, DialogActions, Slider, VSlider, PanelTab } from "components.slint";
 import { CommandMenu } from "context_menu.slint";
+import { SendLevelsCard } from "send_levels.slint";
 import { AppMenu, AppMenuButton, CommandPalette } from "app_menu.slint";
 import { ProgramPanel, ScenesPanel, SourcesPanel, PropertiesPanel, MixerPanel, LiveControlsPanel, TransitionPanel, OutputsPanel, LibraryPanel, StatsPanel } from "studio.slint";
 import { GuestsPanel } from "guests_panel.slint";
@@ -3396,6 +3397,8 @@ export component MainWindow inherits Window {
     if Overlays.transition-open: TransitionOptions { width: parent.width; height: parent.height; }
     // A scene's transition card (ADR-0135), under the hint and tooltip layer.
     if Overlays.scene-transition-open: SceneTransitionCard { width: parent.width; height: parent.height; }
+    // A source's Send levels card (ADR-0170 decision 9), closed once it has no rows.
+    if Overlays.send-levels-open && Mixer.send-levels.length > 0: SendLevelsCard { width: parent.width; height: parent.height; }
     if Overlays.filter-open != 0: ListFilterCard { width: parent.width; height: parent.height; }
     // The info hint and tooltip layer, drawn last (ADR-0094).
     OverlayHost { width: parent.width; height: parent.height; }
@@ -3668,6 +3671,8 @@ export component FloatWindow inherits Window {
     }
     // A scene's transition card (ADR-0135) when the Scenes panel floats here.
     if Overlays.scene-transition-open: SceneTransitionCard { width: parent.width; height: parent.height; }
+    // A source's Send levels card (ADR-0170 decision 9) when the Mixer floats here.
+    if Overlays.send-levels-open && Mixer.send-levels.length > 0: SendLevelsCard { width: parent.width; height: parent.height; }
     if Overlays.filter-open != 0: ListFilterCard { width: parent.width; height: parent.height; }
     // The info hint and tooltip layer, drawn last (ADR-0094).
     OverlayHost { width: parent.width; height: parent.height; }

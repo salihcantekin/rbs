@@ -247,6 +247,8 @@ pub const NOT_IN_MENU: &[&str] = &[
     // A track's or the master's Filters window: their strip's menu.
     "ui.mixer.bus_filters",
     "source.sends",
+    // A source's Send levels card: under its Mixer strip, from the strip's menu.
+    "ui.mixer.send_levels",
     // A scene's transition into it (ADR-0135): a card under the scene's row, so it
     // runs from the Scene row's menu, not from a menu bar menu.
     "ui.scene.transition",

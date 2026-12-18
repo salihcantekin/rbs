@@ -6,9 +6,8 @@
 use rbs_browser_ipc::control::Control;
 use rbs_core::log::Area;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
+use std::{rc::Rc, sync::Arc};
 
 use ai::unix_now;
 use rbs_api::types::{OutputKind, OutputTarget};
@@ -4987,8 +4986,9 @@ impl StudioUi {
             .collect();
         self.browser_rows = browser_props::rows(&rows);
         self.rows = rows;
-        // The Source tab marks the source's own target: it may have changed.
+        // The Source tab's own target and the open Send levels card may have changed.
         self.refresh_source_targets();
+        self.refresh_send_levels();
     }
 
     /// A source refused access: its permission kind's page number and its fix action

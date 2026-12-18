@@ -1442,6 +1442,20 @@ const ENTRIES_MAIN: &[Entry] = &[
         fixed: &[],
     },
     Entry {
+        id: "ui.mixer.send_levels",
+        title: "Send levels…",
+        tooltip: "How loud the source is in Master and in each track",
+        icon: Some("sliders"),
+        shortcut: None,
+        menu: Menu::Source,
+        // ADR-0170 decision 9: opens the source's card under its Mixer strip; the card
+        // sets the levels with `source.set_sends`.
+        kind: action("ui.mixer.send_levels"),
+        params: &[target("source"), COLLECTION],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
         id: "mixer.hide_all",
         title: "Hide all in Mixer",
         tooltip: "Keep every source out of the Mixer; they are still heard",

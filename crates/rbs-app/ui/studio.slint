@@ -6,6 +6,7 @@ import { Theme, Tokens } from "tokens.slint";
 import { DialogActions, HScrollArea, ListBox, ScrollArea, Button, Checkbox, ColorPicker, GradientBar, FocusRing, RingFocus, HeaderBand, SectionHeader, Tabs, Icon, IconButton, MenuItem, MenuSurface, EmptyState, NumberField, Select, SegmentedControl, SizeNest, Slider, VSlider, LevelText, ValueReadout, TextField, TextArea, Toggle, InfoHint, FeatureSection, SettingRow, ListRow, PickerItem, StatusLine, ProblemStrip, HintText as Hint, CaptionField as Field, MenuArea, SurfaceCard } from "components.slint";
 import { SettingsCard, SettingBlock, SettingsStatus, SettingsNotice, SettingsCallout, RevealOnShow, Shown } from "settings.slint";
 import { CommandMenu } from "context_menu.slint";
+import { SendLevelsAnchor } from "send_levels.slint";
 import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
 import { SourceOptions, TimedShowOptions, ShowHideFields } from "source_options.slint";
@@ -1572,6 +1573,8 @@ component MeterView inherits Rectangle {
         target: root.master ? "" : root.is-track ? "track=" + root.track : data.scene-level ? "source=" + data.id + "&scene=" + Studio.program-scene : "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    // Send levels... opens its card under this strip (ADR-0170 decision 9).
+    SendLevelsAnchor { width: root.width; height: root.height; source: root.master || root.is-track ? -1 : data.id; title: root.title; }
     VerticalLayout {
         width: 100%;
         spacing: Tokens.space-1;
@@ -1651,6 +1654,7 @@ component HiddenStrip inherits Rectangle {
         target: "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    SendLevelsAnchor { width: root.width; height: root.height; source: data.id; title: data.name; }
     HorizontalLayout {
         x: root.pad;
         y: root.pad;
@@ -1687,6 +1691,7 @@ component HiddenRow inherits Rectangle {
         target: "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    SendLevelsAnchor { width: root.width; height: root.height; source: data.id; title: data.name; }
     HorizontalLayout {
         spacing: Tokens.space-2;
         VerticalLayout {
@@ -1768,6 +1773,8 @@ component MeterStrip inherits Rectangle {
         target: root.master ? "" : root.is-track ? "track=" + root.track : data.scene-level ? "source=" + data.id + "&scene=" + Studio.program-scene : "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    // Send levels... opens its card under this strip (ADR-0170 decision 9).
+    SendLevelsAnchor { width: root.width; height: root.height; source: root.master || root.is-track ? -1 : data.id; title: root.title; }
     HorizontalLayout {
         x: root.pad;
         y: root.pad;

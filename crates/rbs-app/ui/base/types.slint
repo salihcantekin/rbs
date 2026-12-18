@@ -667,6 +667,18 @@ export global Overlays {
     in-out property <length> live-h;
     in-out property <OverlayCover> live-cover;
 
+    // A source's Send levels card (ADR-0170 decision 9): drawn by the window whose
+    // Mixer holds the source's strip, under the strip (its window position and size),
+    // reported as a cover like the hint. The rows are `Mixer.send-levels`.
+    in-out property <bool> send-levels-open;
+    in-out property <int> send-levels-source: -1;
+    in-out property <string> send-levels-name;
+    in-out property <length> send-levels-x;
+    in-out property <length> send-levels-y;
+    in-out property <length> send-levels-w;
+    in-out property <length> send-levels-h;
+    in-out property <OverlayCover> send-levels-cover;
+
     // The status bar's "+N" popover (ADR-0254): the chips that did not fit, as words,
     // drawn under the pill that opened it and reported as a cover like the hint.
     // `more-texts` and `more-hidden` are written by the bar, one entry per chip.
@@ -1543,6 +1555,15 @@ export struct SourceSettingsData { has-windows: bool, windows: [WindowAreaData],
 // `picture` is the target's thumbnail when `has-picture`; `wants-picture` is set for displays and windows, whose rows keep the kind's icon until the picture comes.
 // `note` is advice under the current target, empty otherwise (a window whose desktop is not shown, ADR-0212).
 export struct SourceTargetData { name: string, detail: string, badge: string, badge-icon: string, current: bool, index: int, heading: string, picture: image, has-picture: bool, wants-picture: bool, note: string }
+
+// One row of a source's Send levels card (ADR-0170 decision 9): Master (`bus` "main")
+// or a track, its send level from 0 to 1 and that level in words ("50 %").
+export struct SendLevelRow {
+    bus: string,
+    title: string,
+    level: float,
+    text: string,
+}
 
 // One meter's moving parts as fractions of the bar (rbs_ui::meter::MeterView::zones),
 // its peak-hold position and zone and the clip latch (U16). Its accessible value is in

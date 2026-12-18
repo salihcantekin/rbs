@@ -1,11 +1,11 @@
 //! The Mixer's master and track strips' callbacks (ADR-0081, ADR-0170 decision 9), what
 //! the track entries run, and the name prompt of Add track and Rename track.
 
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, SharedString};
 
 use super::{App, Ask, Ctx};
 use crate::menu_bar::TrackOp;
-use crate::ui::{Globals, Mixer, Overlays};
+use crate::ui::{Globals, GlobalsOf as _, Mixer, Overlays};
 
 /// The strips' callbacks, on one window's global.
 pub fn install(g: &Globals<'_>, ctx: &Ctx) {
@@ -55,6 +55,12 @@ fn install_mixer(g: &Mixer<'_>, ctx: &Ctx) {
     on!(on_add_track, |app| {
         app.run_track(TrackOp::Add(None), true);
     });
+    on!(on_set_send_level, |app,
+                            source: i32,
+                            bus: SharedString,
+                            level: f32| {
+        app.studio.set_send_level(source, &bus, level);
+    });
 }
 
 impl App {
@@ -69,10 +75,36 @@ impl App {
             TrackOp::Rename(i, Some(name)) => self.answer(Some(i), &name),
             TrackOp::Remove(i) => self.studio.remove_track(i),
             TrackOp::Send(source, bus) => self.studio.toggle_send(source, &bus),
+            TrackOp::SendLevels(_) if !confirm => {}
+            TrackOp::SendLevels(source) => self.ask_send_levels(source),
             // The window needs someone at it: not from a control surface.
             TrackOp::Filters(_) if !confirm => {}
             TrackOp::Filters(track) => self.studio.want_bus_filters(track),
             TrackOp::AddFilter(bus, type_id) => self.studio.add_bus_filter_type(&bus, &type_id),
+        }
+    }
+
+    /// Opens the source's Send levels card under its Mixer strip (ADR-0170 decision 9):
+    /// the Mixer opens so the strip is there, and the strip that shows the source
+    /// places the card in its window.
+    fn ask_send_levels(&mut self, source: i32) {
+        self.studio.open_send_levels(source);
+        if let Some(p) = super::panel("rbs.mixer") {
+            self.command(
+                super::LayoutCommand::OpenPanel(p.clone()),
+                super::Origin::Command,
+            );
+            self.raise_host_of(&p);
+        }
+        let ask = |g: Globals<'_>| {
+            if let Some(m) = g.mixer {
+                m.set_send_levels_asked_source(source);
+                m.set_send_levels_asked(m.get_send_levels_asked() + 1);
+            }
+        };
+        ask(self.main.globals());
+        for f in &self.floats {
+            ask(f.window.globals());
         }
     }
 
