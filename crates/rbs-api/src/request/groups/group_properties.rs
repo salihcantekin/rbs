@@ -356,7 +356,7 @@ pub enum GroupChanged {
     /// The group is gone from this key.
     Removed(GroupRemoved),
     /// The group's current state.
-    State(GroupState),
+    State(Box<GroupState>),
 }
 
 /// `group.render_state` data: the complete current failures of one key.
