@@ -191,9 +191,10 @@ placements of one source are selected and highlighted on their own.
 Properties' placement controls (Position and size, Crop, Rotation, Opacity,
 Shape and border, Scroll, Timed show, lock, eye, order) edit the selected
 item only; Source settings, filters, audio, region and chrome edit the shared
-source and so every placement. A region change is sent as `area.set {item}`,
-so only the selected placement's box keeps its place and takes the new
-aspect. No new token, component or layout; the selected row and picture use
+source and so every placement. A region change is sent as `area.set {item}` and
+picking a window of a window capture carries the item, so only the selected
+placement's box keeps its place and takes the new aspect. Reset source and
+Apply look act on the selected placement's item groups and style. No new token, component or layout; the selected row and picture use
 the existing treatments.
 
 ### Group Properties (ADR-0184, ADR-0185)
