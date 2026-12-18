@@ -7,6 +7,12 @@
 use std::path::Path;
 
 use rbs_app::studio_host::ApiReply;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use crate::{App, UiError};
 
@@ -20,7 +26,7 @@ pub fn take(app: &mut App) {
 /// The host's answer: a notice that closes by itself.
 pub fn saved(app: &mut App, result: &Result<std::path::PathBuf, String>) {
     app.show_error(UiError::Notice(match result {
-        Ok(path) => format!("Screenshot saved: {}", file_name(path)),
+        Ok(path) => t(&Msg::app_sh_screenshot_saved(file_name(path))),
         Err(why) => why.clone(),
     }));
 }
@@ -37,9 +43,9 @@ pub fn cursor_layer(app: &mut App, u: &rbs_app::studio_host::CursorLayerUpdate) 
         L::Waiting(_) | L::Owed(_) => {}
     }
     app.show_error(UiError::Notice(match u {
-        L::Started { file } => format!("Making the cursor layer of {file}"),
+        L::Started { file } => t(&Msg::app_sh_cursor_started(file.as_str())),
         L::Progress(_) | L::Waiting(_) | L::Owed(_) => return,
-        L::Done(Ok(path)) => format!("Cursor layer saved: {}", file_name(path)),
+        L::Done(Ok(path)) => t(&Msg::app_sh_cursor_saved(file_name(path))),
         L::Done(Err(why)) => why.clone(),
     }));
 }

@@ -9,6 +9,13 @@
 use rbs_app::hotkeys::{self, GlobalKeys, Presses, Read};
 use rbs_ui::command::{self, Category, CommandId, CommandState, ENTRIES, Kind, Menu, ParamType};
 use rbs_ui::shortcut::{Check, Chord, Key, Keymap, Mods, Named, Platform, Scope, ShortcutsDoc};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{App, CTX, Ctx, entry};
@@ -182,7 +189,8 @@ impl Keys {
                 Ok(g) => self.global = Some(g),
                 Err(why) => {
                     for (chord, command) in chords.into_iter().zip(commands) {
-                        self.refused.push((command, chord, format!("{why}.")));
+                        self.refused
+                            .push((command, chord, t(&Msg::app_sc_refused(why.as_str()))));
                     }
                     return;
                 }
@@ -215,10 +223,10 @@ impl Keys {
 
     fn chord_of(&self, r: &Recording) -> Option<Result<Chord, String>> {
         if let Some(why) = r.unusable {
-            return Some(Err(format!("{why}. Pick the keys below instead.")));
+            return Some(Err(t(&Msg::app_sc_unusable(why))));
         }
         let key = r.key?;
-        Some(Chord::new(r.mods, key).map_err(|e| format!("{e}.")))
+        Some(Chord::new(r.mods, key).map_err(|e| t(&Msg::app_sc_refused(e.to_string()))))
     }
 
     /// The shortcuts file and keymap the recorder checks against: without the shortcut
@@ -254,15 +262,11 @@ impl Keys {
             Check::Warn(w) => (4, w),
             Check::Refused(why) => (3, why),
             Check::Taken { command, .. } if command == r.command => {
-                (3, format!("{label} is already a shortcut of this command."))
+                (3, t(&Msg::app_sc_already(label.as_str())))
             }
-            Check::Taken { command, .. } => (
-                2,
-                format!(
-                    "{label} is used by {}. Replace moves it here.",
-                    title(&command)
-                ),
-            ),
+            Check::Taken { command, .. } => {
+                (2, t(&Msg::app_sc_used_by(label.as_str(), title(&command))))
+            }
         };
         (label, state, message)
     }
@@ -305,9 +309,7 @@ pub fn load(ctx: &Ctx, app: &App) {
     let (doc, err) = app.studio.user.data().shortcuts();
     let mut keys = ctx.keys.borrow_mut();
     if let Some(e) = err {
-        keys.note = format!(
-            "The shortcuts file could not be read ({e}); the default shortcuts are used until you change one."
-        );
+        keys.note = t(&Msg::app_sc_file_unread(e.to_string()));
     }
     keys.set_doc(doc);
     drop(keys);
@@ -671,9 +673,7 @@ fn changed(ctx: &Ctx, app: &mut App, doc: ShortcutsDoc) {
             let Err(why) = saved else { return };
             let ctx = c.clone();
             c.update(move |app| {
-                ctx.keys.borrow_mut().note = format!(
-                    "The shortcuts could not be saved ({why}); they apply until RBS quits."
-                );
+                ctx.keys.borrow_mut().note = t(&Msg::app_sc_not_saved(why.to_string()));
                 refresh(&ctx, app);
             });
         });

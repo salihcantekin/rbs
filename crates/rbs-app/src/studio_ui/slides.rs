@@ -2,6 +2,13 @@
 //! playback buttons with "n / N", and its settings drawn from the type's schema.
 
 use super::StudioUi;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use super::filters::{FilterUi, field_data, number_at};
 use crate::ui::SourceData;
 use rbs_app::studio_host::{MediaTick, SourceRow};
@@ -18,8 +25,7 @@ fn note(tick: Option<&MediaTick>) -> String {
             "The pictures are listed when the slide show is shown.".to_owned()
         }
         Some(t) if t.count == 0 => "No PNG or JPEG pictures in this folder.".to_owned(),
-        Some(t) if t.count == 1 => "1 picture".to_owned(),
-        Some(t) => format!("{} pictures", t.count),
+        Some(tick) => t(&Msg::app_sm_pictures(tick.count)),
     }
 }
 

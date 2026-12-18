@@ -54,6 +54,24 @@ macro_rules! messages {
 }
 
 // One module per area, in `catalogue/`.
+pub mod app_add_ons;
+pub mod app_automation;
+pub mod app_destinations;
+pub mod app_device_send;
+pub mod app_filters;
+pub mod app_guest_view;
+pub mod app_guests;
+pub mod app_main;
+pub mod app_misc;
+pub mod app_pages;
+pub mod app_permissions;
+pub mod app_replay;
+pub mod app_studio;
+pub mod app_studio_misc;
+pub mod app_studio_notes;
+pub mod app_test_computer;
+pub mod app_vcam;
+pub mod app_voice_check;
 pub mod attribute;
 pub mod audio;
 pub mod automation;
@@ -102,6 +120,24 @@ pub mod general {
 #[cfg(not(test))]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_add_ons::ENTRIES,
+    app_guest_view::ENTRIES,
+    app_device_send::ENTRIES,
+    app_studio_misc::ENTRIES,
+    app_misc::ENTRIES,
+    app_studio_notes::ENTRIES,
+    app_pages::ENTRIES,
+    app_vcam::ENTRIES,
+    app_permissions::ENTRIES,
+    app_guests::ENTRIES,
+    app_replay::ENTRIES,
+    app_filters::ENTRIES,
+    app_voice_check::ENTRIES,
+    app_main::ENTRIES,
+    app_test_computer::ENTRIES,
+    app_destinations::ENTRIES,
+    app_automation::ENTRIES,
+    app_studio::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,
@@ -139,6 +175,24 @@ pub static AREAS: &[&[&super::Entry]] = &[
 #[cfg(test)]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_add_ons::ENTRIES,
+    app_guest_view::ENTRIES,
+    app_device_send::ENTRIES,
+    app_studio_misc::ENTRIES,
+    app_misc::ENTRIES,
+    app_studio_notes::ENTRIES,
+    app_pages::ENTRIES,
+    app_vcam::ENTRIES,
+    app_permissions::ENTRIES,
+    app_guests::ENTRIES,
+    app_replay::ENTRIES,
+    app_filters::ENTRIES,
+    app_voice_check::ENTRIES,
+    app_main::ENTRIES,
+    app_test_computer::ENTRIES,
+    app_destinations::ENTRIES,
+    app_automation::ENTRIES,
+    app_studio::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,

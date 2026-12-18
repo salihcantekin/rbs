@@ -10,6 +10,13 @@
 //!   sends them as control-API commands without waiting and the logic is tested
 //!   with scripted answers.
 
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
+
 /// Which flow the window runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flow {
@@ -191,45 +198,29 @@ pub fn clock(seconds: u32) -> String {
 }
 
 /// The plain text of a `guest_*` reason (ADR-0139 decisions 7, 10, 12 and 13).
-pub fn reason_text(reason: &str) -> &'static str {
-    match reason {
-        "guest_expired" => "The code ran out of time. Start again to get new codes.",
-        "guest_no_public_address" => {
-            "No public address was found. Check the network, or share on the same local network."
-        }
-        "guest_unreachable" => {
-            "The two computers could not reach each other. A strict network can block this; try another network."
-        }
-        "guest_disconnected" => "The connection was lost. Start again to get new codes.",
-        "guest_return_feed" => {
-            "Sharing a program that contains a guest needs a return mix, which comes later."
-        }
-        "guest_limits" => "No more guests or shares can run now. Stop one first.",
-        "guest_code_wrong_session" => "That code belongs to another invite.",
-        "guest_not_a_code" => "That is not a guest code. Paste the whole code.",
-        "guest_code_damaged" => "The code is damaged. Copy it again, all of it.",
-        "guest_code_newer" => "This code is from a newer RBS. Update this RBS.",
-        "guest_code_transport" => "This code uses a connection type this RBS does not have.",
-        "guest_code_wrong_kind" => {
-            "That is an invite where an answer is needed, or the other way round."
-        }
-        "guest_output_failed" => "The share could not start sending. Start again.",
-        "guest_wrong_number" => "That number is wrong. Check it with your guest.",
-        "guest_no_share_found" => {
-            "No share with that number was found on this network. Check the number, and that both computers are on the same network."
-        }
-        "guest_several_shares" => {
-            "Several shares answered. Ask the guest to stop the others, then try again."
-        }
-        "guest_pairing_attacked" => {
-            "Too many wrong numbers, so the share stopped. Share again, or share over the internet."
-        }
-        "guest_number_retired" => "The number was replaced after wrong tries. Use the new one.",
-        "no_encoder_slot" | "too_many_outputs" => {
-            "There is no free encoder for a share now. Stop an output first."
-        }
-        _ => "The pairing failed. Start again to get new codes.",
-    }
+pub fn reason_text(reason: &str) -> String {
+    t(&match reason {
+        "guest_expired" => Msg::app_gr_expired(),
+        "guest_no_public_address" => Msg::app_gr_no_public(),
+        "guest_unreachable" => Msg::app_gr_unreachable(),
+        "guest_disconnected" => Msg::app_gr_disconnected(),
+        "guest_return_feed" => Msg::app_gr_return_feed(),
+        "guest_limits" => Msg::app_gr_limits(),
+        "guest_code_wrong_session" => Msg::app_gr_wrong_session(),
+        "guest_not_a_code" => Msg::app_gr_not_a_code(),
+        "guest_code_damaged" => Msg::app_gr_damaged(),
+        "guest_code_newer" => Msg::app_gr_newer(),
+        "guest_code_transport" => Msg::app_gr_transport(),
+        "guest_code_wrong_kind" => Msg::app_gr_wrong_kind(),
+        "guest_output_failed" => Msg::app_gr_output_failed(),
+        "guest_wrong_number" => Msg::app_gr_wrong_number(),
+        "guest_no_share_found" => Msg::app_gr_no_share(),
+        "guest_several_shares" => Msg::app_gr_several(),
+        "guest_pairing_attacked" => Msg::app_gr_attacked(),
+        "guest_number_retired" => Msg::app_gr_retired(),
+        "no_encoder_slot" | "too_many_outputs" => Msg::app_gr_no_encoder(),
+        _ => Msg::app_gr_failed(),
+    })
 }
 
 /// The page for `flow` and `status`.
@@ -247,54 +238,51 @@ pub fn view(flow: Flow, status: &Status) -> View {
         State::Failed | State::Closed => (Page::Failed, [Mark::Todo, Mark::Todo, Mark::Todo]),
     };
     let (title, hint) = match (flow, page) {
-        (Flow::Share, Page::Invite) => (
-            "Share program",
-            "Send your program to another RBS over a direct connection.",
-        ),
-        (Flow::Host, Page::Invite) => ("Guest", "Paste the invite code your guest sent you."),
-        (Flow::Host, Page::Answer) => ("Guest", "Send this answer code to your guest."),
-        (Flow::Share, Page::Compare) => (
-            "Compare the check phrase",
-            "Connected. Nothing is shared yet.",
-        ),
-        (Flow::Host, Page::Compare) => (
-            "Compare the check phrase",
-            "Connected. The guest stays hidden until you confirm.",
-        ),
-        (Flow::Share, Page::Live) => ("Sharing", "Your program is going to the other RBS."),
-        (Flow::Host, Page::Live) => ("Guest", "The guest is connected."),
-        (Flow::Share, Page::Answer) => ("Share program", ""),
-        (Flow::Share, Page::Number | Page::Progress | Page::Choose) => ("Share program", ""),
-        (Flow::Host, Page::Number | Page::Progress | Page::Choose) => ("Guest", ""),
+        (Flow::Share, Page::Invite) => (t(&Msg::app_gt_share()), t(&Msg::app_gh_share())),
+        (Flow::Host, Page::Invite) => (t(&Msg::app_gt_guest()), t(&Msg::app_gh_host_invite())),
+        (Flow::Host, Page::Answer) => (t(&Msg::app_gt_guest()), t(&Msg::app_gh_host_answer())),
+        (Flow::Share, Page::Compare) => {
+            (t(&Msg::app_gt_compare()), t(&Msg::app_gh_compare_share()))
+        }
+        (Flow::Host, Page::Compare) => (t(&Msg::app_gt_compare()), t(&Msg::app_gh_compare_host())),
+        (Flow::Share, Page::Live) => (t(&Msg::app_gt_sharing()), t(&Msg::app_gh_live_share())),
+        (Flow::Host, Page::Live) => (t(&Msg::app_gt_guest()), t(&Msg::app_gh_live_host())),
+        (Flow::Share, Page::Answer) => (t(&Msg::app_gt_share()), String::new()),
+        (Flow::Share, Page::Number | Page::Progress | Page::Choose) => {
+            (t(&Msg::app_gt_share()), String::new())
+        }
+        (Flow::Host, Page::Number | Page::Progress | Page::Choose) => {
+            (t(&Msg::app_gt_guest()), String::new())
+        }
         (_, Page::Failed) => (
             if flow == Flow::Share {
-                "Share program"
+                t(&Msg::app_gt_share())
             } else {
-                "Guest"
+                t(&Msg::app_gt_guest())
             },
-            "",
+            String::new(),
         ),
     };
-    let (badge, tone): (&str, Tone) = match status.state {
-        State::Gathering => ("Preparing…", 0),
-        State::WaitingForAnswer => ("Waiting for answer", 3),
-        State::Connecting | State::Pairing => ("Connecting…", 3),
-        State::CheckPhrase => ("Not verified", 3),
-        State::Live => ("Connected", 1),
-        State::Failed => ("Failed", 2),
-        State::Closed => ("Closed", 0),
+    let (badge, tone): (String, Tone) = match status.state {
+        State::Gathering => (t(&Msg::app_gb_preparing()), 0),
+        State::WaitingForAnswer => (t(&Msg::app_gb_waiting_answer()), 3),
+        State::Connecting | State::Pairing => (t(&Msg::app_gb_connecting()), 3),
+        State::CheckPhrase => (t(&Msg::app_gb_not_verified()), 3),
+        State::Live => (t(&Msg::app_gb_connected()), 1),
+        State::Failed => (t(&Msg::app_gb_failed()), 2),
+        State::Closed => (t(&Msg::app_gb_closed()), 0),
     };
     let failure = match (&status.reason, status.state) {
-        (Some(r), State::Failed) => reason_text(r).to_string(),
-        (None, State::Failed) => reason_text("").to_string(),
+        (Some(r), State::Failed) => reason_text(r),
+        (None, State::Failed) => reason_text(""),
         _ => String::new(),
     };
     View {
         page,
-        title: title.into(),
-        hint: hint.into(),
+        title,
+        hint,
         steps,
-        badge: badge.into(),
+        badge,
         tone,
         expires: match (status.state, status.expires_in_s) {
             (State::WaitingForAnswer | State::Connecting, Some(s)) => clock(s),
@@ -322,15 +310,15 @@ pub fn view_lan(flow: Flow, status: &Status, started: bool) -> View {
             State::Gathering | State::WaitingForAnswer | State::Pairing | State::Connecting,
         ) => {
             v.page = Page::Number;
-            v.title = "Share program".into();
-            v.hint = "Tell the other person this number. They type it in Add guest.".into();
+            v.title = t(&Msg::app_gt_share());
+            v.hint = t(&Msg::app_gh_number());
             v.steps = [Mark::Todo; 3];
             let (badge, tone) = match status.state {
-                State::Gathering => ("Preparing…", 0),
-                State::WaitingForAnswer => ("Waiting for the guest", 3),
-                _ => ("Connecting…", 3),
+                State::Gathering => (t(&Msg::app_gb_preparing()), 0),
+                State::WaitingForAnswer => (t(&Msg::app_gb_waiting_guest()), 3),
+                _ => (t(&Msg::app_gb_connecting()), 3),
             };
-            v.badge = badge.into();
+            v.badge = badge;
             v.tone = tone;
             v.paste_enabled = false;
         }
@@ -339,19 +327,18 @@ pub fn view_lan(flow: Flow, status: &Status, started: bool) -> View {
             State::Gathering | State::WaitingForAnswer | State::Pairing | State::Connecting,
         ) if started => {
             v.page = Page::Progress;
-            v.title = "Add guest".into();
-            v.hint = "Looking for the share on this network.".into();
+            v.title = t(&Msg::app_gt_add_guest());
+            v.hint = t(&Msg::app_gh_looking());
             v.steps = [Mark::Todo; 3];
             let (badge, tone) = match status.state {
-                State::Gathering => ("Looking for the share…", 0),
-                _ => ("Connecting…", 3),
+                State::Gathering => (t(&Msg::app_gb_looking()), 0),
+                _ => (t(&Msg::app_gb_connecting()), 3),
             };
-            v.badge = badge.into();
+            v.badge = badge;
             v.tone = tone;
         }
         (Flow::Host, State::Gathering) => {
-            v.hint = "Type the number the guest sees in Share program, or paste their invite code."
-                .into();
+            v.hint = t(&Msg::app_gh_type_number());
             v.steps = [Mark::Todo; 3];
         }
         _ => {}
@@ -364,22 +351,24 @@ pub fn view_lan(flow: Flow, status: &Status, started: bool) -> View {
 pub fn source_line(state: State, size: Option<(u32, u32)>, reason: Option<&str>) -> (String, bool) {
     match state {
         State::Live => (
-            size.map_or_else(|| "Live".to_string(), |(w, h)| format!("Live · {w}×{h}")),
+            size.map_or_else(
+                || t(&Msg::app_g_live()),
+                |(w, h)| t(&Msg::app_g_live_size(w, h)),
+            ),
             true,
         ),
-        State::CheckPhrase => ("Waiting for you to compare the check phrase".into(), false),
+        State::CheckPhrase => (t(&Msg::app_gb_compare()), false),
         State::Failed | State::Closed => (
             match reason {
-                Some(r) => format!(
-                    "Not connected: {} Connect it in Properties or Settings › Guests.",
-                    reason_text(r)
-                ),
-                None => "Not connected. Connect it in Properties or Settings › Guests.".into(),
+                Some(r) => t(&Msg::app_g_not_connected_reason(Msg::error_detail(
+                    &reason_text(r),
+                ))),
+                None => t(&Msg::app_g_not_connected()),
             },
             false,
         ),
         State::Gathering | State::WaitingForAnswer | State::Connecting | State::Pairing => {
-            ("Connecting…".into(), false)
+            (t(&Msg::app_gb_connecting()), false)
         }
     }
 }
@@ -723,11 +712,7 @@ impl Session {
             Err(CallError(e))
                 if matches!(call, Call::Answer(..) | Call::AddGuest(_) | Call::Pair(..)) =>
             {
-                self.problem = if is_reason(&e) {
-                    reason_text(&e).into()
-                } else {
-                    e
-                };
+                self.problem = if is_reason(&e) { reason_text(&e) } else { e };
                 return;
             }
             // A stop that fails leaves nothing to show beyond the text.

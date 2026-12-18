@@ -14,6 +14,12 @@ use rbs_sources::permissions::PermissionKind;
 use slint::{ModelRc, VecModel};
 
 use super::StudioUi;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 use crate::ui::{FilterData, FilterFieldData};
 
 /// What the Filters tab remembers between updates.
@@ -69,10 +75,7 @@ pub fn bus_latency_line(latency_ns: i64) -> String {
     if latency_ns <= 0 {
         return String::new();
     }
-    format!(
-        "Adds {}; this mix is that much later than the picture.",
-        ms_text(latency_ns)
-    )
+    t(&Msg::app_f_bus_latency(ms_text(latency_ns)))
 }
 
 /// List models kept by id (`VecModel` has no `Debug`, so this shows only the ids).
@@ -160,9 +163,12 @@ fn eq_curve(values: &Values) -> (String, String) {
         let _ = write!(path, "{}{x:.2} {y:.2} ", if i == 0 { "M " } else { "L " });
     }
     let words = if low > -0.05 && high < 0.05 {
-        "flat".to_owned()
+        t(&Msg::app_f_flat())
     } else {
-        format!("from {low:.1} dB to {high:+.1} dB")
+        t(&Msg::app_f_range(
+            format!("{low:.1}"),
+            format!("{high:+.1}"),
+        ))
     };
     (path, words)
 }
@@ -199,9 +205,9 @@ pub fn fit_path(commands: &str, vb_w: f32, vb_h: f32, w: f32, h: f32) -> String 
 fn ms_text(ns: i64) -> String {
     let tenths = (ns + 50_000) / 100_000;
     if tenths % 10 == 0 {
-        format!("{} ms", tenths / 10)
+        t(&Msg::app_f_ms((tenths / 10).to_string()))
     } else {
-        format!("{:.1} ms", tenths as f64 / 10.0)
+        t(&Msg::app_f_ms(format!("{:.1}", tenths as f64 / 10.0)))
     }
 }
 
@@ -214,15 +220,14 @@ pub fn latency_line(latency_ns: i64, uncompensated_ns: i64) -> (String, bool) {
     }
     if uncompensated_ns >= 50_000 {
         (
-            format!(
-                "Adds {}; {} could not be compensated.",
+            t(&Msg::app_f_uncompensated(
                 ms_text(latency_ns),
-                ms_text(uncompensated_ns)
-            ),
+                ms_text(uncompensated_ns),
+            )),
             true,
         )
     } else {
-        (format!("Adds {}, compensated.", ms_text(latency_ns)), false)
+        (t(&Msg::app_f_compensated(ms_text(latency_ns))), false)
     }
 }
 
@@ -981,7 +986,7 @@ fn sharp_note(row: &SourceRow) -> Option<String> {
     let n = (pw as f32 / w).min(ph as f32 / h);
     // One decimal, rounded down: never promise more than the picture holds.
     let n = (n * 10.0).floor() / 10.0;
-    Some(format!("Stays sharp up to {n:.1}× here."))
+    Some(t(&Msg::app_f_sharp(format!("{n:.1}"))))
 }
 
 /// Whether the filter at `i` can move up and down, given the part of the chain each
@@ -1120,10 +1125,7 @@ impl StudioUi {
         let (rows, selected) = self.filter_ui.chain(&chain, &sounds, &(Vec::new(), None));
         let total: i64 = filters.iter().map(|f| f.latency_ns).sum();
         let latency = if total > 0 {
-            format!(
-                "This mix is {} later than the picture: its filters' delay is not made up for.",
-                ms_text(total)
-            )
+            t(&Msg::app_f_mix_later(ms_text(total)))
         } else {
             String::new()
         };

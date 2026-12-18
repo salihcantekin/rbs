@@ -8,6 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rbs_api::{AuditEvent, TokenKind};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 /// The AI tools the page makes a line for, in its drop-down's order.
 pub const TOOLS: [Tool; 5] = [
@@ -113,12 +119,8 @@ pub fn line(tool: Tool, mcp: &Path, token_file: &Path, shell: Shell) -> Line {
             json(&token_text)
         )
     };
-    let merge = |servers: &str| {
-        format!(
-            "If it lists other servers, add only \"rbs\" under {servers}. Copy again after moving RBS."
-        )
-    };
-    let again = "Copy it again after moving RBS.".to_owned();
+    let merge = |servers: &str| t(&Msg::app_at_merge(servers));
+    let again = t(&Msg::app_at_again());
     let command = format!(
         "{} --token-file {}",
         shell.quote(&mcp_text),
@@ -218,9 +220,7 @@ pub fn config_file(tool: Tool, os: Os, var: impl Fn(&str) -> Option<String>) -> 
 /// build it.
 pub fn locate_mcp(exe: &Path, sandboxed: Option<&str>) -> Result<PathBuf, String> {
     if let Some(kind) = sandboxed {
-        return Err(format!(
-            "RBS runs as {kind}, so AI tools cannot start rbs-mcp from it. Install RBS from the download on GitHub to connect AI tools."
-        ));
+        return Err(t(&Msg::app_at_sandboxed(kind)));
     }
     let name = if cfg!(windows) {
         "rbs-mcp.exe"
@@ -231,15 +231,9 @@ pub fn locate_mcp(exe: &Path, sandboxed: Option<&str>) -> Result<PathBuf, String
     if path.is_file() {
         Ok(path)
     } else if in_cargo_build(exe) {
-        Err(format!(
-            "rbs-mcp is not built yet ({}). In the RBS source folder run: cargo build -p rbs-mcp",
-            path.display()
-        ))
+        Err(t(&Msg::app_at_not_built(&path)))
     } else {
-        Err(format!(
-            "rbs-mcp is not next to RBS ({}). Reinstall RBS to connect AI tools.",
-            path.display()
-        ))
+        Err(t(&Msg::app_at_not_next(&path)))
     }
 }
 

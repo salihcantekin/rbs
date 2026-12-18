@@ -3,7 +3,14 @@
 //! at the Advanced level. A track's name, fader and mute go through the control API's
 //! `bus.*` methods and its sends through `source.set_sends` (protocol 1.115).
 
+use rbs_ui::text::Message as Msg;
 use std::rc::Rc;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -125,7 +132,7 @@ impl Strips {
     /// A name for a new track that no track has: "Track 2" and up (Master is 1).
     pub fn next_name(&self) -> String {
         (2..)
-            .map(|n| format!("Track {n}"))
+            .map(|n| t(&Msg::app_sm_track_n(n)))
             .find(|n| self.names().all(|t| t != n))
             .unwrap_or_default()
     }

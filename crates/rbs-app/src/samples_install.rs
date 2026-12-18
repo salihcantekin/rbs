@@ -8,6 +8,12 @@ use std::rc::Rc;
 
 use super::{App, CTX, UiError, entry};
 use rbs_app::samples::{self, Kind};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 impl App {
     /// Adds every sample the libraries lack. `quiet` (the first-run page) says nothing
@@ -40,7 +46,7 @@ impl App {
         let total = todo.len();
         let there_note = match there {
             0 => String::new(),
-            n => format!(" {n} were already there."),
+            n => t(&Msg::app_si_there(n)),
         };
         let left = Rc::new(Cell::new(total));
         let failed = Rc::new(Cell::new(0_usize));
@@ -81,11 +87,9 @@ impl App {
                 ctx.update(move |app| {
                     app.studio.refresh_library();
                     let text = if failed == 0 {
-                        format!("Added {ok} sample scenes and profiles.{there_note}")
+                        t(&Msg::app_si_added(ok, there_note.as_str()))
                     } else {
-                        format!(
-                            "Added {ok} sample scenes and profiles; {failed} could not be added."
-                        )
+                        t(&Msg::app_si_added_failed(ok, failed))
                     };
                     app.show_error(UiError::Notice(text));
                 });

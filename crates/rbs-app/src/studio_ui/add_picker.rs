@@ -6,6 +6,13 @@
 //! thing are grouped under a band (design system, "Searchable picker").
 
 use rbs_api::types::TargetPresence;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use rbs_app::studio_host::{SourceKind, Target};
 use rbs_scene::model::SourceId;
 
@@ -339,11 +346,11 @@ impl AddPicker {
     fn action(&self, name: &str) -> String {
         let short = name.chars().count() <= ACTION_NAME_MAX;
         match (self.is_fonts(), self.kind) {
-            (true, _) if short => format!("Use {name}"),
-            (true, _) => "Use this font".to_owned(),
-            (false, _) if short => format!("Add {name}"),
-            (false, Some(k)) => format!("Add {}", what_of(k)),
-            (false, None) => "Add source".to_owned(),
+            (true, _) if short => t(&Msg::app_sm_use_name(name)),
+            (true, _) => t(&Msg::app_sm_use_font()),
+            (false, _) if short => t(&Msg::app_sm_add_name(name)),
+            (false, Some(k)) => t(&Msg::app_sm_add_what(what_of(k))),
+            (false, None) => t(&Msg::app_sm_add_source()),
         }
     }
 

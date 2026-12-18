@@ -3,19 +3,17 @@
 //! because this computer could not take them (ADR-0087 decision 6).
 
 use super::*;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 /// The recording note when `n` separate video files were left out: what happened,
 /// and where to measure what this computer can take.
 pub(super) fn left_out_note(n: usize) -> String {
-    let files = if n == 1 {
-        "1 separate video file was".to_owned()
-    } else {
-        format!("{n} separate video files were")
-    };
-    format!(
-        "Recording. {files} left out: this computer cannot record that many at once. \
-         Test this computer in Settings › Recording measures what it can take."
-    )
+    t(&Msg::app_sm_left_out(n))
 }
 
 impl StudioUi {
@@ -45,7 +43,7 @@ impl StudioUi {
                 if left_out > 0 {
                     self.set_note(left_out_note(left_out), true);
                 } else if !self.rec_file_audio {
-                    self.set_note(format!("Video encoder: {video_encoder}"), false);
+                    self.set_note(t(&Msg::app_sm_video_encoder(video_encoder.as_str())), false);
                 }
                 self.silent_start(0, out);
             }
@@ -61,7 +59,7 @@ impl StudioUi {
                 self.rec_file = None;
                 self.rec_file_audio = false;
                 self.rec_separate.clear();
-                self.set_note(format!("The recording did not start: {why}"), true);
+                self.set_note(t(&Msg::app_sm_recording_not_started(why.to_string())), true);
             }
             RecordingUpdate::Stopped {
                 path,

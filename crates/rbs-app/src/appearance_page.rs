@@ -2,7 +2,14 @@
 //! [`AppearanceUi`] state in the `Appearance` global, handles its callbacks and applies
 //! the look it asks for to every open window.
 
+use rbs_ui::text::Message as Msg;
 use std::rc::Rc;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use std::time::{Duration, Instant};
 
 use rbs_ui::tokens::{Base, Color, Tokens as TokenFile};
@@ -424,9 +431,13 @@ fn transfer(ctx: &Ctx, import: bool) {
     let c = ctx.clone();
     let task = entry::spawn_local(async move {
         let picked = if import {
-            super::file_dialog::open("Import theme").await
+            super::file_dialog::open(&t(&Msg::app_sm_import_theme())).await
         } else {
-            super::file_dialog::save(&format!("Export {name}"), &format!("{name}.toml")).await
+            super::file_dialog::save(
+                &t(&Msg::app_sm_export_name(name.as_str())),
+                &format!("{name}.toml"),
+            )
+            .await
         };
         let ctx = c.clone();
         c.update(move |app| {
@@ -1026,9 +1037,9 @@ fn fill_font_picker(ctx: &Ctx, filter: &str) {
 /// The primary button's text for a family: its name when it is short.
 fn picker_action(family: &str) -> String {
     if family.chars().count() <= 22 {
-        format!("Add {family}")
+        t(&Msg::app_sm_add_family(family))
     } else {
-        "Add this font".to_owned()
+        t(&Msg::app_sm_add_font())
     }
 }
 

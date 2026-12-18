@@ -51,19 +51,16 @@ impl StudioUi {
     ) -> Option<String> {
         let (note, error) = match failure {
             None if dropped > 0 => (
-                format!(
-                    "Saved {} ({dropped} of {} frames dropped)",
-                    path.display(),
-                    frames + dropped
-                ),
+                text(&Message::app_sn_saved_dropped(
+                    &path,
+                    dropped,
+                    frames + dropped,
+                )),
                 None,
             ),
-            None => (format!("Saved {}", path.display()), None),
+            None => (text(&Message::app_sn_saved(&path)), None),
             Some(why) => {
-                let text = format!(
-                    "The recording stopped: {why}. What was recorded is in {}.",
-                    path.display()
-                );
+                let text = text(&Message::app_sn_recording_stopped(why, &path));
                 (text.clone(), Some(text))
             }
         };

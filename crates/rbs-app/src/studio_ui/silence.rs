@@ -11,6 +11,12 @@ use rbs_app::studio_host::{SourceKind, SourceRow, SourceStatus};
 use rbs_scene::model::MasterAudio;
 
 use super::unavailable_text;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 /// What one sound source of the program scene does to the mix.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,21 +89,18 @@ fn state_of(r: &SourceRow) -> MicState {
 /// `None` while a sound source is heard.
 pub fn reason(mics: &[MicFact], master: MasterAudio) -> Option<String> {
     if master.muted || master.volume <= 0.0 {
-        return Some("The master is muted.".to_owned());
+        return Some(t(&Msg::app_sn_master_muted()));
     }
     if mics.iter().any(|m| m.state == MicState::Heard) {
         return None;
     }
     Some(match mics {
-        [] => "No sound source is in this scene.".to_owned(),
+        [] => t(&Msg::app_sn_no_sound_source()),
         [one] => one_reason(one),
         many if many.iter().all(|m| m.state == MicState::Muted) => {
-            format!("{} are muted.", names(many))
+            t(&Msg::app_sn_are_muted(names(many)))
         }
-        many => format!(
-            "None of the {} sound sources in this scene is heard.",
-            many.len()
-        ),
+        many => t(&Msg::app_sn_none_heard(many.len())),
     })
 }
 
@@ -105,11 +108,11 @@ fn one_reason(m: &MicFact) -> String {
     let n = &m.name;
     match &m.state {
         MicState::Heard => String::new(),
-        MicState::Deactivated => format!("{n} is deactivated."),
-        MicState::Unavailable(why) => format!("{n}: {why}."),
-        MicState::Hidden => format!("{n} is hidden in this scene."),
-        MicState::Muted => format!("{n} is muted."),
-        MicState::NotRunning => format!("{n} is not running."),
+        MicState::Deactivated => t(&Msg::app_sn_deactivated(n.as_str())),
+        MicState::Unavailable(why) => t(&Msg::app_sn_unavailable(n.as_str(), why.as_str())),
+        MicState::Hidden => t(&Msg::app_sn_hidden(n.as_str())),
+        MicState::Muted => t(&Msg::app_sn_muted(n.as_str())),
+        MicState::NotRunning => t(&Msg::app_sn_not_running(n.as_str())),
     }
 }
 

@@ -2,6 +2,13 @@
 
 use crate::ui::GlobalsOf;
 use rbs_app::background;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use rbs_app::background::OnClose;
 
 use crate::UiError;
@@ -30,7 +37,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
         if on_close.supported() && app.bg.on_close != on_close {
             app.bg.on_close = on_close;
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
         }
     });
@@ -39,7 +48,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
         if app.bg.exclude_own_window != on {
             app.bg.exclude_own_window = on;
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
             let exclude = app.bg.exclude_own_window;
             app.main.globals().set_exclude_own_window(exclude);
@@ -81,7 +92,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
                 w.globals().set_show_tbar(on);
             }
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
         }
     });
@@ -94,7 +107,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
                 w.globals().set_show_settings_button(on);
             }
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
         }
     });

@@ -15,6 +15,12 @@ use rbs_app::studio_host::guest_relay::{
 };
 use rbs_core::log::Area;
 use rbs_transport::Secret;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use crate::ui::SettingsWindow;
 use crate::{App, Ctx, entry, studio_start};
@@ -59,12 +65,11 @@ fn status_text(saved: bool, last: Option<&GuestRelayStatus>) -> String {
         return String::new();
     }
     match last.map(|s| (s.state, s.reason.as_deref())) {
-        Some((GuestRelayState::Ready, _)) => "The relay answered the last pairing.".into(),
-        Some((GuestRelayState::NotReached, reason)) => format!(
-            "The last pairing could not use the relay: {}.",
-            reason.unwrap_or("no answer")
-        ),
-        _ => "Saved. The next pairing over the internet tries it.".into(),
+        Some((GuestRelayState::Ready, _)) => t(&Msg::app_g_relay_ready()),
+        Some((GuestRelayState::NotReached, reason)) => t(&Msg::app_g_relay_not_reached(
+            reason.map_or_else(|| t(&Msg::app_g_relay_no_answer()), str::to_owned),
+        )),
+        _ => t(&Msg::app_g_relay_saved()),
     }
 }
 
@@ -102,7 +107,7 @@ fn save(app: &mut App, url: &str, user: &str, password: &str) -> Result<(), Stri
     }
     if !password.is_empty() {
         keys.write(RELAY_ACCOUNT, &Secret::new(password))
-            .map_err(|e| format!("The password could not be saved: {e}."))?;
+            .map_err(|e| t(&Msg::app_g_password_not_saved(e.to_string())))?;
     }
     let address = RelayAddress {
         url: url.trim().to_owned(),
@@ -120,7 +125,7 @@ fn remove(app: &mut App) -> Result<(), String> {
     seen(None);
     if let Some(keys) = studio_start::keys() {
         keys.remove(RELAY_ACCOUNT)
-            .map_err(|e| format!("The password could not be removed: {e}."))?;
+            .map_err(|e| t(&Msg::app_g_password_not_removed(e.to_string())))?;
     }
     guest_relay::save(&app.config, None).map_err(|e| format!("guest-relay.toml: {e}"))?;
     rbs_core::info!(Area::App, "guest relay removed");

@@ -9,6 +9,13 @@ use rbs_app::option_lists::{
 use slint::{ModelRc, SharedString};
 
 use super::strings;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use crate::ui::Globals;
 
 /// The option lists from `rbs_app::option_lists` (ADR-0213 decision 7), once per window.
@@ -73,9 +80,9 @@ pub(super) fn scene_transition_options(
         .map_or("Move", |(_, l)| *l);
     // A missing kind plays as its Cut stand-in (ADR-0221): Default says so.
     let default = if missing {
-        format!("Default ({MISSING_KIND})")
+        t(&Msg::app_sm_default_named(MISSING_KIND))
     } else {
-        format!("Default ({default})")
+        t(&Msg::app_sm_default_named(default))
     };
     strings(std::iter::once(default).chain(TRANSITION_KINDS.labels().map(str::to_owned)))
 }
