@@ -235,7 +235,9 @@ use ui_routing::PendingUi;
 /// (ADR-0266).
 /// 1.168 adds `recording.render_cursor` and `settings.cursor_track.layer_size`
 /// (ADR-0247 decisions 9 and 11).
-pub const PROTOCOL_VERSION: &str = "1.168";
+/// 1.169 adds the `group.apply` operations `set_opacity`, `rotate` and
+/// `set_show_style`, and `opacity` and `show_style` in `group.get` (ADR-0272).
+pub const PROTOCOL_VERSION: &str = "1.169";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

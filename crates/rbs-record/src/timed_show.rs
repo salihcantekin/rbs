@@ -176,6 +176,14 @@ impl ShowCues {
             .insert(item, CuePhase::Leaving { end, from_eye });
     }
 
+    /// Keeps `item` leaving until `end` (ADR-0252 decision 7: its exit's layer list
+    /// has not been taken yet). Only a leaving cue changes.
+    pub fn leave_until(&mut self, item: ItemId, end: Timestamp, from_eye: bool) {
+        if let Some(phase @ CuePhase::Leaving { .. }) = self.deadlines.get_mut(&item) {
+            *phase = CuePhase::Leaving { end, from_eye };
+        }
+    }
+
     /// Captures unfinished cues under their held-copy item ids, phase included.
     ///
     /// Only ids in `items` are copied; later changes to the original cues do not
@@ -475,6 +483,29 @@ mod tests {
             ShowPress::Started
         );
         assert_eq!(cues.remaining_ms(logo, clock.now()), Some(5_000));
+    }
+
+    #[test]
+    fn a_leaving_cue_can_be_kept_until_its_list_is_taken() {
+        let clock = TestClock::new();
+        let mut cues = ShowCues::new();
+        let (logo, shown) = (item(5), item(6));
+        cues.leave(logo, 300, false, clock.now());
+        assert!(cues.show(shown, false, Some(5_000), clock.now()));
+        clock.advance(Duration::from_millis(300));
+        let later = clock.now() + Duration::from_millis(20);
+        cues.leave_until(logo, later, false);
+        // A shown cue is not turned into a leaving one.
+        cues.leave_until(shown, later, false);
+        assert_eq!(
+            cues.deadline(shown),
+            Some(Timestamp::ZERO + Duration::from_secs(5))
+        );
+        assert!(!cues.expire(clock.now()), "still drawn");
+        assert_eq!(cues.wait(clock.now()), Some(Duration::from_millis(20)));
+        clock.advance(Duration::from_millis(20));
+        assert!(cues.expire(clock.now()));
+        assert_eq!(cues.items(), BTreeSet::from([shown]));
     }
 
     #[test]

@@ -91,6 +91,41 @@ fn a_fade_in_a_waiting_list_starts_when_the_list_is_taken() {
 }
 
 #[test]
+fn a_running_fade_out_keeps_its_time_while_a_joining_source_holds_the_list() {
+    // ADR-0252 decision 7: a Disappear already playing is not replayed when the list
+    // that carries it on waits for another source to come up.
+    let Some(mut rig) = Rig::new() else { return };
+    let mut scene = rig.scene(4, |red, _| vec![full(red, 0)]);
+    rig.run(&scene, 2);
+    let mut leaving = full(scene.red, 0);
+    leaving.opacity = 0.0;
+    leaving.fade = Some(Fade {
+        from: 1.0,
+        start: Timestamp::from_nanos(rig.tick * 1_000_000_000 / 60),
+        duration: Duration::from_millis(200),
+        easing: rbs_gpu::node::Easing::Linear,
+    });
+    let _ = scene.sender.send(vec![leaving]);
+    // About 100 ms in: half way.
+    rig.run(&scene, 6);
+    let green = green(&mut rig);
+    let _ = scene.sender.send(vec![leaving, right_half(green, 2)]);
+    // Another 100 ms of waiting for green: the fade has ended.
+    rig.run(&scene, 7);
+    rig.graph
+        .connect(green, "out", scene.comp, "layers")
+        .unwrap();
+    rig.ctl.apply(&rig.graph).unwrap();
+    rig.run(&scene, 2);
+    let [r, _, _, _] = rig.pixel(&scene, 8, 16);
+    assert!(
+        r < 0.05,
+        "the fade-out was not moved later by the wait: {r}"
+    );
+    assert_close(rig.pixel(&scene, 56, 16), GREEN, 0.01);
+}
+
+#[test]
 fn a_ready_counter_is_not_marked_while_a_list_waits() {
     let Some(mut rig) = Rig::new() else { return };
     let red = rig.add(Box::new(Solid::new([255, 0, 0, 255])));

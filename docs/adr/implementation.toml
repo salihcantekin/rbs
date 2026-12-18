@@ -498,7 +498,7 @@
 # Scenes panel grid view with scene thumbnails
 "0251" = "partial: grid view, layout sketch, tile size, double-click switch, program-scene and studio-mode preview-scene remembered pictures built; floating-window cover tracking owed"
 # Timed show and the eye with enter and exit motion
-"0252" = "partial: format 37, item.set_show_style, cue phases, studio motions, eye hook, Properties Appear/Disappear rows (moved to Show and hide by ADR-0261); not yet the take_list delay rule, the Leaving label, hot-path numbers"
+"0252" = "partial: Appear/Disappear on held program copies and during transitions (recording/studio.md 3c)"
 # Stream delay with a safe cut
 "0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) control API 1.152, the live safe scene target, Restore delay, the automation hold and the UI (Settings › Stream › Stream delay card, Live controls safe button, live indicator and status bar delay and countdowns, Output › Stream delay commands) the mixer's apply time for the scene cut's audio join, the hold scene as the still, the Go live refusal of a keyframe-less encoder, the vertical canvas check and joins that keep sound and picture together after a loop without sound are built"
 # Status bar items from one registry, "+N" popover, timeouts
@@ -529,3 +529,5 @@
 "0269" = "done"
 "0270" = "done"
 "0271" = "partial: the Leveler filter, its gain in `loudness.status` (protocol 1.166) and the master chain it sits in are built; a by-ear device check (music and voice through Leveler + Limiter on Master) is owed on the Mac and SC-PC"
+# Groups get opacity, rotation and their own Show and hide motion
+"0272" = "done"

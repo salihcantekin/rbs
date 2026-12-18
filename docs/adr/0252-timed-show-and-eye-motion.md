@@ -1,6 +1,6 @@
 # ADR-0252: Timed show and the eye with enter and exit motion
 
-- Status: Accepted (decisions 10 and 14 superseded in part by ADR-0261)
+- Status: Accepted (decisions 10 and 14 superseded in part by ADR-0261; decisions 1 and 2 superseded in part by ADR-0272)
 - Date: 2026-12-15
 - Deciders: Salih (owner)
 - Builds on: [ADR-0105](0105-timed-show.md), [ADR-0100](0100-configurable-glide-duration-and-easing.md), [ADR-0065](0065-global-sources-and-safe-source-removal.md), [ADR-0107](0107-temporal-sources-sleep-when-hidden.md), [ADR-0193](0193-simple-group-show-and-scroll-resources.md), [ADR-0013](0013-zero-cost-when-unused.md)

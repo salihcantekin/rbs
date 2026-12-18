@@ -143,3 +143,42 @@ fn group_scroll_round_trips_only_in_format_31_and_is_strict() {
         .unwrap();
     assert_eq!(col.write_format(), 30);
 }
+
+#[test]
+fn group_opacity_and_show_style_round_trip_only_in_format_39() {
+    let mut col = grouped();
+    let scene = col.scenes().next().unwrap().id;
+    let group = col.groups(scene).unwrap()[0].id;
+    let members: Vec<_> = col
+        .scene(scene)
+        .unwrap()
+        .items
+        .iter()
+        .filter(|i| i.group == Some(group))
+        .map(|i| i.id)
+        .collect();
+    col.set_group_opacity(scene, group, &members, 0.4).unwrap();
+    let style = rbs_scene::ShowStyle {
+        enter: rbs_scene::ShowMotion::new(rbs_scene::SHOW_MOTION_SLIDE, 500),
+        ..rbs_scene::ShowStyle::default_fade()
+    };
+    col.set_group_show_style(scene, group, &members, Some(style.clone()))
+        .unwrap();
+    let text = document::render(&col, None).unwrap();
+    assert!(text.starts_with("format = 39"), "{text}");
+    let back = document::parse::<SceneCollection>(&text).unwrap().document;
+    assert_eq!(back, col);
+    let g = &back.groups(scene).unwrap()[0];
+    assert!((g.opacity - 0.4).abs() < 1e-6);
+    assert_eq!(g.show_style, Some(style));
+    // An older format refuses the keys rather than dropping them.
+    assert!(
+        document::parse::<SceneCollection>(&text.replacen("format = 39", "format = 37", 1))
+            .is_err()
+    );
+    // Back to the defaults: written as before.
+    col.set_group_opacity(scene, group, &members, 1.0).unwrap();
+    col.set_group_show_style(scene, group, &members, None)
+        .unwrap();
+    assert_eq!(col.write_format(), 30);
+}

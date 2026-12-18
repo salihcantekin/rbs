@@ -9,14 +9,17 @@
 //! ```
 //!
 //! `next.group` holds the next group id and is written once a group was ever made.
+//! Format 39 (ADR-0272) adds the optional group `opacity` (absent: 1) and
+//! `show_style` (absent: the members' own styles).
 
 use rbs_scene::SceneCollection;
 use rbs_scene::model::{CanvasId, Group, GroupId, GroupScroll};
 use serde::{Deserialize, Serialize};
 
+use super::show_style::ShowStyleDoc;
 use super::{
     DirectionName, RepeatName, ScrollDoc, ScrollReturnName, StartName, default_ramp_ms, is_default,
-    is_default_ramp_ms, is_zero, later,
+    is_default_ramp_ms, is_zero, later, wide,
 };
 use crate::document::BodyError;
 
@@ -27,6 +30,19 @@ pub(super) struct GroupDoc {
     name: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     scrolls: Vec<GroupScrollEntry>,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    opacity: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    show_style: Option<ShowStyleDoc>,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref, clippy::float_cmp)] // serde's signature; exact default.
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -103,6 +119,8 @@ pub(super) fn group_docs(groups: &[Group]) -> Vec<GroupDoc> {
                     scroll: GroupScrollDoc::of(*scroll),
                 })
                 .collect(),
+            opacity: wide(g.opacity),
+            show_style: g.show_style.as_ref().map(ShowStyleDoc::of),
         })
         .collect()
 }
@@ -112,6 +130,9 @@ pub(super) fn read(docs: Vec<GroupDoc>) -> Result<Vec<Group>, BodyError> {
     docs.into_iter()
         .map(|g| {
             let mut group = Group::new(GroupId::from_raw(g.id), &g.name);
+            // The collection checks the range after loading.
+            group.opacity = g.opacity as f32;
+            group.show_style = g.show_style.map(ShowStyleDoc::style).transpose()?;
             for entry in g.scrolls {
                 if group
                     .scrolls
@@ -124,6 +145,33 @@ pub(super) fn read(docs: Vec<GroupDoc>) -> Result<Vec<Group>, BodyError> {
             Ok(group)
         })
         .collect()
+}
+
+/// True when some group stores an opacity or a show style: the file must be format 39.
+pub(super) fn needs_39(col: &SceneCollection) -> bool {
+    col.scenes().any(|s| {
+        s.groups
+            .iter()
+            .any(|g| g.opacity < 1.0 || g.show_style.is_some())
+    })
+}
+
+/// An older file that carries group `opacity` or `show_style` was not written by a
+/// build that knew them.
+pub(super) fn refuse_before_39(from: u32, body: &toml::Table) -> Result<(), BodyError> {
+    let used = body
+        .get("scenes")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.get("groups").and_then(toml::Value::as_array))
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .any(|g| g.contains_key("opacity") || g.contains_key("show_style"));
+    if from < 39 && used {
+        return Err(later(from, "group `opacity` or `show_style`", 39));
+    }
+    Ok(())
 }
 
 pub(super) fn needs_31(col: &SceneCollection) -> bool {

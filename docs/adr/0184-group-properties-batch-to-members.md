@@ -1,6 +1,6 @@
 # ADR-0184: Group Properties target the group and batch to its members
 
-- Status: Accepted (decisions 3, 4 and 5 superseded in part by ADR-0185)
+- Status: Accepted (decisions 3, 4 and 5 superseded in part by ADR-0185; decision 3 superseded in part by ADR-0272)
 - Date: 2026-11-25
 - Deciders: Salih (owner)
 - Supersedes: ADR-0182 decisions 7 and 8 in part

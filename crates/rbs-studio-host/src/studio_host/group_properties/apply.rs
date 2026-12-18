@@ -14,7 +14,9 @@ use rbs_api::request::{
 use rbs_api::types::OutputCanvas;
 use rbs_record::{GroupFailure, GroupFailureReason, GroupOccurrence};
 use rbs_scene::MAX_CANVAS_SIDE;
-use rbs_scene::model::{GroupId, GroupScroll, show_for_is_valid};
+use rbs_scene::model::{Group, GroupId, GroupScroll, show_for_is_valid};
+
+use super::super::api_convert::{api_show_style, scene_show_style};
 use rbs_ui::group_transform;
 use rbs_ui::layout::Rect;
 use rbs_ui::transform::SourceBox;
@@ -239,6 +241,8 @@ impl Host {
                     speed: r.speed as f32,
                 }),
             render_failures: api_failures(self.studio.group_render_failures(scene, group, canvas)),
+            opacity: found.opacity,
+            show_style: found.show_style.as_ref().map(api_show_style),
         })
     }
 
@@ -294,12 +298,53 @@ impl Host {
             GroupOperation::SetLocked { locked } => {
                 self.group_flags(&items, &name, p.gesture, None, Some(*locked))
             }
+            GroupOperation::SetOpacity { opacity } => {
+                if !Group::opacity_is_valid(*opacity) {
+                    return Err(Refusal::Invalid(Message::group_opacity_range()));
+                }
+                if self.group_of(scene, group)?.opacity == *opacity {
+                    return Ok(false);
+                }
+                let undo = self
+                    .collection
+                    .set_group_opacity(scene, group, &items, *opacity)
+                    .map_err(|e| Refusal::of(&e))?;
+                self.edits
+                    .history
+                    .record(EditKind::Opacity, &name, p.gesture, vec![undo]);
+                Ok(true)
+            }
+            GroupOperation::SetShowStyle { show_style } => {
+                let style = show_style.as_ref().map(scene_show_style);
+                let found = self.group_of(scene, group)?;
+                if found.show_style == style {
+                    return Ok(false);
+                }
+                if style.is_some() && !found.scrolls.is_empty() {
+                    return Err(Refusal::Conflict(Message::group_style_or_scroll()));
+                }
+                let undo = self
+                    .collection
+                    .set_group_show_style(scene, group, &items, style)
+                    .map_err(|e| Refusal::of(&e))?;
+                self.edits
+                    .history
+                    .record(EditKind::ShowStyle, &name, p.gesture, vec![undo]);
+                Ok(true)
+            }
+            GroupOperation::Rotate { degrees } if !(-360.0..=360.0).contains(degrees) => {
+                Err(Refusal::Invalid(Message::group_rotate_range()))
+            }
             GroupOperation::Move { .. }
             | GroupOperation::Resize { .. }
-            | GroupOperation::Flip { .. } => {
+            | GroupOperation::Flip { .. }
+            | GroupOperation::Rotate { .. } => {
                 self.group_transform(scene, &items, &name, p.canvas, p.gesture, &p.operation)
             }
             GroupOperation::SetScroll { scroll } => {
+                if scroll.is_some() && self.group_of(scene, group)?.show_style.is_some() {
+                    return Err(Refusal::Conflict(Message::group_style_or_scroll()));
+                }
                 let Some((draft, undo)) =
                     self.group_scroll_draft(scene, group, &items, p.canvas, scroll.as_ref())?
                 else {
@@ -378,8 +423,8 @@ impl Host {
     }
 
     /// Show (ADR-0193): every hidden member needs a duration, else nothing starts;
-    /// then each member follows the press rule at one clock instant, with its own
-    /// style (ADR-0252 decisions 1 and 13).
+    /// then each member follows the press rule at one clock instant, with the group's
+    /// style or else its own (ADR-0252 decision 13, ADR-0272 decision 4).
     fn group_show(&mut self, items: &[ItemId]) -> Result<bool, Refusal> {
         let mut cues = Vec::with_capacity(items.len());
         // The document, not `member_items`, so the studio stays free to borrow.
@@ -390,7 +435,9 @@ impl Host {
         for item in members {
             match item.show_for_ms {
                 Some(ms) if show_for_is_valid(Some(ms)) => {
-                    cues.push((item.id, ms, item.show_style.as_ref()));
+                    // The group's style when it has one (ADR-0272 decision 4).
+                    let style = self.collection.effective_show_style(item.id);
+                    cues.push((item.id, ms, style));
                 }
                 _ => {
                     return Err(Refusal::Conflict(
@@ -469,6 +516,10 @@ impl Host {
         let from = Self::transform_box(&members)
             .ok_or_else(|| Refusal::Conflict(Message::group_group_has_picture_place()))?;
         let (cx, cy) = (from.x + from.w / 2.0, from.y + from.h / 2.0);
+        // Rotate turns about the rotated union, whose centre stays put under any
+        // multiple of 90 (ADR-0272 decision 2).
+        let pivot =
+            Self::scroll_window(&members).map_or([cx, cy], |w| [w.x + w.w / 2.0, w.y + w.h / 2.0]);
         let map = |l: Layout| -> Result<Layout, Refusal> {
             let mut out = l;
             match *op {
@@ -495,6 +546,21 @@ impl Host {
                     out.position = b[0].position;
                     out.size = b[0].size;
                 }
+                GroupOperation::Rotate { degrees } if degrees.is_finite() => {
+                    out = l.turned(degrees);
+                    let c = l.centre();
+                    let (sin, cos) = degrees.to_radians().sin_cos();
+                    let (dx, dy) = (c[0] - pivot[0], c[1] - pivot[1]);
+                    // Clockwise on a y-down canvas, as `Layout::turned`.
+                    let to = [
+                        pivot[0] + dx * cos - dy * sin,
+                        pivot[1] + dx * sin + dy * cos,
+                    ];
+                    out.position = [
+                        out.position[0] + to[0] - c[0],
+                        out.position[1] + to[1] - c[1],
+                    ];
+                }
                 GroupOperation::Flip { axis } => {
                     out = match axis {
                         Axis::Horizontal => l.flipped_horizontally(),
@@ -518,9 +584,17 @@ impl Host {
             }
             Ok(out)
         };
+        // Rotate leaves members without a picture where they are (ADR-0272 decision 2).
+        let turns = matches!(op, GroupOperation::Rotate { .. });
         let placed = members
             .iter()
-            .map(|m| map(m.layout))
+            .map(|m| {
+                if turns && !m.picture {
+                    Ok(m.layout)
+                } else {
+                    map(m.layout)
+                }
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let mut undos = Vec::new();
         for (m, layout) in members.iter().zip(placed) {
@@ -553,6 +627,16 @@ impl Host {
         };
         self.edits.history.record(kind, name, gesture, undos);
         Ok(true)
+    }
+
+    /// The group `group` of `scene`. `NotFound` when it is gone.
+    fn group_of(&self, scene: SceneId, group: GroupId) -> Result<&Group, Refusal> {
+        self.collection
+            .groups(scene)
+            .map_err(|e| Refusal::of(&e))?
+            .iter()
+            .find(|g| g.id == group)
+            .ok_or_else(|| Refusal::NotFound(Message::group_there_group(group.get())))
     }
 
     /// The collection with the group's Scroll set or cleared on one canvas, after

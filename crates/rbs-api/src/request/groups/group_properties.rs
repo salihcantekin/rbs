@@ -1,12 +1,13 @@
 //! Wire types for the group Properties operations `group.get` and `group.apply` and
 //! the topics `group.changed`, `group.render_state` and `group.scroll_finished`
-//! (protocol 1.111, ADR-0184, ADR-0185).
+//! (protocol 1.111, ADR-0184, ADR-0185; opacity, rotation and Show and hide: 1.169,
+//! ADR-0272).
 
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::super::{Axis, is_main, is_zero_u64};
 use crate::types::serde_defaults::{default_ramp_ms, is_default, is_default_ramp_ms, is_zero_f32};
-use crate::types::{OutputCanvas, ScrollDirection, ScrollRepeat, ScrollStart};
+use crate::types::{OutputCanvas, ScrollDirection, ScrollRepeat, ScrollStart, ShowStyle};
 
 fn required_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
@@ -116,6 +117,29 @@ pub enum GroupOperation {
             schemars(required, schema_with = "nullable::<GroupScroll>")
         )]
         scroll: Option<GroupScroll>,
+    },
+    /// Set the group's opacity, multiplied into every member (protocol 1.169,
+    /// ADR-0272).
+    SetOpacity {
+        /// `0.0` (invisible) to `1.0` (opaque).
+        opacity: f32,
+    },
+    /// Turn every member clockwise about the group's rotated picture union on the
+    /// selected canvas, adding to each member's rotation (protocol 1.169, ADR-0272).
+    Rotate {
+        /// Degrees, finite, in `-360..=360`.
+        degrees: f32,
+    },
+    /// Set or clear the group's Show and hide style, used instead of the members'
+    /// own (protocol 1.169, ADR-0272). Refused while the group has Scroll.
+    SetShowStyle {
+        /// The motions, or null to use the members' own styles again.
+        #[serde(deserialize_with = "required_nullable")]
+        #[cfg_attr(
+            feature = "schema",
+            schemars(required, schema_with = "nullable::<ShowStyle>")
+        )]
+        show_style: Option<ShowStyle>,
     },
     /// Pause the group's live Scroll run.
     ScrollPause {},
@@ -297,6 +321,16 @@ pub struct GroupState {
     pub run: Option<GroupRunState>,
     /// Currently failing rendered occurrences.
     pub render_failures: Vec<GroupRenderFailure>,
+    /// The group's opacity, multiplied into every member (protocol 1.169).
+    #[serde(default = "full_opacity")]
+    pub opacity: f32,
+    /// The group's Show and hide style, if set (protocol 1.169).
+    #[serde(default)]
+    pub show_style: Option<ShowStyle>,
+}
+
+fn full_opacity() -> f32 {
+    1.0
 }
 
 /// A removed `group.changed` key: the group, its scene or its canvas is gone.
@@ -322,7 +356,7 @@ pub enum GroupChanged {
     /// The group is gone from this key.
     Removed(GroupRemoved),
     /// The group's current state.
-    State(GroupState),
+    State(Box<GroupState>),
 }
 
 /// `group.render_state` data: the complete current failures of one key.

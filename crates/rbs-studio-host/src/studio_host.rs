@@ -136,7 +136,7 @@ use api_convert::*;
 /// The API forms of a style and a scroll, for the window's calls (ADR-0164).
 pub use api_convert::{
     api_kind as kind_for_api, api_scroll as scroll_for_api, api_show_style as show_style_for_api,
-    api_style as style_for_api, app_kind as kind_from_api,
+    api_style as style_for_api, app_kind as kind_from_api, scene_show_style as show_style_from_api,
 };
 pub use command::*;
 pub use command_path::{CommandPath, WindowReason};
@@ -637,7 +637,7 @@ struct Host {
     /// paused or manual one shows its new picture number once the picture moved.
     slides_follow: u8,
     /// The Show cues sent last ([`Update::Cues`]).
-    cues_sent: Vec<(ItemId, u32)>,
+    cues_sent: Vec<(ItemId, CueTime)>,
     /// The stream delays sent last ([`Update::StreamDelay`]).
     delay_sent: [Option<StreamDelayView>; 2],
     /// What the group topics last published (protocol 1.111).
@@ -1297,6 +1297,8 @@ impl Host {
             }
             for group in &scene.groups {
                 group.name.hash(&mut hasher);
+                group.opacity.to_bits().hash(&mut hasher);
+                group.show_style.hash(&mut hasher);
             }
         }
         hasher.finish()
@@ -1379,6 +1381,7 @@ impl Host {
                         .and_then(|g| scene.groups.iter().find(|x| x.id == g))
                         .map(|g| g.name.clone())
                         .unwrap_or_default(),
+                    group_styled: self.collection.show_group(item.id).is_some(),
                     record_separately: s.record_separately,
                     name: s.name.clone(),
                     kind,

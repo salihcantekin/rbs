@@ -182,11 +182,12 @@ impl Host {
             .collection
             .item(item)
             .ok_or_else(|| Refusal::NotFound(Message::attribute_there_item(item.get())))?;
+        // The group's style when it has one (ADR-0272 decision 4).
         Ok(self.studio.show_cue_styled(
             item,
             found.visible,
             found.show_for_ms,
-            found.show_style.as_ref(),
+            self.collection.effective_show_style(item),
         ))
     }
 

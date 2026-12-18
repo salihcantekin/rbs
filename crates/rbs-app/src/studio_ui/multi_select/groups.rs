@@ -29,6 +29,7 @@ impl Picked {
             let Some(g) = group(&rows[i]) else {
                 d.grouped = false;
                 d.group_head = false;
+                d.group_styled = false;
                 continue;
             };
             let members = || rows.iter().filter(|r| group(r) == Some(g));
@@ -39,6 +40,7 @@ impl Picked {
             d.group_name = rows[i].group_name.as_str().into();
             d.group_hidden = members().all(|r| !r.visible);
             d.group_locked = members().all(|r| r.locked);
+            d.group_styled = rows[i].group_styled;
         }
     }
 }

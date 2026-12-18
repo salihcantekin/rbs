@@ -533,7 +533,7 @@ pub fn api_show_style(s: &rbs_scene::ShowStyle) -> api::ShowStyle {
 
 /// The model style from `item.set_show_style` (protocol 1.151). The collection checks
 /// the ranges.
-pub(super) fn scene_show_style(s: &api::ShowStyle) -> rbs_scene::ShowStyle {
+pub fn scene_show_style(s: &api::ShowStyle) -> rbs_scene::ShowStyle {
     let motion = |m: &api::ShowMotion| {
         let mut out = rbs_scene::ShowMotion::new(&m.kind, m.duration_ms);
         out.easing = scene_easing(m.easing);
