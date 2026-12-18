@@ -8,7 +8,9 @@
 //! `cargo test -p rbs-capture-mf --test pacing_hw -- --ignored --nocapture`.
 //! `RBS_CAMERA` picks the first camera whose name contains it (default: the first),
 //! `RBS_PACING_SECS` sets the seconds per mode (default 30) and `RBS_PACING_FPS` the
-//! render rate (default 30). It sleeps between ticks like the render loop does: a
+//! render rate (default 30). `RBS_CAMERA_FPS` asks the camera for that frame rate
+//! (default: the mode Windows picks, which on a Cam Link is 60 fps even with a 50p
+//! input, converted by the device). It sleeps between ticks like the render loop does: a
 //! device measurement, not a timing test (ADR-0032 covers the deterministic ones in
 //! `rbs-capture/tests/pacing_simulation.rs`).
 
@@ -23,6 +25,7 @@ fn hardware_camera_pacing_counts_repeated_ticks() {
     use rbs_capture_mf::MfCaptureFactory;
     use rbs_core::media::MemoryKind;
     use rbs_core::time::{Clock, MonotonicClock, Timestamp};
+    use rbs_core::timing::FrameRate;
 
     if std::env::var_os("RBS_CAPTURE_HW").is_none() {
         eprintln!("skipped: set RBS_CAPTURE_HW=1 on a Windows machine with a camera");
@@ -31,6 +34,7 @@ fn hardware_camera_pacing_counts_repeated_ticks() {
     let want = std::env::var("RBS_CAMERA").unwrap_or_default();
     let secs: u64 = env_number("RBS_PACING_SECS", 30);
     let fps: u64 = env_number("RBS_PACING_FPS", 30);
+    let camera_fps: u64 = env_number("RBS_CAMERA_FPS", 0);
 
     let factory = MfCaptureFactory::new();
     let cameras = factory
@@ -45,9 +49,12 @@ fn hardware_camera_pacing_counts_repeated_ticks() {
 
     for paced in [false, true] {
         let clock = MonotonicClock::new();
-        let request = CaptureRequest::new(camera.id.clone(), Arc::new(clock))
+        let mut request = CaptureRequest::new(camera.id.clone(), Arc::new(clock))
             .with_pixel_formats(&formats)
             .with_memory(&[MemoryKind::System]);
+        if let Some(rate) = FrameRate::new(camera_fps as u32, 1) {
+            request = request.with_frame_rate(rate);
+        }
         let mut session = factory.open(&request).expect("open camera");
         session.start().expect("start camera");
 
@@ -88,6 +95,7 @@ fn hardware_camera_pacing_counts_repeated_ticks() {
             }
         }
         let stats = session.stats();
+        eprintln!("  camera frame rate asked: {camera_fps} (0 = default)");
         session.stop();
         let mode = if paced {
             "paced (frame_for_tick)"
