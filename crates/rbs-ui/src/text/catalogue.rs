@@ -60,6 +60,7 @@ pub mod app_destinations;
 pub mod app_filters;
 pub mod app_guests;
 pub mod app_main;
+pub mod app_pages;
 pub mod app_permissions;
 pub mod app_replay;
 pub mod app_studio;
@@ -114,6 +115,7 @@ pub mod general {
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_pages::ENTRIES,
     app_vcam::ENTRIES,
     app_permissions::ENTRIES,
     app_guests::ENTRIES,
@@ -162,6 +164,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_pages::ENTRIES,
     app_vcam::ENTRIES,
     app_permissions::ENTRIES,
     app_guests::ENTRIES,
