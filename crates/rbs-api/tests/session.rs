@@ -311,6 +311,9 @@ fn remote_sessions_lose_admin_plugins_and_tokens() {
         h.call(conn, method, json!({"id": "org.rbs.browser-engine"}));
         assert_eq!(error_kind(&h.one(conn)), "scope_denied", "{method}");
     }
+    // Fetching the language list is local only too (protocol 1.170).
+    h.call(conn, "addon.check", json!({}));
+    assert_eq!(error_kind(&h.one(conn)), "scope_denied", "addon.check");
     h.call(conn, "addon.list", json!({}));
     assert_eq!(h.forwarded.len(), 1, "addon.list needs only read");
 

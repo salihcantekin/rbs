@@ -250,6 +250,7 @@ impl Command {
             Command::AddonCancel(_) => "addon.cancel",
             Command::AddonClean(_) => "addon.clean",
             Command::AddonRemove(_) => "addon.remove",
+            Command::AddonCheck => "addon.check",
             _ => "unknown",
         }
     }
@@ -639,6 +640,7 @@ pub const METHODS: &[MethodInfo] = &[
     m("addon.cancel", Some(Scope::Plugins), Effect::Edit),
     m("addon.clean", Some(Scope::Plugins), Effect::Destructive),
     m("addon.remove", Some(Scope::Plugins), Effect::Destructive),
+    m("addon.check", Some(Scope::Plugins), Effect::Read),
 ];
 
 /// The client-scoped `ui.*` methods (control API spec, "Client-scoped UI commands").

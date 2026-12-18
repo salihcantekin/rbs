@@ -144,6 +144,11 @@
               "const": "media.state",
               "description": "One media file's or slide show's play state, one key per source (state,\nprotocol 1.163).",
               "type": "string"
+            },
+            {
+              "const": "addon.checked",
+              "description": "The language list's state (state, one key, protocol 1.170, ADR-0273).",
+              "type": "string"
             }
           ]
         }
@@ -345,6 +350,11 @@
             {
               "const": "media.state",
               "description": "One media file's or slide show's play state, one key per source (state,\nprotocol 1.163).",
+              "type": "string"
+            },
+            {
+              "const": "addon.checked",
+              "description": "The language list's state (state, one key, protocol 1.170, ADR-0273).",
               "type": "string"
             }
           ]

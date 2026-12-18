@@ -18,5 +18,20 @@ pub fn system_setup() -> Option<AddOnsSetup> {
         fetch: Arc::new(rbs_add_ons_sys::SysFetch::new()),
         unpack: Arc::new(rbs_add_ons_sys::SysUnpack),
         clock: Arc::new(rbs_core::time::MonotonicClock::new()),
+        shipped_languages: shipped_languages_dir(),
     })
+}
+
+/// The `translations` folder the package ships, if this run has one (ADR-0273
+/// decision 5): next to the program, else (macOS bundle) `../Resources/translations`.
+/// One check of the disk at start; the files are read only when asked.
+pub fn shipped_languages_dir() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let here = exe.parent()?;
+    [
+        here.join("translations"),
+        here.join("../Resources/translations"),
+    ]
+    .into_iter()
+    .find(|p| p.is_dir())
 }

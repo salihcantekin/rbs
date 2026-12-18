@@ -174,6 +174,11 @@ finally {
 $samples = Join-Path $out 'samples'
 if (Test-Path $samples) { Remove-Item -Recurse -Force $samples }
 Copy-Item -Recurse -Force (Join-Path $root 'samples') $samples
+# Shipped UI languages next to the program (ADR-0273 decision 5).
+$translations = Join-Path (Resolve-Path $out).Path 'translations'
+Push-Location $root
+try { Invoke-Cargo @('xtask', 'pack-translations', $translations) }
+finally { Pop-Location }
 
 Write-Host "`nReady: $(Join-Path $out 'rbs.exe')"
 if ($NoBrowser -and -not $BrowserOnly) {

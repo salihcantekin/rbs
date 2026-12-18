@@ -199,6 +199,7 @@ pub(super) fn family(command: &C) -> Family {
         | C::AddonCancel(..)
         | C::AddonClean(..)
         | C::AddonRemove(..)
+        | C::AddonCheck
         | C::CollectionSetGlide(..)
         | C::SceneSetTransition(..) => Family::Settings,
         C::FilterAddVoiceChain(..) | C::CollectionSetStingerFile(..) => Family::Add,

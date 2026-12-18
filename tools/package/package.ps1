@@ -77,6 +77,13 @@ $licences = Join-Path $root 'THIRD_PARTY_LICENSES.txt'
 if (Test-Path $licences) { Copy-Item $licences $stage }
 # Sample scene collections and output profiles, next to the program (ADR-0227).
 Copy-Item -Recurse -Force (Join-Path $root 'samples') (Join-Path $stage 'samples')
+# Shipped UI languages next to the program (ADR-0273 decision 5).
+Push-Location $root
+try {
+    & cargo xtask pack-translations (Join-Path $stage 'translations')
+    if ($LASTEXITCODE -ne 0) { throw "cargo xtask pack-translations failed ($LASTEXITCODE)" }
+}
+finally { Pop-Location }
 # Everything in tools\package\windows\ (README.txt and any other notes) goes in as is.
 Copy-Item -Recurse -Force (Join-Path $root 'tools\package\windows\*') $stage
 Set-Content -Path (Join-Path $stage 'VERSION.txt') -Value $version

@@ -175,6 +175,7 @@ mod tests {
                     available: false,
                     status: AddOnStatus::NotInstalled,
                 }],
+                language_list: Default::default(),
             })),
             &mut out,
         );
