@@ -286,4 +286,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0269](0269-quit-does-not-ask-about-a-recording-that-is-stopping.md) | Quit does not ask about a recording that is already stopping | Accepted |
 | [0270](0270-stream-delay-joins-keep-sound-on-the-picture.md) | Stream delay joins keep sound on the picture | Accepted |
 | [0271](0271-the-leveler-carries-its-own-target-and-a-limiter-guards-its-peaks.md) | The leveler carries its own target, and a Limiter after it guards its peaks | Accepted |
-| [0273](0273-ui-languages-load-po-files-at-run-time.md) | UI languages load `.po` files at run time, with English built in | Proposed |
+| [0273](0273-ui-languages-load-po-files-at-run-time.md) | UI languages load `.po` files at run time, with English built in and more from Add-ons | Proposed |

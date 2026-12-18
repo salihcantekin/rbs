@@ -1,4 +1,4 @@
-# ADR-0273: UI languages load `.po` files at run time, with English built in
+# ADR-0273: UI languages load `.po` files at run time, with English built in and more from Add-ons
 
 - Status: Proposed
 - Date: 2026-12-18
@@ -7,7 +7,7 @@
   - [ADR-0215](0215-message-ids-for-text-from-the-host.md) decision 8, which chose gettext `.po` and left "how the `.po` files are loaded at run time" to this work
   - [ADR-0227](0227-sample-scenes-and-profiles-in-the-package.md) decision 1, for where a shipped folder lives
   - [ADR-0213](0213-source-settings-schemas-and-one-source-for-option-lists.md) decision 9, labels collected for a catalogue
-  - [ADR-0145](0145-add-ons-one-place-to-download-and-install.md), which a later download of language packs would extend
+  - [ADR-0145](0145-add-ons-one-place-to-download-and-install.md), which gains a `language` kind and its first remote list (decision 10)
 
 ## Context
 
@@ -36,7 +36,16 @@ Slint 1.18 offers two documented ways to translate `@tr`, and neither fits:
 
 A third, internal path works on every platform. With `i-slint-core`'s `tr` feature, `SlintContext::set_external_translator` installs a Rust translator, and `slint::update_all_translations()` re-renders every `@tr` live. Context strings and plural counts reach the translator. A spike on Slint 1.18.1 rendered "Hello", "Open" and "3 items" as "Merhaba", "Aç" and "3 öğe", then went back to English when the translator was removed (`/mnt/project-files/ui-languages/` in the project, need check of 2026-12-18).
 
-The owner wants text read from files, a live language switch if possible (restart acceptable), English shipped, and further languages installable later from Add-ons. The independent need check (rule 21) found the need real, and recommended shipping translations with the program first and adding downloads only later. The owner's choice between those is recorded in Review.
+The owner wants:
+
+- text read from files
+- a live language switch if possible (a restart is acceptable)
+- English shipped
+- more languages downloadable from Add-ons, from a folder in the project's GitHub repository, so that a language added to the repository can be chosen without a new release
+
+The independent need check (rule 21) found the need real. It recommended shipping translations with the program and adding downloads later, because a user who does not read English must see their language on the first run, and offline machines must work. The owner chose both at once (2026-12-18): Turkish ships with the program, and languages can also be downloaded from Add-ons.
+
+The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app, and no remote catalog.
 
 ## Decision
 
@@ -88,25 +97,49 @@ The owner wants text read from files, a live language switch if possible (restar
    - that its placeholders match the English ones
    - that its plural forms are right
    - that it has no entry for an id that no longer exists (reported, not failed)
-10. **Downloading languages is not part of this ADR.** A later ADR may add language packs to Add-ons (ADR-0145). Such a pack writes a `<tag>.po` into a per-user `translations` folder that the same reader loads, and decides the remote catalogue, its integrity checks and its updates. Nothing in decisions 1-9 may assume a language is only shipped.
+10. **More languages download from Add-ons.**
+    - **A new add-on kind `language`.** It is added to the add-ons spec's closed `Kind` set. It is a data kind: one text file, no code, no unpack.
+    - **The list lives in the repository.** `translations/index.toml` on `main` lists each language that is not shipped:
+      - `tag` and `name` (the language's own name)
+      - `version` (a whole number raised on each change to that file)
+      - `path`, `size` and `sha256`
+      
+      The list and the file are read over HTTPS from `raw.githubusercontent.com` at `main`, through the existing `Fetch` (`rbs-add-ons-sys`). A language merged into the repository is therefore offered to every installed RBS without a release.
+    - **A newer file also works with an older app.** Entries match by context and English text (decision 1), so they need no app version. Strings the file does not have, or whose English changed, show in English. Settings › Add-ons shows each language's coverage of this RBS version, computed after the download.
+    - **Integrity and limits:**
+      - The file must match the list's `size` and `sha256` (`hash_mismatch`, `too_large`).
+      - It must parse, and decision 2's checks apply per entry.
+      - A file over 4 MB is refused.
+      - A translation longer than four times its English text falls back to English.
+      
+      The list and the file come from the same origin, so the hash catches a broken or cut transfer, not a hostile repository. Repository review is the trust boundary: `translations/` gets a CODEOWNERS line for the owner.
+    - **Storage and lifecycle.** A pack installs like any add-on: `<add-ons root>/language-<tag>/<version>/<tag>.po` with its `.complete` marker, lock, clean and remove from the add-ons spec. An installed pack wins over a shipped file of the same language. Removing it goes back to the shipped file, or to English.
+    - **When the list is fetched.** Only when Settings › Add-ons opens, or when the user asks for more languages from the Language row. Never at start, on a timer, or in the background (P13). Like `addon.install`, the fetch needs the network permission (ADR-0052). A newer `version` shows an Update action there. Nothing updates by itself.
+    - **The Language row (decision 6)** lists shipped and installed languages, plus a "More languages..." entry that opens Settings › Add-ons. Installing a pack switches to it live when the user picks it.
+    - **Control API.** `addon.list` gains entries of kind `language` (protocol minor bump: ask for the number when built). `addon.install`, `remove` and `clean` work on them unchanged.
+    - **The add-ons Settings page change follows rule 16:** proposal, dark screenshots, owner approval.
 11. **Order, each its own pull request:**
     - (a) the `.po` reader, `Translation`, plural and separator table, and the guarded Slint translator, with tests, but no language offered
     - (b) the moves of decision 7, area by area
     - (c) decisions 8 and 9
     - (d) the Language row and live switch (rule 16 approval)
     - (e) the Turkish file and a Turkish glossary beside `docs/ui/glossary.md`, reviewed by the owner
+    - (f) decision 10: the `language` kind, `translations/index.toml`, the fetch of the list, the Add-ons rows and the protocol bump
 
 ## Consequences
 
 - **Easier:**
   - A language is one text file. A translator works from `rbs.pot` in any gettext tool.
   - A wording fix in a translation needs no code change.
-  - The same reader later serves downloaded packs.
+  - The same reader serves shipped and downloaded files.
+  - A language merged into the repository reaches installed copies without a release.
 - **Zero cost when unused:** English installs no translator and reads no file.
 - **Harder:**
   - Every new English string leaves Turkish incomplete until it is translated. The coverage test reports it, and English shows meanwhile.
   - Layouts must hold Turkish text, which is often longer. U8 already asks for 40 % room; step (d) screenshots check the main window and Settings in Turkish.
-- **Risk:** the internal Slint call (decision 4). It is contained to one module and one test, and it has a documented fallback.
+- **Risks:**
+  - The internal Slint call (decision 4). It is contained to one module and one test, and it has a documented fallback.
+  - Translations served from `main` change what users see without a release, so a bad merge into `translations/` reaches users at once. Review by the owner (CODEOWNERS) and the per-entry checks of decision 2 limit this.
 - **Accepted limit (ADR-0215 decision 8):** Turkish suffixes after an inserted name are handled by phrasing the template, not by the catalogue.
 - **Follow-ups:**
   - U8's "how loaded" sentence
@@ -115,12 +148,17 @@ The owner wants text read from files, a live language switch if possible (restar
   - the `ui-review` skill (check new text in Turkish too)
   - `tools/package` and `bundle.sh` (the `translations` folder)
   - `docs/platform-parity.md` (same on all platforms)
+  - the add-ons spec (`language` kind, remote list, storage name)
+  - the control API `sources.md` (`addon.list` kinds)
+  - `.github/CODEOWNERS` (`translations/`)
 
 ## Alternatives considered
 
 - **Slint bundled translations.** This is the documented path with a live switch. But every `.po` is compiled into each of the five UI crates, a fix needs a release, and a file added later can never be used. It stays the fallback if the internal call disappears.
 - **Slint `gettext` feature.** It does nothing on Windows in Slint 1.18, and it needs libintl and `.mo` files.
-- **Downloaded packs only, English alone in the program (the owner's first idea).** A user who does not read English must find Settings › Add-ons in English before seeing their language. An offline machine never gets one. It also needs a remote catalogue and integrity design before any language works. Kept as a later step on the same reader (decision 10).
+- **Downloaded packs only, with English alone in the program.** A user who does not read English would have to find Settings › Add-ons in English before seeing their language, and an offline machine would never get one. Shipped files cover both cases, and downloads add the rest (decision 10).
+- **Downloads in a later ADR (the need check's advice).** The owner chose to decide them now, so this ADR states them. The cost is one small data kind on the existing add-on path.
+- **The list pinned to the app's release tag.** Every file would always match its app, but a language added after a release could never reach that release. The owner asked for exactly that, and matching by English text (decision 1) makes version pinning unnecessary.
 - **Project Fluent.** Rejected by ADR-0215 (two formats).
 - **Restart to switch language.** Not needed, because the translator switch is live. It remains acceptable if a Rust-built string turns out not to refresh, but then the choice must say so.
 
@@ -129,3 +167,7 @@ The owner wants text read from files, a live language switch if possible (restar
 Independent review per ADR-0014: pending.
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
+
+Owner (Salih), 2026-12-18, in the project thread:
+- He chose to ship Turkish with the program and to offer downloads from Add-ons now ("evet bu indirmeyi de ekle bu adr'a").
+- This is a scope decision. It does not accept the ADR, which stays Proposed until the independent review.

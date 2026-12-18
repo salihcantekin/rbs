@@ -529,5 +529,5 @@
 "0269" = "done"
 "0270" = "done"
 "0271" = "partial: the Leveler filter, its gain in `loudness.status` (protocol 1.166) and the master chain it sits in are built; a by-ear device check (music and voice through Leveler + Limiter on Master) is owed on the Mac and SC-PC"
-# UI languages load `.po` files at run time, with English built in
+# UI languages load `.po` files at run time, with English built in and more from Add-ons
 "0273" = "not started"
