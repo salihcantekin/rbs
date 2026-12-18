@@ -31,7 +31,7 @@ U8 asks that every user-facing string goes through gettext catalogues and that n
 
 Slint 1.18 offers two documented ways to translate `@tr`, and neither fits:
 
-- **Bundled translations** compile every `.po` into each UI crate's code. A translation fix needs a new build, a file added later can never be used, and the five UI crates (ADR-0241) would each bundle them.
+- **Bundled translations** compile every `.po` into each UI crate's code. A translation fix needs a new build, a file added later can never be used, and each of the six crates that run `slint-build` (ADR-0138, ADR-0241) would bundle them.
 - **The `gettext` feature** loads `.mo` files through libintl, but only on Unix. On Windows it does nothing.
 
 A third, internal path works on every platform. With `i-slint-core`'s `tr` feature, `SlintContext::set_external_translator` installs a Rust translator, and `slint::update_all_translations()` re-renders every `@tr` live. Context strings and plural counts reach the translator. A spike on Slint 1.18.1 rendered "Hello", "Open" and "3 items" as "Merhaba", "Aç" and "3 öğe", then went back to English when the translator was removed (`/mnt/project-files/ui-languages/` in the project, need check of 2026-12-18).
@@ -52,27 +52,28 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
 1. **One file per language.** `<tag>.po` (BCP 47 language tag, for example `tr`) holds every translated string for that language:
    - Slint `@tr` entries (`msgctxt` = the component name or the explicit context, as `slint-tr-extractor` writes them)
    - `rbs_ui::text` messages (`msgctxt` = the message id)
-   - the labels of decision 7
+   - the labels of decision 7, with dotted contexts: `command.<command id>`, `setting.<index key>`, `key.<key name>`, `param.<type id>.<key>` and `option.<list id>.<value>`. A dotted context never equals a Slint component name. Labels a plugin declares stay untranslated under this ADR.
    
-   An entry is matched by context and English `msgid`. When the English text changes, the old translation stops matching and English shows. A pack therefore never needs a version number to stay correct, only to stay complete.
-2. **English is compiled in and is never a file.** No translation installed means English, with no file read, no translator installed and no per-string lookup (P13). A missing, empty or `fuzzy` entry shows English for that entry alone. So does an entry whose placeholders differ from the English ones, or whose plural form count differs from the language's rule.
+   An entry is matched by context and English `msgid` (and `msgid_plural`). When the English text changes, the old translation stops matching and English shows. A pack therefore never needs a version number to stay correct, only to stay complete.
+2. **English is compiled in and is never a file.** No translation installed means English: no file is read and no translator is installed (P13). Slint's `tr` feature still makes each `@tr` binding register one dependency and check for a translator when it is evaluated. That cost is small and happens at binding evaluation, not per frame. Step (a) records idle memory and CPU before and after. A missing, empty or `fuzzy` entry shows English for that entry alone. So does an entry whose placeholders differ from the English ones, or whose plural form count differs from the language's rule.
 3. **One parser, two consumers.**
    - `rbs-ui` gets a toolkit-neutral `.po` reader. It turns a file into a `Translation`: entries by context and `msgid`, the language's plural rule, and its decimal separator.
-   - `rbs_ui::text` renders from it (`Catalogue::translated`).
+   - `rbs_ui::text` renders from it. `Catalogue::translated` changes to keep an entry only when its `msgid` (and `msgid_plural`) equals the entry's English template. Today it matches by id alone, so a reworded template would keep a stale translation. A test rewords a template and expects English.
    - `rbs-app` installs it into Slint through `set_external_translator` and calls `update_all_translations()`.
    
    Plural rules and decimal separators come from a table in `rbs-ui` keyed by language tag. The file's `Plural-Forms` header must agree with that table, or the file is refused. No C expression is evaluated. A file is read once, when the language is chosen, never per frame or per string draw.
 4. **The internal Slint call is guarded.**
-   - `set_external_translator` is not part of `slint`'s public API. It is used only in one `rbs-app` module.
+   - `set_external_translator` and `SlintContext::set_locale` (decision 8) are not part of `slint`'s public API. They are used only in one `rbs-app` module, on the UI thread, because Slint's global context is thread-local.
+   - `rbs-app` enables `features = ["tr"]` on its existing direct `i-slint-core` dependency. It adds the `tr` crate, whose `Translator` trait the call takes, and `sys-locale` (decision 6), already in the lock file through Slint. Both are small, pure Rust, and live only in the composition root, never in a core or port crate.
    - A test translates a tiny component through it.
    - `i-slint-core` stays pinned with `slint` (`=1.18.1` today).
-   - A Slint upgrade re-checks the call. If a later Slint makes it public, that public form replaces it. If Slint removes it, the fallback is bundled translations with a restart (Alternatives).
+   - A Slint upgrade re-checks the call. If a later Slint makes it public, that public form replaces it. If Slint removes it, the fallback is bundled translations with a restart (Alternatives), and downloaded languages (decision 10) stop working until a replacement exists.
 5. **Shipped languages live in a `translations` folder next to the program,** in the same places as `samples` (ADR-0227 decision 1):
    - Windows and Linux zips: next to the executable.
    - macOS: `RBS.app/Contents/Resources/translations`.
    - Dev builds: copied by `tools/dev/build.sh` and `build.ps1`.
    
-   Turkish is the first language. A language is offered only when its file is there and covers at least the strings of the first-run page and the main window menus. A test of the shipped files checks this coverage.
+   Turkish is the first language. A language is offered only when its file is there and covers every entry that `translations/required.toml` lists: the Slint components and message id prefixes of the first-run page and the main window menus. A test of the shipped files reads that list and checks the coverage.
 6. **The language choice belongs to the window, not the host.**
    - Settings › General gets a Language row: "Use the system language", then English, then each shipped language by its own name.
    - The choice is stored per computer with the window's other preferences. It is not a control API setting, because the host never chooses a language (ADR-0215 decision 7).
@@ -90,6 +91,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
    Each becomes a catalogue message or a labelled entry exported to the same `.pot`. `check-text` (ADR-0215 decision 9) extends its scan to `rbs-app/src` and the `rbs-ui` command and settings index modules, with a baseline that may only fall. The five `@tr(..) + @tr(..)` lines become one `@tr` each.
 8. **Locale details follow the chosen language.**
    - Decimal numbers, sizes and durations rendered by `rbs_ui::text` and by `rbs-app` use the language's decimal separator.
+   - Slint formats numbers and parses `to-float` with its own context separator, which stays `.` without the gettext feature. On each switch, `rbs-app` calls `SlintContext::set_locale(tag)` (decision 4) so `.slint` text agrees with Rust text. A test parses a numeric input in English and in Turkish.
    - File names (recordings, screenshots, replays) keep their fixed date format.
    - Settings and command search fold case by the language's rule (Turkish `I`→`ı`, `İ`→`i`). They match both the translated and the English title (settings-search spec).
 9. **One export command.** `cargo xtask i18n-export` writes `translations/rbs.pot` from `slint-tr-extractor` over `crates/rbs-app/ui`, `rbs_ui::text::export_pot()` and the labels of decision 7. A test fails when the committed `.pot` is stale. A test of every shipped `.po` checks:
@@ -99,10 +101,19 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
    - that it has no entry for an id that no longer exists (reported, not failed)
 10. **More languages download from Add-ons.**
     - **A new add-on kind `language`.** It is added to the add-ons spec's closed `Kind` set. It is a data kind: one text file, no code, no unpack.
-    - **The list lives in the repository.** `translations/index.toml` on `main` lists each language that is not shipped:
+    - **This ADR is the remote-catalog ADR the add-ons spec asks for, for this kind only.** The spec gains:
+      - an artifact with no platform
+      - a single-file install with no unpack and no `required` list
+      - a marker holding version, SHA-256 and file name
+      - the built-in host `raw.githubusercontent.com`, with redirects refused as today
+      
+      Runtimes and plugins keep the compiled-in catalog.
+    - **The list lives in the repository.** `translations/index.toml` on `main` starts with `format = 1` and lists each language that is not shipped:
       - `tag` and `name` (the language's own name)
       - `version` (a whole number raised on each change to that file)
       - `path`, `size` and `sha256`
+      
+      Unknown fields are ignored, and an entry that does not parse is skipped and logged, as catalog entries are today. A breaking change to the format moves to a new path (`translations/v2/index.toml`), so installed releases keep reading the old one.
       
       The list and the file are read over HTTPS from `raw.githubusercontent.com` at `main`, through the existing `Fetch` (`rbs-add-ons-sys`). A language merged into the repository is therefore offered to every installed RBS without a release.
     - **A newer file also works with an older app.** Entries match by context and English text (decision 1), so they need no app version. Strings the file does not have, or whose English changed, show in English. Settings › Add-ons shows each language's coverage of this RBS version, computed after the download.
@@ -111,12 +122,18 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
       - It must parse, and decision 2's checks apply per entry.
       - A file over 4 MB is refused.
       - A translation longer than four times its English text falls back to English.
+      - So does one with control characters, bidi override characters, or line breaks the English does not have.
       
-      The list and the file come from the same origin, so the hash catches a broken or cut transfer, not a hostile repository. Repository review is the trust boundary: `translations/` gets a CODEOWNERS line for the owner.
-    - **Storage and lifecycle.** A pack installs like any add-on: `<add-ons root>/language-<tag>/<version>/<tag>.po` with its `.complete` marker, lock, clean and remove from the add-ons spec. An installed pack wins over a shipped file of the same language. Removing it goes back to the shipped file, or to English.
-    - **When the list is fetched.** Only when Settings › Add-ons opens, or when the user asks for more languages from the Language row. Never at start, on a timer, or in the background (P13). Like `addon.install`, the fetch needs the network permission (ADR-0052). A newer `version` shows an Update action there. Nothing updates by itself.
+      The list and the file come from the same origin, so the hash catches a broken or cut transfer, not a hostile repository. Repository review is the trust boundary.
+      - `translations/` gets a CODEOWNERS line for the owner.
+      - Today's `main` ruleset does not require code-owner review. What protects users is the project rule that nothing merges without the owner's approval. Turning on code-owner review is the owner's choice and is recorded here when made.
+    - **Storage and lifecycle.** A pack installs like any add-on under the id `org.rbs.language.<tag in lower case>` (a valid `AddOnId`; `pt-BR` becomes `org.rbs.language.pt-br`), at `<add-ons root>/<id>/<version>/<tag>.po`. The whole-number `version` parses as an add-ons `Version`. The pack keeps the `.complete` marker, lock, clean and remove of the add-ons spec. An installed pack wins over a shipped file of the same language. Removing it goes back to the shipped file, or to English.
+    - **When the list is fetched.** Only on a user action: a "Check for languages" action in Settings › Add-ons, which "More languages..." also runs. Opening the page contacts nothing. Never at start, on a timer, or in the background (P13).
+      - The new control API method `addon.check` (`plugins` scope, effect `read`) fetches the list. Like `addon.install`, it needs the network permission (ADR-0052).
+      - `addon.list` never fetches. It returns installed languages plus the last list fetched in this run.
+      - A newer `version` shows an Update action. Nothing updates by itself.
     - **The Language row (decision 6)** lists shipped and installed languages, plus a "More languages..." entry that opens Settings › Add-ons. Installing a pack switches to it live when the user picks it.
-    - **Control API.** `addon.list` gains entries of kind `language` (protocol minor bump: ask for the number when built). `addon.install`, `remove` and `clean` work on them unchanged.
+    - **Control API.** `addon.check` is added, and `addon.list` gains entries of kind `language` (one protocol minor bump: ask for the number when built). `addon.install`, `remove` and `clean` work on them unchanged.
     - **The add-ons Settings page change follows rule 16:** proposal, dark screenshots, owner approval.
 11. **Order, each its own pull request:**
     - (a) the `.po` reader, `Translation`, plural and separator table, and the guarded Slint translator, with tests, but no language offered
@@ -124,7 +141,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
     - (c) decisions 8 and 9
     - (d) the Language row and live switch (rule 16 approval)
     - (e) the Turkish file and a Turkish glossary beside `docs/ui/glossary.md`, reviewed by the owner
-    - (f) decision 10: the `language` kind, `translations/index.toml`, the fetch of the list, the Add-ons rows and the protocol bump
+    - (f) decision 10: the `language` kind and the add-ons spec changes, `translations/index.toml`, `addon.check`, the Add-ons rows and the protocol bump
 
 ## Consequences
 
@@ -138,7 +155,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
   - Every new English string leaves Turkish incomplete until it is translated. The coverage test reports it, and English shows meanwhile.
   - Layouts must hold Turkish text, which is often longer. U8 already asks for 40 % room; step (d) screenshots check the main window and Settings in Turkish.
 - **Risks:**
-  - The internal Slint call (decision 4). It is contained to one module and one test, and it has a documented fallback.
+  - The internal Slint calls (decision 4). They are contained to one module and one test, and there is a documented fallback. That fallback would lose downloaded languages.
   - Translations served from `main` change what users see without a release, so a bad merge into `translations/` reaches users at once. Review by the owner (CODEOWNERS) and the per-entry checks of decision 2 limit this.
 - **Accepted limit (ADR-0215 decision 8):** Turkish suffixes after an inserted name are handled by phrasing the template, not by the catalogue.
 - **Follow-ups:**
@@ -164,7 +181,23 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
 
 ## Review
 
-Independent review per ADR-0014: pending.
+Independent review per ADR-0014.
+
+Round 1. Reviewer: independent AI session (fresh, given the ADR, specs, principles and code). Date: 2026-12-18. Verdict: changes requested. Concerns, and how each was resolved:
+
+1. The `tr` dependency and feature were not named, nor the thread. Resolved in decision 4: feature, `tr`, `sys-locale`, UI thread only.
+2. `Catalogue::translated` matches by id, so stale translations would survive. Resolved in decision 3: match the English template, with a test.
+3. Slint's own decimal separator stays `.`. Resolved in decisions 8 and 4: `set_locale(tag)` under the same guard, with a test.
+4. Rust labels had no `msgctxt` scheme. Resolved in decision 1: dotted prefixes, plugin labels out of scope.
+5. The add-on id was invalid. Resolved in decision 10: `org.rbs.language.<lower-case tag>`, version as `Version`.
+6. The add-ons spec assumes per-platform archives and defers a remote catalog. Resolved in decision 10: spec changes named, and this ADR is the remote-catalog ADR for this kind.
+7. `addon.list` and fetching were ambiguous. Resolved in decision 10: `addon.check` on a user action only, and `addon.list` never fetches.
+8. `index.toml` had no format version. Resolved in decision 10: `format = 1`, skip unknown, `v2/` path for a break.
+9. Content trust. Resolved in decision 10: control, bidi and line-break checks. CODEOWNERS is not enforced by the ruleset, so this is stated, and the owner decides.
+10. The fallback loses downloads. Resolved in decision 4 and Consequences.
+11. The P13 claim was overstated. Resolved in decision 2: reworded, with idle measurement in step (a).
+12. Coverage was not mechanical. Resolved in decision 5: `translations/required.toml`.
+13. Wrong crate count. Resolved in Context: six crates run `slint-build`.
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
 
