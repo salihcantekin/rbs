@@ -131,8 +131,10 @@ pub(crate) mod loudness;
 mod meter_pace;
 mod meter_values;
 mod output_push;
+mod recording_update;
 mod status_notes;
 pub mod stream_delay;
+mod test_computer;
 mod tracks;
 mod updates;
 pub use tracks::MAX_TRACKS;
@@ -4788,66 +4790,9 @@ impl StudioUi {
             Update::Stats(stats) => self.show_stats(stats),
             Update::ScenePicture { scene, frame } => scene_pictures::arrived(scene.get(), frame),
             Update::Problems(problems) => self.problems.list = problems,
+            Update::Calibration(view) => test_computer::keep(view),
         }
         out
-    }
-
-    fn recording(&mut self, r: RecordingUpdate, out: &mut Applied) {
-        match r {
-            RecordingUpdate::Started {
-                path,
-                video_encoder,
-                audio_encoder,
-                separate,
-            } => {
-                rbs_core::info!(
-                    Area::Record,
-                    "recording to {} (video: {video_encoder}, audio: {})",
-                    path.display(),
-                    audio_encoder.as_deref().unwrap_or("none")
-                );
-                self.rec_state = rec_state::RECORDING;
-                self.rec_file = Some((path, Instant::now()));
-                self.rec_separate = separate;
-                self.rec_file_audio = self.profile.format.is_audio_only();
-                self.rec_markers = 0;
-                self.rec_markers_shown = self.profile.editor_project.is_some();
-                self.rec_pause[0] = None;
-                if !self.rec_file_audio {
-                    self.set_note(format!("Video encoder: {video_encoder}"), false);
-                }
-                self.silent_start(0, out);
-            }
-            // A recording started with the stream (or by a control API client) runs
-            // while Record was on its way: the recording that runs is shown already.
-            RecordingUpdate::NotStarted(why) if self.rec_state != rec_state::STARTING => {
-                rbs_core::warn!(Area::Record, "record refused: {why}");
-            }
-            RecordingUpdate::NotStarted(why) => {
-                rbs_core::error!(Area::Record, "the recording did not start: {why}");
-                self.silence_checked[0] = false;
-                self.rec_state = rec_state::OFF;
-                self.rec_file = None;
-                self.rec_file_audio = false;
-                self.rec_separate.clear();
-                self.set_note(format!("The recording did not start: {why}"), true);
-            }
-            RecordingUpdate::Stopped {
-                path,
-                failure,
-                frames,
-                dropped,
-                flush_lost,
-            } => {
-                self.rec_pause[0] = None;
-                self.rec_state = rec_state::OFF;
-                self.rec_file = None;
-                self.rec_file_audio = false;
-                self.rec_separate.clear();
-                destinations::log_rec_stopped(frames, dropped, flush_lost, failure.as_ref());
-                out.error = self.note_stopped(path, failure, frames, dropped);
-            }
-        }
     }
 
     /// Shows the rows again (a selection inside them changed).
