@@ -3,7 +3,7 @@
 //! each running Show cue (ADR-0105) and the audio a fader or mute changed. Each is
 //! patched into the rows it moves instead of the host resending every row (F-10).
 
-use rbs_app::studio_host::{AudioPatch, MediaTick, SourceRow};
+use rbs_app::studio_host::{AudioPatch, CueTime, MediaTick, SourceRow};
 use rbs_scene::model::ItemId;
 use slint::Model;
 
@@ -14,8 +14,9 @@ use super::{Applied, StudioUi};
 pub(super) struct LiveTicks {
     /// The play state of each media source, from `Update::Media`.
     pub media: Vec<MediaTick>,
-    /// The milliseconds left on each running Show cue, by item, from `Update::Cues`.
-    cues: Vec<(ItemId, u32)>,
+    /// The time left on each running Show cue, or that it is leaving, by item, from
+    /// `Update::Cues`.
+    cues: Vec<(ItemId, CueTime)>,
     /// The Mixer's rows from the last `Update::Heard`, which `Update::SourceAudio`
     /// patches.
     heard: Vec<SourceRow>,
@@ -37,12 +38,14 @@ impl LiveTicks {
             })
     }
 
-    /// The milliseconds left on `item`'s running Show cue; 0 when none runs.
-    pub fn cue_left(&self, item: ItemId) -> i32 {
-        self.cues
-            .iter()
-            .find(|(id, _)| *id == item)
-            .map_or(0, |(_, ms)| clamp_ms(*ms))
+    /// The milliseconds left on `item`'s running Show cue, and whether it is leaving
+    /// (ADR-0252 decision 4); 0 and false when none runs.
+    pub fn cue_left(&self, item: ItemId) -> (i32, bool) {
+        match self.cues.iter().find(|(id, _)| *id == item) {
+            Some((_, CueTime::Left(ms))) => (clamp_ms(*ms), false),
+            Some((_, CueTime::Leaving)) => (0, true),
+            None => (0, false),
+        }
     }
 }
 
@@ -80,15 +83,16 @@ impl StudioUi {
     }
 
     /// Takes the newest cue times and writes them into the rows whose time changed.
-    pub(super) fn set_cues(&mut self, cues: Vec<(ItemId, u32)>) {
+    pub(super) fn set_cues(&mut self, cues: Vec<(ItemId, CueTime)>) {
         self.live.cues = cues;
         for i in 0..self.sources.row_count() {
             let Some(mut row) = self.sources.row_data(i) else {
                 continue;
             };
-            let left = self.live.cue_left(ItemId::from_raw(row.item_id as u32));
-            if row.cue_remaining_ms != left {
+            let (left, leaving) = self.live.cue_left(ItemId::from_raw(row.item_id as u32));
+            if (row.cue_remaining_ms, row.cue_leaving) != (left, leaving) {
                 row.cue_remaining_ms = left;
+                row.cue_leaving = leaving;
                 self.sources.set_row_data(i, row);
             }
         }

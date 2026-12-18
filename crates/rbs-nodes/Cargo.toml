@@ -75,6 +75,10 @@ name = "render_on_change"
 harness = false
 
 [[bench]]
+name = "show_motion"
+harness = false
+
+[[bench]]
 name = "capture"
 harness = false
 

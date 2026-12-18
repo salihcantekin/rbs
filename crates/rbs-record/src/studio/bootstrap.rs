@@ -187,6 +187,7 @@ impl Studio {
             on_air_levels: BTreeSet::new(),
             glide: None,
             motions: std::collections::BTreeMap::new(),
+            exit_lists: std::collections::BTreeMap::new(),
             same_picture: false,
             transitions: BTreeMap::new(),
             transition_done: false,

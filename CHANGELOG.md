@@ -40,6 +40,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- A source's Disappear no longer jumps back or vanishes when another source comes up at the same moment, and its Sources row says "Leaving" while it disappears.
 - Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
 - On a first start, the main window fits the screen it opens on: on a laptop with display scaling (such as 1920 x 1080 at 150 %) it opened at its full size toward the lower right, with its bottom under the taskbar.
 - Windows: Show in folder (the Saved note, replay clips, bug report files) opens the file's own folder with the file selected; a path with a space opened Documents instead.

@@ -85,10 +85,11 @@ pub enum Update {
     OpenAddOn(String),
     /// The play state of every media source the studio runs (ADR-0108 decision 10).
     Media(Vec<MediaTick>),
-    /// The milliseconds left on each running Show cue (ADR-0105), by item, in the
-    /// scenes the rows show; empty when none runs. Sent when it changes, apart from
-    /// the rows, so a running cue does not rebuild the source list (F-10).
-    Cues(Vec<(ItemId, u32)>),
+    /// The milliseconds left on each running Show cue (ADR-0105), or that it is
+    /// leaving (ADR-0252 decision 4), by item, in the scenes the rows show; empty when
+    /// none runs. Sent when it changes, apart from the rows, so a running cue does not
+    /// rebuild the source list (F-10).
+    Cues(Vec<(ItemId, CueTime)>),
     /// New audio for the sources whose volume, mute or monitor alone changed, to
     /// write into the rows of the last [`Update::Sources`] and [`Update::Heard`]
     /// (F-10: a fader step does not resend every row).

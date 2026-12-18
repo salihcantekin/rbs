@@ -156,6 +156,16 @@ impl<T> ParamReceiver<T> {
     ///
     /// Real time: as `update`. With nothing new it is one atomic load.
     pub fn update_when(&mut self, accept: impl FnOnce(&T, &T) -> bool) -> bool {
+        self.update_with(|current, next| accept(current, next))
+    }
+
+    /// [`ParamReceiver::update_when`], where `accept` may also adjust the waiting value
+    /// just before it is taken (ADR-0252 decision 7: a compositor moves the motions of
+    /// the layers that waited). `accept` must leave `next` as it was when it returns
+    /// false. Same rules as `update_when`: short, no allocation, under the lock.
+    ///
+    /// Real time: as `update`. With nothing new it is one atomic load.
+    pub fn update_with(&mut self, accept: impl FnOnce(&T, &mut T) -> bool) -> bool {
         if !self.shared.fresh_ready.load(Ordering::Acquire) {
             return false;
         }
@@ -166,9 +176,12 @@ impl<T> ParamReceiver<T> {
             Err(TryLockError::Poisoned(p)) => p.into_inner(),
             Err(TryLockError::WouldBlock) => return false,
         };
-        match x.fresh.as_ref() {
-            Some(next) if accept(&self.current, next) => {}
-            _ => return false,
+        let accepted = match x.fresh.as_mut() {
+            Some(next) => accept(&self.current, next),
+            None => false,
+        };
+        if !accepted {
+            return false;
         }
         let Some(mut next) = x.fresh.take() else {
             return false;
@@ -248,6 +261,23 @@ mod tests {
         assert!(rx.update_when(|current, next| *current == 0 && *next == 2));
         assert_eq!(*rx.get(), 2);
         assert!(!tx.pending());
+        assert_eq!(tx.recycle(), Some(0));
+    }
+
+    #[test]
+    fn update_with_adjusts_the_value_it_takes_and_leaves_a_refused_one() {
+        let (mut tx, mut rx) = channel(0_u32);
+        let _ = tx.send(5);
+        assert!(!rx.update_with(|_, next| *next > 9));
+        assert_eq!(*rx.get(), 0);
+        let info = allocation_counter::measure(|| {
+            assert!(rx.update_with(|current, next| {
+                *next += *current + 1;
+                true
+            }));
+        });
+        assert_eq!(info.count_total, 0);
+        assert_eq!(*rx.get(), 6, "the adjusted value is the one taken");
         assert_eq!(tx.recycle(), Some(0));
     }
 

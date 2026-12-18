@@ -463,9 +463,9 @@ component SourceRowView inherits Rectangle {
                 }
             }
             // Eye = lasting hide/show (undoable). Hourglass = timed show (ADR-0105), its
-            // time left beside it.
-            if data.picture && data.show-for-ms > 0 && data.cue-remaining-ms > 0: Text {
-                text: Sources.cue-left-text(data.cue-remaining-ms);
+            // time left beside it, then "Leaving" while it disappears (ADR-0252).
+            if data.picture && (data.cue-leaving || (data.show-for-ms > 0 && data.cue-remaining-ms > 0)): Text {
+                text: data.cue-leaving ? @tr("Leaving") : Sources.cue-left-text(data.cue-remaining-ms);
                 color: Theme.text-secondary;
                 font-size: Tokens.type-caption-size;
                 vertical-alignment: center;

@@ -632,7 +632,7 @@ struct Host {
     /// paused or manual one shows its new picture number once the picture moved.
     slides_follow: u8,
     /// The Show cues sent last ([`Update::Cues`]).
-    cues_sent: Vec<(ItemId, u32)>,
+    cues_sent: Vec<(ItemId, CueTime)>,
     /// The stream delays sent last ([`Update::StreamDelay`]).
     delay_sent: [Option<StreamDelayView>; 2],
     /// What the group topics last published (protocol 1.111).

@@ -205,6 +205,15 @@ impl MediaSettings {
     }
 }
 
+/// Where a running Show cue is for the Sources row (ADR-0252 decision 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CueTime {
+    /// Shown, with the milliseconds left before it ends (more than 0).
+    Left(u32),
+    /// Playing its Disappear: drawn, no time counted.
+    Leaving,
+}
+
 /// The play state of one media source for the UI (ADR-0108 decision 10): sent while
 /// any plays, and when one changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

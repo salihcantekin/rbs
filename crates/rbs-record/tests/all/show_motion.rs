@@ -8,7 +8,7 @@ use rbs_record::{CuePhase, Studio, StudioSettings};
 use rbs_scene::model::ItemId;
 use rbs_scene::{SceneCollection, ShowMotion, ShowStyle};
 
-use crate::support::{engine_at_start, gpu, rig, scene};
+use crate::support::{engine_at_start, gpu, rig, run_until, scene};
 
 fn first_item(col: &SceneCollection, canvas: rbs_scene::model::CanvasId) -> Option<ItemId> {
     let program = col.canvas(canvas)?.program?;
@@ -35,6 +35,7 @@ fn a_timed_cue_plays_its_disappear_after_the_deadline() {
     let mut studio =
         Studio::start(engine, gpu, &col, sources, &StudioSettings::new(canvas)).unwrap();
 
+    let shown_at = clock.now();
     assert!(studio.show_cue(item, false, Some(1_000)));
     assert!(matches!(
         studio.cue_phase(item),
@@ -58,11 +59,97 @@ fn a_timed_cue_plays_its_disappear_after_the_deadline() {
         Some(Duration::from_millis(500))
     );
     studio.update(&col, sources).unwrap();
-    clock.advance(Duration::from_millis(500));
+    // The exit ends once the compositor drew the list that started it (decision 7).
+    assert!(run_until(&mut studio, &clock, |s| {
+        s.program_taken(canvas).map(|t| t.0) >= s.program_generation(canvas)
+    }));
+    clock.set(shown_at + Duration::from_millis(1_500));
     assert!(studio.expire_cues(clock.now()));
     assert_eq!(studio.cue_phase(item), None);
     assert!(studio.cue_wait(clock.now()).is_none());
     studio.update(&col, sources).unwrap();
+    let (_, errors) = studio.shutdown();
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// A styled item on a hidden eye, its timed cue past the deadline and leaving, with
+/// the list that starts its exit not sent yet. Returns the instant the exit ends.
+fn leaving_with_its_list_unsent(
+    studio: &mut Studio,
+    clock: &rbs_core::time::TestClock,
+    item: ItemId,
+) -> rbs_core::time::Timestamp {
+    let shown_at = clock.now();
+    assert!(studio.show_cue(item, false, Some(1_000)));
+    clock.advance(Duration::from_millis(1_000));
+    assert!(studio.expire_cues(clock.now()));
+    // No update: no compositor has the list that starts the exit.
+    let end = shown_at + Duration::from_millis(1_500);
+    clock.set(end);
+    end
+}
+
+#[test]
+fn an_exit_whose_list_is_not_drawn_yet_keeps_its_layer_until_it_is() {
+    // ADR-0252 decision 7: the list that starts a Disappear may wait for another source
+    // to come up; ending the cue on time would replace it and the exit would pop.
+    let Some(gpu) = gpu() else { return };
+    let rig = rig();
+    let sources = &rig.adapters.sources;
+    let (mut col, canvas) = scene();
+    let item = first_item(&col, canvas).unwrap();
+    col.set_item_visible(item, false).unwrap();
+    col.set_item_show_style(item, Some(style())).unwrap();
+    let (engine, clock) = engine_at_start();
+    let mut studio =
+        Studio::start(engine, gpu, &col, sources, &StudioSettings::new(canvas)).unwrap();
+    studio.update(&col, sources).unwrap();
+
+    leaving_with_its_list_unsent(&mut studio, &clock, item);
+    assert!(
+        !studio.expire_cues(clock.now()),
+        "kept: its list is not drawn"
+    );
+    assert!(matches!(
+        studio.cue_phase(item),
+        Some(CuePhase::Leaving { .. })
+    ));
+    assert_eq!(
+        studio.cue_wait(clock.now()),
+        Some(Duration::from_millis(20))
+    );
+
+    studio.update(&col, sources).unwrap();
+    assert!(run_until(&mut studio, &clock, |s| {
+        s.program_taken(canvas).map(|t| t.0) >= s.program_generation(canvas)
+    }));
+    clock.advance(Duration::from_millis(20));
+    assert!(studio.expire_cues(clock.now()));
+    assert_eq!(studio.cue_phase(item), None);
+    let (_, errors) = studio.shutdown();
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn an_exit_waits_for_its_list_no_longer_than_the_hold_limit() {
+    let Some(gpu) = gpu() else { return };
+    let rig = rig();
+    let sources = &rig.adapters.sources;
+    let (mut col, canvas) = scene();
+    let item = first_item(&col, canvas).unwrap();
+    col.set_item_visible(item, false).unwrap();
+    col.set_item_show_style(item, Some(style())).unwrap();
+    let (engine, clock) = engine_at_start();
+    let mut studio =
+        Studio::start(engine, gpu, &col, sources, &StudioSettings::new(canvas)).unwrap();
+    studio.update(&col, sources).unwrap();
+
+    let end = leaving_with_its_list_unsent(&mut studio, &clock, item);
+    assert!(!studio.expire_cues(clock.now()));
+    clock.set(end + rbs_gpu::node::HOLD_LIMIT);
+    assert!(studio.expire_cues(clock.now()));
+    assert_eq!(studio.cue_phase(item), None);
+    assert!(studio.cue_wait(clock.now()).is_none());
     let (_, errors) = studio.shutdown();
     assert!(errors.is_empty(), "{errors:?}");
 }

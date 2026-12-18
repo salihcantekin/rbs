@@ -6,9 +6,10 @@
 //! motion does no lookup (P13).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use rbs_core::time::Timestamp;
-use rbs_gpu::node::LayerList;
+use rbs_gpu::node::{HOLD_LIMIT, LayerList};
 use rbs_scene::binder::{BoundCompositor, BoundLayer};
 use rbs_scene::model::{CanvasId, ItemContent, ItemId, SceneId};
 use rbs_scene::{SceneCollection, ShowStyle};
@@ -19,6 +20,21 @@ use crate::timed_show::{CuePhase, ShowPress};
 
 /// Running show motions by item.
 pub(super) type ShowMotions = BTreeMap<ItemId, ShowMotionRun>;
+
+/// How soon a Disappear whose list no compositor has taken yet is looked at again.
+const EXIT_RECHECK: Duration = Duration::from_millis(20);
+
+/// The layer list that starts a Disappear (ADR-0252 decision 7): for each program
+/// compositor, the generation it was last sent before the exit, so the list carrying
+/// the exit is a later one; and the latest instant the item may stay drawn for it.
+#[derive(Debug, Clone)]
+pub(super) struct ExitList {
+    sent: Vec<(CanvasId, u64)>,
+    latest: Timestamp,
+}
+
+/// Exits still waiting for their list, by item. Empty while nothing leaves.
+pub(super) type ExitLists = BTreeMap<ItemId, ExitList>;
 
 /// A canvas's picture size in pixels; zero when it is gone.
 fn canvas_size(collection: &SceneCollection, canvas: CanvasId) -> [f32; 2] {
@@ -83,6 +99,7 @@ impl Studio {
 
     /// Starts `item`'s Appear at `now` from what it shows now. A cut drops any run.
     fn start_enter(&mut self, item: ItemId, style: Option<&ShowStyle>, now: Timestamp) {
+        self.exit_lists.remove(&item);
         match style.map(|s| &s.enter).filter(|m| !m.is_cut()) {
             Some(motion) => {
                 let run = ShowMotionRun::enter(motion, now, self.motions.get(&item));
@@ -100,9 +117,13 @@ impl Studio {
             Some(motion) => {
                 let run = ShowMotionRun::exit(motion, at, self.motions.get(&item));
                 self.motions.insert(item, run);
+                let latest = at + Duration::from_millis(u64::from(motion.duration_ms)) + HOLD_LIMIT;
+                let sent = self.program_generations();
+                self.exit_lists.insert(item, ExitList { sent, latest });
             }
             None => {
                 self.motions.remove(&item);
+                self.exit_lists.remove(&item);
             }
         }
     }
@@ -127,6 +148,7 @@ impl Studio {
             ShowPress::Leaving => self.start_exit(item, style, now),
             ShowPress::Ended => {
                 self.motions.remove(&item);
+                self.exit_lists.remove(&item);
             }
             ShowPress::Ignored => {}
         }
@@ -136,6 +158,7 @@ impl Studio {
     /// Ends shown cues past their deadline into their Disappear, and drops cues whose
     /// Disappear ended. Returns whether any changed.
     pub(super) fn expire_show_cues(&mut self, now: Timestamp) -> bool {
+        self.hold_unapplied_exits(now);
         let mut left = Vec::new();
         let changed = self.cues.expire_into(now, &mut left);
         for (item, at) in left {
@@ -152,6 +175,54 @@ impl Studio {
             }
         }
         changed
+    }
+
+    /// The generation last sent to each running program compositor.
+    fn program_generations(&self) -> Vec<(CanvasId, u64)> {
+        std::iter::once(self.settings.canvas)
+            .chain(self.canvases.extras.iter().map(|e| e.canvas))
+            .filter_map(|canvas| self.program_generation(canvas).map(|g| (canvas, g)))
+            .collect()
+    }
+
+    /// True when every program compositor took a list sent after the exit began (a
+    /// canvas that stopped running counts as taken).
+    fn exit_applied(&self, exit: &ExitList) -> bool {
+        exit.sent.iter().all(|(canvas, sent)| {
+            self.program_taken(*canvas)
+                .is_none_or(|(taken, _, _)| taken > *sent)
+        })
+    }
+
+    /// ADR-0252 decision 7: a Disappear's end removes its layer only after the
+    /// compositors took the list that started it. Until then, and at most until its
+    /// end plus [`HOLD_LIMIT`], a due leaving cue is kept and looked at again soon;
+    /// otherwise its list, waiting for another source to come up, would be replaced by
+    /// one without the layer and the exit would never be seen. No work while nothing
+    /// leaves.
+    fn hold_unapplied_exits(&mut self, now: Timestamp) {
+        if self.exit_lists.is_empty() {
+            return;
+        }
+        let mut held = Vec::new();
+        let mut applied = Vec::new();
+        for (item, exit) in &self.exit_lists {
+            if self.exit_applied(exit) {
+                applied.push(*item);
+                continue;
+            }
+            if let Some(CuePhase::Leaving { end, from_eye }) = self.cues.phase(*item) {
+                if end <= now && now < exit.latest {
+                    held.push((*item, (now + EXIT_RECHECK).min(exit.latest), from_eye));
+                }
+            }
+        }
+        for item in applied {
+            self.exit_lists.remove(&item);
+        }
+        for (item, until, from_eye) in held {
+            self.cues.leave_until(item, until, from_eye);
+        }
     }
 
     /// The phase of `item`'s timed-show cue, `None` when it has none.
@@ -223,6 +294,7 @@ impl Studio {
             freeze_show_motions(layers, &self.motions, size, now);
         }
         self.motions.clear();
+        self.exit_lists.clear();
         self.cues.drop_leaving();
     }
 
@@ -242,6 +314,11 @@ impl Studio {
             let cues = &self.cues;
             self.motions
                 .retain(|item, run| run.entering() || cues.phase(*item).is_some());
+        }
+        if !self.exit_lists.is_empty() {
+            let cues = &self.cues;
+            self.exit_lists
+                .retain(|item, _| matches!(cues.phase(*item), Some(CuePhase::Leaving { .. })));
         }
         self.binder.set_silent_cues(self.cues.silent_items());
     }

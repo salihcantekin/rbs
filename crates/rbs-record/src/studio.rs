@@ -900,6 +900,8 @@ pub struct Studio {
     glide: Option<Glide>,
     /// Running Appear and Disappear motions (ADR-0252). Empty while nothing moves.
     motions: show_motion::ShowMotions,
+    /// Disappears whose layer list may not be taken yet (ADR-0252 decision 7).
+    exit_lists: show_motion::ExitLists,
     /// The update now running shows the same picture under another program scene id
     /// ([`Studio::update_same_picture`]): no program change is noted.
     same_picture: bool,
