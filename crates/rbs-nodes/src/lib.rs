@@ -61,7 +61,7 @@ pub use media::{
     MediaStats, NATIVE_WAITING as MEDIA_NATIVE_WAITING, PAUSE_RELEASE as MEDIA_PAUSE_RELEASE,
     PlayState as MediaPlayState, ReturnEdge as MediaReturnEdge, SPARE_GRACE as MEDIA_SPARE_GRACE,
     VIDEO_PIN as MEDIA_VIDEO_PIN, live_spares as media_live_spares, media_descriptor, media_pair,
-    media_sound_descriptor,
+    media_pair_probing, media_sound_descriptor,
 };
 pub use output::{OUTPUT_NODE_TYPE, OutputNode, output_descriptor};
 pub use preview::{PREVIEW_NODE_TYPE, PreviewNode, PreviewNodeStats, preview_descriptor};

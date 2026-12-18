@@ -583,11 +583,24 @@ impl MediaControl {
     /// the decoder and the worker's buffers of a source that has been paused or cued
     /// for the pause release time since its last command; the state, the cursor and
     /// the shown picture stay (ADR-0108 decision 10).
+    ///
+    /// It also takes the result of a background open (ADR-0108 decisions 3 and 7) and,
+    /// after a failed one, opens again once the ADR-0024 back-off has passed.
     pub fn service(&self) {
         let shared = Arc::clone(&self.shared);
         self.drop_stale_spare();
         let mut player = shared.player();
-        if player.released || player.worker_joined() || player.phase != MediaPhase::Playing {
+        player.settle(&shared);
+        if player.retry_due() {
+            // The failure stays reported until this open succeeds.
+            let _ = player.start(&shared);
+            return;
+        }
+        if player.released
+            || player.is_opening()
+            || player.worker_joined()
+            || player.phase != MediaPhase::Playing
+        {
             return;
         }
         // A run whose rings the picture node has not taken yet still has a picture
@@ -633,6 +646,37 @@ impl MediaControl {
         drop(stale);
     }
 
+    /// Opens the file on the source's worker thread from the next start on, so the
+    /// control path never waits on an open, a seek or the first picture (ADR-0108
+    /// decisions 3 and 7). The host sets it unless every candidate adapter declares
+    /// `media.open.instant`; a pair built by [`super::media_pair_probing`] already
+    /// has it.
+    pub fn set_open_in_background(&self, on: bool) {
+        self.shared.player().set_background(on);
+    }
+
+    /// A background open is in flight: the picture node keeps its last picture until
+    /// the first picture of the new run.
+    pub fn is_opening(&self) -> bool {
+        let shared = Arc::clone(&self.shared);
+        let mut player = shared.player();
+        player.settle(&shared);
+        player.is_opening()
+    }
+
+    /// The adapter that opened the file, once one has; for a source whose adapter
+    /// the probe chooses, `None` until its first run opened (ADR-0108 decision 3).
+    pub fn adapter(&self) -> Option<rbs_core::registry::AdapterId> {
+        self.shared.player().adapter()
+    }
+
+    /// Why the last background open failed, while the source waits to try again
+    /// (`SourceError::Media` text or a refused setting). `None` once a run opened or
+    /// the source went to sleep.
+    pub fn open_failure(&self) -> Option<String> {
+        self.shared.player().open_failure.clone()
+    }
+
     /// True after the pause release let the worker and the decoder go.
     pub fn is_released(&self) -> bool {
         self.shared.player().released
@@ -644,15 +688,21 @@ impl MediaControl {
 
     /// The play state now.
     pub fn state(&self) -> PlayState {
-        let player = self.shared.player();
-        Self::state_of(&self.shared, &player)
+        let shared = Arc::clone(&self.shared);
+        let mut player = shared.player();
+        player.settle(&shared);
+        Self::state_of(&shared, &player)
     }
 
     fn state_of(shared: &Shared, player: &Player) -> PlayState {
         let paused = shared.controls.newest().paused;
-        if player.progress.failed.load(Ordering::Acquire) {
+        // A failed background open stays reported while it is tried again.
+        if player.progress.failed.load(Ordering::Acquire) || player.open_failure.is_some() {
             return PlayState::Unavailable;
         }
+        // While a background open runs, a worker that returned has not been
+        // settled yet: not an end.
+        let ended = player.ended.load(Ordering::Acquire) && !player.is_opening();
         match player.phase {
             MediaPhase::Standby if player.ended_stored => PlayState::Ended,
             // Asleep from cued: the next wake follows the table, as from Standby.
@@ -660,7 +710,7 @@ impl MediaControl {
             MediaPhase::Standby if paused => PlayState::Paused,
             MediaPhase::Standby => PlayState::Standby,
             MediaPhase::Hold => PlayState::Ended,
-            MediaPhase::Playing if player.ended.load(Ordering::Acquire) => PlayState::Ended,
+            MediaPhase::Playing if ended => PlayState::Ended,
             // Woken from a stored end with `restart_when_shown` false: the last
             // picture, still ended.
             MediaPhase::Playing if player.ended_stored => PlayState::Ended,
@@ -693,8 +743,11 @@ impl MediaControl {
         paused: bool,
         position: Option<Duration>,
     ) -> Result<(), MediaNodeError> {
+        player.settle(shared);
         let instant = Self::instant(shared, player.clock().now());
         let generation = shared.controls.newest().generation.wrapping_add(1);
+        // A worker still opening in the background applies this record (with its
+        // position) as newer than the one it started with.
         let no_worker = player.phase == MediaPhase::Standby || player.released;
         if let (Some(position), true) = (position, no_worker) {
             // No worker reads the record: the next start begins here.
