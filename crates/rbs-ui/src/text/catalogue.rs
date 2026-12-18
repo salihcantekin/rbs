@@ -54,6 +54,7 @@ macro_rules! messages {
 }
 
 // One module per area, in `catalogue/`.
+pub mod app_add_ons;
 pub mod app_automation;
 pub mod app_studio;
 pub mod attribute;
@@ -103,6 +104,7 @@ pub mod general {
 #[cfg(not(test))]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_add_ons::ENTRIES,
     app_automation::ENTRIES,
     app_studio::ENTRIES,
     attribute::ENTRIES,
@@ -141,6 +143,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
 #[cfg(test)]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_add_ons::ENTRIES,
     app_automation::ENTRIES,
     app_studio::ENTRIES,
     attribute::ENTRIES,
