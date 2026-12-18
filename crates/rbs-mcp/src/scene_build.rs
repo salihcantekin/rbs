@@ -1,5 +1,5 @@
 //! The `scene_build` task tool (ADR-0052 decision 7, mcp-server spec): creates or
-//! fills a scene with sources through one `edit.apply` (control API 1.156), so the
+//! fills a scene with sources through one `edit.apply` (control API 1.163), so the
 //! whole build is one undo step named after the scene. Built only from requests the
 //! session could send itself: `scene.list` to find the scene, then `edit.apply`.
 
@@ -60,7 +60,7 @@ pub fn tool() -> Value {
     })
 }
 
-/// A reference to the answer of operation `index` (`edit.apply`, protocol 1.156).
+/// A reference to the answer of operation `index` (`edit.apply`, protocol 1.163).
 fn from(index: usize, field: &str) -> Value {
     json!({ "$from": index, "field": field })
 }

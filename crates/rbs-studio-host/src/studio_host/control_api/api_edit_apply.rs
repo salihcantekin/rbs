@@ -1,4 +1,4 @@
-//! `edit.apply` (protocol 1.156, ADR-0052 decision 7, ADR-0268): several undoable
+//! `edit.apply` (protocol 1.163, ADR-0052 decision 7, ADR-0268): several undoable
 //! scene edits, applied in order, all or none, recorded as one undo step named by the
 //! call.
 //!

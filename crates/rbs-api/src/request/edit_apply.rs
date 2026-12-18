@@ -1,4 +1,4 @@
-//! `edit.apply` (protocol 1.156, ADR-0052 decision 7): several undoable scene edits
+//! `edit.apply` (protocol 1.163, ADR-0052 decision 7): several undoable scene edits
 //! applied all or none as one undo step.
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +22,7 @@ pub const EDIT_APPLY_METHODS: &[&str] = &[
     "item.set_visible",
 ];
 
-/// `edit.apply` (protocol 1.156).
+/// `edit.apply` (protocol 1.163).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]

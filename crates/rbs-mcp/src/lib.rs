@@ -403,7 +403,7 @@ impl<C: Connect> Mcp<C> {
                 if let Some(reason) = data.get("reason") {
                     error.insert("reason".into(), reason.clone());
                 }
-                // Which operation of an `edit.apply` was refused (protocol 1.156).
+                // Which operation of an `edit.apply` was refused (protocol 1.163).
                 if let Some(operation) = data.get("operation") {
                     error.insert("operation".into(), operation.clone());
                 }

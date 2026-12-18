@@ -17,6 +17,7 @@ mod api_item;
 mod api_item2;
 mod api_item3;
 mod api_output_settings;
+mod api_permissions;
 mod api_record;
 mod api_scene;
 mod api_settings;

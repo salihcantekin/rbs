@@ -9,8 +9,10 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 ### Added
 
 - AI tools can build a whole scene in one step (`scene_build` in `rbs-mcp`): a scene with its sources, settings and boxes, undone with one Undo, and nothing changes if any part is refused. Also `edit.apply` in the control API.
+- Test this computer (Settings › Recording): measures how many recordings and separate files this computer's encoders and graphics card can take at once and how fast the recording folder writes, so separate files use real numbers instead of a fixed guess.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.
+- `permissions.status` in the control API and for AI tools: whether RBS may use the camera, microphone, screen, system sound, input monitoring and local network, so an AI agent can tell why a source shows nothing.
 - `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.
 - Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
 - Scenes panel grid view with a remembered picture of each scene (in studio mode too) and a tile size slider.
@@ -24,6 +26,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- When a recording leaves separate video files out because this computer cannot take them all, the recording note now says so and points to Test this computer; the matching control API refusals say in plain words what to change.
 - Go live and Record keep one width whether they rest or run, and the REC/LIVE chip now shows just before Go live, so starting, pausing or stopping a recording or stream no longer moves the toolbar buttons or the search box.
 - Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.
 - Turning a filter off in Properties' Filters tab closes its open settings; turning it on opens them.

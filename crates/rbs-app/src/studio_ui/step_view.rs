@@ -19,7 +19,7 @@ use rbs_app::edit_history::{EditKind, StepInfo};
 /// scene's name), 35 bus added, 36 bus removed, 37 bus renamed (ADR-0170 decision 9;
 /// the bus's name, or the old one), 38 the visible area (ADR-0204; the source's name),
 /// 39 how the item appears and disappears (ADR-0252), 40 the opacity, 41 several edits
-/// of one `edit.apply` (protocol 1.156; the name is the call's label).
+/// of one `edit.apply` (protocol 1.163; the name is the call's label).
 pub(super) fn step_view(step: Option<&StepInfo>) -> (i32, &str) {
     match step {
         None => (0, ""),

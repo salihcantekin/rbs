@@ -326,6 +326,7 @@ fn requests_part_1() -> Vec<Request> {
         c(Command::ReplayStatus),
         c(Command::ProtectionStatus),
         c(Command::SystemInfo),
+        c(Command::PermissionsStatus),
         c(Command::SourceSetMonitor(SetSourceMonitor {
             source: 3,
             monitor: MonitorMode::Also,
@@ -641,7 +642,7 @@ fn show_style_requests() -> Vec<Request> {
     ]
 }
 
-/// `edit.apply` (protocol 1.156): operations in wire form, a reference to an answer.
+/// `edit.apply` (protocol 1.163): operations in wire form, a reference to an answer.
 fn edit_apply_requests() -> Vec<Request> {
     let c = Request::Command;
     vec![c(Command::EditApply(EditApply {

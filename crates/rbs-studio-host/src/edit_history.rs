@@ -108,7 +108,7 @@ pub enum EditKind {
     /// A source's region and an item's crop changed in one call (ADR-0204; the name is
     /// the source's).
     VisibleArea,
-    /// Several edits of one `edit.apply` (protocol 1.156, ADR-0052 decision 7; the name
+    /// Several edits of one `edit.apply` (protocol 1.163, ADR-0052 decision 7; the name
     /// is the call's label).
     Apply,
 }
