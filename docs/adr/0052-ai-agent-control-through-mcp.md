@@ -1,6 +1,6 @@
 # ADR-0052: AI agents control RBS through an MCP server that is a plain control API client
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) (`edit.apply` mechanism, decision 7)
 - Date: 2026-11-06
 - Deciders: Salih (owner)
 - Amends: ADR-0044 decisions 9 and 10 (additive: token narrowing on IPC, a per-token "irreversible actions" permission)

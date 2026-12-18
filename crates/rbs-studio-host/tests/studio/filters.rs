@@ -749,12 +749,14 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     });
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:no-such-look".into(),
     });
 
     // A colour look adds a colour correction; the same kind of look replaces it.
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:warm".into(),
     });
     let got = rows(&|r| chain(r, screen).len() == 1);
@@ -762,6 +764,7 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     assert_eq!(warm.type_id, "org.rbs.filter.color-correction");
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:vivid".into(),
     });
     let got = rows(&|r| {
@@ -776,6 +779,7 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     // A shape look sets the item's style.
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:circle".into(),
     });
     rows(&|r| {
@@ -1029,6 +1033,46 @@ fn a_display_can_capture_the_system_sound_too() {
     assert_eq!(kind(&bad), "invalid_params", "{bad}");
     c.call("source.delete", json!({"source": screen}));
     assert!(sources(&mut c).iter().all(|s| s["companion_of"].is_null()));
+}
+
+/// A camera lists its sound only when its own microphone is there to add (SC-PC
+/// 2026-12-18: every camera said it had sound, and "with its sound" then failed with
+/// "No microphone belongs with this camera").
+#[test]
+fn a_camera_offers_its_sound_only_while_its_microphone_can_be_added() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let camera = |c: &mut Client| {
+        ok(&c.call("source.targets", json!({"kind": "camera"})))["targets"][0].clone()
+    };
+    let cam = camera(&mut c);
+    assert!(cam["mic"].is_string(), "{cam}");
+    assert_eq!(cam["sound"], true, "{cam}");
+    let added = c.call(
+        "source.add",
+        json!({"kind": "camera", "adapter": cam["adapter"], "target": cam["target"],
+               "name": "Cam", "with_audio": true}),
+    );
+    let picture = ok(&added)["source"].as_u64().unwrap();
+    assert!(sources(&mut c).iter().any(|s| s["companion_of"] == picture));
+
+    // Its microphone is a source now: the camera lists no sound, and asking for it
+    // anyway is refused without adding anything.
+    let again = camera(&mut c);
+    assert!(again["mic"].is_null(), "{again}");
+    assert!(
+        again["sound"].is_null() || again["sound"] == false,
+        "{again}"
+    );
+    let before = sources(&mut c);
+    let refused = c.call(
+        "source.add",
+        json!({"kind": "camera", "adapter": again["adapter"], "target": again["target"],
+               "name": "Cam 2", "with_audio": true}),
+    );
+    assert!(refused.get("error").is_some(), "{refused}");
+    assert_eq!(sources(&mut c), before);
 }
 
 #[test]

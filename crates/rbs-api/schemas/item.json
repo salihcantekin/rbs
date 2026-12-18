@@ -1020,6 +1020,16 @@
           "minimum": 0,
           "type": "integer"
         },
+        "item": {
+          "description": "The placement whose box changes (protocol 1.165, ADR-0189): an item placing\n`source` in the scene being edited or the canvas's global scene. Absent: the\nsource's first item there, as before.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "position": {
           "description": "Top-left corner, in canvas pixels.",
           "items": {
@@ -1029,6 +1039,16 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "scene": {
+          "description": "The scene whose item of `source` is placed (protocol 1.164); absent: the scene\nbeing edited.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "seq": {
           "description": "The caller's number for this request, echoed in the answer. 0 when the caller\ndoes not track one.",

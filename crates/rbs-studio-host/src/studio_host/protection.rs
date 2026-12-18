@@ -17,11 +17,13 @@ use std::time::Duration;
 use rbs_api::event::{EventPayload, StateKey, Topic};
 use rbs_api::types as api;
 use rbs_core::time::Timestamp;
-use rbs_record::OutputId;
 use rbs_record::protection::{
-    AlertKind, Guard, GuardStatus, Level, OutputSample, ProbeOutcome, ProbeStep, ProbeWorker,
-    Probed, ProtectionSettings, Sample, SystemProbe, VolumeKey,
+    AdaptiveBitrate, AdaptiveSettings, AlertKind, Guard, GuardStatus, Level, OutputSample,
+    ProbeOutcome, ProbeStep, ProbeWorker, Probed, ProtectionSettings, Sample, SystemProbe,
+    VolumeKey,
 };
+use rbs_record::{AdaptState, AdaptUnavailable, OutputId};
+use rbs_ui::text::Message;
 
 use super::problems::{
     FailedSource, OutputKey, Problem, ProblemKind, ProblemWatch, WatchAlert, WatchSample,
@@ -63,6 +65,11 @@ struct Running {
     problems: ProblemWatch,
     /// The problems last sent to the window.
     shown: Vec<Problem>,
+    /// Each stream output that follows the network, by output (ADR-0090 decision 5).
+    adaptive: HashMap<OutputId, AdaptiveBitrate>,
+    /// Streams already told why they cannot follow the network, or that their
+    /// bitrate was lowered, this take: each is told once.
+    adaptive_told: BTreeSet<(OutputId, bool)>,
 }
 
 /// The host's protection state.
@@ -144,6 +151,7 @@ fn api_status(
     st: &GuardStatus,
     watched: &[Watched],
     volumes: &HashMap<PathBuf, VolumeKey>,
+    bitrates: &HashMap<OutputId, AdaptState>,
 ) -> api::ProtectionStatus {
     let of = |id: OutputId| watched.iter().find(|w| w.id == id);
     let disks = st
@@ -174,6 +182,7 @@ fn api_status(
                 canvas: w.canvas,
                 output: output_kind(w.stream),
                 level: level(o.level),
+                bitrate: bitrates.get(&o.output).map(|s| api_bitrate(*s)),
             })
         })
         .collect();
@@ -206,7 +215,142 @@ fn api_status(
     }
 }
 
+/// The API's view of a stream that asked to follow the network (protocol 1.159).
+fn api_bitrate(state: AdaptState) -> api::AdaptiveBitrate {
+    match state {
+        AdaptState::Ready {
+            configured_bps,
+            current_bps,
+        } => api::AdaptiveBitrate {
+            configured_bps: Some(configured_bps),
+            current_bps: Some(current_bps),
+            unavailable: None,
+        },
+        AdaptState::Unavailable(why) => api::AdaptiveBitrate {
+            configured_bps: None,
+            current_bps: None,
+            unavailable: Some(match why {
+                AdaptUnavailable::NotCbr => api::AdaptiveUnavailable::NotCbr,
+                AdaptUnavailable::NotSupported => api::AdaptiveUnavailable::NotSupported,
+                AdaptUnavailable::Shared => api::AdaptiveUnavailable::Shared,
+            }),
+        },
+    }
+}
+
+/// Why a stream cannot follow the network, in words.
+fn unavailable_text(why: AdaptUnavailable) -> Message {
+    match why {
+        AdaptUnavailable::NotCbr => Message::stream_adaptive_needs_cbr(),
+        AdaptUnavailable::NotSupported => Message::stream_adaptive_not_supported(),
+        AdaptUnavailable::Shared => Message::stream_adaptive_shared(),
+    }
+}
+
 impl Host {
+    /// The stream outputs that may follow the network, with what each lost on the
+    /// network so far: each destination's own output, or the stream's one output.
+    fn network_losses(&self) -> Vec<(OutputId, u64)> {
+        let mut out = Vec::new();
+        for c in OutputCanvas::ALL {
+            let o = &self.outs[slot(c)];
+            let Some((_, _, id)) = &o.streaming else {
+                continue;
+            };
+            if o.destinations.is_empty() {
+                let lost = self
+                    .studio
+                    .output_counters(*id)
+                    .map_or(0, |p| p.transport_drops);
+                out.push((*id, lost));
+            } else {
+                for d in &o.destinations {
+                    if let Some(id) = d.output {
+                        out.push((id, d.link.transport_drops));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// One step of every stream that follows the network (ADR-0090 decision 5): the
+    /// controller's new bitrate goes to the stream's encoder. A stream that cannot
+    /// adapt is told why once a take, and a first lowering once a take. Returns each
+    /// asking stream's state for `protection.status`.
+    fn step_adaptive(
+        &mut self,
+        now: Timestamp,
+        tell: &mut Vec<Message>,
+    ) -> HashMap<OutputId, AdaptState> {
+        let losses = self.network_losses();
+        let mut states = HashMap::new();
+        let Some(run) = self.protection.running.as_mut() else {
+            return states;
+        };
+        run.adaptive
+            .retain(|id, _| losses.iter().any(|(o, _)| o == id));
+        for (id, lost) in losses {
+            let Some(state) = self.studio.adaptive_bitrate(id) else {
+                continue;
+            };
+            let AdaptState::Ready {
+                configured_bps,
+                current_bps,
+            } = state
+            else {
+                // A shared encoder keeps its bitrate; the controller starts again
+                // from the studio's state once it is the stream's alone.
+                run.adaptive.remove(&id);
+                if let AdaptState::Unavailable(why) = state
+                    && run.adaptive_told.insert((id, false))
+                {
+                    rbs_core::info!(
+                        rbs_core::log::Area::Record,
+                        "adaptive bitrate unavailable: {why:?}"
+                    );
+                    tell.push(unavailable_text(why));
+                }
+                states.insert(id, state);
+                continue;
+            };
+            let controller = run.adaptive.entry(id).or_insert_with(|| {
+                AdaptiveBitrate::new(configured_bps, current_bps, AdaptiveSettings::default())
+            });
+            let mut current = current_bps;
+            if let Some(bps) = controller.step(now, lost, run.guard.settings()) {
+                match self.studio.set_adaptive_bitrate(id, bps) {
+                    Ok(()) => {
+                        rbs_core::info!(
+                            rbs_core::log::Area::Record,
+                            "stream bitrate {} kbit/s of {} kbit/s",
+                            bps / 1000,
+                            configured_bps / 1000
+                        );
+                        if bps < current_bps && run.adaptive_told.insert((id, true)) {
+                            tell.push(Message::stream_bitrate_lowered(bps / 1000));
+                        }
+                        current = bps;
+                    }
+                    Err(e) => {
+                        rbs_core::warn!(
+                            rbs_core::log::Area::Record,
+                            "stream bitrate change refused: {e}"
+                        );
+                    }
+                }
+            }
+            states.insert(
+                id,
+                AdaptState::Ready {
+                    configured_bps,
+                    current_bps: current,
+                },
+            );
+        }
+        states
+    }
+
     /// The running outputs the guard watches, main canvas first.
     fn watched(&self) -> Vec<Watched> {
         let mut out = Vec::new();
@@ -342,6 +486,8 @@ impl Host {
                 told: BTreeSet::new(),
                 problems: ProblemWatch::new(),
                 shown: Vec::new(),
+                adaptive: HashMap::new(),
+                adaptive_told: BTreeSet::new(),
             });
         }
         let due = *self.protection.due.get_or_insert(now);
@@ -364,6 +510,9 @@ impl Host {
                 outputs.push((w, p));
             }
         }
+        // Lag first (the guard's settings), then the guard's own step below.
+        let mut tell = Vec::new();
+        let bitrates = self.step_adaptive(now, &mut tell);
         let Some(run) = self.protection.running.as_mut() else {
             return Some(STEP_INTERVAL);
         };
@@ -402,7 +551,6 @@ impl Host {
         let status = run.guard.status().clone();
         // Tell the user once about each new warning or worse (decision 7). A stop says
         // why itself, below.
-        let mut tell = Vec::new();
         let now_told: BTreeSet<_> = status
             .alerts
             .iter()
@@ -426,7 +574,7 @@ impl Host {
             }
         }
         run.told = now_told;
-        let api = api_status(&status, &watched, &run.volumes);
+        let api = api_status(&status, &watched, &run.volumes, &bitrates);
         let mut watch = watch;
         watch.alerts = status
             .alerts

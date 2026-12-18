@@ -74,6 +74,7 @@ pub(super) fn scene_rows(
                     .transition_in
                     .and_then(|t| t.kind)
                     .map_or(-1, |k| TRANSITION_KINDS.index(k)),
+                transition_missing: s.transition_in_missing.is_some(),
                 transition_ms: s
                     .transition_in
                     .and_then(|t| t.duration_ms)

@@ -65,17 +65,17 @@ pub use studio::buses::{
     DeviceSendTap, RETURN_BUS_PREFIX, ReturnSound, ReturnTap, return_bus_name,
 };
 pub use studio::{
-    AudioLatency, DEFAULT_GIVE_WAY_SHARE, DelayRefused, END_TAIL_LIMIT, ExtraCanvas,
-    FILTER_UNAVAILABLE, FilterSettingsAdjusted, HOLD_SCENE_TIMEOUT, HeldShowCues, HoldFallback,
-    HoldRefused, HoldSound, HoldState, IsoAudioStart, IsoAudioStarted, IsoImageTrack, IsoSkip,
-    IsoSkipped, IsoVideoStart, IsoVideoStarted, IsoVideoTrack, Link, MAX_CANVASES, MAX_CHAINS,
-    MAX_CHAINS_PER_CANVAS, MAX_LAYERS, MAX_OUTPUTS, MAX_OUTPUTS_PER_CANVAS, ManualStep,
-    MonitorState, OutputId, OutputSettings, OwnChain, PauseRefused, PauseState, PictureId,
-    PlannedOutput, READY_WAIT, ReplaySettings, SharedPause, SlotReservation,
-    SourceSettingsAdjusted, StartPlanRequest, StreamDelay, Studio, StudioSettings, TEXT_WAIT_TICKS,
-    TextDue, TextFonts, TextTimer, TimerAction, TimerRefused, TransitionEvent, TransitionOnce,
-    TransitionPhase, TransitionState, Updated, VirtualCameraSettings, VirtualCameraState,
-    compensate_filter_latency,
+    AdaptState, AdaptUnavailable, AudioLatency, DEFAULT_GIVE_WAY_SHARE, DelayRefused,
+    END_TAIL_LIMIT, ExtraCanvas, FILTER_UNAVAILABLE, FilterSettingsAdjusted, HOLD_SCENE_TIMEOUT,
+    HeldShowCues, HoldFallback, HoldRefused, HoldSound, HoldState, IsoAudioStart, IsoAudioStarted,
+    IsoImageTrack, IsoSkip, IsoSkipped, IsoVideoStart, IsoVideoStarted, IsoVideoTrack, Link,
+    MAX_CANVASES, MAX_CHAINS, MAX_CHAINS_PER_CANVAS, MAX_LAYERS, MAX_OUTPUTS,
+    MAX_OUTPUTS_PER_CANVAS, ManualStep, MonitorState, OutputId, OutputSettings, OwnChain,
+    PauseRefused, PauseState, PictureId, PlannedOutput, READY_WAIT, ReplaySettings, SharedPause,
+    SlotReservation, SourceSettingsAdjusted, StartPlanRequest, StreamDelay, Studio, StudioSettings,
+    TEXT_WAIT_TICKS, TextDue, TextFonts, TextTimer, TimerAction, TimerRefused, TransitionEvent,
+    TransitionOnce, TransitionPhase, TransitionState, Updated, VirtualCameraSettings,
+    VirtualCameraState, compensate_filter_latency,
 };
 pub use studio::{
     GroupFailure, GroupFailureReason, GroupIds, GroupOccurrence, GroupRunKey, GroupRunState,

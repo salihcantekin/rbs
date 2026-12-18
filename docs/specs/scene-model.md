@@ -171,67 +171,27 @@ A `Look` is a preset: an `id` (`builtin:<slug>` for built-in ones), a `name`, a 
 
 Applying a look is a composition of ordinary edits, made by the application, not a new `SceneCollection` method: the style replaces the item's style on the edited canvas; a filter of a named type already on the source has its settings replaced and is enabled, otherwise the filter is appended; filters not named are untouched. Nothing refers to the look afterwards, so the saved collection and the control API do not change. The application validates all values first, rolls back on failure, and records one undo step. `rbs-scene` does not depend on the filter catalogue; a test in `rbs-sources` checks every built-in look against it.
 
-### Proposed placement-address contract (ADR-0189; not implemented)
+### Placement addressing (ADR-0189)
 
-The scene model already separates a shared `SourceId` from a placement
-`ItemId`; this proposal changes no model type, invariant, document field or
-format. Control requests and UI state must preserve the selected `ItemId`
-where an operation has an item effect. A repeated placement is independently
-selectable and highlighted. A group selection remains identified by its scene,
-group and complete member item-id set (ADR-0184); it is not reduced to one
-member's source id.
+The model already separates a shared `SourceId` from each placement's `ItemId`;
+ADR-0189 changes no model type, invariant, document field or format. It fixes
+who owns what for edits that name a placement:
 
-Source-owned data remains shared across every placement: settings, filters,
-audio/playback state, capture region, chrome and other `Source` attributes.
-Placement-owned data remains local to one `SceneItem`: layout, crop, style,
-visibility, lock and item attribute groups. Thus applying a Look with an item
-selector changes the selected item's style and the shared source's filters;
-reset/copy operations use the selected item for item groups and the source for
-source groups. `item.fit_text_box` retains its existing source-wide box fit
-effect, while `item.set_filled` retains shared fill and item-specific border
-effects.
+- **Placement (`SceneItem`):** layout (position, size, crop, rotation, flips,
+  opacity, style, scroll), timed show and show style, visibility, lock, layer
+  order and group membership. An edit made for a selected placement changes
+  that item only.
+- **Source (`Source`):** settings, audio, filters, region, display chrome,
+  name, activity, glide, text and colour fill. Shared by every placement.
 
-An explicit item selector resolves exactly one existing source placement. It
-must not fall back to another placement. The source named by the request must
-match the item's content, and an explicitly named scene must own that item.
-An unknown item is `not_found`; a source/item or explicit-scene mismatch is
-`invalid_params`. When the selector is omitted, callers retain existing
-source-addressed resolution. For legacy `Host::item_of` lookup, this is the
-first matching item in the edited scene (preview in studio mode, otherwise
-program), falling back to the canvas's global scene only when there is no
-edited-scene match; if both contain the source, the edited-scene item wins.
-Explicit `scene` behavior remains method-specific and unchanged. An item in the
-canvas's global scene is selected by item id without exposing that internal
-scene as a showable scene. Existing method-specific canvas, gesture, sequence,
-undo and response semantics stay intact.
-
-All affected source and item state is validated before publishing the edit.
-Authorization and on-air checks cover every source and placement effect;
-mixed operations cover both. Item locks continue to block pointer selection,
-movement, resizing and cropping on the preview panel, not Properties, control
-API, undo or layer-order edits.
-Group move/resize retain ADR-0184's explicit locked-member rule. A refusal
-leaves the collection, clipboard, history and emitted events unchanged.
-
-**Capture-region behavior (owner decision, 2026-11-25).** When a shared source
-region changes, only the selected placement's box is re-aspected, following
-ADR-0178: it keeps its centre, area, rotation and flips and takes the visible
-picture's aspect. The source pixels and region remain shared; other placements
-are not re-aspected. `source.reset` of the `region` group follows the same
-selected-placement behavior. This contract remains proposed with ADR-0189.
-
-`source.paste_attributes` keeps its existing multi-target `items` contract:
-item groups apply to each listed placement, while a source group such as
-`region` applies once per source. Legacy region paste changes shared source
-state without re-aspecting any item. Requests without a new opt-in must retain
-this behavior. Owner input is needed on whether to keep all paste requests
-unchanged, add an opt-in to re-aspect every listed placement of each affected
-source, or add an opt-in naming one item from the list per affected source and
-re-aspect only that item. The opt-in request shape is unresolved.
-
-This contract is proposed, not implemented. It must be independently reviewed
-with ADR-0189 and the control API and UI contracts before implementation. No
-scene-format change is proposed.
+A source-addressed request with an explicit item (`item.set_box`,
+`look.apply`, `source.duplicate`, `source.copy_attributes`, `source.reset`,
+`source.fit_chrome` at protocol 1.165) acts on exactly that item and never
+falls back to another placement; without one it keeps the first item of the
+source in the edited scene (or in `scene` when given), else its global item. A region set or clear from
+the window names its item (`area.set {item}`), so only that item's box is
+re-fitted (ADR-0178); without an item `source.set_region` re-fits the edited
+scene's first item, as before. Paste of the region group keeps its behaviour (no box re-fit).
 
 ## Errors and failure behaviour
 

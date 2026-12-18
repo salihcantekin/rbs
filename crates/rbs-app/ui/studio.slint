@@ -313,13 +313,13 @@ component SourceRowView inherits Rectangle {
     // Move up, Move down or Remove was confirmed: the list is made again, so
     // the row's focus is about to go.
     callback leaving();
-    property <bool> selected: Sources.selected-source == data.id || data.picked;
+    property <bool> selected: Sources.is-selected(data.id, data.item-id) || data.picked;
     // `delete-all`: the confirm removes the source from every scene (Delete source).
     property <bool> delete-all;
     property <int> confirm-asked: Sources.confirm-source-asked;
     changed confirm-asked => { root.take-confirm(); }
     function take-confirm() {
-        if Sources.confirming-source == data.id {
+        if Sources.confirming-source == data.item-id {
             root.delete-all = Sources.confirm-source-kind == 2;
             row.confirm = true;
             Sources.confirming-source = -1;
@@ -331,7 +331,7 @@ component SourceRowView inherits Rectangle {
     changed rename-asked => { root.take-rename(); }
     init => { root.take-confirm(); root.take-rename(); }
     function take-rename() {
-        if Sources.renaming-source == data.id { row.editing = true; Sources.renaming-source = -1; }
+        if Sources.renaming-source == data.item-id { row.editing = true; Sources.renaming-source = -1; }
     }
     height: row.height;
     menu := CommandMenu {
@@ -375,11 +375,11 @@ component SourceRowView inherits Rectangle {
         drag-data: Sources.source-data(data.id);
         drop-enabled: Sources.dragging-source >= 0;
         activated => {
-            if row.ctrl-held || row.shift-held { Sources.select-source-with(data.id, row.ctrl-held, row.shift-held); }
-            else { Sources.select-source(data.id); }
+            if row.ctrl-held || row.shift-held { Sources.select-source-with(data.item-id, row.ctrl-held, row.shift-held); }
+            else { Sources.select-source(data.item-id); }
         }
         double-clicked => {
-            Sources.select-source(data.id);
+            Sources.select-source(data.item-id);
             // Screens, windows, applications and cameras (kind-code 0–3) and browser pages have a
             // Source settings window; other kinds keep the selection only (Rename
             // stays on F2 / menu).
@@ -387,29 +387,29 @@ component SourceRowView inherits Rectangle {
         }
         // A right click on one of several selected rows keeps them all selected.
         menu-asked(at) => {
-            if !data.picked { Sources.select-source(data.id); }
+            if !data.picked { Sources.select-source(data.item-id); }
             menu.open(at);
         }
         renamed(t) => { Sources.rename-source(data.id, t); }
         delete-asked => { root.delete-all = false; self.confirm = true; }
         confirmed => {
             root.leaving();
-            if root.delete-all { Sources.delete-source(data.id); } else { Sources.remove-from-scene(data.id); }
+            if root.delete-all { Sources.delete-source(data.id); } else { Sources.remove-from-scene(data.item-id); }
         }
-        dragging(on) => { Sources.dragging-source = on ? data.id : -1; }
+        dragging(on) => { Sources.dragging-source = on ? data.item-id : -1; }
         // A drop on an open sound row counts as a drop on its picture (ADR-0173).
-        can-take(d) => { return !Studio.is-panel(d) && Sources.dragging-source >= 0 && (data.picture || data.nested) && Sources.dragging-source != (data.nested ? data.parent : data.id); }
+        can-take(d) => { return !Studio.is-panel(d) && Sources.dragging-source >= 0 && (data.picture || data.nested) && Sources.dragging-source != data.item-id; }
         took(d) => {
-            Sources.move-source-to(Sources.dragging-source, data.nested ? data.parent : data.id);
+            Sources.move-source-to(Sources.dragging-source, data.item-id);
             Sources.dragging-source = -1;
         }
         key(e) => {
             if e.text == Key.LeftArrow && data.nested { root.focus-asked(data.parent); return accept; }
             if e.modifiers.alt && e.text == Key.UpArrow && data.picture && data.can-up {
-                root.leaving(); Sources.move-source(data.id, true); return accept;
+                root.leaving(); Sources.move-source(data.item-id, true); return accept;
             }
             if e.modifiers.alt && e.text == Key.DownArrow && data.picture && data.can-down {
-                root.leaving(); Sources.move-source(data.id, false); return accept;
+                root.leaving(); Sources.move-source(data.item-id, false); return accept;
             }
             reject
         }
@@ -489,12 +489,12 @@ component SourceRowView inherits Rectangle {
                     clicked => {
                         if data.show-for-ms > 0 {
                             if data.visible {
-                                Sources.set-source-visible(data.id, false);
+                                Sources.set-source-visible(data.item-id, false);
                             } else {
                                 Sources.show-item(data.item-id);
                             }
                         } else {
-                            Sources.set-source-visible(data.id, !data.visible);
+                            Sources.set-source-visible(data.item-id, !data.visible);
                         }
                     }
                 }
@@ -506,7 +506,7 @@ component SourceRowView inherits Rectangle {
                     icon: data.locked ? IconName.lock : IconName.unlock;
                     name: data.locked ? @tr("Unlock {}", data.name) : @tr("Lock {}", data.name);
                     checked: data.locked;
-                    clicked => { Sources.set-source-locked(data.id, !data.locked); }
+                    clicked => { Sources.set-source-locked(data.item-id, !data.locked); }
                 }
             }
     }
@@ -517,7 +517,7 @@ component SourceRowView inherits Rectangle {
 // first member's row; Ungroup is in the row menu (Arrange).
 component GroupRowView inherits Rectangle {
     in property <SourceData> data;
-    property <bool> selected: Sources.selected-source == data.id || data.picked;
+    property <bool> selected: Sources.is-selected(data.id, data.item-id) || data.picked;
     height: row.height;
     // The menu asked for the name field or the remove confirm (Rename group, Remove from
     // scene): this row shows it and sets the id back to -1.
@@ -608,6 +608,7 @@ component SceneRowView inherits Rectangle {
             Overlays.scene-transition-id = data.id;
             Overlays.scene-transition-name = data.name;
             Overlays.scene-transition-kind = data.transition-kind;
+            Overlays.scene-transition-missing = data.transition-missing;
             Overlays.scene-transition-ms = data.transition-ms;
             Overlays.scene-transition-x = root.absolute-position.x;
             Overlays.scene-transition-y = root.absolute-position.y;
@@ -870,8 +871,8 @@ export component SourcesPanel inherits Rectangle {
     property <int> focus-serial;
     // Row `i` is a picture whose first or second sound row is selected.
     pure function holds-selected(i: int) -> bool {
-        (Sources.sources[i + 1].nested && Sources.sources[i + 1].parent == Sources.sources[i].id && Sources.sources[i + 1].id == Sources.selected-source)
-            || (Sources.sources[i + 2].nested && Sources.sources[i + 2].parent == Sources.sources[i].id && Sources.sources[i + 2].id == Sources.selected-source)
+        (Sources.sources[i + 1].nested && Sources.sources[i + 1].parent == Sources.sources[i].id && Sources.is-selected(Sources.sources[i + 1].id, Sources.sources[i + 1].item-id))
+            || (Sources.sources[i + 2].nested && Sources.sources[i + 2].parent == Sources.sources[i].id && Sources.is-selected(Sources.sources[i + 2].id, Sources.sources[i + 2].item-id))
     }
     // A right-click outside the rows: the panel's own menu (Add source).
     panel-menu := CommandMenu { context: "sources"; }
@@ -918,9 +919,9 @@ export component SourcesPanel inherits Rectangle {
                 // sound row under its picture while that is open or it is selected,
                 // and a selected sound shows its picture in a closed group (ADR-0173).
                 // The filter's choice; a selected row stays listed until the selection moves.
-                property <bool> hidden-by-filter: s.filtered-out && Sources.selected-source != s.id && !s.picked;
-                property <bool> shown: (!s.global || root.globals-open || Sources.selected-source == s.id || root.holds-selected(i))
-                    && (!s.nested || s.open || Sources.selected-source == s.id)
+                property <bool> hidden-by-filter: s.filtered-out && !Sources.is-selected(s.id, s.item-id) && !s.picked;
+                property <bool> shown: (!s.global || root.globals-open || Sources.is-selected(s.id, s.item-id) || root.holds-selected(i))
+                    && (!s.nested || s.open || Sources.is-selected(s.id, s.item-id))
                     && (!s.grouped || s.group-open) && !self.hidden-by-filter;
                 spacing: Tokens.space-1;
                 padding-left: s.nested ? Tokens.size-list-indent : 0;
@@ -5390,7 +5391,7 @@ component SourceProperties inherits VerticalLayout {
     in property <SourceData> data;
     // Delete source asks first (ADR-0065).
     property <bool> confirm;
-    changed data => { if confirm && Sources.selected-source != data.id { confirm = false; } }
+    changed data => { if confirm && !Sources.is-selected(data.id, data.item-id) { confirm = false; } }
     in property <int> live-state;
     // 0 Transform, 1 Filters, 2 Audio, 3 Source, 4 Text, 5 Page (a browser source). The Source tab is the last one shown;
     // the first tab opens, except while the source is not running, when the Source tab
@@ -5999,7 +6000,7 @@ export component PropertiesPanel inherits Rectangle {
             for s in Sources.sources: Rectangle {
                 width: parent.width;
                 height: parent.height;
-                if s.id == Sources.properties-source: SourceProperties {
+                if Sources.is-shown(s.id, s.item-id): SourceProperties {
                     width: parent.width;
                     height: parent.height;
                     data: s;
@@ -6370,7 +6371,7 @@ export component LibraryPanel inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 0px;
                         alignment: start;
-                        if s.id == Sources.selected-source: VerticalLayout {
+                        if Sources.is-selected(s.id, s.item-id): VerticalLayout {
                             width: 100%;
                             horizontal-stretch: 1;
                             spacing: Tokens.size-section-gap;

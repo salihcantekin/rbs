@@ -250,7 +250,8 @@ fn methods(described: &Value) -> Result<Vec<Method>, ConnectError> {
             "RBS sent an invalid method catalog".into(),
         ));
     };
-    let mut names = BTreeSet::from(["studio_summary".to_owned()]);
+    // The task tools' names are taken (mcp-server spec, "Catalog safety").
+    let mut names = BTreeSet::from(["studio_summary".to_owned(), "scene_build".to_owned()]);
     let mut methods = Vec::with_capacity(list.len());
     for m in list {
         let Some(name) = m.get("name").and_then(Value::as_str) else {

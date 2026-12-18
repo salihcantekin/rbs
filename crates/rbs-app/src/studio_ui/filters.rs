@@ -993,26 +993,28 @@ fn room<T: PartialEq>(parts: &[T], i: usize) -> (bool, bool) {
 }
 
 static POINTER_SERVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PERSON_MASK_SERVED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
-/// Sets what the platform serves to filters; Add filter then offers only the picture
-/// types it can run.
+/// Sets what the platform serves to filters (`SourceTypes::serves`, the value
+/// `filter.types` reads too); Add filter then offers only the picture types it can run.
 pub fn set_served(serves: rbs_filters::Needs) {
-    let pointer = serves.contains(rbs_filters::Needs::POINTER);
-    POINTER_SERVED.store(pointer, std::sync::atomic::Ordering::Relaxed);
+    use std::sync::atomic::Ordering::Relaxed;
+    POINTER_SERVED.store(serves.contains(rbs_filters::Needs::POINTER), Relaxed);
+    PERSON_MASK_SERVED.store(serves.contains(rbs_filters::Needs::PERSON_MASK), Relaxed);
 }
 
 fn served() -> rbs_filters::Needs {
-    let pointer = if POINTER_SERVED.load(std::sync::atomic::Ordering::Relaxed) {
-        rbs_filters::Needs::POINTER
-    } else {
-        rbs_filters::Needs::NONE
+    use std::sync::atomic::Ordering::Relaxed;
+    let flag = |set: &std::sync::atomic::AtomicBool, needs| {
+        if set.load(Relaxed) {
+            needs
+        } else {
+            rbs_filters::Needs::NONE
+        }
     };
-    // A person mask backend this computer can run (ADR-0179 decision 7).
-    if rbs_filters_segment::available() {
-        pointer.with(rbs_filters::Needs::PERSON_MASK)
-    } else {
-        pointer
-    }
+    flag(&POINTER_SERVED, rbs_filters::Needs::POINTER)
+        .with(flag(&PERSON_MASK_SERVED, rbs_filters::Needs::PERSON_MASK))
 }
 
 /// The filter types Add filter offers, `(name, type id)`: the audio catalogue for the

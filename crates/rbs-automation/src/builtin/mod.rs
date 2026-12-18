@@ -9,6 +9,7 @@ mod app_focus;
 mod audio_level;
 mod conditions;
 mod manual;
+mod media_ended;
 mod state_trigger;
 mod time_trigger;
 
@@ -16,6 +17,7 @@ pub use app_focus::AppFocus;
 pub use audio_level::AudioLevel;
 pub use conditions::{OutputRunning, ProgramScene, TimeWindow};
 pub use manual::Manual;
+pub use media_ended::MediaEnded;
 pub use state_trigger::StateTrigger;
 pub use time_trigger::TimeTrigger;
 
@@ -29,6 +31,8 @@ pub const AUDIO_LEVEL: &str = "org.rbs.trigger.audio-level";
 pub const STATE: &str = "org.rbs.trigger.state";
 /// `org.rbs.trigger.time`.
 pub const TIME: &str = "org.rbs.trigger.time";
+/// `org.rbs.trigger.media-ended`.
+pub const MEDIA_ENDED: &str = "org.rbs.trigger.media-ended";
 /// `org.rbs.condition.program-scene`.
 pub const PROGRAM_SCENE: &str = "org.rbs.condition.program-scene";
 /// `org.rbs.condition.output`.
@@ -39,12 +43,13 @@ pub const TIME_WINDOW: &str = "org.rbs.condition.time-window";
 pub(crate) fn register(registry: &mut AutomationRegistry) {
     // Distinct ids and valid schemas; `every_builtin_registers_with_a_valid_schema`
     // fails if one is refused.
-    let triggers: [Arc<dyn crate::registry::TriggerType>; 5] = [
+    let triggers: [Arc<dyn crate::registry::TriggerType>; 6] = [
         Arc::new(Manual),
         Arc::new(AppFocus),
         Arc::new(AudioLevel),
         Arc::new(StateTrigger),
         Arc::new(TimeTrigger),
+        Arc::new(MediaEnded),
     ];
     for kind in triggers {
         let _ = registry.add_trigger(kind);
@@ -66,7 +71,7 @@ mod tests {
     #[test]
     fn every_builtin_registers_with_a_valid_schema() {
         let r = AutomationRegistry::with_builtins();
-        assert_eq!(r.triggers().count(), 5);
+        assert_eq!(r.triggers().count(), 6);
         assert_eq!(r.conditions().count(), 3);
     }
 }

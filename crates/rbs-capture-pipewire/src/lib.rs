@@ -49,16 +49,19 @@ mod portal;
 /// Adapter id.
 pub const ADAPTER_ID: &str = "org.rbs.capture.pipewire";
 
-/// Slots of the hand-off ring per session. The consumer may hold [`FRAMES_IN_FLIGHT`];
-/// one more waits as the latest frame and one is filled by the stream thread.
-pub const RING_SLOTS: usize = 5;
-
 /// Frames the consumer may hold at once without stopping delivery.
-pub const FRAMES_IN_FLIGHT: usize = RING_SLOTS - 2;
+pub const FRAMES_IN_FLIGHT: usize = 3;
 
-/// PipeWire buffers asked for per stream: one per ring slot, plus room for the source
-/// to render into while every slot holds one.
-pub const STREAM_BUFFERS: usize = RING_SLOTS + 3;
+/// Slots of the hand-off ring per session: the consumer may hold [`FRAMES_IN_FLIGHT`],
+/// up to `PACED_PENDING_LIMIT` frames wait for their tick (ADR-0265) and one is filled
+/// by the stream thread.
+pub const RING_SLOTS: usize = rbs_capture::handoff::paced_ring_slots(FRAMES_IN_FLIGHT);
+
+/// PipeWire buffers asked for per stream: the consumer's in-flight frames, one
+/// waiting and one being filled, plus room for the source to render into. A camera
+/// node's ring has more slots ([`RING_SLOTS`]) for frames waiting for their tick; they
+/// wait only for a part of a frame, so the stream keeps the screen-sized count.
+pub const STREAM_BUFFERS: usize = FRAMES_IN_FLIGHT + 5;
 
 pub use platform::PipeWireCaptureFactory;
 

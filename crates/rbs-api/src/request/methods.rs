@@ -233,6 +233,7 @@ impl Command {
     fn method_tail(&self) -> &'static str {
         match self {
             Command::SystemInfo => "system.info",
+            Command::EditApply(_) => "edit.apply",
             Command::PermissionsStatus => "permissions.status",
             Command::ItemSetOpacity(_) => "item.set_opacity",
             Command::TokensList => "tokens.list",
@@ -501,6 +502,7 @@ pub const METHODS: &[MethodInfo] = &[
     m("edit.undo", Some(Scope::Control), Effect::Edit),
     m("edit.redo", Some(Scope::Control), Effect::Edit),
     m("edit.undo_delete", Some(Scope::Control), Effect::Edit),
+    m("edit.apply", Some(Scope::Control), Effect::Edit),
     m("output.profiles", Some(Scope::Read), Effect::Read),
     m("record.start", Some(Scope::Control), Effect::Live),
     m("record.estimate", Some(Scope::Read), Effect::Read),

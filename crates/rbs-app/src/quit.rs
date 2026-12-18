@@ -111,6 +111,20 @@ fn live_state(s: &studio_ui::StudioUi) -> LiveState {
     }
 }
 
+/// What Quit asks about (ADR-0269): [`live_state`], except that a recording the user
+/// already stopped does not ask again while it finishes; the shutdown closes it.
+fn quit_question(s: &studio_ui::StudioUi) -> LiveState {
+    LiveState {
+        recording: recording_asks(s.rec_state, s.vertical_rec),
+        ..live_state(s)
+    }
+}
+
+/// A main or vertical recording that starts or runs; not one that is stopping.
+fn recording_asks(rec: i32, vertical: VerticalOut) -> bool {
+    matches!(rec, rec_state::STARTING | rec_state::RECORDING) || vertical.on()
+}
+
 /// The outputs that keep the computer awake (ADR-0263 decision 1): what a quit would
 /// end ([`live_state`]) and the virtual camera. An armed replay buffer alone does not
 /// count: with "arm on start" it would keep the computer awake for as long as RBS runs.
@@ -203,7 +217,7 @@ impl Ctx {
             }
             return;
         };
-        let live = live_state(&app.studio);
+        let live = quit_question(&app.studio);
         match background::on_request(&app.bg, request, live, Self::way_back()) {
             Action::Hide { notice: true } => {
                 // Said once, in the frame, before the windows go (OK hides them).
@@ -350,6 +364,35 @@ impl Ctx {
                 // The last changes reach the disk before the app ends.
                 app.studio.user.flush();
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ADR-0269 (owner, 2026-12-18): once Stop is pressed, Quit no longer asks
+    /// "Stop recording and quit?" (SC-PC: the first quit after a stop seemed ignored).
+    #[test]
+    fn a_stopping_recording_does_not_ask_before_quitting() {
+        assert!(!recording_asks(rec_state::STOPPING, VerticalOut::Off));
+        assert!(!recording_asks(rec_state::OFF, VerticalOut::Off));
+        assert!(!recording_asks(rec_state::OFF, VerticalOut::Ending));
+        assert!(!recording_asks(rec_state::STOPPING, VerticalOut::Ending));
+    }
+
+    #[test]
+    fn a_starting_or_running_recording_still_asks() {
+        for rec in [rec_state::STARTING, rec_state::RECORDING] {
+            assert!(recording_asks(rec, VerticalOut::Off), "{rec}");
+        }
+        for vertical in [VerticalOut::Starting, VerticalOut::On] {
+            assert!(recording_asks(rec_state::OFF, vertical), "{vertical:?}");
+            assert!(
+                recording_asks(rec_state::STOPPING, vertical),
+                "{vertical:?}"
+            );
         }
     }
 }
