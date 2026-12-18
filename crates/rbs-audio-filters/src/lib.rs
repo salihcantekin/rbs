@@ -33,7 +33,9 @@ pub mod limiter;
 pub mod node;
 pub mod noise;
 
-pub use catalogue::{AudioFilterRegistry, Listing, RegisterError, install, registry};
+pub use catalogue::{
+    AudioFilterRegistry, Listing, RegisterError, install, label_entries, registry,
+};
 pub use node::{AudioFilterNode, AudioFilterStats, descriptor};
 
 /// Most fields an audio filter type may have (the shared schema limit).

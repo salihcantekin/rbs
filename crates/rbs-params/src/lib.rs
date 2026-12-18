@@ -15,6 +15,7 @@ use std::borrow::Cow;
 use std::fmt;
 
 pub mod doc;
+pub mod labels;
 
 /// Text in a schema: borrowed from a compiled-in schema, or owned when the schema was
 /// read at run time (a plugin manifest; ADR-0162 step 1).

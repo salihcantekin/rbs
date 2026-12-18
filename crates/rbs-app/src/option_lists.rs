@@ -187,6 +187,7 @@ pub fn all_labels() -> Vec<&'static str> {
         .labels()
         .chain(TRANSITION_KINDS.labels())
         .chain(SWIPE_DIRECTIONS.labels())
+        .chain(SHOW_MOTIONS.labels())
         .chain(SCROLL_DIRECTIONS.labels())
         .chain(SCROLL_REPEATS.labels())
         .chain(SCROLL_STARTS.labels())
@@ -203,6 +204,64 @@ pub fn all_labels() -> Vec<&'static str> {
     all.sort_unstable();
     all.dedup();
     all
+}
+
+/// The key a label has in its list's context: lower case, every run of other
+/// characters one `-` ("Ease in-out" is `ease-in-out`, "5 s" is `5-s`).
+fn label_key(label: &str) -> String {
+    let mut key = String::with_capacity(label.len());
+    for c in label.chars() {
+        if c.is_ascii_alphanumeric() {
+            key.push(c.to_ascii_lowercase());
+        } else if !key.ends_with('-') && !key.is_empty() {
+            key.push('-');
+        }
+    }
+    key.trim_end_matches('-').to_owned()
+}
+
+/// Every label of every list here as a labelled entry for the translation catalogue,
+/// context `option.<list id>.<label key>` (ADR-0273 decisions 1 and 7), sorted by
+/// context. The vertical sizes ("1080x1920") are not text and are left out.
+pub fn label_entries() -> Vec<rbs_params::labels::LabelEntry> {
+    fn list<T: Copy + PartialEq>(
+        out: &mut Vec<rbs_params::labels::LabelEntry>,
+        id: &str,
+        l: OptionList<T>,
+    ) {
+        for label in l.labels() {
+            out.push(rbs_params::labels::LabelEntry::new(
+                format!("option.{id}.{}", label_key(label)),
+                label,
+            ));
+        }
+    }
+    let mut out = Vec::new();
+    list(&mut out, "easing", EASING);
+    list(&mut out, "transition-kinds", TRANSITION_KINDS);
+    list(&mut out, "swipe-directions", SWIPE_DIRECTIONS);
+    list(&mut out, "show-motions", SHOW_MOTIONS);
+    list(&mut out, "scroll-directions", SCROLL_DIRECTIONS);
+    list(&mut out, "scroll-repeats", SCROLL_REPEATS);
+    list(&mut out, "scroll-starts", SCROLL_STARTS);
+    list(&mut out, "scroll-returns", SCROLL_RETURNS);
+    list(&mut out, "placed-runs", PLACED_RUNS);
+    list(&mut out, "media-runs", MEDIA_RUNS);
+    list(&mut out, "media-returns", MEDIA_RETURNS);
+    list(&mut out, "browser-returns", BROWSER_RETURNS);
+    list(&mut out, "lingers", LINGERS);
+    list(&mut out, "log-details", LOG_DETAILS);
+    list(&mut out, "cursor-sizes", CURSOR_SIZES);
+    out.push(rbs_params::labels::LabelEntry::new(
+        "option.vertical-sizes.custom",
+        CUSTOM_SIZE,
+    ));
+    out.push(rbs_params::labels::LabelEntry::new(
+        "option.log-areas.same-as-log-detail",
+        LOG_AREA_SAME,
+    ));
+    rbs_params::labels::tidy(&mut out);
+    out
 }
 
 #[cfg(test)]
@@ -294,6 +353,40 @@ mod tests {
         assert!(all.contains(&"Ease in-out"));
         assert!(all.contains(&"Stinger"));
         assert!(all.contains(&"Start over"));
+    }
+
+    #[test]
+    fn label_entries_have_one_text_per_context() {
+        let entries = label_entries();
+        assert_eq!(rbs_params::labels::conflict(&entries), None);
+        assert!(
+            entries
+                .iter()
+                .any(|e| { e.context == "option.easing.ease-in-out" && e.msgid == "Ease in-out" })
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.context == "option.lingers.5-s" && e.msgid == "5 s")
+        );
+        // Every label of `all_labels` is in the entries, and nothing else is.
+        let mut texts: Vec<&str> = entries.iter().map(|e| e.msgid.as_str()).collect();
+        texts.sort_unstable();
+        texts.dedup();
+        assert_eq!(texts, all_labels());
+    }
+
+    #[test]
+    fn label_keys_are_well_formed_contexts() {
+        for e in label_entries() {
+            assert!(
+                e.context
+                    .split('.')
+                    .all(|p| !p.is_empty() && !p.starts_with('-') && !p.ends_with('-')),
+                "{}",
+                e.context
+            );
+        }
     }
 
     #[test]

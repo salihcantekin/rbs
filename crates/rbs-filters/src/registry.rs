@@ -174,6 +174,32 @@ pub fn registry() -> &'static FilterRegistry {
     SESSION.get_or_init(FilterRegistry::with_builtins)
 }
 
+/// The English labels of the built-in video filter types (their names, fields, help
+/// sentences and option labels), for the translation catalogue (ADR-0213 decision 9,
+/// ADR-0273 decision 7). Types a plugin registers are not included.
+pub fn label_entries() -> Vec<rbs_params::labels::LabelEntry> {
+    let mut out = Vec::new();
+    for ty in FilterRegistry::with_builtins().types() {
+        let id = ty.type_id();
+        rbs_params::labels::push_name(&mut out, id.as_str(), ty.name());
+        rbs_params::labels::push_fields(&mut out, id.as_str(), ty.fields());
+    }
+    out
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn built_in_filter_labels_are_collected_without_clashes() {
+        let labels = label_entries();
+        assert!(!labels.is_empty());
+        assert!(labels.iter().any(|e| e.context.starts_with("param.")));
+        assert_eq!(rbs_params::labels::conflict(&labels), None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::borrow::Cow;
