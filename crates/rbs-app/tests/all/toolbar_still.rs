@@ -56,6 +56,9 @@ fn row(step: Step, vertical: bool) -> (Vec<[u8; 4]>, f32, slint::Color) {
     )
     .expect("the tokens apply");
     let sh = w.global::<Shell>();
+    // On macOS the testing backend has no system menu bar and would draw one above
+    // the frame bar, moving the rows this test reads.
+    sh.set_native_menu_bar(false);
     sh.set_custom_caption(true);
     sh.set_toolbar_visible(true);
     sh.set_vertical_outputs(vertical);
