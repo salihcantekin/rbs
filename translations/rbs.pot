@@ -5956,8 +5956,8 @@ msgctxt "SourceSettingsWindow"
 msgid "Fit"
 msgstr ""
 
-resolutions. The largest rectangle of the size that fits the picture, 
-centred.
+#. resolutions. The largest rectangle of the size that fits the picture, 
+#. centred.
 #: crates/rbs-app/ui/source_settings.slint
 msgctxt "SourceSettingsWindow"
 msgid "Canvas size"
@@ -8228,8 +8228,8 @@ msgctxt "FilterRowView"
 msgid "Return shows its settings, Delete asks before removing it"
 msgstr ""
 
-Remove asks first, in the row (the same trash and close icons as a source 
-row).
+#. Remove asks first, in the row (the same trash and close icons as a source 
+#. row).
 #: crates/rbs-app/ui/studio.slint
 msgctxt "FilterRowView"
 msgid "Remove {}?"
