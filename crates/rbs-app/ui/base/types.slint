@@ -675,6 +675,18 @@ export global Overlays {
     in-out property <length> live-h;
     in-out property <OverlayCover> live-cover;
 
+    // A source's Send levels card (ADR-0170 decision 9): drawn by the window whose
+    // Mixer holds the source's strip, under the strip (its window position and size),
+    // reported as a cover like the hint. The rows are `Mixer.send-levels`.
+    in-out property <bool> send-levels-open;
+    in-out property <int> send-levels-source: -1;
+    in-out property <string> send-levels-name;
+    in-out property <length> send-levels-x;
+    in-out property <length> send-levels-y;
+    in-out property <length> send-levels-w;
+    in-out property <length> send-levels-h;
+    in-out property <OverlayCover> send-levels-cover;
+
     // The status bar's "+N" popover (ADR-0254): the items that did not fit
     // (`Outputs.bar-items` whose `shown` is false), drawn under the pill that opened it
     // and reported as a cover like the hint. `more-count` is how many there are.
@@ -1532,7 +1544,7 @@ export struct AttributesData { paste: bool, name: string, picture: [AttributeGro
 // time, 5 stream time. `align`: 0 left, 1 centre, 2 right. A countdown counts to
 // `target` when `until`, else for `minutes` and `seconds`. `format-default` is the
 // pattern used while `format` is empty. Colours are `#rrggbb[aa]` with their swatch.
-export struct TextData { on: bool, id: int, kind: int, text: string, file: string, file-name: string, file-lines: int, fields: bool, font: string, size: float, bold: bool, italic: bool, color: string, swatch: color, align: int, format: string, format-default: string, until: bool, target: string, minutes: int, seconds: int, end-text: string, outline: bool, outline-width: float, outline-color: string, outline-swatch: color, shadow: bool, shadow-color: string, shadow-swatch: color, shadow-x: float, shadow-y: float, shadow-blur: float, background: bool, background-color: string, background-swatch: color, padding: float, single-line: bool }
+export struct TextData { on: bool, id: int, kind: int, text: string, file: string, file-name: string, file-lines: int, fields: bool, font: string, size: float, bold: bool, italic: bool, color: string, swatch: color, align: int, format: string, format-default: string, until: bool, target: string, minutes: int, seconds: int, end-text: string, keys-hold: float, keys-note: string, keys-action: int, outline: bool, outline-width: float, outline-color: string, outline-swatch: color, shadow: bool, shadow-color: string, shadow-swatch: color, shadow-x: float, shadow-y: float, shadow-blur: float, background: bool, background-color: string, background-swatch: color, padding: float, single-line: bool }
 
 // A browser source's Page tab (ADR-0109, ADR-0132, ADR-0149). `file` is true for a local
 // file (`url` is then its `file:` address and `file-name` its name). `state`: 0 the page
@@ -1550,6 +1562,15 @@ export struct SourceSettingsData { has-windows: bool, windows: [WindowAreaData],
 // `picture` is the target's thumbnail when `has-picture`; `wants-picture` is set for displays and windows, whose rows keep the kind's icon until the picture comes.
 // `note` is advice under the current target, empty otherwise (a window whose desktop is not shown, ADR-0212).
 export struct SourceTargetData { name: string, detail: string, badge: string, badge-icon: string, current: bool, index: int, heading: string, picture: image, has-picture: bool, wants-picture: bool, note: string }
+
+// One row of a source's Send levels card (ADR-0170 decision 9): Master (`bus` "main")
+// or a track, its send level from 0 to 1 and that level in words ("50 %").
+export struct SendLevelRow {
+    bus: string,
+    title: string,
+    level: float,
+    text: string,
+}
 
 // One meter's moving parts as fractions of the bar (rbs_ui::meter::MeterView::zones),
 // its peak-hold position and zone and the clip latch (U16). Its accessible value is in
@@ -2244,6 +2265,9 @@ export global Rule {
     in property <float> cooldown;
     in property <int> priority;
     in property <bool> not-while-live;
+    // A media-ended trigger's source loops, so it never ends (ADR-0200 decision 13).
+    in property <bool> loop-note;
+    callback turn-off-loop();
     // What to fix before it can be saved, or the host's refusal; empty when none.
     in property <string> error;
     callback set-name(string);

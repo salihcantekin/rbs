@@ -1,5 +1,5 @@
 //! macOS adapter for the RBS input port (`docs/specs/input-port.md`, "macOS
-//! adapter"; ADR-0165 phase 1, mouse only).
+//! adapter"; ADR-0165 phase 1 for the mouse, ADR-0266 for shortcut keys).
 //!
 //! # How events travel
 //!
@@ -18,6 +18,14 @@
 //!   after each run, so neither is lost when it arrives before the loop runs. A new
 //!   mask rebuilds the tap with the new types; the callback also filters by the wanted
 //!   mask, so a narrower mask applies at once.
+//! - Keys (ADR-0266): while `KEYS` is wanted the tap also asks for key downs, ups and
+//!   modifier changes. The modifiers are each event's own flags (Control, Option,
+//!   Command, Shift with their sides), the key is the virtual key code by position, and
+//!   [`ShortcutFilter`](rbs_input::ShortcutFilter) with the Command rule decides what
+//!   is a shortcut. Only a pushed shortcut's base character is read, with
+//!   `UCKeyTranslate` on a layout the main queue cached (`layout.rs`); until that
+//!   cache is filled the tap pushes nothing. Secure input (password fields) keeps key
+//!   events from the tap altogether.
 //! - When the system disables the tap (`kCGEventTapDisabledByTimeout`,
 //!   `kCGEventTapDisabledByUserInput`) the callback enables it again and counts it; the
 //!   counts are logged when the tap stops.
@@ -45,6 +53,8 @@ mod model;
 mod cursor;
 #[cfg(target_os = "macos")]
 mod foreground;
+#[cfg(target_os = "macos")]
+mod layout;
 #[cfg(target_os = "macos")]
 mod mac;
 

@@ -40,9 +40,14 @@ impl ApiTarget<'_> {
             }
             C::FilterAdd(p) => {
                 let settings = p.settings.unwrap_or_default();
-                let id = host
-                    .add_filter(SourceId::from_raw(p.source), &p.type_id, &settings)
-                    .map_err(|e| refused(&e))?;
+                let id = match (p.source, &p.bus) {
+                    (Some(source), None) => {
+                        host.add_filter(SourceId::from_raw(source), &p.type_id, &settings)
+                    }
+                    (None, Some(bus)) => host.add_bus_filter(bus, &p.type_id, &settings),
+                    _ => Err(Refusal::Invalid(Message::filter_source_or_bus().to_owned())),
+                }
+                .map_err(|e| refused(&e))?;
                 host.apply(notify);
                 Ok(Response::FilterAdded(rbs_api::request::FilterAdded {
                     filter: id.get(),

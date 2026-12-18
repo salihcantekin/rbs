@@ -1,5 +1,6 @@
-//! The thread policy port (ADR-0030): how the engine asks the platform for a
-//! scheduling class on its worker threads, without naming an OS API.
+//! The thread policy port (ADR-0030): how the engine and the host ask the platform for
+//! a scheduling class on their worker threads (raised, or lowered for background
+//! work), without naming an OS API.
 //!
 //! The engine describes what a thread does ([`ThreadClass`]); an adapter maps that to
 //! the platform (MMCSS and timer resolution on Windows, time-constraint policy on
@@ -27,6 +28,16 @@ pub enum ThreadClass {
     /// Event-driven work that should run soon after a wake-up but has no deadline per
     /// period: outputs, muxers, network sends.
     Responsive,
+    /// Long, cold work that should yield to everything else and that nobody waits on
+    /// frame by frame: an offline render made after a recording (the cursor layer,
+    /// ADR-0247 decision 9). A policy lowers the thread; it never raises it.
+    ///
+    /// The guard's restore is best effort here: setting a lowered thread back may need
+    /// a privilege the process lacks (`RLIMIT_NICE` on Linux), so the thread can stay
+    /// lowered after the guard is dropped. Enter this class only on a thread that ends
+    /// with its work, never on a pooled or reused one, and never hold a lock there that
+    /// a periodic or responsive thread waits on (priority inversion).
+    Background,
 }
 
 impl ThreadClass {
@@ -63,10 +74,12 @@ pub enum ThreadGrant {
     Raised,
     /// A real-time or time-constrained class.
     RealTime,
+    /// A lower priority or class than the default ([`ThreadClass::Background`]).
+    Lowered,
 }
 
-/// Why a policy could not raise a thread. The thread keeps running at its default
-/// class either way.
+/// Why a policy could not set a thread's class (raise or lower it). The thread keeps
+/// running at its default class either way.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThreadPolicyError {
@@ -148,7 +161,8 @@ impl Drop for ThreadGuard {
     }
 }
 
-/// Raises the scheduling class of a thread. Implemented by OS adapter crates; the
+/// Sets the scheduling class of a thread: raises it for periodic and responsive work,
+/// lowers it for background work. Implemented by OS adapter crates; the
 /// composition root hands one to the engine.
 pub trait ThreadPolicy: Send + Sync + 'static {
     /// Called on the thread the request is for, before its real-time work starts. Not

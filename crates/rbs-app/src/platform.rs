@@ -76,6 +76,8 @@ pub fn host_seams(config: &mut crate::studio_host::HostConfig) {
     config.os_version = crate::system_probe::os_version();
     config.system = crate::system_probe::system_facts();
     config.chapters = Some(std::sync::Arc::new(crate::chapters::MatroskaChapters));
+    // The cursor layer's worker in the background class (ADR-0247 decision 9).
+    config.thread_policy = Some(crate::studio_host::ThreadPolicyHandle(thread_policy()));
     config.main_display = Some(main_display);
     config.browser = Some(std::sync::Arc::new(
         crate::browser_tree::RunnerTrees::resolved(),

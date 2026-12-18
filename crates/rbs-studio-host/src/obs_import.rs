@@ -194,6 +194,10 @@ pub fn output_profile(
             rec.format = format;
             rec.video_format = format;
         }
+        // The tracks are bus names the planner made, so they never cause the problem.
+        if !r.audio_tracks.is_empty() {
+            rec.audio_tracks.clone_from(&r.audio_tracks);
+        }
         if let Err(e) = profile.set(RECORDING, &rec) {
             notes.push(note(
                 Outcome::Skipped,
@@ -237,6 +241,9 @@ pub fn output_profile(
                 Message::import_rbs_defaults_used_encoder(why),
             ));
             st.encoding = StreamProfile::new().encoding;
+        }
+        if let Some(bus) = &s.audio_bus {
+            st.audio_bus.clone_from(bus);
         }
         if let Err(e) = profile.set(STREAM, &st) {
             notes.push(note(

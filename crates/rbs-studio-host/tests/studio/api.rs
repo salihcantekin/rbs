@@ -963,15 +963,7 @@ fn a_control_api_client_adds_and_edits_a_text_source() {
         out_of_range["error"]["data"]["kind"], "invalid_params",
         "{out_of_range}"
     );
-    let file = c.call(
-        "source.set_settings",
-        json!({"source": id, "settings": {"file": "/etc/hosts"}}),
-    );
-    assert_eq!(file["error"]["data"]["kind"], "forbidden", "{file}");
-    assert!(
-        !file["error"]["message"].as_str().unwrap().contains("/etc"),
-        "{file}"
-    );
+    api_refuses_a_file_and_pressed_keys(&mut c, id);
     window_passes_the_text_file_rule(&host, &updates, id as u32);
     // A box edit makes the text crisp (ADR-0129 decision 12): the box and the font
     // size double with the item, in one undo step.
@@ -1059,6 +1051,27 @@ fn a_control_api_client_adds_and_edits_a_text_source() {
 
 /// The window is the person at this computer: the text-file rule is a caller check its
 /// own `source.set_settings` does not meet (ADR-0164 decision 7).
+/// A client cannot make a text read a file (ADR-0129) or show pressed keys (ADR-0266
+/// decision 6).
+fn api_refuses_a_file_and_pressed_keys(c: &mut Client, id: u64) {
+    let file = c.call(
+        "source.set_settings",
+        json!({"source": id, "settings": {"file": "/etc/hosts"}}),
+    );
+    assert_eq!(file["error"]["data"]["kind"], "forbidden", "{file}");
+    assert!(
+        !file["error"]["message"].as_str().unwrap().contains("/etc"),
+        "{file}"
+    );
+    let keys = c.call(
+        "source.set_settings",
+        json!({"source": id, "settings": {"kind": "keys"}}),
+    );
+    assert_eq!(keys["error"]["data"]["kind"], "forbidden", "{keys}");
+    let got = c.call("source.get_settings", json!({"source": id}));
+    assert_ne!(got["result"]["settings"]["kind"], "keys", "{got}");
+}
+
 fn window_passes_the_text_file_rule(host: &StudioHost, updates: &Receiver<Update>, id: u32) {
     host.send(Command::Api {
         call: Box::new(rbs_api::Command::SourceSetSettings(

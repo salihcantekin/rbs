@@ -30,12 +30,14 @@ impl Studio {
         let Some(mixer) = &self.mixer else {
             return Err(RecordError::NotBound("mixer"));
         };
-        let mixer_id = mixer.node;
+        // `main`'s bus out: after the master chain, what the encoders get (ADR-0092
+        // decision 2).
+        let main_out = mixer.outs.main();
         let partition = self.settings.partitions.audio;
         let (node, readout, _stats) = LoudnessTapNode::new(self.settings.audio_graph);
         let mut graph = self.graph.clone();
         let id = add_active(&mut graph, Node::<()>::descriptor(&node), partition)?;
-        graph.connect(mixer_id, "main", id, "in")?;
+        graph.connect(main_out, "out", id, "in")?;
         self.engine.adopt::<()>(partition, id, Box::new(node))?;
         let added = Added {
             node: id,

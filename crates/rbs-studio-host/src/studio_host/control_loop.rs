@@ -57,6 +57,7 @@ pub(super) fn run(
                     | Msg::ScreenshotWritten(_)
                     | Msg::CursorLayerDone(_)
                     | Msg::CursorLayerProgress(_)
+                    | Msg::CursorLayersOwed(_)
                     | Msg::Thumbnail { .. }
                     | Msg::RegionPreview { .. }
                     | Msg::WindowAreas { .. }
@@ -350,6 +351,7 @@ pub(super) fn take_msg(
         Some(Msg::CursorLayerProgress(percent)) => {
             notify(Update::CursorLayer(CursorLayerUpdate::Progress(percent)));
         }
+        Some(Msg::CursorLayersOwed(names)) => host.cursor_layers_owed(names, notify),
         Some(Msg::Thumbnail {
             generation,
             adapter,

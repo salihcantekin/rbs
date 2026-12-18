@@ -487,6 +487,8 @@ pub(crate) enum WireRequest {
     MarkerRemove(MarkerRemove),
     #[serde(rename = "project.export")]
     ProjectExport(ProjectExport),
+    #[serde(rename = "recording.render_cursor")]
+    RecordingRenderCursor(RenderCursor),
     #[serde(rename = "source.get_region")]
     SourceGetRegion(SourceRef),
     #[serde(rename = "source.set_chrome")]
@@ -772,7 +774,7 @@ wire_conversions! {
     SourceSetMonitor, MonitorSetDevice, MonitorSetVolume, MonitorSetSolo, LoudnessSetEnabled,
     ReplaySave, SettingsSet, ProfileSwitch, CollectionSwitch, CollectionSetGlide,
     SourceSetGlide, SourceSetActivity, SourceGetActivity, SourceSetRegion, MarkerAdd,
-    MarkerRemove, ProjectExport, SourceGetRegion, SourceSetChrome, SourceGetChrome,
+    MarkerRemove, ProjectExport, RecordingRenderCursor, SourceGetRegion, SourceSetChrome, SourceGetChrome,
     SourceFitChrome, SourceResetChrome, SceneAudioGet, SceneAudioSet, SceneAudioOwn,
     SceneAudioShared, SceneAudioResetSource, EventsSubscribe, TokensCreate, TokensRevoke,
     ImportObsCheck, ImportObsRun, TextTimer, AddonInstall, AddonCancel, AddonClean,

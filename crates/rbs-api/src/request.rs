@@ -333,6 +333,34 @@ pub struct ProjectExport {
     pub format: crate::types::ProjectFormat,
 }
 
+/// `recording.render_cursor` (protocol 1.168, ADR-0247 decision 11): makes the
+/// cursor layer of a finished recording whose cursor data is still there, in the
+/// background, after any layer already being made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct RenderCursor {
+    /// The recording's folder name, or a plain recording's manifest or file name,
+    /// inside the profile's recordings folder: one path segment (as for
+    /// `project.export`).
+    pub recording: String,
+    /// The cursor's size in the layer in percent, 25 to 400; absent: the saved
+    /// `settings.cursor_track.layer_size`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
+}
+
+/// `recording.render_cursor`'s answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CursorRenderQueued {
+    /// The layer file that will be written, next to the master (never an absolute
+    /// path).
+    pub layer: String,
+    /// Layers to be made before this one: 0 when it started now.
+    pub ahead: u32,
+}
+
 /// `project.export`'s answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -710,13 +738,19 @@ pub struct FilterTypesParams {
     pub domain: FilterDomains,
 }
 
-/// `filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain.
+/// `filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain, or
+/// (protocol 1.166) of a bus's chain. Exactly one of `source` and `bus`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AddFilter {
     /// The source's id.
-    pub source: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<u32>,
+    /// A bus of the main canvas, by name; `main` is the master chain (protocol 1.166).
+    /// Only audio filter types go on a bus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<String>,
     /// The filter type, `org.rbs.filter.<name>` (see `filter.types`).
     #[serde(rename = "type")]
     pub type_id: String,
@@ -1661,6 +1695,8 @@ pub enum Command {
     MarkerRemove(MarkerRemove),
     /// `project.export` (protocol 1.58, ADR-0089).
     ProjectExport(ProjectExport),
+    /// `recording.render_cursor` (protocol 1.168, ADR-0247).
+    RecordingRenderCursor(RenderCursor),
     /// `source.get_region` (protocol 1.41).
     SourceGetRegion(SourceRef),
     /// `source.set_chrome` (protocol 1.41, ADR-0104).

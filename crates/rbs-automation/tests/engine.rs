@@ -915,3 +915,49 @@ fn a_media_ended_rule_needs_a_source_that_exists() {
         )]
     );
 }
+
+/// Salih's Mac test (2026-12-18): a film put on air by hand that ends inside the
+/// manual hold. The end holds, so the rule runs once the hold is over.
+#[test]
+fn a_media_end_skipped_by_the_manual_hold_runs_when_the_hold_is_over() {
+    let r = rule(
+        1,
+        trigger("media-ended", json!({"source": 10})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    rig.event(scenes(3));
+    rig.event(media(10, "playing"));
+    rig.advance(Duration::from_secs(3));
+    assert_eq!(
+        rig.event(media(10, "ended")),
+        vec![Output::Skipped(1, Skip::ManualHold)]
+    );
+    // Tried each second while the hold lasts; the first try after it runs.
+    let mut runs = Vec::new();
+    for _ in 0..20 {
+        let out = rig.tick_at_deadline();
+        runs = requests(&out);
+        if !runs.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(runs, vec![(1, switch_command(2))]);
+    assert_eq!(rig.engine.next_deadline(), None, "no timer once it ran");
+}
+
+#[test]
+fn a_media_end_skipped_by_the_hold_is_dropped_when_the_film_plays_again() {
+    let r = rule(
+        1,
+        trigger("media-ended", json!({"source": 10})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    rig.event(scenes(3));
+    rig.event(media(10, "ended"));
+    assert!(rig.engine.next_deadline().is_some());
+    rig.event(media(10, "playing"));
+    rig.advance(Duration::from_secs(20));
+    assert!(requests(&rig.input(Input::Tick)).is_empty());
+}

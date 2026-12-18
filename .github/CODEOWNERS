@@ -12,6 +12,7 @@
 /crates/rbs-denoise/         @salihcantekin
 /crates/rbs-input/src/ring.rs @salihcantekin
 /crates/rbs-input/src/monitor.rs @salihcantekin
+/crates/rbs-input/src/keys.rs @salihcantekin
 /crates/rbs-input-*/         @salihcantekin
 /crates/rbs-vcam/src/handoff.rs @salihcantekin
 /crates/rbs-vcam/src/mailbox.rs @salihcantekin

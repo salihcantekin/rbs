@@ -1,7 +1,7 @@
 // The Mixer: level meters (native meters, ADR-0035), faders, mute, monitoring,
 // tracks (ADR-0170), scene levels (ADR-0091) and loudness (ADR-0092).
 // Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
-import { DeviceSendData, LoudnessData, MeterRow, ScaleMark, VoiceCheckData } from "types.slint";
+import { DeviceSendData, LoudnessData, MeterRow, ScaleMark, SendLevelRow, VoiceCheckData } from "types.slint";
 
 export global Mixer {
     // The kind `targets` lists; -1 while a list is being made.
@@ -96,6 +96,14 @@ export global Mixer {
     callback set-track-muted(int, bool);
     callback reset-track-clip(int);
     callback add-track();
+    // A source's Send levels card (ADR-0170 decision 9): Send levels... sets
+    // `send-levels-asked-source` and bumps `send-levels-asked`; the source's strip opens
+    // the card under itself. `send-levels` holds Master and each track for that source;
+    // `set-send-level` sets one send (`source.set_sends`).
+    in-out property <int> send-levels-asked-source: -1;
+    in-out property <int> send-levels-asked;
+    in property <[SendLevelRow]> send-levels;
+    callback set-send-level(int /* source */, string /* bus */, float /* level */);
     // The master's loudness meter (ADR-0092): Show loudness (`loudness.set_enabled`),
     // Reset loudness (`loudness.reset`) and what both show.
     // One row while Show loudness is on (a model, so the Mixer's 30 Hz refresh does not

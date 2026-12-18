@@ -1,6 +1,6 @@
 //! The tracks' entries (ADR-0170 decision 9): Add track, a track strip's Rename track
 //! and Remove track (`track` is the track's place in the Mixer's Tracks group), and a
-//! source's Send to tracks. They show at the Advanced level only (U16).
+//! source's Send to tracks and Send levels. They show at the Advanced level only (U16).
 
 use rbs_ui::command::{CommandId, Disabled};
 
@@ -18,13 +18,24 @@ pub enum TrackOp {
     Remove(usize),
     /// Turn the source's send to the bus (`main` or a track's name) on or off.
     Send(i32, String),
+    /// Open the source's Send levels card under its Mixer strip.
+    SendLevels(i32),
+    /// Open the Filters window of track `i`, or of the master (`None`).
+    Filters(Option<usize>),
+    /// Add filter type (its id) to the bus called this (`main`: the master).
+    AddFilter(String, String),
 }
 
 /// Whether `base` is a track entry.
 pub(super) fn is_track(base: &str) -> bool {
     matches!(
         base,
-        "mixer.track.add" | "mixer.track.rename" | "mixer.track.remove" | "source.sends"
+        "mixer.track.add"
+            | "mixer.track.rename"
+            | "mixer.track.remove"
+            | "source.sends"
+            | "ui.mixer.send_levels"
+            | "ui.mixer.bus_filters"
     )
 }
 
@@ -42,8 +53,12 @@ impl Shown<'_> {
                 Err("There are five tracks with Master, the most a canvas has.".into())
             }
             "mixer.track.add" => Ok(()),
-            "source.sends" if self.source(id)?.audio => Ok(()),
-            "source.sends" => Err("The source has no sound in the Mixer.".into()),
+            // Without `track`: the master's.
+            "ui.mixer.bus_filters" if id.param("track").is_none() => Ok(()),
+            "source.sends" | "ui.mixer.send_levels" if self.source(id)?.audio => Ok(()),
+            "source.sends" | "ui.mixer.send_levels" => {
+                Err("The source has no sound in the Mixer.".into())
+            }
             _ => match track_of(id).and_then(|i| tracks.name(i)) {
                 Some(_) => Ok(()),
                 None => Err("The track is gone.".into()),
@@ -51,10 +66,12 @@ impl Shown<'_> {
         }
     }
 
-    /// Track entries show at the Advanced level; Send to tracks while there is a track.
+    /// Track entries show at the Advanced level; Send to tracks and Send levels while
+    /// there is a track.
     pub(super) fn track_applies(&self, id: &CommandId) -> bool {
         let (advanced, _) = self.experience.levels();
-        advanced && (id.base() != "source.sends" || self.studio.tracks().names().next().is_some())
+        let sends = matches!(id.base(), "source.sends" | "ui.mixer.send_levels");
+        advanced && (!sends || self.studio.tracks().names().next().is_some())
     }
 
     /// Send to tracks' choices: Master and each track, checked where the source sends.
@@ -73,7 +90,12 @@ pub(super) fn run(id: &CommandId, state: &Shown<'_>, bus: Option<&str>) -> Optio
         "mixer.track.add" => TrackOp::Add(name("name")),
         "mixer.track.rename" => TrackOp::Rename(track_of(id)?, name("rename")),
         "mixer.track.remove" => TrackOp::Remove(track_of(id)?),
+        "ui.mixer.bus_filters" => match id.param("track") {
+            None => TrackOp::Filters(None),
+            Some(_) => TrackOp::Filters(Some(track_of(id)?)),
+        },
         "source.sends" => TrackOp::Send(state.source(id).ok()?.id, bus?.to_owned()),
+        "ui.mixer.send_levels" => TrackOp::SendLevels(state.source(id).ok()?.id),
         _ => return None,
     }))
 }

@@ -235,7 +235,8 @@ fn window_only_views_and_previews_change_no_studio_state() {
     let screen = s.add_screen();
     s.host.send(Command::Api {
         call: Box::new(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen.get(),
+            source: Some(screen.get()),
+            bus: None,
             type_id: "org.rbs.filter.sharpen".into(),
             settings: None,
         })),

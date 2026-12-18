@@ -1389,7 +1389,7 @@ fn add_source_opens_the_picker_for_a_kind_and_offers_existing_only_when_there_ar
     assert_eq!(run_of(&ui, "source.add?kind=bogus"), None);
     // Nothing runs without a kind: the buttons open the menu.
     assert_eq!(run_of(&ui, "source.add"), None);
-    // No other scene has a source: "existing" is not offered and does not run.
+    // Nothing to offer: "existing" is not offered and does not run.
     assert_eq!(run_of(&ui, "source.add?kind=existing"), None);
     ui.existing = vec![(SourceId::from_raw(7), "Mic".to_owned(), None)];
     assert_eq!(

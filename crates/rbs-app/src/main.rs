@@ -2614,7 +2614,7 @@ impl Ctx {
             self.show_all(app);
             open_source_settings(self, app, id);
         }
-        fit_source_settings(self, app);
+        fit_tool_windows(self, app);
         if let Some((id, paste)) = app.open_attributes.take() {
             self.show_all(app);
             open_attributes(self, app, id, paste);

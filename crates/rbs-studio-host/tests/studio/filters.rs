@@ -420,7 +420,8 @@ fn audio_filters_are_listed_by_domain_and_edited_on_sound_sources_only() {
             "org.rbs.audio-filter.noise-suppression",
             "org.rbs.audio-filter.compressor",
             "org.rbs.audio-filter.limiter",
-            "org.rbs.audio-filter.equaliser"
+            "org.rbs.audio-filter.equaliser",
+            "org.rbs.audio-filter.leveler"
         ]
     );
     let attack = types[1]["fields"]
@@ -433,7 +434,7 @@ fn audio_filters_are_listed_by_domain_and_edited_on_sound_sources_only() {
     assert_eq!(attack["unit"], "ms");
     assert!(attack["help"].as_str().is_some_and(|h| !h.is_empty()));
     let all = c.call("filter.types", json!({"domain": "all"}));
-    assert_eq!(ok(&all)["types"].as_array().unwrap().len(), 11);
+    assert_eq!(ok(&all)["types"].as_array().unwrap().len(), 12);
 
     let mic = add(&mut c, "audio_input", "Mic");
     let screen = add(&mut c, "screen", "Screen");
@@ -616,7 +617,8 @@ fn the_properties_tabs_commands_edit_filters_and_the_sync_offset() {
 
     host.send(Command::Api {
         call: Box::new(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen.get(),
+            source: Some(screen.get()),
+            bus: None,
             type_id: "org.rbs.filter.sharpen".into(),
             settings: None,
         })),
@@ -1389,7 +1391,8 @@ fn the_first_pointer_filter_from_the_window_asks_for_input_monitoring_once() {
     let screen = add(&mut c, "screen", "Screen");
     let add_rings = || {
         crate::window_call(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen as u32,
+            source: Some(screen as u32),
+            bus: None,
             type_id: rbs_filters::CLICK_RINGS.to_owned(),
             settings: None,
         }))

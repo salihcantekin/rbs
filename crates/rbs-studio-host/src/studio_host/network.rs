@@ -119,7 +119,8 @@ fn local_only(method: &str) -> ApiError {
 
 impl Host {
     /// A text source's `file` would put any readable file on air: no API caller but
-    /// the window may set it until token scopes exist (ADR-0129 decision 8). A caller
+    /// the window may set it until token scopes exist (ADR-0129 decision 8); nor its
+    /// `kind` to `keys` (ADR-0266 decision 6). A caller
     /// check, so the window's own call through `Command::Api` passes (ADR-0164
     /// decision 7).
     pub(super) fn check_text_file(&self, command: &Command) -> Result<(), ApiError> {
@@ -134,6 +135,20 @@ impl Host {
             return Err(ApiError::new(
                 ErrorKind::Forbidden,
                 "the control API cannot set a text source's file",
+            ));
+        }
+        // A `keys` text shows pressed shortcuts: only the person at this computer may
+        // make one, so a client cannot read shortcuts back through a screenshot
+        // (ADR-0266 decision 6). Its look stays editable.
+        let keys_kind = p
+            .settings
+            .get(keys::KIND)
+            .and_then(|v| v.as_str())
+            .is_some_and(|k| k == "keys");
+        if text && keys_kind {
+            return Err(ApiError::new(
+                ErrorKind::Forbidden,
+                "the control API cannot make a text source show pressed keys",
             ));
         }
         Ok(())

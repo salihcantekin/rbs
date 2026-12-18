@@ -23,6 +23,14 @@ export global Outputs {
     in property <bool> rec-cursor-render;
     callback set-cursor-track(bool);
     callback set-cursor-render(bool);
+    // The cursor's size in the layer (ADR-0247 decision 9): the offered sizes in
+    // words ("100 %"), the one chosen, and the change.
+    in property <[string]> rec-cursor-sizes;
+    in property <int> rec-cursor-size;
+    callback set-cursor-size(int);
+    // The status bar's owed cursor layers item (ADR-0247 decision 9): a click asks for
+    // every one.
+    callback make-owed-layers();
     // Settings › Recording › Test this computer (ADR-0087 decision 4): a test runs (the
     // button reads Cancel) and is ending, when this computer was last tested, where the
     // test is or how it ended in `test-tone` (SettingsStatus), and what it measured.
