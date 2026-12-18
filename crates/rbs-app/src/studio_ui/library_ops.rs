@@ -7,6 +7,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use rbs_app::user_session::{LoadedCollection, LoadedProfile, SessionError};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::*;
 
@@ -315,15 +321,16 @@ impl EntryWrite {
             let done = work.await;
             Box::new(move |ui: &mut StudioUi, _: fn()| {
                 let told = match done {
-                    Err(e) => Err(format!("The scene collection was not deleted: {e}")),
+                    Err(e) => Err(t(&Msg::app_sm_collection_not_deleted(e.to_string()))),
                     Ok(None) => Ok(()),
                     Ok(Some(Ok(name))) => {
                         ui.user.collection_name = name;
                         Ok(())
                     }
-                    Ok(Some(Err(e))) => Err(format!(
-                        "The new scene collection could not be named {DEFAULT_NAME}: {e}"
-                    )),
+                    Ok(Some(Err(e))) => Err(t(&Msg::app_sm_collection_not_named(
+                        DEFAULT_NAME,
+                        e.to_string(),
+                    ))),
                 };
                 ui.refresh_library();
                 told.map(|()| None)

@@ -45,4 +45,18 @@ messages! {
     app_sm_warn_keyframe = "app-studio-misc.warn-keyframe": "{service}: a keyframe every {s} s is longer than the {max} s {service} accepts.", service: Name, s: Int, max: Int;
     /// Sm scenes unread.
     app_sm_scenes_unread = "app-studio-misc.scenes-unread": "the scenes could not be read: {e}", e: Detail;
+    /// Sm import what.
+    app_sm_import_what = "app-studio-misc.import-what": "Import {what}", what: Message;
+    /// Sm export name.
+    app_sm_export_name = "app-studio-misc.export-name": "Export {name}", name: Name;
+    /// Sm import theme.
+    app_sm_import_theme = "app-studio-misc.import-theme": "Import theme";
+    /// Sm add family.
+    app_sm_add_family = "app-studio-misc.add-family": "Add {family}", family: Name;
+    /// Sm add font.
+    app_sm_add_font = "app-studio-misc.add-font": "Add this font";
+    /// Sm collection not deleted.
+    app_sm_collection_not_deleted = "app-studio-misc.collection-not-deleted": "The scene collection was not deleted: {e}", e: Detail;
+    /// Sm collection not named.
+    app_sm_collection_not_named = "app-studio-misc.collection-not-named": "The new scene collection could not be named {name}: {e}", name: Name, e: Detail;
 }
