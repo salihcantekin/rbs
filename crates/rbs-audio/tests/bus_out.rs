@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use rbs_audio::{AudioGraphConfig, BusOutNode, BusOutParams, BusOutStats, LevelMeter};
@@ -58,6 +59,8 @@ impl Node<()> for Const {
 struct Rec {
     desc: NodeDescriptor,
     seen: Seen,
+    /// Off: the recorder only reads the block, so it allocates nothing itself.
+    keep: Arc<AtomicBool>,
 }
 
 impl Node<()> for Rec {
@@ -69,10 +72,11 @@ impl Node<()> for Rec {
     }
     fn release(&mut self, _: &mut PrepareCtx<'_, ()>) {}
     fn process(&mut self, ctx: &mut ProcessCtx<'_, ()>) -> Result<(), NodeError> {
-        let block = ctx
-            .inputs()
-            .audio(0, 0)
-            .map(|b| (b.channel(0).unwrap().to_vec(), b.timestamp()));
+        let input = ctx.inputs().audio(0, 0);
+        if !self.keep.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let block = input.map(|b| (b.channel(0).unwrap().to_vec(), b.timestamp()));
         self.seen.lock().unwrap().push(block);
         Ok(())
     }
@@ -92,6 +96,7 @@ struct Rig {
     params: ParamSender<BusOutParams>,
     stats: Arc<BusOutStats>,
     seen: Seen,
+    keep: Arc<AtomicBool>,
     silent: Arc<Mutex<bool>>,
     cadence: Cadence,
     tick: u64,
@@ -122,8 +127,10 @@ impl Rig {
                 vec![],
             ),
             seen: Arc::default(),
+            keep: Arc::new(AtomicBool::new(true)),
         };
         let seen = Arc::clone(&rec.seen);
+        let keep = Arc::clone(&rec.keep);
         let s = active(&mut graph, &source.desc);
         let b = active(&mut graph, Node::<()>::descriptor(&bus_out));
         let r = active(&mut graph, &rec.desc);
@@ -142,6 +149,7 @@ impl Rig {
             params,
             stats,
             seen,
+            keep,
             silent,
             cadence: AudioGraphConfig::default().cadence(Timestamp::ZERO),
             tick: 5,
@@ -223,8 +231,8 @@ fn processing_does_not_allocate() {
     r.params
         .send(BusOutParams::with_meter(Some(Arc::new(LevelMeter::new(2)))));
     r.run(4);
-    // The recorder keeps a list; reserve it so only the bus out is measured.
-    r.seen.lock().unwrap().reserve(64);
+    // The recorder copies what it keeps; stop it so only the bus out is measured.
+    r.keep.store(false, Ordering::Relaxed);
     let counts = allocation_counter::measure(|| r.run(8));
     assert_eq!(counts.count_total, 0, "{counts:?}");
 }

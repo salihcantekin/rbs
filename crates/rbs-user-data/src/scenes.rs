@@ -1431,7 +1431,7 @@ impl Document for SceneCollection {
         if from < 35 && border_motion::has_border_key(body, &["anim", "anim_speed"]) {
             return Err(later(from, "border `anim`/`anim_speed`", 35));
         }
-        if (28..=36).contains(&from) {
+        if (28..=37).contains(&from) {
             return Ok(());
         }
         let direct = body
