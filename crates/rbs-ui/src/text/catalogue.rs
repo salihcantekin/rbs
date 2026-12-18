@@ -55,6 +55,7 @@ macro_rules! messages {
 
 // One module per area, in `catalogue/`.
 pub mod app_add_ons;
+pub mod app_studio_notes;
 pub mod app_automation;
 pub mod app_destinations;
 pub mod app_filters;
@@ -115,6 +116,7 @@ pub mod general {
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_studio_notes::ENTRIES,
     app_pages::ENTRIES,
     app_vcam::ENTRIES,
     app_permissions::ENTRIES,
@@ -164,6 +166,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_studio_notes::ENTRIES,
     app_pages::ENTRIES,
     app_vcam::ENTRIES,
     app_permissions::ENTRIES,
