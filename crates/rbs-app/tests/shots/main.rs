@@ -54,6 +54,7 @@ mod theme_editor_shots;
 mod toast_shots;
 mod toolbar_room_shots;
 mod toolbar_search_shots;
+mod toolbar_shift_shots;
 mod tracks_shots;
 mod whats_new_shots;
 mod window_fit_shots;

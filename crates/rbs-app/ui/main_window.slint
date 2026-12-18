@@ -24,7 +24,12 @@ import { Guests } from "base/guests.slint";
 // The duration and the outputs are in the status bar under the window (spec Frame);
 // the accessible name keeps the whole text.
 component LiveIndicator inherits Rectangle {
-    property <bool> active: Shell.live-state != 0 || Shell.live-camera;
+    // A measuring copy (never shown): the chip with this text, whatever goes out now. The
+    // frame keeps room for "LIVE · REC" with it, so the chip's coming and going moves
+    // nothing (owner, 2026-12-17).
+    in property <string> probe-text;
+    property <bool> probe: probe-text != "";
+    property <bool> active: probe || Shell.live-state != 0 || Shell.live-camera;
     // A paused recording (ADR-0124): PAUSED in the warning colour, outlined, never in
     // the live colour; while also live the chip stays live and says the recording is
     // paused.
@@ -56,7 +61,7 @@ component LiveIndicator inherits Rectangle {
     // With several destinations (ADR-0127 decision 17): "LIVE 2/3", those live of
     // those Go live started.
     property <string> live-word: Shell.live-dest-count != "" ? @tr("LIVE {}", Shell.live-dest-count) : @tr("LIVE");
-    property <bool> several: Shell.live-dest-count != "" && (Shell.live-state == 1 || Shell.live-state == 3);
+    property <bool> several: !probe && Shell.live-dest-count != "" && (Shell.live-state == 1 || Shell.live-state == 3);
     property <string> output-text: held && Shell.live-state == 1 ? @tr("ON HOLD")
         : held && paused ? @tr("ON HOLD · PAUSED")
         : held ? @tr("ON HOLD · REC")
@@ -67,7 +72,8 @@ component LiveIndicator inherits Rectangle {
         : Shell.live-state == 3 ? (Shell.audio-only ? @tr("{} · REC audio", live-word) : @tr("{} · REC", live-word))
         : "";
     property <string> with-delay: delay-text == "" ? output-text : @tr("{} · {}", output-text, delay-text);
-    property <string> short-text: !Shell.live-camera ? with-delay
+    property <string> short-text: probe ? probe-text
+        : !Shell.live-camera ? with-delay
         : with-delay != "" ? @tr("{} · CAM", with-delay)
         : @tr("CAM");
     property <string> outputs-full: Shell.live-state != 0
@@ -1989,6 +1995,11 @@ component ToolbarCell inherits HorizontalLayout {
     // the position, whatever the button's kind is now, so going live moves nothing. 0
     // unless the theme draws a halo. No frame bar position opts in today (ADR-0136).
     in property <bool> halo-room: false;
+    // Go live and Record in the frame: the width of their widest form, resting or
+    // running, which the button fills, so starting or stopping an output moves nothing
+    // in the row (owner, 2026-12-17). 0: the button's own width.
+    in property <length> slot-width: 0px;
+    min-width: slot-width;
     property <length> halo-pad: halo-room && Theme.halo-clear > 0 ? max(Tokens.space-2, Theme.halo-clear + Tokens.size-focus-ring) - Tokens.space-2 : 0px;
     padding-left: halo-pad;
     padding-right: halo-pad;
@@ -2020,6 +2031,7 @@ component ToolbarCell inherits HorizontalLayout {
         checked: item.checked && !item.live;
         kind: go-live ? "primary" : record || item.live ? "secondary" : "ghost";
         halo-room: root.halo-room;
+        horizontal-stretch: root.slot-width > 0 ? 1 : 0;
         clicked => { if item.id == "source.add" { root.open-add-source(self.absolute-position.x); } else { Menus.run(item.id); } }
     }
     if (item.kind == 0 || item.kind == 4) && !item.icon-only && split: SplitButton {
@@ -2039,6 +2051,7 @@ component ToolbarCell inherits HorizontalLayout {
         checked: item.checked && !item.live;
         kind: go-live ? "primary" : "secondary";
         halo-room: root.halo-room;
+        horizontal-stretch: root.slot-width > 0 ? 1 : 0;
         menu-name: item.id == "stream.toggle" ? @tr("Vertical stream") : @tr("Vertical recording");
         // A running vertical output shows as its own chip beside the buttons (ADR-0111).
         menu-text: "";
@@ -2258,9 +2271,10 @@ component FrameBar inherits Rectangle {
             horizontal-stretch: 1;
             min-width: Tokens.space-2;
         }
-        // The end group: the items after the flexible space, then the live indicator
-        // while live or recording (U4, U21). An item not shown takes no width and no
-        // spacing.
+        // The end group: the items after the flexible space, the running vertical
+        // outputs and the live indicator while live or recording (U4, U21), then Go
+        // live, Record and Settings, which keep their places in every state. An item
+        // not shown takes no width and no spacing.
         end := HorizontalLayout {
             horizontal-stretch: 0;
             padding-top: root.row-pad;
@@ -2273,16 +2287,6 @@ component FrameBar inherits Rectangle {
                     ws-menu.open-from({ x: root.ws-menu-x, y: root.height }, 0px, root.height);
                 }
                 open-add-source(x) => { add-source-menu.open-from({ x: x - root.absolute-position.x, y: root.height }, 0px, root.height); }
-            }
-            // Go live and Record: part of the frame, not of the toolbar, so they stay
-            // with the toolbar hidden or customised (U1, ADR-0073).
-            for item in Shell.toolbar-fixed: ToolbarCell {
-                item: item;
-                // No halo here, so the bar keeps its height in Glow (ADR-0136).
-                vertical-menu: Shell.vertical-outputs;
-                vertical-on: item.id == "stream.toggle" ? Shell.vertical-live : Shell.vertical-rec;
-                open-workspaces(x) => { }
-                open-vertical(x) => { vertical-menu.open-from({ x: x - root.absolute-position.x, y: root.height }, 0px, root.height); }
             }
             // Each running vertical output's chip (ADR-0111 decision 6).
             if Shell.vertical-live-state != 0: VerticalChip {
@@ -2297,8 +2301,21 @@ component FrameBar inherits Rectangle {
                 stream: false;
                 stop => { Shell.vertical-stop(false); }
             }
-            // Idle it is not in the layout at all (the status bar says "Not live").
+            // The live indicator, before Go live and Record (owner, 2026-12-17): it comes
+            // and goes in the free space on their left, so the buttons never move. Idle
+            // it is not in the layout at all (the status bar says "Not live").
             if Shell.live-state != 0 || Shell.live-camera: LiveIndicator { horizontal-stretch: 0; }
+            // Go live and Record: part of the frame, not of the toolbar, so they stay
+            // with the toolbar hidden or customised (U1, ADR-0073).
+            for item in Shell.toolbar-fixed: ToolbarCell {
+                item: item;
+                slot-width: item.id == "stream.toggle" ? root.go-live-slot : item.id == "record.toggle" ? root.record-slot : 0px;
+                // No halo here, so the bar keeps its height in Glow (ADR-0136).
+                vertical-menu: Shell.vertical-outputs;
+                vertical-on: item.id == "stream.toggle" ? Shell.vertical-live : Shell.vertical-rec;
+                open-workspaces(x) => { }
+                open-vertical(x) => { vertical-menu.open-from({ x: x - root.absolute-position.x, y: root.height }, 0px, root.height); }
+            }
             // Settings, last before the window buttons, unless the user turned it off
             // (owner, 2026-12-16).
             if Studio.show-settings-button: Button {
@@ -2342,10 +2359,18 @@ component FrameBar inherits Rectangle {
     // either side hold. It takes the room left by the wider side group, less a drag zone
     // on both sides, up to its full width; below its smallest width it hides
     // (owner, 2026-12-15). Outside the row's layout, so the side groups cannot push it.
+    // The right side's edge is taken as if the live indicator showed (at least
+    // "LIVE · REC" wide), so the pill keeps its width when an output starts or stops.
+    property <bool> chip-on: Shell.live-state != 0 || Shell.live-camera;
+    property <length> chip-now: chip-on ? chip-probe.width + Tokens.space-2 : 0px;
+    property <length> chip-room: max(chip-now, chip-reserve.width + Tokens.space-2);
+    property <length> pill-right: root.end-start + root.chip-now - root.chip-room;
     property <length> pill-room: min(root.width / 2 - (root.lead-end - root.absolute-position.x),
-        (root.end-start - root.absolute-position.x) - root.width / 2) - Tokens.space-6;
+        (root.pill-right - root.absolute-position.x) - root.width / 2) - Tokens.space-6;
     property <length> pill-width: min(Tokens.size-menu-md, 2 * root.pill-room);
     property <bool> pill-shown: root.width >= Tokens.size-window-min-w && root.pill-width >= Tokens.size-menu-sm;
+    // The pill's width as drawn (0 while hidden), for the test that holds it still.
+    out property <length> pill-drawn-width: root.pill-shown ? root.pill-width : 0px;
     center-bar := VerticalLayout {
         x: (root.width - self.width) / 2;
         y: 0;
@@ -2373,6 +2398,19 @@ component FrameBar inherits Rectangle {
             }
         }
     }
+    // Measuring copies, never shown and outside the row's layout (owner, 2026-12-17):
+    // the live indicator as it is now and with "LIVE · REC", and each of Go live and
+    // Record in its resting and its running form. A button's slot is its widest form.
+    chip-probe := LiveIndicator { visible: false; }
+    chip-reserve := LiveIndicator { visible: false; probe-text: @tr("LIVE · REC"); }
+    go-rest-b := Button { visible: false; enabled: false; text: Shell.go-live-title; lead: IconName.dot; }
+    go-rest-s := SplitButton { visible: false; enabled: false; text: Shell.go-live-title; lead: IconName.dot; menu: Shell.vertical-outputs; }
+    go-run := SplitButton { visible: false; enabled: false; text: @tr("End"); lead: IconName.stop; menu: Shell.vertical-outputs; action-icon: IconName.hold; }
+    rec-rest-b := Button { visible: false; enabled: false; text: Shell.record-title; lead: IconName.dot; }
+    rec-rest-s := SplitButton { visible: false; enabled: false; text: Shell.record-title; lead: IconName.dot; menu: Shell.vertical-outputs; }
+    rec-run := SplitButton { visible: false; enabled: false; text: @tr("Stop"); lead: IconName.stop; menu: Shell.vertical-outputs; action-icon: IconName.pause; }
+    property <length> go-live-slot: max(go-rest-b.min-width, go-rest-s.min-width, go-run.min-width);
+    property <length> record-slot: max(rec-rest-b.min-width, rec-rest-s.min-width, rec-run.min-width);
     // The workspace menu: the same CommandMenu as every other context (ADR-0094 B1).
     ws-menu := CommandMenu { context: "workspace"; }
     add-source-menu := CommandMenu { context: "add-source"; }
@@ -2881,6 +2919,10 @@ export component MainWindow inherits Window {
     // The width the frame row wants for every item at full size; a test holds it inside the window's
     // minimum width in every density (ADR-0112 decision 12, U11).
     out property <length> frame-row-width: frame.wanted-width;
+    // The frame bar's height and its search pill's width, for the test that holds the
+    // row still while outputs start and stop (tests/all/toolbar_still.rs).
+    out property <length> frame-bar-height: frame.height;
+    out property <length> frame-pill-width: frame.pill-drawn-width;
     // The window ground (ADR-0112 decision 1).
     background: Theme.surface-base;
     default-font-size: Tokens.type-body-size;

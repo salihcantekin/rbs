@@ -2765,7 +2765,7 @@ impl Ctx {
             g.set_st_held_for(held_for.clone());
             app.studio.push_delay_shell(&g);
             g.set_live_outputs(live.outputs_text().into());
-            g.set_audio_only(app.studio.record_button_audio());
+            menu_bar::set_rest_titles(&g, app.studio.record_button_audio());
             g.set_live_camera(live.camera);
             g.set_streaming(streaming);
             g.set_workspace_name(ws.name.as_str().into());

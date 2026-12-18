@@ -868,6 +868,30 @@ pub struct Row {
 /// The commands of the frame's fixed group; a toolbar never draws them itself.
 pub const FIXED_COMMANDS: [&str; 2] = ["stream.toggle", "record.toggle"];
 
+/// Gives the frame Go live's and Record's resting titles ([`rest_title`]), and whether
+/// the recording (running, or next) is audio only.
+pub(crate) fn set_rest_titles(g: &crate::ui::Shell<'_>, audio: bool) {
+    g.set_audio_only(audio);
+    g.set_go_live_title(rest_title("stream.toggle", false).into());
+    g.set_record_title(rest_title("record.toggle", audio).into());
+}
+
+/// The title a fixed toggle (Go live, Record) has while its output is off, also while
+/// it runs: the frame keeps the button as wide as its widest form, and this is the
+/// text of its resting form. `audio`: the next recording has no picture.
+pub(crate) fn rest_title(base: &str, audio: bool) -> String {
+    if base == "record.toggle" && audio {
+        return "Record audio".to_owned();
+    }
+    CommandId::parse(base)
+        .ok()
+        .and_then(|id| match id.resolve() {
+            Ok(Some(entry)) => Some(rbs_ui::command::title(&id, entry)),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
 /// A command that belongs to streaming: it leaves the menus while no canvas shows
 /// stream items, and Shortcuts dims it (ADR-0148 decision 8).
 pub fn is_stream_item(command: &str) -> bool {
@@ -1011,7 +1035,7 @@ fn build_items(state: &Shown<'_>, bar: &rbs_ui::workspace::Toolbar) -> Vec<ToolI
                     ("stream.toggle", true) => ("End stream".to_owned(), true),
                     ("record.toggle", true) if audio => ("Stop audio recording".to_owned(), true),
                     ("record.toggle", true) => ("Stop recording".to_owned(), true),
-                    ("record.toggle", false) if audio => ("Record audio".to_owned(), false),
+                    ("record.toggle", false) if audio => (rest_title("record.toggle", true), false),
                     ("vcam.toggle", true) => ("Stop virtual camera".to_owned(), true),
                     ("replay.toggle", true) => ("Disarm replay buffer".to_owned(), false),
                     _ => (title, false),
