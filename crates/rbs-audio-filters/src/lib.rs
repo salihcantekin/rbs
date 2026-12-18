@@ -154,7 +154,9 @@ impl Default for FilterMeter {
 }
 
 impl FilterMeter {
-    /// Stores this block's input peak and gain reduction (dB, reduction >= 0).
+    /// Stores this block's input peak and gain reduction (dB, reduction >= 0). The
+    /// Leveler (ADR-0271) is the one exception: it stores its gain negated, so a boost
+    /// is a negative reduction; a reader that draws a reduction bar clamps it to 0.
     pub fn store(&self, input_peak_db: f32, gain_reduction_db: f32) {
         self.input_peak_db
             .store(input_peak_db.to_bits(), Ordering::Relaxed);

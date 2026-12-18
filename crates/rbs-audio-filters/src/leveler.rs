@@ -6,8 +6,9 @@
 //! per channel, the mean square over 100 ms steps, the mean of the last 30 steps (3 s).
 //! Once per step it compares that loudness with the target. The error is smoothed with
 //! the *Speed* time constant, and the gain moves toward the smoothed value no faster than
-//! the *Speed* slew limit, between *Max reduction* and *Max boost*. Below the *Gate* it
-//! holds its gain, so silence and room noise are not pumped up. Within a step the gain
+//! the *Speed* slew limit, between *Max reduction* and *Max boost*. While the momentary
+//! loudness (400 ms) is below the *Gate*, the smoothed value holds, so silence and room
+//! noise are not pumped up (the gain still finishes its slew toward it). Within a step the gain
 //! moves linearly in dB, sample by sample (a constant ratio per sample), so there are no
 //! steps and no clicks.
 
@@ -26,6 +27,8 @@ pub const LEVELER: &str = "org.rbs.audio-filter.leveler";
 const STEPS_PER_SECOND: u32 = 10;
 /// Steps of the short-term window (3 s).
 const SHORT_TERM_STEPS: usize = 30;
+/// Steps of the momentary window (400 ms), which the gate reads.
+const MOMENTARY_STEPS: usize = 4;
 
 const TARGET: usize = 0;
 const MAX_BOOST: usize = 1;
@@ -148,6 +151,11 @@ impl KState {
         }
         let flush = |v: f32| if v.abs() < 1.0e-30 { 0.0 } else { v };
         self.s = [[flush(s0), flush(s1)], [flush(t0), flush(t1)]];
+        // A huge input can overflow the state; NaN would latch, so start again.
+        if !self.s.iter().flatten().all(|v| v.is_finite()) || !acc.is_finite() {
+            self.s = [[0.0; 2]; 2];
+            return 0.0;
+        }
         acc
     }
 }
@@ -251,10 +259,17 @@ impl LevelerDsp {
         self.step_sum = 0.0;
         let energy = self.steps[..self.filled].iter().sum::<f64>() / self.filled as f64;
         self.short_term = lufs(energy);
+        // The gate reads the momentary loudness (the last 400 ms), so the gain does not
+        // swell while the 3 s window falls after the programme stops.
+        let recent = self.filled.min(MOMENTARY_STEPS);
+        let momentary = (1..=recent)
+            .map(|back| self.steps[(self.pos + SHORT_TERM_STEPS - back) % SHORT_TERM_STEPS])
+            .sum::<f64>()
+            / recent as f64;
         self.gain_from = self.gain_to;
         // The amplitude reached exactly, so the per-sample ratio never drifts.
-        self.amp = f64::from(db_to_amp(self.gain_from));
-        if self.short_term >= self.gate {
+        self.amp = 10f64.powf(f64::from(self.gain_from) / 20.0);
+        if lufs(momentary) >= self.gate {
             let error = (self.target - self.short_term).clamp(-self.max_reduction, self.max_boost);
             self.wanted += (error - self.wanted) * self.smooth;
         }
@@ -290,6 +305,7 @@ impl AudioDsp for LevelerDsp {
         self.amp = 1.0;
         self.ratio = 1.0;
         self.short_term = f32::NEG_INFINITY;
+        self.meter.store(crate::FLOOR_DB, 0.0);
     }
 
     fn process(&mut self, channels: &mut [&mut [f32]], frames: usize) {
@@ -306,7 +322,6 @@ impl AudioDsp for LevelerDsp {
                     .fold(peak, |m, x| if x.is_finite() { m.max(x.abs()) } else { m });
             }
             let (amp, ratio) = (self.amp, self.ratio);
-            let mut last = amp;
             for ch in channels.iter_mut() {
                 let len = ch.len();
                 let part = ch.get_mut(start..end.min(len)).unwrap_or(&mut []);
@@ -315,9 +330,9 @@ impl AudioDsp for LevelerDsp {
                     a *= ratio;
                     *x = clean(*x * a as f32);
                 }
-                last = a;
             }
-            self.amp = last;
+            // The ramp advances by the frames of the part, whatever a channel held.
+            self.amp = amp * ratio.powi((end - start) as i32);
             self.in_step += end - start;
             if self.in_step >= self.step_frames {
                 self.end_step();
