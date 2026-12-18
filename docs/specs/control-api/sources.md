@@ -55,7 +55,7 @@ The `filter.*` methods work on sources that have only sound: `filter.add` takes 
 
 ## Protocol notes
 
-### Protocol 1.165: pressed shortcuts are made in the app only (ADR-0266 decision 6)
+### Protocol 1.167: pressed shortcuts are made in the app only (ADR-0266 decision 6)
 
 - **`source.set_settings`** on a text source refuses `kind: "keys"` with `forbidden`, whatever the scope, as it refuses `file`: a `keys` text shows the shortcuts pressed on this computer, and a client could read them back through `screenshot.take`. `source.add` has no `kind` setting, so a client cannot make one there either. The window's own call (`Command::Api`) is not a client and may set it (ADR-0163 decision 3). A client may read a `keys` source the user made and change its look (font, size, colours, box) and `keys_hold_ms`; key events and the shown text are never sent through the control API or MCP.
 - **Older clients and servers.** A 1.164 server stores `kind: "keys"` as an unknown kind (read as `text`); a client reads the `forbidden` error generically.
