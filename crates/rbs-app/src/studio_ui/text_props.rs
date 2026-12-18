@@ -353,7 +353,7 @@ mod tests {
         let s = applied(base.clone(), &kind_patch(&base, 2).unwrap());
         let d = text_data(1, &s, &Default::default());
         assert_eq!((d.minutes, d.seconds, d.until), (5, 0, false));
-        assert!(kind_patch(&base, 6).is_none());
+        assert!(kind_patch(&base, KINDS.len() as i32).is_none());
     }
 
     #[test]

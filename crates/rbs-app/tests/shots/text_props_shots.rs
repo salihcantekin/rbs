@@ -117,7 +117,12 @@ fn shot_at(
         .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
             scale_factor: scale,
         });
-    w.window().set_size(slint::LogicalSize::new(380.0, 1180.0));
+    // The testing backend's snapshot is the window's physical size: ask for the
+    // logical 380 x 1180 at `scale`.
+    w.window().set_size(slint::PhysicalSize::new(
+        (380.0 * scale) as u32,
+        (1180.0 * scale) as u32,
+    ));
     w.show().expect("show");
     let px = w.window().take_snapshot().expect("a snapshot");
     let path = dir.join(format!("{name}-{}x{}.rgba", px.width(), px.height()));
