@@ -177,7 +177,7 @@
 # Record sources separately (ISO recording) next to the master recording
 "0086" = "partial: separate audio and video files and stills as PNG built; normalised sizes, Exclude filters, off-air sources, the `t0` keyframe protocol, the cost warning and parts of the UI open (status.md)"
 # Show the cost of outputs before they start, and the limits of this hardware
-"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the previous-tick time (E) and the UI are not built"
+"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the Test this computer card and the left-out note built (F, smaller, owner 2026-12-18); the previous-tick time (E), the cost meter and sentence and the start confirmation are parked; device check owed (owner-checks.md)"
 # Replay buffer: keep the last minutes in memory, save a clip, or turn the buffer into a recording
 "0088" = "partial: host and control API built; decision 2 (shared encoders) built 2026-12-04 except with holdable streams; decision 5 not built; check the desktop UI against the replay spec"
 # Recording markers and an editor project (FCPXML) written from the recording manifest
@@ -220,7 +220,7 @@
 # Temporal sources sleep unless a shown scene draws them
 "0107" = "partial: async image load and the `activity` state in `source.list` pending"
 # A local media-file source for video and animated pictures
-"0108" = "partial: async probe and open, the reaper, the range on the scrubber, typing a range time and system NV12/P010 upload not built; FFmpeg not linked"
+"0108" = "partial: async probe and open and the reaper built (instant test adapter still inline); re-probe on Unsupported at a wake, lingering surfaces in the source budget, the range on the scrubber, typing a range time and system NV12/P010 upload not built; FFmpeg not linked"
 # A browser source is CEF in a helper process, one process per Active source
 "0109" = "partial: macOS and Windows real-engine checks and the sandbox open; `cargo deny` not run on the runner lock file; no status channel back, no JS binding"
 # Canvas layout space
@@ -282,7 +282,7 @@
 # Stinger transition: a media file played over the program change, cut point found from its alpha
 "0140" = "done"
 # OS permissions: ask when used, show them in Settings, explain a blocked source
-"0141" = "partial: control API methods (decision 13) not built"
+"0141" = "done"
 # A companion sound leaves a scene with its picture
 "0142" = "done"
 # Performance rules for every change
@@ -520,4 +520,6 @@
 # A replugged camera comes back by an arrival event
 "0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built; device checks owed (unplug and replug a camera on the Mac and on SC-PC); displays are a later decision"
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
+# Pressed shortcuts are a kind of the text source
+"0266" = "not started"
 "0271" = "not started"

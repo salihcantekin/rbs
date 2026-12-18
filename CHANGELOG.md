@@ -12,8 +12,10 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - Send levels… in a source's Mixer menu (Advanced level, with a track): one slider each for Master and every track, so music can be quieter in one track than in the stream. Send to tracks shows a partial level, as "Music · 50 %".
 - Leveler audio filter: put it on Master (Filters… in its Mixer menu) to keep the mix near a loudness target such as −14 LUFS, slowly and without pumping; add a Limiter after it to guard the peaks. `loudness.status` shows its gain as `leveler_gain`.
 - Import from OBS brings OBS's audio tracks: every track the OBS recording or stream used becomes an RBS track with OBS's name, each source goes to the tracks it was on in OBS, and the recording and stream use the same tracks.
+- Test this computer (Settings › Recording): measures how many recordings and separate files this computer's encoders and graphics card can take at once and how fast the recording folder writes, so separate files use real numbers instead of a fixed guess.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.
+- `permissions.status` in the control API and for AI tools: whether RBS may use the camera, microphone, screen, system sound, input monitoring and local network, so an AI agent can tell why a source shows nothing.
 - `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.
 - Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
 - Scenes panel grid view with a remembered picture of each scene (in studio mode too) and a tile size slider.
@@ -27,6 +29,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- When a recording leaves separate video files out because this computer cannot take them all, the recording note now says so and points to Test this computer; the matching control API refusals say in plain words what to change.
 - Go live and Record keep one width whether they rest or run, and the REC/LIVE chip now shows just before Go live, so starting, pausing or stopping a recording or stream no longer moves the toolbar buttons or the search box.
 - Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.
 - Turning a filter off in Properties' Filters tab closes its open settings; turning it on opens them.
@@ -44,6 +47,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- A media file on a slow, sleeping or network drive no longer freezes RBS while it opens: the file opens in the background and its picture appears when it is ready. A file that cannot be opened shows why on the source and is tried again by itself.
 - Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
 - On a first start, the main window fits the screen it opens on: on a laptop with display scaling (such as 1920 x 1080 at 150 %) it opened at its full size toward the lower right, with its bottom under the taskbar.
 - Windows: Show in folder (the Saved note, replay clips, bug report files) opens the file's own folder with the file selected; a path with a space opened Documents instead.
