@@ -282,4 +282,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Accepted |
 | [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
 | [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Accepted |
-| [0270](0270-stream-delay-joins-keep-sound-on-the-picture.md) | Stream delay joins keep sound on the picture | Proposed |
+| [0270](0270-stream-delay-joins-keep-sound-on-the-picture.md) | Stream delay joins keep sound on the picture | Accepted |

@@ -44,6 +44,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 ### Fixed
 
 - Stream delay: after Restore delay viewers now hear the safe sound while the delay builds up instead of nothing, the picture no longer jumps when the keyframe comes late, sound no longer runs slightly ahead of the picture after a safe cut, and the state no longer flickers between filling and full.
+- A media file on a slow, sleeping or network drive no longer freezes RBS while it opens: the file opens in the background and its picture appears when it is ready. A file that cannot be opened shows why on the source and is tried again by itself.
 - Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
 - On a first start, the main window fits the screen it opens on: on a laptop with display scaling (such as 1920 x 1080 at 150 %) it opened at its full size toward the lower right, with its bottom under the taskbar.
 - Windows: Show in folder (the Saved note, replay clips, bug report files) opens the file's own folder with the file selected; a path with a space opened Documents instead.

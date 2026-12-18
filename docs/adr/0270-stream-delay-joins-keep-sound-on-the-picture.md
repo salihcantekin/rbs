@@ -1,6 +1,6 @@
 # ADR-0270: Stream delay joins keep sound on the picture
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: Salih (owner)
 - Supersedes in part: [ADR-0250](0250-stream-delay-with-safe-cut.md) decision 8 ("Re-stamp", the audio sentence) and decision 9 (the audio of the safe-run loop)
@@ -40,4 +40,5 @@ The device check on SC-PC (2026-12-18, build `dc336509`, SRT to a local receiver
 
 ## Review
 
-- 2026-12-18, independent AI session (given the ADR, ADR-0250, the spec and the code): changes requested. Blocking: the node applies Back to program between a tick's pushes and its release, so safe packets pushed in that tick stayed queued into the rebuild and could be stamped as program (with the early video join, dts could go back); the tests released first. Should fix: one run-sound flag for every audio stream; an empty run sound when `R` less the codec delay is before `J` plus it (fast encoders); End stream or a full queue during a rebuild without the program keyframe could hang; no B-frame or AAC-sized case in the tests; name the `full` state change. Resolved: decision 3 (queued safe packets sent first; per-stream completion; one packet taken when none), decision 4, decision 5; the simulation now runs in the node's order, with a 60 fps B-frame AAC case, a two-stream case and an end during a rebuild. The owner's approval is still open.
+- 2026-12-18, independent AI session (given the ADR, ADR-0250, the spec and the code): changes requested. Blocking: the node applies Back to program between a tick's pushes and its release, so safe packets pushed in that tick stayed queued into the rebuild and could be stamped as program (with the early video join, dts could go back); the tests released first. Should fix: one run-sound flag for every audio stream; an empty run sound when `R` less the codec delay is before `J` plus it (fast encoders); End stream or a full queue during a rebuild without the program keyframe could hang; no B-frame or AAC-sized case in the tests; name the `full` state change. Resolved: decision 3 (queued safe packets sent first; per-stream completion; one packet taken when none), decision 4, decision 5; the simulation now runs in the node's order, with a 60 fps B-frame AAC case, a two-stream case and an end during a rebuild.
+- 2026-12-18 17:02Z, Salih (owner): approved ADR-0270 and the hot-path numbers of PR #86, after the Mac device check passed (two rounds: longest audio step 97 ms, video steps one frame, no state flapping, A/V offset unchanged across the cut and rebuild).
