@@ -1,7 +1,8 @@
 //! MCP over stdio for one RBS control API token (ADR-0052, ADR-0134, mcp-server spec).
 //!
 //! [`Mcp`] answers one MCP message at a time. Connected, it lists one tool per control
-//! API method the token may use (generated from `api.describe`) and `studio_summary`.
+//! API method the token may use (generated from `api.describe`), `studio_summary` and
+//! `scene_build` (one `edit.apply`, ADR-0268).
 //! Not connected (RBS is not running, AI tools are stopped, the token file is missing
 //! or the token was refused), it waits in a hint state: only `studio_summary` is
 //! listed, and it says to press Start in RBS. It tries again on a tool call, at most
@@ -14,6 +15,7 @@
 pub mod catalog;
 pub mod lazy;
 pub mod link;
+pub mod scene_build;
 pub mod token;
 
 use std::sync::Arc;
@@ -320,6 +322,9 @@ impl<C: Connect> Mcp<C> {
             "annotations": { "readOnlyHint": true }
         })];
         if let State::Ready(ready) = &self.state {
+            if scene_build_listed(&ready.session) {
+                list.push(scene_build::tool());
+            }
             if self.tools.lazy() {
                 list.extend(lazy::tool_list(&ready.session, &callable(&ready.session)));
             }
@@ -368,6 +373,11 @@ impl<C: Connect> Mcp<C> {
         };
         let answer = if name == "studio_summary" {
             summary(ready)
+        } else if name == scene_build::NAME && scene_build_listed(&ready.session) {
+            match scene_build::call(&mut ready.session, &arguments) {
+                Ok(answer) => answer,
+                Err(text) => return text_result(&text, true),
+            }
         } else if lazy_on && lazy::is_lazy_tool(name) {
             match lazy_call(ready, name, &arguments) {
                 Ok(answer) => answer,
@@ -392,6 +402,10 @@ impl<C: Connect> Mcp<C> {
                 error.insert("message".into(), message.into());
                 if let Some(reason) = data.get("reason") {
                     error.insert("reason".into(), reason.clone());
+                }
+                // Which operation of an `edit.apply` was refused (protocol 1.164).
+                if let Some(operation) = data.get("operation") {
+                    error.insert("operation".into(), operation.clone());
                 }
                 let error = Value::Object(error);
                 json!({
@@ -476,6 +490,16 @@ fn callable(session: &Session) -> Vec<&Method> {
         })
         .filter(|m| allowed(session, m))
         .collect()
+}
+
+/// `scene_build` is listed when the session may call every method it sends.
+fn scene_build_listed(session: &Session) -> bool {
+    scene_build::NEEDS.iter().all(|name| {
+        session
+            .methods
+            .iter()
+            .any(|m| m.name == *name && allowed(session, m))
+    })
 }
 
 fn allowed(session: &Session, method: &Method) -> bool {

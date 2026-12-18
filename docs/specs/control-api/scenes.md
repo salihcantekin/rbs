@@ -26,6 +26,7 @@ Part of the [control API spec](../control-api.md): `scene.*`, `canvas.*` (studio
 | `scene.move {scene, direction}` (`up` or `down`; protocol 1.33) | one place in the canvas's scene list; already at that end answers done and changes nothing |
 | `scene.move {scene, direction?, to_scene?}` | `control` | Move that scene in the canvas's scene list. One undo step. `direction` is `up` or `down` (one place; protocol 1.33), or `front` / `back` to the start or end (protocol 1.36). `to_scene` (protocol 1.100) is the scene whose place it takes; the ones between shift by one toward its old place. Exactly one of `direction` and `to_scene`, else `invalid_params`. Already at that end or place answers `{}` |
 | `collection.switch {id}` | `control` | Run another scene collection; the studio restarts with it (protocol 1.4) |
+| `edit.apply {label, operations}` | `control` | Several scene edits as one undo step named `label`, applied all or none (protocol 1.164, ADR-0052 decision 7); see "Protocol 1.164" |
 
 ## Details
 
@@ -55,6 +56,19 @@ A source item has a default layout and, per canvas, a layout of its own (scene m
 - **Older servers.** A server before 1.44 answers `method_not_found` to the two new methods and refuses `canvas` on the item methods with `invalid_params` (their parameters deny unknown fields; `item.set_style` ignores it and acts on the main canvas). A client checks for 1.44 before sending `canvas`.
 
 ## Protocol notes
+
+### Protocol 1.164: several edits as one undo step (`edit.apply`, ADR-0052 decision 7, ADR-0268)
+
+- **`edit.apply {label, operations}`** (`control`, effect `edit`). `label` is the undo step's name (1 to 100 characters, not only spaces). `operations` is a list of 1 to 64 requests, each `{method, params?}` in the wire form of a single call, applied in order. Answers `{results}`: each operation's own answer, in order (`scene.add` gives `{scene}`, `source.add` `{source}`, and so on).
+- **Which operations.** Only these undoable scene edits: `scene.add`, `scene.rename`, `source.add`, `source.rename`, `source.set_settings`, `item.add`, `item.set_box`, `item.set_visible`. Any other method, `edit.apply` itself included, is `invalid_params` and nothing is applied. The list grows only with a spec change.
+- **References.** The id parameters `scene`, `source` and `item` of an operation may be `{"$from": n, "field": "name"}`: the whole number at `field` of the answer of operation `n`, an earlier one (`0` is the first). So `source.add {scene: {"$from": 0, "field": "scene"}}` places a source in the scene that operation 0 added. A reference to the same or a later operation, to a missing field or to a value that is not a whole number is `invalid_params`. No other parameter is read as a reference.
+- **Each operation is checked as the single call.** The caller's scope, the irreversible-actions permission, network and location values (ADR-0052 decision 4) are checked for each operation as the API thread checks a single call, then the on-air, text-file and local-only checks. A `not_permitted` keeps its `data.reason`. Gestures in operations are cleared.
+- **All or none.** While the list runs, the studio does not apply the collection, nothing is saved and no `scene.changed` or `source.changed` is published. When every operation succeeds, the collection runs once and is published. When one is refused (or fails inside RBS), the scene collection and the undo history are put back as they were before the first operation, and the answer is that operation's error, with `data.operation` (its index) beside the error's own `data`. Only state outside the collection is not put back: a capture target an added source named is remembered in `settings.recent_targets`, as for a single `source.add`.
+- **One undo step.** Every undo record the operations made joins one step named `label` (edit kind `apply`). One `edit.undo` reverses all of them, one `edit.redo` makes them again. Operations that change nothing make no step.
+- **`item.set_box` gets `scene?`** (protocol 1.164): the scene whose item of `source` is placed, never a global item; `not_found` for an unknown scene or one without an item of the source. Absent, the scene being edited, as before. With `canvas: "vertical"` the scene must be the one the vertical canvas shows (`conflict` otherwise, as for every vertical edit).
+- **Cost.** Nothing runs unless the method is called; the studio applies the collection once per call.
+- **Older clients and servers.** A 1.155 server answers `method_not_found` to `edit.apply` and refuses `scene` in `item.set_box` with `invalid_params` (unknown field). Nothing changes for older clients. `rbs-mcp` lists `scene_build` only when the server lists `edit.apply` ([MCP server spec](../mcp-server.md)).
+- **Rust crate.** `Command::EditApply` with `request::EditApply` and `request::EditOperation`; the answer is `Response::EditApplied` (`request::EditApplied`). `request::SetItemBox` gains `scene`.
 
 ### Protocol 1.153: removing a scene deletes the sources it leaves placed nowhere (ADR-0260)
 

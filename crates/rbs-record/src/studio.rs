@@ -80,6 +80,8 @@ use crate::select::{self, Chosen};
 use audio_chain::{AudioChain, AudioPlan};
 use buses::{MixBuses, master_of, mixer_params};
 
+mod adaptive;
+pub use adaptive::{AdaptState, AdaptUnavailable};
 mod adopt;
 mod audio_chain;
 mod bootstrap;
@@ -420,6 +422,8 @@ enum VideoPlan {
         /// The lease owners of a native export (ADR-0147 decision 8); `None` for the
         /// readback.
         owners: Option<Arc<LeaseOwners>>,
+        /// The bitrate channel of a stream that adapts (ADR-0090 decision 5).
+        bitrate: Option<adaptive::ChainBitrate>,
     },
     Shared(usize),
 }
@@ -533,6 +537,8 @@ pub(crate) struct Prepared {
     filtered_share: bool,
     /// The output owns its chain: no later output shares it.
     own: bool,
+    /// What its start planned for following the network (ADR-0090 decision 5).
+    adaptive: adaptive::Adaptive,
 }
 
 impl Prepared {
@@ -562,6 +568,7 @@ impl Prepared {
             streams,
             feedback,
             pause,
+            adaptive,
         } = ChainPlans::choose(
             adapters,
             out,
@@ -625,6 +632,7 @@ impl Prepared {
                 Some(ContainerId::Mp4Fragmented | ContainerId::Mov | ContainerId::Matroska)
             ),
             own: out.own_chain.is_some(),
+            adaptive,
         })
     }
 }
@@ -706,6 +714,8 @@ struct VideoChain {
     owners: Option<Arc<LeaseOwners>>,
     /// Owned by one output (ADR-0139 decision 9): never shared.
     exclusive: bool,
+    /// The bitrate channel of a stream that adapts (ADR-0090 decision 5).
+    bitrate: Option<adaptive::ChainBitrate>,
 }
 
 /// The encoder chains running, by slot (the slot picks their partitions).
@@ -801,6 +811,9 @@ struct Attached {
     filtered_share: bool,
     /// Its delay stage, for a delayed stream (ADR-0250).
     delay: Option<Arc<DelayHandle>>,
+    /// Whether it asked to follow the network, and what its start gave it (ADR-0090
+    /// decision 5).
+    adaptive: adaptive::Adaptive,
 }
 
 /// The cross-partition queues feeding an output's encoders.

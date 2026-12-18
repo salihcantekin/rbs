@@ -178,6 +178,14 @@ pub struct OutputSettings {
     /// (every recording, and a stream with the setting off): no delay code is built.
     /// Ignored for a `pausable` output, one with `track_span`, and audio only.
     pub delay: Option<StreamDelay>,
+    /// A stream whose video bitrate may follow the network (ADR-0090 decision 5): a
+    /// new chain of a CBR session whose adapter lists `bitrate` in
+    /// `codec.reconfigure` gets the encoder's bitrate channel, and
+    /// [`Studio::set_adaptive_bitrate`] changes it while no other output shares the
+    /// encoder. Off (every recording, and a stream with the switch off): the encoder
+    /// reads no bitrate target (P13). [`Studio::adaptive_bitrate`] says why it cannot
+    /// adapt.
+    pub adaptive_bitrate: bool,
     /// The slots [`Studio::reserve_slot`] kept for this output; taken on success.
     /// Only [`Studio::start_output`] reads it.
     pub reserved: Option<SlotReservation>,
@@ -224,6 +232,7 @@ impl OutputSettings {
             more_tracks: Vec::new(),
             own_chain: None,
             delay: None,
+            adaptive_bitrate: false,
             reserved: None,
         }
     }

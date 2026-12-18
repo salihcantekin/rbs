@@ -9,6 +9,7 @@ mod api_bus;
 mod api_canvas;
 mod api_collection;
 mod api_cursor_track;
+mod api_edit_apply;
 mod api_group;
 pub(super) mod api_guest;
 mod api_guest_source;
@@ -58,6 +59,13 @@ fn api_target(t: Target) -> api::CaptureTarget {
 }
 
 fn clear_window_gesture(command: &mut rbs_api::Command) {
+    if let Some(gesture) = gesture_of(command) {
+        *gesture &= !WINDOW_GESTURE;
+    }
+}
+
+/// The gesture number a command carries, if it has one.
+fn gesture_of(command: &mut rbs_api::Command) -> Option<&mut u64> {
     use rbs_api::Command as C;
     let gesture = match command {
         C::ItemSetBox(p) => &mut p.gesture,
@@ -78,9 +86,9 @@ fn clear_window_gesture(command: &mut rbs_api::Command) {
         C::ItemResetTransform(p) => &mut p.gesture,
         C::SourceSetSettings(p) => &mut p.gesture,
         C::GroupApply(p) => &mut p.gesture,
-        _ => return,
+        _ => return None,
     };
-    *gesture &= !WINDOW_GESTURE;
+    Some(gesture)
 }
 
 impl ControlTarget for ApiTarget<'_> {
@@ -91,6 +99,10 @@ impl ControlTarget for ApiTarget<'_> {
         events: &mut EventPublisher,
     ) -> Result<Response, ApiError> {
         clear_window_gesture(&mut command);
+        // Each operation passes the checks below as the single call would.
+        if let rbs_api::Command::EditApply(p) = command {
+            return self.edit_apply(caller, p, events);
+        }
         self.host.check_on_air(caller.irreversible, &command)?;
         self.host.check_network(caller.irreversible, &command)?;
         self.host.check_text_file(&command)?;
@@ -194,6 +206,7 @@ impl ApiTarget<'_> {
                 C::SourceSchema(s) => self.host.answer_source_schema(s),
                 C::VoiceCheck(v) => self.host.answer_voice_check(v, self.notify),
                 C::DeviceSend(d) => self.host.answer_device_send(d),
+                // Answered by `handle_as`, which knows the caller.
                 other => Err(rbs_api::control::unsupported(&other)),
             },
         }

@@ -1,6 +1,9 @@
 //! The engine's copy of the studio's state, rebuilt from control API state events
 //! (ADR-0200 decision 4): conditions read it, never a query.
 
+use std::collections::BTreeSet;
+
+use rbs_api::request::MediaPlayState;
 use rbs_api::types::{DelayState, OutputCanvas, RecordState, StreamState, TransitionPhase};
 use rbs_api::{Event, EventPayload};
 use rbs_core::time::Timestamp;
@@ -26,6 +29,8 @@ pub struct StudioCopy {
     /// Whether the scene list has been seen, so missing scenes can be told apart from
     /// an unknown list.
     pub known: bool,
+    /// The media files and slide shows whose last `media.state` said `ended`.
+    pub media_ended: BTreeSet<u32>,
 }
 
 /// A change one event made, as the `state` trigger matches it.
@@ -50,6 +55,12 @@ pub enum Change {
     TransitionFinished {
         /// The scene it put on air.
         to: u32,
+    },
+    /// A media file or a slide show reached its end (a `media.state` event that says
+    /// `ended` after one that did not, or the first one seen).
+    MediaEnded {
+        /// The source.
+        source: u32,
     },
 }
 
@@ -104,6 +115,15 @@ impl StudioCopy {
                 if t.canvas == OutputCanvas::Main && t.state == TransitionPhase::Ended =>
             {
                 changes.push(Change::TransitionFinished { to: t.to });
+            }
+            EventPayload::MediaState(m) => {
+                if m.state == MediaPlayState::Ended {
+                    if self.media_ended.insert(m.source) {
+                        changes.push(Change::MediaEnded { source: m.source });
+                    }
+                } else {
+                    self.media_ended.remove(&m.source);
+                }
             }
             _ => {}
         }

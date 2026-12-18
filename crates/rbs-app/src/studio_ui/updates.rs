@@ -221,10 +221,17 @@ impl StudioUi {
 
     pub(super) fn source_settings_changed(&mut self, view: SourceSettingsView) {
         let (mut data, choices) = source_settings_data(&view);
-        // The item this window edits is the Sources row's, on the canvas
-        // Properties edits (ADR-0204 decision 4).
-        if let Some(row) = self.rows.iter().find(|r| r.id == view.id)
-            && let Some(layout) = self.props_layout(row)
+        // The item this window edits is the placement selected when it opened, on
+        // the canvas Properties edited then (ADR-0204 decision 4, ADR-0189).
+        if let Some((item, canvas)) = self.source_settings_view.1
+            && let Some(row) = self
+                .rows
+                .iter()
+                .find(|r| r.id == view.id && r.item.get() == item)
+            && let Some(layout) = match canvas {
+                OutputCanvas::Main => row.layout,
+                OutputCanvas::Vertical => row.vertical_layout,
+            }
         {
             data.has_item = true;
             data.crop_l = layout.crop.left as i32;
@@ -233,7 +240,7 @@ impl StudioUi {
             data.crop_b = layout.crop.bottom as i32;
         }
         self.source_settings.set_vec(vec![data]);
-        self.source_settings_view = Some(choices);
+        self.source_settings_view.0 = Some(choices);
     }
 
     pub(super) fn window_areas(&mut self, id: SourceId, result: Result<Vec<WindowChoice>, String>) {

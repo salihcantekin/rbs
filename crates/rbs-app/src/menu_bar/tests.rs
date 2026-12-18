@@ -108,7 +108,7 @@ fn values_follow_the_generated_order() {
 fn the_transition_outside_studio_mode_checks_the_current_kind() {
     use rbs_scene::{CollectionTransition, TransitionKind as K};
     let t = CollectionTransition::default();
-    let choices = direct_choices(t, 400);
+    let choices = direct_choices(t, false, 400);
     let titles: Vec<_> = choices.iter().map(|(t, _, _)| t.as_str()).collect();
     assert_eq!(
         titles,
@@ -133,9 +133,28 @@ fn the_transition_outside_studio_mode_checks_the_current_kind() {
         direct: K::Fade,
         ..t
     };
-    let still = direct_choices(fade, 0);
+    let still = direct_choices(fade, false, 0);
     assert_eq!(still[2].0, "Move (0 ms: a cut)");
     assert!(still[1].2);
+}
+
+#[test]
+fn a_missing_kind_outside_studio_mode_is_shown_and_any_kind_replaces_it() {
+    use rbs_scene::{CollectionTransition, TransitionKind as K};
+    // The loaded stand-in is a Cut (ADR-0221 decision 9).
+    let t = CollectionTransition {
+        direct: K::Cut,
+        ..CollectionTransition::default()
+    };
+    let choices = direct_choices(t, true, 400);
+    assert_eq!(choices.len(), 7);
+    assert_eq!(choices[0].0, super::direct::MISSING_TITLE);
+    let checked: Vec<_> = choices.iter().filter(|c| c.2).collect();
+    assert_eq!(checked.len(), 1, "only the missing row is checked");
+    assert_eq!(checked[0].0, super::direct::MISSING_TITLE);
+    // Choosing the missing row names no kind, so nothing runs; Cut is a real choice.
+    assert!(K::parse(&choices[0].1).is_none());
+    assert_eq!(choices[1].1, "cut");
 }
 
 #[test]

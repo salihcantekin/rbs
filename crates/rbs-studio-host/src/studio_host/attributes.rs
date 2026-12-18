@@ -229,6 +229,9 @@ pub struct AttributesView {
     pub paste: bool,
     /// The source right-clicked: the one reset, or the one first chosen to paste onto.
     pub source: SourceId,
+    /// Its placement the dialog was opened for (ADR-0189): the item a reset writes, or
+    /// the target first chosen to paste onto; `None` for the source's first item.
+    pub item: Option<ItemId>,
     /// The name in the title: the source reset, or the source copied.
     pub name: String,
     /// Every group in the dialogs' order, with whether its value differs from the
@@ -279,8 +282,12 @@ impl Host {
     /// Duplicate source (ADR-0133 decision 3): an independent copy above the source's
     /// item in the scene being edited (or its global item), with its companion copied
     /// muted. A camera copy starts in standby. One undo step.
-    pub(super) fn duplicate_source(&mut self, id: SourceId) -> Result<Duplicate, Refusal> {
-        let (_, item) = self.item_of(id)?;
+    pub(super) fn duplicate_source(
+        &mut self,
+        id: SourceId,
+        item: Option<ItemId>,
+    ) -> Result<Duplicate, Refusal> {
+        let (_, item) = self.placement(id, item)?;
         let item = item.id;
         let source = self
             .collection
@@ -428,16 +435,22 @@ impl Host {
     pub(super) fn copy_attributes(
         &mut self,
         id: SourceId,
+        item: Option<ItemId>,
         on: OutputCanvas,
     ) -> Result<AttributeSnapshot, Refusal> {
-        let snapshot = self.snapshot_of(id, on)?;
+        let snapshot = self.snapshot_of(id, item, on)?;
         self.attribute_clipboard = Some(snapshot.clone());
         Ok(snapshot)
     }
 
     /// Every group's value of a source and its item on `on`, now.
-    fn snapshot_of(&self, id: SourceId, on: OutputCanvas) -> Result<AttributeSnapshot, Refusal> {
-        let (_, item) = self.item_of(id)?;
+    fn snapshot_of(
+        &self,
+        id: SourceId,
+        item: Option<ItemId>,
+        on: OutputCanvas,
+    ) -> Result<AttributeSnapshot, Refusal> {
+        let (_, item) = self.placement(id, item)?;
         let item = item.id;
         let state = self
             .collection
@@ -465,6 +478,7 @@ impl Host {
     pub(super) fn attributes_view(
         &self,
         id: SourceId,
+        item: Option<ItemId>,
         paste: bool,
     ) -> Result<AttributesView, Refusal> {
         if !paste {
@@ -472,8 +486,8 @@ impl Host {
                 .collection
                 .source(id)
                 .ok_or_else(|| Refusal::NotFound(Message::attribute_there_source(id.get())))?;
-            let has_item = self.item_of(id).is_ok();
-            let now = self.snapshot_of(id, OutputCanvas::default()).ok();
+            let has_item = self.placement(id, item).is_ok();
+            let now = self.snapshot_of(id, item, OutputCanvas::default()).ok();
             let groups = AttributeGroup::ALL
                 .into_iter()
                 .map(|g| {
@@ -484,6 +498,7 @@ impl Host {
             return Ok(AttributesView {
                 paste,
                 source: id,
+                item,
                 name: source.name.clone(),
                 groups,
                 targets: Vec::new(),
@@ -536,6 +551,7 @@ impl Host {
         Ok(AttributesView {
             paste,
             source: id,
+            item,
             name: snapshot.state.name.clone(),
             groups: AttributeGroup::ALL
                 .into_iter()
@@ -592,6 +608,7 @@ impl Host {
     pub(super) fn reset_source(
         &mut self,
         id: SourceId,
+        item: Option<ItemId>,
         groups: &[AttributeGroup],
         on: OutputCanvas,
     ) -> Result<TargetReport, Refusal> {
@@ -599,7 +616,12 @@ impl Host {
         self.collection
             .source(id)
             .ok_or_else(|| Refusal::NotFound(Message::attribute_there_source(id.get())))?;
-        let item = self.item_of(id).ok().map(|(_, i)| i.id);
+        // A named placement must be valid (ADR-0189); without one, a source with no
+        // item in the edited scene still resets its source groups.
+        let item = match item {
+            Some(_) => Some(self.placement(id, item)?.1.id),
+            None => self.item_of(id).ok().map(|(_, i)| i.id),
+        };
         let mut records = Vec::new();
         let mut report = TargetReport::new(id, item);
         let mut live = Vec::new();
@@ -1272,7 +1294,8 @@ impl Host {
     ) -> Result<Response, ApiError> {
         let id = SourceId::from_raw(p.source);
         let made = self.in_named_scene(id, p.scene, |host| {
-            host.duplicate_source(id).map_err(|e| refused(&e))
+            host.duplicate_source(id, p.item.map(ItemId::from_raw))
+                .map_err(|e| refused(&e))
         })?;
         self.apply(notify);
         Ok(Response::SourceDuplicated(api::SourceDuplicated {
@@ -1302,7 +1325,7 @@ impl Host {
         };
         let canvas = p.canvas;
         let report = self.in_named_scene(id, p.scene, |host| {
-            host.reset_source(id, &groups, canvas)
+            host.reset_source(id, p.item.map(ItemId::from_raw), &groups, canvas)
                 .map_err(|e| refused(&e))
         })?;
         if !report.changed.is_empty() || !report.live.is_empty() {
@@ -1321,7 +1344,8 @@ impl Host {
         let id = SourceId::from_raw(p.source);
         let canvas = p.canvas;
         let snapshot = self.in_named_scene(id, p.scene, |host| {
-            host.copy_attributes(id, canvas).map_err(|e| refused(&e))
+            host.copy_attributes(id, p.item.map(ItemId::from_raw), canvas)
+                .map_err(|e| refused(&e))
         })?;
         self.clipboard_changed(notify);
         Ok(Response::AttributesClipboard(Some(snapshot.view())))

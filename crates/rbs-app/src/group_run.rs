@@ -53,14 +53,20 @@ impl App {
             self.command(LayoutCommand::OpenPanel(p.clone()), Origin::Command);
             self.raise_host_of(&p);
         }
-        // The id says which row; the count makes each ask a change, also for the same
-        // row twice. A row made later (its panel was closed) checks the id when made.
+        // The id says which row (a source's by its selected placement, ADR-0189); the
+        // count makes each ask a change, also for the same row twice. A row made later
+        // (its panel was closed) checks the id when made.
+        let row = if scene {
+            id
+        } else {
+            self.studio.placement_item(id).map_or(-1, |i| i as i32)
+        };
         let ask = |g: Globals<'_>| {
             if scene {
                 g.set_renaming_scene(id);
                 g.set_rename_scene_asked(g.get_rename_scene_asked() + 1);
             } else {
-                g.sources.set_renaming_source(id);
+                g.sources.set_renaming_source(row);
                 g.sources
                     .set_rename_source_asked(g.sources.get_rename_source_asked() + 1);
             }
@@ -80,11 +86,14 @@ impl App {
             self.raise_host_of(&p);
         }
         self.studio.selected = id;
+        // The row that asks is the selected placement's (ADR-0189).
+        let item = self.studio.selected_item();
         let ask = |g: Globals<'_>| {
             g.sources.set_selected_source(id);
+            g.sources.set_selected_item(item);
             g.sources
                 .set_confirm_source_kind(if delete { 2 } else { 1 });
-            g.sources.set_confirming_source(id);
+            g.sources.set_confirming_source(item);
             g.sources
                 .set_confirm_source_asked(g.sources.get_confirm_source_asked() + 1);
         };

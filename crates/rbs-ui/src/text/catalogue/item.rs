@@ -85,6 +85,10 @@ messages! {
     item_scene_scope_fields_only = "item.scene-scope-fields-only": "canvas, keep_scale and gesture are for the scene scope.";
     #[doc = "A zoom is not accepted in scene_part. Send insets."]
     item_zoom_accepted_scene_part_send = "item.zoom-accepted-scene-part-send": "A zoom is not accepted in scene_part. Send insets.";
+    #[doc = "Item {item} does not place this source (ADR-0189)."]
+    item_not_placing_source = "item.not-placing-source": "Item {item} does not place this source.", item: Int;
+    #[doc = "Item {item} is not in the scene this edits (ADR-0189)."]
+    item_not_in_edited_scene = "item.not-in-edited-scene": "Item {item} is not in the scene this edits.", item: Int;
     #[doc = "The picture size is not known yet, so it cannot be zoomed."]
     item_zoom_needs_picture = "item.zoom-needs-picture": "The picture size is not known yet, so it cannot be zoomed.";
 }

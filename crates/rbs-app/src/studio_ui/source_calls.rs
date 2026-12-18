@@ -9,13 +9,17 @@ use rbs_api::types::{Glide, GlideEasing, OutputCanvas};
 
 use slint::Model as _;
 
+use rbs_app::studio_host::Command;
+use rbs_scene::model::{ItemId, SourceId};
+
 use super::StudioUi;
 
-/// Source `id` in the scene being edited, as the attribute and duplicate calls
-/// name it.
-fn in_scene(id: i32) -> rq::SourceInScene {
+/// Source `id`'s placement `item` in the scene being edited, as the attribute and
+/// duplicate calls name it (ADR-0189).
+fn in_scene(id: i32, item: Option<u32>) -> rq::SourceInScene {
     rq::SourceInScene {
         source: id as u32,
+        item,
         scene: None,
         canvas: OutputCanvas::default(),
     }
@@ -80,12 +84,15 @@ impl StudioUi {
 
     /// Duplicate source (ADR-0133 decision 3).
     pub fn duplicate_source(&mut self, id: i32) {
-        self.call(C::SourceDuplicate(in_scene(id)));
+        self.call(C::SourceDuplicate(in_scene(id, self.placement_item(id))));
     }
 
     /// Copy attributes of a source (ADR-0133 decision 6).
     pub fn copy_attributes(&mut self, id: i32) {
-        self.call(C::SourceCopyAttributes(in_scene(id)));
+        self.call(C::SourceCopyAttributes(in_scene(
+            id,
+            self.placement_item(id),
+        )));
     }
 
     /// Reload on the Source tab: a source that is not running is tried again.
@@ -135,7 +142,7 @@ impl StudioUi {
         if self.host.is_none() {
             return;
         }
-        let Some(item) = self.row_item(id) else {
+        let Some(item) = self.placement_item(id) else {
             return;
         };
         self.deleted.clear();
@@ -171,15 +178,25 @@ impl StudioUi {
         }));
     }
 
+    /// The placement and canvas the Source settings window of source `id` kept when
+    /// it opened (ADR-0189 decision 5).
+    fn settings_placement(&self, id: i32) -> Option<(u32, OutputCanvas)> {
+        let (item, canvas) = self.source_settings_view.1?;
+        self.rows
+            .iter()
+            .any(|r| r.id.get() == id as u32 && r.item.get() == item)
+            .then_some((item, canvas))
+    }
+
     /// The source's region and its item's crop in one undo step (ADR-0204): the
-    /// Source settings window's Apply. Without an item in the edited scene only the
-    /// region is written.
+    /// Source settings window's Apply, on the placement kept when the window opened
+    /// (ADR-0189). Without that item in the edited scene only the region is written.
     #[allow(clippy::too_many_arguments)] // One argument per field of the form.
     pub fn set_source_area(&mut self, id: i32, clear: bool, region: [i32; 4], crop: [i32; 4]) {
         if self.host.is_none() {
             return;
         }
-        let Some(item) = self.row_item(id) else {
+        let Some((item, canvas)) = self.settings_placement(id) else {
             let [l, t, r, b] = region;
             return self.set_source_capture_region(id, clear, l, t, r, b);
         };
@@ -197,9 +214,22 @@ impl StudioUi {
                 preset: None,
                 zoom: None,
             }),
-            canvas: self.props_target(id),
+            canvas,
             ..rq::SetArea::default()
         }));
+    }
+
+    /// The Source settings window's crop, on the placement and canvas it kept when it
+    /// opened (ADR-0189): `item.set_crop` keeping the scale, like Properties.
+    pub fn set_settings_crop(&mut self, id: i32, crop: [i32; 4]) {
+        if self.host.is_none() {
+            return;
+        }
+        let Some((item, canvas)) = self.settings_placement(id) else {
+            return;
+        };
+        self.deleted.clear();
+        self.send_crop(0, Some(item), crop.map(|v| v.max(0) as u32), 0, canvas);
     }
 
     /// Capture region on the source (ADR-0103). `clear` removes the region.
@@ -256,7 +286,16 @@ impl StudioUi {
 
     pub fn fit_display_chrome(&mut self, id: i32) {
         if self.host.is_some() {
-            self.call(C::SourceFitChrome(rq::SourceRef { source: id as u32 }));
+            // The kept placement of the Source settings window is the one re-fitted
+            // (ADR-0189); without it the selected one.
+            let item = self
+                .settings_placement(id)
+                .map(|(item, _)| item)
+                .or_else(|| self.placement_item(id));
+            self.call(C::SourceFitChrome(rq::FitChrome {
+                source: id as u32,
+                item,
+            }));
         }
     }
 
@@ -327,5 +366,42 @@ impl StudioUi {
             };
             self.call(C::BrowserForgetSignIn(call));
         }
+    }
+}
+
+/// The Source settings, Measure sync offset and attributes windows ask what they show.
+impl StudioUi {
+    /// The Source settings window opens for a source: what it shows is asked for.
+    pub fn request_source_settings(&mut self, id: i32) {
+        self.source_settings.set_vec(Vec::new());
+        let kept = self
+            .placement_row(id)
+            .map(|r| (r.item.get(), self.props_canvas(r)));
+        self.source_settings_view = (None, kept);
+        self.send(Command::OpenSourceSettings(
+            SourceId::from_raw(id as u32),
+            false,
+        ));
+    }
+
+    /// The Source settings window asks for the windows on a display source's screen.
+    pub fn list_windows(&mut self, id: i32) {
+        self.send(Command::ListWindowAreas(SourceId::from_raw(id as u32)));
+    }
+
+    /// The Measure sync offset window opens for a source (ADR-0126 step 6).
+    pub fn open_sync_measure(&mut self, id: i32) {
+        self.send(Command::OpenSyncMeasure(SourceId::from_raw(id as u32)));
+    }
+
+    /// Ask what the Paste attributes (`paste`) or Reset source window shows.
+    pub fn open_attributes(&mut self, id: i32, paste: bool) {
+        self.attributes_dialog = None;
+        self.attributes.set_vec(Vec::new());
+        self.send(Command::OpenAttributes {
+            source: SourceId::from_raw(id as u32),
+            item: self.placement_item(id).map(ItemId::from_raw),
+            paste,
+        });
     }
 }
