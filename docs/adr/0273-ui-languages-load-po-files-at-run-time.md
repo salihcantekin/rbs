@@ -92,7 +92,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
 8. **Locale details follow the chosen language.**
    - Decimal numbers, sizes and durations rendered by `rbs_ui::text` and by `rbs-app` use the language's decimal separator.
    - Slint formats numbers and parses `to-float` with its own context separator, which stays `.` without the gettext feature. On each switch, `rbs-app` calls `SlintContext::set_locale(tag)` (decision 4) so `.slint` text agrees with Rust text.
-   - A test checks that, for every tag in the `rbs-ui` table, the table's separator equals Slint's `decimal_separator_for_locale`.
+   - A test sets `SlintContext::set_locale(tag)` for every tag in the `rbs-ui` table and checks that Slint's `locale_decimal_separator()` equals the table's separator. Both calls are under decision 4's guard, so no further dependency is added.
    - A test parses a numeric input in English and in Turkish. In Turkish, `1,5` is accepted. `1.5` is refused like any other invalid number: the field keeps its value and shows its normal invalid state.
    - File names (recordings, screenshots, replays) keep their fixed date format.
    - Settings and command search fold case by the language's rule (Turkish `I`→`ı`, `İ`→`i`). They match both the translated and the English title (settings-search spec).
@@ -113,7 +113,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
     - **The list lives in the repository.** `translations/index.toml` on `main` starts with `format = 1` and lists each language that is not shipped:
       - `tag` and `name` (the language's own name)
       - `version` (a whole number raised on each change to that file)
-      - `path`, `size` and `sha256`
+      - `path`, `size` and `sha256`. Each version has its own path, which is never rewritten (`translations/tr/7.po`). `raw.githubusercontent.com` caches each URL separately, so a rewritten file could disagree with a fresh list and fail with `hash_mismatch`. The shipped file (decision 5) is `translations/<tag>.po`, which the package build copies from the newest version.
       
       Unknown fields are ignored, and an entry that does not parse is skipped and logged, as catalog entries are today. A breaking change to the format moves to a new path (`translations/v2/index.toml`), so installed releases keep reading the old one.
       
@@ -137,7 +137,9 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
         Until RBS has an organization or a bot account, the CLAUDE.md rule is what binds. The CODEOWNERS line still requests the owner's review automatically.
     - **A language needs no catalog entry once installed.** The `language` kind gets its own rules in the add-ons spec:
       - Resolve takes the highest version whose `.complete` marker matches, found by listing `org.rbs.language.*` on disk.
-      - `addon.list` lists installed packs from disk.
+      - `addon.list` lists languages after the catalog's entries, sorted by id, so catalog entries keep their places and their `addon.changed` state keys. A language's state key is its id, which never changes.
+      - Each language entry's fields: `kind` `language`, `name` its own name, `summary` empty, `unpacked_size` equal to `size`, `available` true.
+      - A language that is installed but not in a list fetched in this run has `size` and `unpacked_size` `null` and status `installed`. It never shows `update_available`.
       - `remove` and `clean` work without a list. `clean` keeps the highest version and the one before it.
       - `install` and `addon.update` (the Update action) need the list fetched in this run. Without it they answer `invalid_params` with `data.reason` `list_not_fetched`.
     - **Storage and lifecycle.** A pack installs like any add-on under the id `org.rbs.language.<tag in lower case>` (a valid `AddOnId`; `pt-BR` becomes `org.rbs.language.pt-br`), at `<add-ons root>/<id>/<version>/<tag>.po`. The whole-number `version` parses as an add-ons `Version`. The pack keeps the `.complete` marker, lock, clean and remove of the add-ons spec. An installed pack wins over a shipped file of the same language. Removing it goes back to the shipped file, or to English.
@@ -179,7 +181,8 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
   - `tools/package` and `bundle.sh` (the `translations` folder)
   - `docs/platform-parity.md` (same on all platforms)
   - the add-ons spec (`language` kind, remote list, storage name)
-  - the control API `sources.md` (`addon.list` kinds)
+  - the control API `sources.md` (`addon.list` kinds, order, fields and state keys; `addon.check`)
+  - the control API `items.md` (`addon.update` installs the listed version for a language)
   - `.github/CODEOWNERS` (`translations/`)
 
 ## Alternatives considered
@@ -219,6 +222,13 @@ Round 2. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes re
 3. Two sources for the decimal separator, and `set_locale` is "testing only". Resolved: a table-equals-Slint test, the risk noted in decision 4, and the `1.5` case defined in decision 8.
 4. The trust boundary cited a merge rule that is not in CLAUDE.md. Resolved: the owner chose both measures (2026-12-18). This change adds the CLAUDE.md rule and the CODEOWNERS line. GitHub enforcement is not possible while pull requests are opened under the owner's account (decision 10).
 5. "Five UI crates" was left in Alternatives. Fixed.
+
+Round 3. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes requested. Round-2 resolutions confirmed (kind rules against `store.rs`, id and version parsing, redirects within `hosts`, the CLAUDE.md and CODEOWNERS lines, the Slint calls). New concerns:
+
+1. The separator test named a function in `i-slint-common`, which is not a dependency. Resolved: the test uses `set_locale` and `locale_decimal_separator()`, both under the guard.
+2. `index.toml` and a rewritten `.po` file can be cached apart after a merge. Resolved: each version has its own path that is never rewritten.
+3. `addon.list` order, fields and state keys were undefined for languages. Resolved in decision 10.
+4. `items.md` was missing from the follow-ups. Added.
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
 
