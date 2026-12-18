@@ -522,3 +522,5 @@
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
 # Pressed shortcuts are a kind of the text source
 "0266" = "not started"
+# Quit does not ask about a recording that is already stopping
+"0269" = "done"
