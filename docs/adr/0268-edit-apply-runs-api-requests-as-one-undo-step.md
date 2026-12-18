@@ -1,6 +1,6 @@
 # ADR-0268: `edit.apply` runs existing edit requests as one undo step
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: Salih (owner)
 - Amends: ADR-0052 decision 7 (how `edit.apply` takes and checks its operations), ADR-0196 decision 3 (the default MCP tool list holds the task tools)
@@ -60,3 +60,4 @@ Protocol 1.156. Specs: `control-api/scenes.md` (Protocol 1.156), `control-api/it
   11. The on-air skip failed open. Resolved: removed.
   12. The audit names only `edit.apply`, with the operation in `data`. Left as is: the refusal is audited with its reason.
   13. Spec facts. Resolved: `--tools all` wording, CHANGELOG line, answer round trip.
+- Owner (Salih), 2026-12-18 12:49 UTC: accepted.

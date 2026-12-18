@@ -72,7 +72,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0049](0049-main-window-areas-panel-states-and-sizes.md) | Main window areas, panel states and sizes (workspace format 2) | Accepted |
 | [0050](0050-command-registry-menus-and-toolbar.md) | One command registry for menus, context menus, the toolbar and the palette | Accepted |
 | [0051](0051-user-data-profiles-and-scene-collections.md) | User data as versioned documents; output profiles and scene collections as libraries of named files | Accepted; amended or superseded in part by ADR-0188 |
-| [0052](0052-ai-agent-control-through-mcp.md) | AI agents control RBS through an MCP server that is a plain control API client | Accepted |
+| [0052](0052-ai-agent-control-through-mcp.md) | AI agents control RBS through an MCP server that is a plain control API client | Accepted; amended by ADR-0268 |
 | [0053](0053-item-style-and-video-filter-chains.md) | Item shape, border and shadow drawn by the compositor; video filters as a per-source chain of GPU nodes | Accepted |
 | [0054](0054-preview-never-disappears.md) | The preview picture never disappears behind popups | Accepted |
 | [0055](0055-crash-resilience.md) | Crash resilience: a fault in the app must not end a recording or a stream | Accepted |
@@ -212,7 +212,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0193](0193-simple-group-show-and-scroll-resources.md) | Simple group Show and group Scroll resources | Accepted |
 | [0194](0194-member-row-selects-the-member.md) | A member row in the Sources list selects that member | Accepted |
 | [0195](0195-inactive-scenes-and-list-filters.md) | Inactive scenes and filters for the Scenes and Sources lists | Accepted |
-| [0196](0196-load-control-api-schemas-in-parts.md) | Load control API schemas in parts | Accepted |
+| [0196](0196-load-control-api-schemas-in-parts.md) | Load control API schemas in parts | Accepted; amended by ADR-0268 |
 | [0197](0197-panel-drag-feedback-and-full-height-side-areas.md) | Panel drag feedback and full-height side areas | Accepted |
 | [0198](0198-stream-deck-plugin.md) | Stream Deck plugin as a Control API client in `integrations/stream-deck/` | Accepted |
 | [0199](0199-background-removal-keeps-the-camera-until-its-first-mask.md) | Background removal keeps the camera until its first mask, then cross-fades | Accepted |
@@ -282,4 +282,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Accepted |
 | [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
 | [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Accepted |
-| [0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) | `edit.apply` runs existing edit requests as one undo step | Proposed |
+| [0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) | `edit.apply` runs existing edit requests as one undo step | Accepted |

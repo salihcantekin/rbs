@@ -523,4 +523,4 @@
 # Pressed shortcuts are a kind of the text source
 "0266" = "not started"
 # `edit.apply` runs existing edit requests as one undo step
-"0268" = "not started"
+"0268" = "done"
