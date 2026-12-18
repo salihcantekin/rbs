@@ -875,6 +875,12 @@ export global Shell {
     // The recording in progress, or the next one while idle is not what this names:
     // the running file has no picture.
     in property <bool> audio-only;
+    // Go live's and Record's titles while their output is off ("Record audio" when the
+    // next recording has no picture): the frame keeps each button as wide as its widest
+    // form, resting or running, so nothing in the row moves when an output starts or
+    // stops (owner, 2026-12-17).
+    in property <string> go-live-title: "Go live"; // tr: none (set from Rust; a default for tests)
+    in property <string> record-title: "Record"; // tr: none (set from Rust; a default for tests)
     // RBS sends the program to the virtual camera (ADR-0066 decision 12).
     in property <bool> live-camera;
     // A canvas shows stream items (ADR-0148 decision 8): the status text names the
