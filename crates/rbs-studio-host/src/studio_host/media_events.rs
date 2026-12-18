@@ -1,4 +1,4 @@
-//! The `media.state` topic (protocol 1.157): one key per media file or slide show,
+//! The `media.state` topic (protocol 1.163): one key per media file or slide show,
 //! published when its play state changes. The automation engine's media-ended
 //! trigger reads it (ADR-0200 decision 13).
 //!

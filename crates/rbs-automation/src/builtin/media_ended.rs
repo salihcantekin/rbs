@@ -1,6 +1,6 @@
 //! `org.rbs.trigger.media-ended`: a media file or a slide show reached its end
 //! (ADR-0200 decision 13, the later media-ended trigger). It reads the `media.state`
-//! topic (protocol 1.157): a source with Loop on never ends, so it never fires.
+//! topic (protocol 1.163): a source with Loop on never ends, so it never fires.
 
 use rbs_core::time::Timestamp;
 use rbs_params::doc::{DocField, DocKind, DocValues};

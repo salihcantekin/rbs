@@ -284,7 +284,7 @@
             },
             {
               "const": "media.state",
-              "description": "One media file's or slide show's play state, one key per source (state,\nprotocol 1.157).",
+              "description": "One media file's or slide show's play state, one key per source (state,\nprotocol 1.163).",
               "type": "string"
             }
           ]

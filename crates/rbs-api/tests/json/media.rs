@@ -65,7 +65,7 @@ fn a_slide_show_state_carries_its_index_and_count() {
 
 #[test]
 fn a_media_state_event_has_one_key_per_source() {
-    // Protocol 1.157: the `media.state` topic, the answer of `media.state` as data.
+    // Protocol 1.163: the `media.state` topic, the answer of `media.state` as data.
     let event = Event {
         object: Some(3),
         seq: 4,

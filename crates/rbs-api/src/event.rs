@@ -107,7 +107,7 @@ pub enum Topic {
     #[serde(rename = "device_send.changed")]
     DeviceSendChanged,
     /// One media file's or slide show's play state, one key per source (state,
-    /// protocol 1.157).
+    /// protocol 1.163).
     #[serde(rename = "media.state")]
     MediaState,
 }
@@ -381,7 +381,7 @@ pub enum EventPayload {
     /// The device sends (protocol 1.149).
     #[serde(rename = "device_send.changed")]
     DeviceSendChanged(crate::request::DeviceSendChanged),
-    /// One media source's play state (protocol 1.157).
+    /// One media source's play state (protocol 1.163).
     #[serde(rename = "media.state")]
     MediaState(crate::request::MediaStateInfo),
 }

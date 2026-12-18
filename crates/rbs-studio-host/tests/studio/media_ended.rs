@@ -1,4 +1,4 @@
-//! A media-ended automation rule end to end (ADR-0200 decision 13, protocol 1.157):
+//! A media-ended automation rule end to end (ADR-0200 decision 13, protocol 1.163):
 //! a film on air plays to its end while the main canvas records, the control thread
 //! publishes `media.state` `ended` to the automation thread, and the rule's action
 //! runs. A scripted three-picture film and a `TestClock` that moves per wait; no real
