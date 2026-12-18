@@ -468,8 +468,8 @@ impl CommandState for Shown<'_> {
             "profile.select" => self.studio.library_choices(false),
             "collection.select" => self.studio.library_choices(true),
             "collection.direct_transition" => {
-                let (t, glide_ms) = self.studio.direct_transition();
-                direct_choices(t, glide_ms)
+                let (t, missing, glide_ms) = self.studio.direct_transition();
+                direct_choices(t, missing, glide_ms)
             }
             "ui.theme.select" => self.themes.clone(),
             "ui.experience.select" => {

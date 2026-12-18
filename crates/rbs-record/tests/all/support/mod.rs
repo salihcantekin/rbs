@@ -85,6 +85,9 @@ pub struct FakeVideoFactory {
     sessions: Arc<AtomicU64>,
     /// Declares `codec.reconfigure: keyframe` and honours a keyframe request.
     keyframe: bool,
+    /// Declares `codec.reconfigure: bitrate` too and logs each bitrate it is given
+    /// (ADR-0090 decision 5).
+    bitrates: Option<Arc<Mutex<Vec<u64>>>>,
 }
 
 impl AdapterFactory for FakeVideoFactory {
@@ -99,10 +102,10 @@ impl AdapterFactory for FakeVideoFactory {
             .with(codec_caps::VIDEO_ENCODE, set(&["h264"]))
             .with(codec_caps::INPUT_MEMORY, set(&["system"]))
             .with(codec_caps::INPUT_PIXEL_FORMAT, set(&["nv12"]));
-        Ok(if self.keyframe {
-            caps.with(codec_caps::RECONFIGURE, set(&["keyframe"]))
-        } else {
-            caps
+        Ok(match (self.keyframe, self.bitrates.is_some()) {
+            (_, true) => caps.with(codec_caps::RECONFIGURE, set(&["keyframe", "bitrate"])),
+            (true, false) => caps.with(codec_caps::RECONFIGURE, set(&["keyframe"])),
+            (false, false) => caps,
         })
     }
 }
@@ -133,6 +136,7 @@ impl VideoEncoderFactory for FakeVideoFactory {
             count: 0,
             submitted: Arc::clone(&self.submitted),
             force: false,
+            bitrates: self.bitrates.clone(),
         }))
     }
 }
@@ -145,6 +149,8 @@ pub struct FakeVideo {
     submitted: Arc<AtomicU64>,
     /// A keyframe was asked for: the next frame is one.
     force: bool,
+    /// Each bitrate a reconfigure gave, when the factory declares `bitrate`.
+    bitrates: Option<Arc<Mutex<Vec<u64>>>>,
 }
 
 impl VideoEncoder for FakeVideo {
@@ -175,8 +181,19 @@ impl VideoEncoder for FakeVideo {
         Ok(())
     }
     fn reconfigure(&mut self, change: &EncoderChange) -> Result<(), EncodeError> {
-        if matches!(change, EncoderChange::RequestKeyframe) {
-            self.force = true;
+        match change {
+            EncoderChange::RequestKeyframe => self.force = true,
+            EncoderChange::Bitrate(rate) => {
+                let Some(log) = &self.bitrates else {
+                    return Err(EncodeError::Unsupported);
+                };
+                let bps = match rate {
+                    RateControl::Cbr { bitrate_bps } => *bitrate_bps,
+                    _ => return Err(EncodeError::Unsupported),
+                };
+                log.lock().unwrap().push(bps);
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -451,18 +468,27 @@ pub struct Rig {
     pub video_sessions: Arc<AtomicU64>,
     /// The configuration of the last video encoder session created.
     pub video_config: Arc<Mutex<Option<VideoEncoderConfig>>>,
+    /// Bitrates the video encoder was given while running ([`rig_with_bitrate`]).
+    pub bitrates: Arc<Mutex<Vec<u64>>>,
 }
 
 pub fn rig() -> Rig {
-    rig_with(false)
+    rig_with(false, false)
 }
 
 /// [`rig`] with a video encoder that makes a keyframe on request (ADR-0124).
 pub fn rig_with_keyframes() -> Rig {
-    rig_with(true)
+    rig_with(true, false)
 }
 
-fn rig_with(keyframe: bool) -> Rig {
+/// [`rig`] with a video encoder that also changes its bitrate while it runs and logs
+/// each change in [`Rig::bitrates`] (ADR-0090 decision 5).
+pub fn rig_with_bitrate() -> Rig {
+    rig_with(true, true)
+}
+
+fn rig_with(keyframe: bool, bitrate: bool) -> Rig {
+    let bitrates = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::new(Log::default());
     let stream_log = Arc::new(Log::default());
     let video_sessions = Arc::new(AtomicU64::new(0));
@@ -482,6 +508,7 @@ fn rig_with(keyframe: bool) -> Rig {
                 configs: Arc::clone(&video_config),
                 sessions: Arc::clone(&video_sessions),
                 keyframe,
+                bitrates: bitrate.then(|| Arc::clone(&bitrates)),
             }))
             .unwrap();
     }
@@ -507,6 +534,7 @@ fn rig_with(keyframe: bool) -> Rig {
         submitted,
         video_sessions,
         video_config,
+        bitrates,
     }
 }
 

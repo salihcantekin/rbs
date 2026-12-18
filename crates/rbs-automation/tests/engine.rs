@@ -852,3 +852,66 @@ fn a_cut_to_the_live_safe_scene_holds_scene_switching_rules() {
     rig.advance(Duration::from_secs(10));
     assert_eq!(requests(&rig.event(record(true))).len(), 1);
 }
+
+fn media(source: u32, state: &str) -> Event {
+    ev(
+        json!({"topic": "media.state", "object": source, "seq": 1, "data": {
+            "source": source, "state": state, "cursor_ms": 5_000, "duration_ms": 5_000,
+        }}),
+    )
+}
+
+#[test]
+fn a_media_ended_rule_fires_once_per_end_of_its_source() {
+    let r = rule(
+        1,
+        trigger("media-ended", json!({"source": 10})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    assert_eq!(
+        rig.engine.next_deadline(),
+        None,
+        "no timer: it waits for events"
+    );
+    // Another source's end, and its own play state, change nothing.
+    assert!(rig.event(media(11, "ended")).is_empty());
+    assert!(rig.event(media(10, "playing")).is_empty());
+    let out = rig.event(media(10, "ended"));
+    assert_eq!(requests(&out), vec![(1, switch_command(2))]);
+    let run = run_of(&out);
+    rig.input(Input::Done {
+        run,
+        result: Ok(()),
+    });
+    // The same end published again (a state key's repeat) is not a second end.
+    rig.advance(Duration::from_secs(10));
+    assert!(rig.event(media(10, "ended")).is_empty());
+    // Played again (restart) and ended again: it fires again.
+    rig.event(media(10, "playing"));
+    let out = rig.event(media(10, "ended"));
+    assert_eq!(requests(&out), vec![(1, switch_command(2))]);
+}
+
+#[test]
+fn a_media_ended_rule_needs_a_source_that_exists() {
+    let registry = AutomationRegistry::with_builtins();
+    let r = rule(1, trigger("media-ended", json!({})), vec![switch_to(2)]);
+    assert!(
+        rbs_automation::CompiledRule::compile(&registry, &r).is_err(),
+        "a media-ended rule without a source does not compile"
+    );
+    let r = rule(
+        1,
+        trigger("media-ended", json!({"source": 99})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    assert_eq!(
+        rig.input(Input::Run(1)),
+        vec![Output::Skipped(
+            1,
+            Skip::NotRunnable(NotRunnable::SourceGone(99))
+        )]
+    );
+}

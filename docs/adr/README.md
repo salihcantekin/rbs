@@ -72,7 +72,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0049](0049-main-window-areas-panel-states-and-sizes.md) | Main window areas, panel states and sizes (workspace format 2) | Accepted |
 | [0050](0050-command-registry-menus-and-toolbar.md) | One command registry for menus, context menus, the toolbar and the palette | Accepted |
 | [0051](0051-user-data-profiles-and-scene-collections.md) | User data as versioned documents; output profiles and scene collections as libraries of named files | Accepted; amended or superseded in part by ADR-0188 |
-| [0052](0052-ai-agent-control-through-mcp.md) | AI agents control RBS through an MCP server that is a plain control API client | Accepted |
+| [0052](0052-ai-agent-control-through-mcp.md) | AI agents control RBS through an MCP server that is a plain control API client | Accepted; amended by ADR-0268 |
 | [0053](0053-item-style-and-video-filter-chains.md) | Item shape, border and shadow drawn by the compositor; video filters as a per-source chain of GPU nodes | Accepted |
 | [0054](0054-preview-never-disappears.md) | The preview picture never disappears behind popups | Accepted |
 | [0055](0055-crash-resilience.md) | Crash resilience: a fault in the app must not end a recording or a stream | Accepted |
@@ -172,7 +172,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0153](0153-a-transition-of-its-own-outside-studio-mode.md) | A transition of its own outside studio mode | Accepted |
 | [0154](0154-wake-the-control-thread-on-bypass.md) | Wake the control thread when a node is bypassed | Accepted |
 | [0155](0155-one-noise-state-until-each-channel-is-selected.md) | One noise-suppression state until each channel is selected | Accepted |
-| [0156](0156-ask-before-quitting-while-recording-and-stop-off-the-ui-thread.md) | Ask before quitting while recording, and stop the studio off the UI thread | Accepted |
+| [0156](0156-ask-before-quitting-while-recording-and-stop-off-the-ui-thread.md) | Ask before quitting while recording, and stop the studio off the UI thread | Accepted; amended or superseded in part by ADR-0269 |
 | [0157](0157-browser-gpu-pages-sync-on-a-shared-fence.md) | Browser pages on the GPU sync on a shared fence; the helper never waits on the CPU | Accepted |
 | [0158](0158-diagnostics-log.md) | A diagnostics log with levels, written to a rotating file off the calling thread | Accepted |
 | [0159](0159-studio-host-in-its-own-crate.md) | The studio host in its own toolkit-free crate, then split by concern | Accepted |
@@ -205,14 +205,14 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0186](0186-do-not-regroup-grouped-items.md) | Do not regroup items already in a group | Accepted |
 | [0187](0187-version-group-scroll-settings.md) | Version group Scroll settings for run identity | Accepted |
 | [0188](0188-defer-new-nested-scenes.md) | Scenes cannot contain scenes | Accepted |
-| [0189](0189-address-source-placements.md) | Address source placements independently | Proposed |
+| [0189](0189-address-source-placements.md) | Address source placements independently | Accepted |
 | [0190](0190-prepare-group-resources-on-executors.md) | Prepare group resources on their owning executor | Superseded by ADR-0193 |
 | [0191](0191-incremental-node-release-for-quiesce.md) | Bounded control-thread service and quiesce | Superseded by ADR-0193 |
 | [0192](0192-transactional-group-show.md) | Transactional group Show | Superseded by ADR-0193 |
 | [0193](0193-simple-group-show-and-scroll-resources.md) | Simple group Show and group Scroll resources | Accepted |
 | [0194](0194-member-row-selects-the-member.md) | A member row in the Sources list selects that member | Accepted |
 | [0195](0195-inactive-scenes-and-list-filters.md) | Inactive scenes and filters for the Scenes and Sources lists | Accepted |
-| [0196](0196-load-control-api-schemas-in-parts.md) | Load control API schemas in parts | Accepted |
+| [0196](0196-load-control-api-schemas-in-parts.md) | Load control API schemas in parts | Accepted; amended by ADR-0268 |
 | [0197](0197-panel-drag-feedback-and-full-height-side-areas.md) | Panel drag feedback and full-height side areas | Accepted |
 | [0198](0198-stream-deck-plugin.md) | Stream Deck plugin as a Control API client in `integrations/stream-deck/` | Accepted |
 | [0199](0199-background-removal-keeps-the-camera-until-its-first-mask.md) | Background removal keeps the camera until its first mask, then cross-fades | Accepted |
@@ -268,7 +268,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0249](0249-hide-the-cursor-while-the-cursor-track-is-on.md) | Hide the cursor while the cursor track is on | Accepted |
 | [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
 | [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted; superseded in part by ADR-0261 |
-| [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
+| [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted; amended in part by ADR-0270 |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
 | [0255](0255-keep-only-the-two-videos-after-the-cursor-layer.md) | Keep only the two videos after the cursor layer is made, in a folder of their own | Accepted |
 | [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Accepted |
@@ -282,3 +282,6 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Accepted |
 | [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
 | [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Accepted |
+| [0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) | `edit.apply` runs existing edit requests as one undo step | Accepted |
+| [0269](0269-quit-does-not-ask-about-a-recording-that-is-stopping.md) | Quit does not ask about a recording that is already stopping | Accepted |
+| [0270](0270-stream-delay-joins-keep-sound-on-the-picture.md) | Stream delay joins keep sound on the picture | Accepted |

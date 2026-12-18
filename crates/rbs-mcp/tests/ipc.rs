@@ -147,7 +147,8 @@ fn the_token_file_narrows_the_session_and_rotation_needs_no_restart() {
     let catalog = rbs_api::schema::builtin_schemas().unwrap();
     for tool in list["result"]["tools"].as_array().unwrap() {
         let name = tool["name"].as_str().unwrap();
-        if name == "studio_summary" {
+        // The task tools are written by hand, not generated from a method.
+        if name == "studio_summary" || name == "scene_build" {
             continue;
         }
         let method = catalog

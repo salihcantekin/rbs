@@ -5,6 +5,7 @@
 //! `RBS_SHOTS_DIR=... cargo test -p rbs-app --test shots <module>:: -- --ignored`.
 
 mod activity_shots;
+mod adaptive_bitrate_shots;
 mod add_ons_shots;
 mod advanced_shots;
 mod ai_tools_shots;
@@ -36,6 +37,7 @@ mod pointer_zoom_shots;
 mod properties_redesign_shots;
 mod quit_prompt_shots;
 mod readme_shots;
+mod region_zoom_shots;
 mod remote_token_shots;
 mod replay_shots;
 mod restart_studio_shots;

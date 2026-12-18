@@ -168,6 +168,10 @@ pub struct StreamSettings {
     /// (protocol 1.152); `null` while none is chosen.
     #[serde(default)]
     pub safe_scene: Option<u32>,
+    /// The video bitrate follows the network (protocol 1.159, ADR-0090 decision 5);
+    /// `false` from older servers. Only a CBR stream on an encoder of its own adapts.
+    #[serde(default)]
+    pub adaptive_bitrate: bool,
 }
 
 /// The stream settings an API client may change (`settings.set`; protocol 1.2): all of
@@ -229,4 +233,8 @@ pub struct StreamSettingsPatch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Option<u32>"))]
     pub safe_scene: Option<Option<u32>>,
+    /// The video bitrate follows the network (protocol 1.159); absent: unchanged. A
+    /// live stream keeps what it started with; the next Go live uses the change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adaptive_bitrate: Option<bool>,
 }

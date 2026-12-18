@@ -156,15 +156,18 @@ pub(crate) fn watch_chip(ctx: &Ctx) {
     chip_tick(ctx);
 }
 
+/// The status bar's guest chip words while a share runs; empty when none.
+pub(crate) fn chip_words() -> String {
+    CHIP.with(|w| w.borrow().clone())
+}
+
 fn chip_tick(ctx: &Ctx) {
     let c = ctx.clone();
     entry::single_shot(CHIP_POLL, move || {
         let again = c.clone();
         c.update(move |app| {
-            let words = CHIP.with(|w| w.borrow().clone());
-            app.main
-                .global::<Guests>()
-                .set_guest_chip(words.as_str().into());
+            // The status bar reads the words on this update's window sync (ADR-0254).
+            let words = chip_words();
             // The host started sending its program: its window opens once; closed by
             // hand, it stays closed until the host starts again.
             let picture = HOST_PICTURE.get();

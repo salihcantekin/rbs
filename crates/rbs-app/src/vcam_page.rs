@@ -73,6 +73,26 @@ impl Camera {
         g.outputs.set_vcam_text(self.live_text(&v).into());
     }
 
+    /// The status bar's line (ADR-0254): where the platform has a camera and the line
+    /// says something.
+    pub(crate) fn bar_item(&self) -> Option<rbs_ui::status_bar::StatusItem> {
+        use rbs_app::host_text::text;
+        use rbs_ui::text::Message;
+        let words = self.live_text(&self.page.view());
+        if self.platform.is_none() || words.is_empty() {
+            return None;
+        }
+        let it =
+            rbs_ui::status_bar::StatusItem::new("vcam", rbs_ui::status_bar::Class::Info, words)
+                .named(text(&Message::status_vcam_name()))
+                .icon("camera");
+        Some(if self.is_sending() {
+            it.value(text(&Message::status_on()))
+        } else {
+            it
+        })
+    }
+
     /// Live controls' line under the button.
     fn live_text(&self, v: &vcam_settings::View) -> String {
         match &self.page.sending {

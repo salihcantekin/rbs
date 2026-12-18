@@ -1222,12 +1222,14 @@ impl Host {
     /// The window commands of this concern, routed by `Host::command`.
     pub(super) fn scene_command(&mut self, c: Command, notify: &dyn Fn(Update)) {
         match c {
-            Command::OpenAttributes { source, paste } => {
-                match self.attributes_view(source, paste) {
-                    Ok(view) => notify(Update::Attributes(view)),
-                    Err(e) => notify(Update::Error(e.message().clone())),
-                }
-            }
+            Command::OpenAttributes {
+                source,
+                item,
+                paste,
+            } => match self.attributes_view(source, item, paste) {
+                Ok(view) => notify(Update::Attributes(view)),
+                Err(e) => notify(Update::Error(e.message().clone())),
+            },
             // A click in the Scenes panel: on air, or in studio mode into preview.
             Command::SwitchScene(id) => {
                 let call = if self.preview().is_some() {
