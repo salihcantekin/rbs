@@ -22,6 +22,7 @@ mod group_scroll;
 mod hold;
 mod iso_audio;
 mod iso_video;
+mod keys_source;
 mod loudness;
 mod media_open;
 mod meters;

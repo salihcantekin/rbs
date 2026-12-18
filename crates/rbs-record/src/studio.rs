@@ -118,6 +118,7 @@ mod guest;
 mod hold;
 mod iso_audio;
 mod iso_video;
+mod keys;
 mod latency;
 mod linger;
 mod loudness;
@@ -1047,6 +1048,8 @@ pub struct Studio {
     text_wait: Option<u64>,
     /// Scene changes that went ahead with a text not yet uploaded (`text_late`).
     text_late: u64,
+    /// Pressed shortcuts for `keys` text sources (ADR-0266).
+    keys: keys::KeysFeed,
 }
 
 /// Whether a scene change a host holds back for its texts may go ahead

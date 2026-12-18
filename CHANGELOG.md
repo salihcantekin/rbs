@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Keys pressed, a new Kind of Text source (Windows and macOS): shows the shortcut you press, such as Ctrl+Shift+S or ⌘K, for a set time after you let go, for tutorials and demos. Plain typing is never shown or kept.
 - Automation: a Media ended trigger runs a rule when a media file or slide show plays to its end (Loop off), for example to switch to the next scene after an intro video. Also the `media.state` event in the control API.
 - Zoom in Source settings › Visible area: with Use a region on, a slider zooms the region 1x to 8x around the frame's centre and keeps its shape; drag the frame on the preview to choose the centre. Applies on Apply, to every scene.
 - AI tools can build a whole scene in one step (`scene_build` in `rbs-mcp`): a scene with its sources, settings and boxes, undone with one Undo, and nothing changes if any part is refused. Also `edit.apply` in the control API.

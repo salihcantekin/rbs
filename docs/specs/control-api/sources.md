@@ -55,6 +55,13 @@ The `filter.*` methods work on sources that have only sound: `filter.add` takes 
 
 ## Protocol notes
 
+### Protocol 1.167: pressed shortcuts are made in the app only (ADR-0266 decision 6)
+
+- **`source.set_settings`** on a text source refuses `kind: "keys"` with `forbidden`, whatever the scope, as it refuses `file`: a `keys` text shows the shortcuts pressed on this computer, and a client could read them back through `screenshot.take`. `source.add` has no `kind` setting, so a client cannot make one there either. The window's own call (`Command::Api`) is not a client and may set it (ADR-0163 decision 3). A client may read a `keys` source the user made and change its look (font, size, colours, box) and `keys_hold_ms`; key events and the shown text are never sent through the control API or MCP.
+- **`edit.apply`** runs each operation through the same caller checks, so a `source.set_settings` operation with `kind: "keys"` is refused the same way (`forbidden`, with the operation's index) and nothing the list did stays. Test: `crates/rbs-studio-host/tests/studio/edit_apply.rs` (`a_list_cannot_make_a_keys_text`).
+- **Older clients and servers.** A 1.166 or older server stores `kind: "keys"` as an unknown kind (read as `text`); a client reads the `forbidden` error generically.
+- **As built.** `rbs-studio-host` `Host::check_text_file`. Test: `crates/rbs-studio-host/tests/studio/api.rs` (`a_control_api_client_adds_and_edits_a_text_source`).
+
 ### Protocol 1.163: the `media.state` topic (ADR-0200 decision 13)
 
 - **`media.state`** (state topic, scope `read`, one key per source: `media.state:<source>`). The data has the form of the `media.state {source}` answer (`{source, state, cursor_ms, duration_ms?, index?, count?}`), for a media file or a slide show, taken from the same reading as `state` (`cursor_ms` in steps of 250 ms). It is published when the source's play state changes (`playing`, `paused`, `cued`, `ended`, `standby`, `unavailable`); a moving cursor or a slide show's next picture alone is not an event. The control thread reads the states it already reads for the window's play controls: on every round, every 250 ms while a media file or slide show plays, and for 2 s after each studio update or `media.*` command (a film put on air starts on a later render tick), so an end is published about 250 ms after it at most. A source that leaves every scene the studio runs is published as `standby`, as the query then answers; a deleted source's key is dropped (`seq` restarts if the id comes back).

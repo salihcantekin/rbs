@@ -23,6 +23,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Media file: GIF, APNG, WebP | Yes (`rbs-media-anim`) | Yes | Built | Pure Rust |
 | Browser page | Built (CEF, IOSurface path, ADR-0167) | Built (CEF, D3D12 fence path, ADR-0157) | Built (software paint) | macOS and Windows real-engine checks and the sandbox are open (ADR-0109) |
 | Text source | Yes (`rbs-text-parley`) | Yes | Built | ADR-0129 |
+| Text source "Keys pressed" (shortcuts) | Yes (`rbs-input-mac` key tap) | Yes (`rbs-input-win` Raw Input keyboard) | No (the Kind row says no keys on this system) | ADR-0266; device checks owed |
 | Image slide show, colour, image | Yes | Yes | Built | ADR-0171, ADR-0074 |
 | Guest source (remote guest) | Built | Built | No video decoder | Behind `RBS_GUESTS` (ADR-0209); decoders: VideoToolbox, Media Foundation H.264 |
 | NDI source (receive) | Built (`rbs-ndi-runner`) | Built (`rbs-ndi-runner`) | No (not a release target) | ADR-0229; loads the user's NDI Runtime (v5+); macOS Apple silicon and Windows x64 device trial open |

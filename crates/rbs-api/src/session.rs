@@ -228,10 +228,12 @@ use ui_routing::PendingUi;
 /// 1.165: optional `item` on `item.set_box`, `look.apply`, `source.duplicate`,
 /// `source.copy_attributes`, `source.reset` and `source.fit_chrome`, and `item.move`
 /// moves the named item (ADR-0189).
-/// 1.166 adds bus filter chains and the master chain: `filter.add` with `bus`, and
 /// `filters` and `latency_ms` on `bus.list` rows and its `main` (ADR-0097 decision 6,
 /// ADR-0092 decision 2), and `leveler_gain` in `loudness.status` (ADR-0271).
-pub const PROTOCOL_VERSION: &str = "1.166";
+/// (ADR-0266).
+/// 1.166 adds bus filter chains and the master chain: `filter.add` with `bus`, and
+/// 1.167: `source.set_settings` and `edit.apply` refuse a text source's `kind: "keys"`
+pub const PROTOCOL_VERSION: &str = "1.167";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

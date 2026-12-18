@@ -522,7 +522,7 @@
 "0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built; device checks owed (unplug and replug a camera on the Mac and on SC-PC); displays are a later decision"
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
 # Pressed shortcuts are a kind of the text source
-"0266" = "not started"
+"0266" = "partial: built on Windows and macOS (keys kind, adapters, API refusal, protocol 1.167); owner screenshot approval, SC-PC and Mac device checks and P15 numbers owed"
 # `edit.apply` runs existing edit requests as one undo step
 "0268" = "done"
 # Quit does not ask about a recording that is already stopping

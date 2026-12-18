@@ -88,6 +88,7 @@ impl Studio {
         for e in gone.iter_mut() {
             take_instance(&mut self.engine, e, &mut self.pending_takes);
         }
+        self.set_keys_input(sources);
         self.sync_text();
         for a in leaving {
             if !take(&mut self.engine, a) {

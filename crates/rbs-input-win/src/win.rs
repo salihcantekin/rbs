@@ -12,23 +12,31 @@ use rbs_core::time::{Clock, Timestamp};
 use rbs_core::timing::EdgeClock;
 use rbs_input::{
     CursorShape, DesktopPoint, EventMask, InputBackend, InputError, InputEvent, InputSink,
-    PointerSample, RunningInput, TimedEvent, caps,
+    KeyPress, KeyVerdict, Modifiers, PointerSample, RunningInput, ShortcutFilter, ShortcutPolicy,
+    TimedEvent, caps,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use windows::Win32::System::RemoteDesktop::{
+    WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+};
 use windows::Win32::System::Threading::{GetCurrentThread, GetThreadTimes};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetKeyboardLayout, ToUnicodeEx,
+};
 use windows::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT,
-    RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEMOUSE, RegisterRawInputDevices,
+    RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
-    HWND_MESSAGE, MSG, PostMessageW, RegisterClassExW, WINDOW_EX_STYLE, WM_APP, WM_INPUT,
-    WNDCLASSEXW, WS_OVERLAPPED,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos,
+    GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, HWND_MESSAGE, MSG, PostMessageW,
+    RegisterClassExW, WINDOW_EX_STYLE, WM_APP, WM_INPUT, WM_WTSSESSION_CHANGE, WNDCLASSEXW,
+    WS_OVERLAPPED,
 };
 use windows::core::{PCWSTR, w};
 
@@ -38,9 +46,18 @@ use crate::model;
 const READY_WAIT: Duration = Duration::from_millis(500);
 /// The private message that ends the thread's loop.
 const WM_STOP: u32 = WM_APP + 1;
-/// HID usage page and usage of a mouse (generic desktop, mouse).
+/// The private message that applies a changed mask to the OS registration.
+const WM_MASK: u32 = WM_APP + 2;
+/// HID usage page and usages of a mouse and a keyboard (generic desktop).
 const USAGE_PAGE_GENERIC: u16 = 0x01;
 const USAGE_MOUSE: u16 = 0x02;
+const USAGE_KEYBOARD: u16 = 0x06;
+/// `WTSRegisterSessionNotification`: this session only.
+const NOTIFY_FOR_THIS_SESSION: u32 = 0;
+/// `ToUnicodeEx`: leave the keyboard state (dead keys) unchanged (Windows 10 1607+).
+const TO_UNICODE_NO_STATE_CHANGE: u32 = 0x4;
+/// The shortcut rule of this platform (ADR-0266 decision 3).
+const POLICY: ShortcutPolicy = ShortcutPolicy::CONTROL_KEYS;
 /// The window class of the message-only window.
 const CLASS: PCWSTR = w!("RbsRawInputSink");
 
@@ -54,11 +71,11 @@ pub mod codes {
     pub const THREAD_ENDED: i64 = 3;
     /// The message-only window could not be created.
     pub const NO_WINDOW: i64 = 4;
-    /// `RegisterRawInputDevices` refused the mouse.
+    /// `RegisterRawInputDevices` refused the mouse or the keyboard.
     pub const NOT_REGISTERED: i64 = 5;
 }
 
-/// Mouse input from Raw Input.
+/// Mouse and shortcut key input from Raw Input.
 pub struct WinInput {
     clock: Arc<dyn Clock>,
     stats: Arc<InputStats>,
@@ -85,6 +102,7 @@ impl WinInput {
 #[derive(Debug, Default)]
 pub struct InputStats {
     reports: AtomicU64,
+    keys: AtomicU64,
     cpu_nanos: AtomicU64,
 }
 
@@ -92,6 +110,11 @@ impl InputStats {
     /// Mouse reports the handler read.
     pub fn reports(&self) -> u64 {
         self.reports.load(Ordering::Relaxed)
+    }
+
+    /// Keyboard reports the handler read (key downs and ups, shortcuts or not).
+    pub fn key_reports(&self) -> u64 {
+        self.keys.load(Ordering::Relaxed)
     }
 
     /// CPU time of the input threads that have ended, in nanoseconds.
@@ -113,6 +136,7 @@ impl InputBackend for WinInput {
             .with(caps::WHEEL, CapabilityValue::Flag(true))
             .with(caps::CURSOR_SHAPE, CapabilityValue::Flag(true))
             .with(caps::CURSOR_HIDDEN, CapabilityValue::Flag(true))
+            .with(caps::KEYS, CapabilityValue::Flag(true))
     }
 
     fn current_cursor(&self) -> Option<CursorShape> {
@@ -185,12 +209,18 @@ struct Control {
 impl Control {
     /// Ends the thread's message loop. Any thread; never waits.
     fn wake(&self) {
+        self.post(WM_STOP);
+    }
+
+    /// Posts a private message to the thread's window, if it has one. Any thread;
+    /// never waits.
+    fn post(&self, message: u32) {
         let window = self.window.load(Ordering::SeqCst);
         if window != 0 {
             // SAFETY: posting to a window of another thread is allowed; a window that
             // is already gone makes the call fail, which is harmless.
             let _ = unsafe {
-                PostMessageW(Some(HWND(window as *mut _)), WM_STOP, WPARAM(0), LPARAM(0))
+                PostMessageW(Some(HWND(window as *mut _)), message, WPARAM(0), LPARAM(0))
             };
         }
     }
@@ -204,10 +234,13 @@ struct Running {
 
 impl RunningInput for Running {
     fn set_mask(&mut self, mask: EventMask) {
-        // Raw Input always delivers the whole mouse; the handler filters.
+        // The handler filters by the atomic at once; the listener thread then
+        // registers or removes the mouse and the keyboard to match (ADR-0266
+        // decision 4).
         self.control
             .wanted
             .store(model::mask_bits(mask), Ordering::Release);
+        self.control.post(WM_MASK);
     }
 
     fn stop(mut self: Box<Self>) {
@@ -250,13 +283,17 @@ unsafe extern "system" fn window_proc(
 /// would race.
 struct Sink {
     window: HWND,
-    /// The mouse registration succeeded. Registration is per process and usage, so a
-    /// sink that never registered must not remove someone else's.
-    registered: bool,
+    /// The mouse registration this sink made. Registration is per process and usage,
+    /// so a sink that never registered a usage must not remove someone else's.
+    mouse: bool,
+    /// The keyboard registration this sink made.
+    keys: bool,
+    /// The session notification registration succeeded.
+    sessions: bool,
 }
 
 impl Sink {
-    fn create() -> Result<Self, InputError> {
+    fn create(bits: u8) -> Result<Self, InputError> {
         // SAFETY: a null module name gives this executable's handle.
         let instance = unsafe { GetModuleHandleW(None) }
             .map_err(|_| InputError::Backend {
@@ -297,40 +334,82 @@ impl Sink {
         })?;
         let mut sink = Sink {
             window,
-            registered: false,
+            mouse: false,
+            keys: false,
+            sessions: false,
         };
-        let device = RAWINPUTDEVICE {
-            usUsagePage: USAGE_PAGE_GENERIC,
-            usUsage: USAGE_MOUSE,
-            dwFlags: RIDEV_INPUTSINK,
-            hwndTarget: window,
-        };
-        // SAFETY: one valid device description and its size.
-        unsafe { RegisterRawInputDevices(&[device], std::mem::size_of::<RAWINPUTDEVICE>() as u32) }
-            .map_err(|_| InputError::Backend {
+        // A lock or a user switch clears the held keys (ADR-0266 decision 3); without
+        // the notification the async key state still clears stuck modifiers.
+        // SAFETY: a window this thread owns; undone in `drop`.
+        sink.sessions =
+            unsafe { WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION) }.is_ok();
+        if !sink.register(bits) {
+            return Err(InputError::Backend {
                 code: codes::NOT_REGISTERED,
-            })?;
-        sink.registered = true;
+            });
+        }
         Ok(sink)
+    }
+
+    /// Registers the mouse and the keyboard usages `bits` wants and removes the ones
+    /// it no longer wants, each only if this sink's state differs. False when the OS
+    /// refused one; the other is still applied.
+    fn register(&mut self, bits: u8) -> bool {
+        let mut ok = true;
+        let mouse = model::wants_mouse(bits);
+        if mouse != self.mouse {
+            if self.change(USAGE_MOUSE, mouse) {
+                self.mouse = mouse;
+            } else {
+                ok = false;
+            }
+        }
+        let keys = model::wants_keys(bits);
+        if keys != self.keys {
+            if self.change(USAGE_KEYBOARD, keys) {
+                self.keys = keys;
+            } else {
+                ok = false;
+            }
+        }
+        ok
+    }
+
+    /// Adds (`on`) or removes one usage's registration; true when the OS took it.
+    fn change(&self, usage: u16, on: bool) -> bool {
+        let device = if on {
+            RAWINPUTDEVICE {
+                usUsagePage: USAGE_PAGE_GENERIC,
+                usUsage: usage,
+                dwFlags: RIDEV_INPUTSINK,
+                hwndTarget: self.window,
+            }
+        } else {
+            // The target must be null with `RIDEV_REMOVE`.
+            RAWINPUTDEVICE {
+                usUsagePage: USAGE_PAGE_GENERIC,
+                usUsage: usage,
+                dwFlags: RIDEV_REMOVE,
+                hwndTarget: HWND::default(),
+            }
+        };
+        // SAFETY: one valid device description and its size; the target is this
+        // thread's window, or null for a removal.
+        unsafe { RegisterRawInputDevices(&[device], std::mem::size_of::<RAWINPUTDEVICE>() as u32) }
+            .is_ok()
     }
 }
 
 impl Drop for Sink {
     fn drop(&mut self) {
-        let device = RAWINPUTDEVICE {
-            usUsagePage: USAGE_PAGE_GENERIC,
-            usUsage: USAGE_MOUSE,
-            dwFlags: RIDEV_REMOVE,
-            hwndTarget: HWND::default(),
-        };
-        // SAFETY: removes the mouse registration this sink made (the target must be
-        // null with `RIDEV_REMOVE`), then destroys the window this thread created.
+        // Removes only the registrations this sink made, then destroys the window
+        // this thread created.
+        self.register(0);
+        // SAFETY: undoes this sink's session registration and destroys the window
+        // this thread created, on that thread.
         unsafe {
-            if self.registered {
-                let _ = RegisterRawInputDevices(
-                    &[device],
-                    std::mem::size_of::<RAWINPUTDEVICE>() as u32,
-                );
+            if self.sessions {
+                let _ = WTSUnRegisterSessionNotification(self.window);
             }
             let _ = DestroyWindow(self.window);
         }
@@ -349,7 +428,7 @@ fn listen(
     // rule 5). Only this thread changes.
     // SAFETY: the constant is a documented sentinel; the call changes this thread only.
     let _ = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    let window = match Sink::create() {
+    let mut window = match Sink::create(control.wanted.load(Ordering::Acquire)) {
         Ok(window) => window,
         Err(e) => {
             let _ = ready.send(Err(e));
@@ -375,8 +454,11 @@ fn listen(
         edge: EdgeClock::default(),
         frequency,
         control: Arc::clone(control),
+        filter: ShortcutFilter::new(),
+        tracked: Modifiers::NONE,
     };
     let reports = control.stats.reports();
+    let keys = control.stats.key_reports();
     let mut message = MSG::default();
     loop {
         // SAFETY: `message` is a valid out pointer; messages of any window of this
@@ -385,8 +467,20 @@ fn listen(
         if got.0 <= 0 || message.message == WM_STOP || control.stop.load(Ordering::SeqCst) {
             break;
         }
-        if message.message == WM_INPUT {
-            state.handle(HRAWINPUT(message.lParam.0 as *mut _));
+        match message.message {
+            WM_INPUT => state.handle(HRAWINPUT(message.lParam.0 as *mut _)),
+            WM_MASK => {
+                let bits = control.wanted.load(Ordering::Acquire);
+                if model::wants_keys(bits) && !window.keys {
+                    // A keys subscription opens: nothing held before it counts.
+                    state.clear_keys();
+                }
+                if !window.register(bits) {
+                    rbs_core::warn!(Area::Capture, "raw input refused a changed registration");
+                }
+            }
+            WM_WTSSESSION_CHANGE => state.clear_keys(),
+            _ => {}
         }
         // `WM_INPUT` still goes to `DefWindowProcW`, which frees the system's copy.
         // SAFETY: a message this thread just received.
@@ -397,10 +491,11 @@ fn listen(
     let cpu = thread_cpu_nanos();
     control.stats.cpu_nanos.fetch_add(cpu, Ordering::Relaxed);
     let reports = control.stats.reports() - reports;
+    let keys = control.stats.key_reports() - keys;
     let cpu_ms = cpu as f64 / 1e6;
     rbs_core::info!(
         Area::Capture,
-        "raw input stopped ({reports} mouse reports, {cpu_ms:.1} ms CPU)"
+        "raw input stopped ({reports} mouse reports, {keys} key reports, {cpu_ms:.1} ms CPU)"
     );
 }
 
@@ -411,6 +506,10 @@ struct Handler {
     edge: EdgeClock,
     frequency: i64,
     control: Arc<Control>,
+    /// Keys down and shortcuts pushed (ADR-0266 decision 3).
+    filter: ShortcutFilter,
+    /// Modifiers down as Raw Input's own events tell, before the async check.
+    tracked: Modifiers,
 }
 
 impl Handler {
@@ -429,7 +528,20 @@ impl Handler {
                 std::mem::size_of::<RAWINPUTHEADER>() as u32,
             )
         };
-        if read == u32::MAX || read == 0 || raw.header.dwType != RIM_TYPEMOUSE.0 {
+        if read == u32::MAX || read == 0 {
+            return;
+        }
+        if raw.header.dwType == RIM_TYPEKEYBOARD.0 {
+            // SAFETY: the header says this report is a keyboard's, so `keyboard` is
+            // the union member the system wrote.
+            let (make, flags, virtual_key) = unsafe {
+                let k = raw.data.keyboard;
+                (k.MakeCode, k.Flags, k.VKey)
+            };
+            self.key(make, flags, virtual_key);
+            return;
+        }
+        if raw.header.dwType != RIM_TYPEMOUSE.0 {
             return;
         }
         self.control.stats.reports.fetch_add(1, Ordering::Relaxed);
@@ -479,6 +591,120 @@ impl Handler {
                 event: InputEvent::Wheel { at, dx, dy },
             });
         }
+    }
+
+    /// Forgets every key down and shortcut pushed: a keys subscription opens, the
+    /// session locks or switches (ADR-0266 decision 3).
+    fn clear_keys(&mut self) {
+        self.filter.clear();
+        self.tracked = Modifiers::NONE;
+    }
+
+    /// One keyboard report. Only shortcuts reach the sink (ADR-0266 decision 3);
+    /// plain typing is neither translated nor kept. Real-time: no allocation, lock or
+    /// log.
+    fn key(&mut self, make: u16, flags: u16, virtual_key: u16) {
+        if !model::wants_keys(self.control.wanted.load(Ordering::Relaxed)) {
+            return;
+        }
+        self.control.stats.keys.fetch_add(1, Ordering::Relaxed);
+        // E1 is Pause's prefix; 0xFF marks a fake key or an overrun.
+        if flags & model::rk::E1 != 0 || virtual_key == model::vk::NONE {
+            return;
+        }
+        let e0 = flags & model::rk::E0 != 0;
+        let Some(key) = model::key_of(make, e0, virtual_key) else {
+            return;
+        };
+        let up = flags & model::rk::BREAK != 0;
+        if key.is_modifier() {
+            self.tracked = if up {
+                self.tracked.without(key.modifier())
+            } else {
+                self.tracked.union(key.modifier())
+            };
+        }
+        let mods = self.held();
+        if up {
+            if self.filter.key_up(key, mods) == KeyVerdict::Up {
+                let time = self.stamp();
+                self.sink.event(TimedEvent {
+                    time,
+                    event: InputEvent::KeyUp { key },
+                });
+            }
+            return;
+        }
+        let ctrl = mods.any(Modifiers::CTRL);
+        let mut press = KeyPress {
+            key,
+            mods,
+            types_char: ctrl && self.translate(make, virtual_key, mods).0,
+            numpad_position: model::numpad_position(make, e0),
+            base: None,
+        };
+        if self.filter.key_down(POLICY, &press) != KeyVerdict::Down {
+            return;
+        }
+        press.base = self.translate(make, virtual_key, Modifiers::NONE).1;
+        let time = self.stamp();
+        self.sink.event(TimedEvent {
+            time,
+            event: InputEvent::KeyDown {
+                key: press.key,
+                mods: press.mods,
+                base: press.base,
+            },
+        });
+    }
+
+    /// The modifiers that count: down both in the state tracked from Raw Input's
+    /// events and in the async key state; a tracked one the async state calls up is
+    /// forgotten (a missed release, ADR-0266 decision 3).
+    fn held(&mut self) -> Modifiers {
+        if self.tracked.is_empty() {
+            return Modifiers::NONE;
+        }
+        for (i, vk) in model::MODIFIER_VKS.iter().enumerate() {
+            let bit = Modifiers(1 << i);
+            if !self.tracked.any(bit) {
+                continue;
+            }
+            // SAFETY: a plain query of one virtual key's state.
+            let down = unsafe { GetAsyncKeyState(i32::from(*vk)) } < 0;
+            if !down {
+                self.tracked = self.tracked.without(bit);
+            }
+        }
+        self.tracked
+    }
+
+    /// `ToUnicodeEx` of a key with `mods` held, on the foreground window's layout,
+    /// leaving the keyboard state unchanged: whether it types a character, and the
+    /// character it gives.
+    fn translate(&self, make: u16, virtual_key: u16, mods: Modifiers) -> (bool, Option<char>) {
+        let state = model::key_state(mods);
+        let mut buffer = [0u16; 8];
+        // SAFETY: plain queries; a missing foreground window gives thread 0, whose
+        // layout is this thread's.
+        let layout =
+            unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) };
+        // SAFETY: a full 256-byte state and a stack buffer the call writes at most
+        // `len` units into; flag 0x4 keeps dead-key state unchanged.
+        let count = unsafe {
+            ToUnicodeEx(
+                u32::from(virtual_key),
+                u32::from(make),
+                &state,
+                &mut buffer,
+                TO_UNICODE_NO_STATE_CHANGE,
+                Some(layout),
+            )
+        };
+        (
+            model::types_char(count, buffer[0]),
+            model::base_char(count, buffer[0]),
+        )
     }
 
     /// The report's master time: QPC when it was read (`GetMessageTime` has only
@@ -591,6 +817,22 @@ mod tests {
         }
     }
 
+    /// A keys-only subscription registers the keyboard alone, a mouse one joins and
+    /// leaves through the listener thread's mask message, and stopping removes both.
+    #[test]
+    fn keys_and_mouse_register_per_class() {
+        let input = WinInput::new(Arc::new(MonotonicClock::new()));
+        let monitor = InputMonitor::new(Box::new(input));
+        let (keys, _keys) = monitor.subscribe(EventMask::KEYS).expect("keys");
+        assert!(monitor.is_running());
+        let (mouse, _mouse) = monitor.subscribe(EventMask::MOUSE).expect("mouse");
+        drop(mouse);
+        drop(keys);
+        let (again, _again) = monitor.subscribe(EventMask::KEYS).expect("keys again");
+        assert!(monitor.is_running());
+        drop(again);
+    }
+
     /// The mask filter and stamp allocate nothing (hot-path rule, ADR-0165). The
     /// `GetRawInputData` call itself is the OS's; an invalid handle makes it return
     /// early, so the filter path is measured on a stamp.
@@ -598,7 +840,9 @@ mod tests {
     fn stamping_does_not_allocate() {
         let slot = Arc::new(Mutex::new(None));
         let monitor = InputMonitor::new(Box::new(Capture(Arc::clone(&slot))));
-        let (_sub, mut reader) = monitor.subscribe(EventMask::MOUSE).unwrap();
+        let (_sub, mut reader) = monitor
+            .subscribe(EventMask::MOUSE.union(EventMask::KEYS))
+            .unwrap();
         let sink = slot.lock().unwrap().take().unwrap();
         let mut frequency = 0i64;
         // SAFETY: valid out pointer.
@@ -610,10 +854,12 @@ mod tests {
             frequency,
             control: Arc::new(Control {
                 stop: AtomicBool::new(false),
-                wanted: AtomicU8::new(model::mask_bits(EventMask::MOUSE)),
+                wanted: AtomicU8::new(model::mask_bits(EventMask::MOUSE.union(EventMask::KEYS))),
                 window: AtomicIsize::new(0),
                 stats: Arc::new(InputStats::default()),
             }),
+            filter: ShortcutFilter::new(),
+            tracked: Modifiers::NONE,
         };
         let _ = handler.stamp();
         let at = DesktopPoint::new(1.0, 2.0);
@@ -629,6 +875,14 @@ mod tests {
                     },
                 });
                 handler.handle(HRAWINPUT(std::ptr::null_mut()));
+                // C down and up, then left Ctrl, F5 and their ups: the key path
+                // (async state, layout read, filter) allocates nothing either.
+                handler.key(0x2E, 0, 0x43);
+                handler.key(0x2E, model::rk::BREAK, 0x43);
+                handler.key(0x1D, 0, model::vk::LCONTROL);
+                handler.key(0x3F, 0, 0x74);
+                handler.key(0x3F, model::rk::BREAK, 0x74);
+                handler.key(0x1D, model::rk::BREAK, model::vk::LCONTROL);
             }
         });
         assert_eq!(info.count_total, 0, "{info:?}");

@@ -8,7 +8,7 @@ pub const POINTER: CapabilityKey = CapabilityKey::new_static("input.pointer");
 pub const BUTTONS: CapabilityKey = CapabilityKey::new_static("input.buttons");
 /// Flag: wheel.
 pub const WHEEL: CapabilityKey = CapabilityKey::new_static("input.wheel");
-/// Flag: keys (ADR-0165 phase 2; no adapter declares it yet).
+/// Flag: shortcut key events (ADR-0266).
 pub const KEYS: CapabilityKey = CapabilityKey::new_static("input.keys");
 /// Flag: the OS has a user permission for input (macOS Input Monitoring).
 pub const PERMISSION: CapabilityKey = CapabilityKey::new_static("input.permission");
