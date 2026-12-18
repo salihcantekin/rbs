@@ -96,7 +96,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
    - A test parses a numeric input in English and in Turkish. In Turkish, `1,5` is accepted. `1.5` is refused like any other invalid number: the field keeps its value and shows its normal invalid state.
    - File names (recordings, screenshots, replays) keep their fixed date format.
    - Settings and command search fold case by the language's rule (Turkish `I`→`ı`, `İ`→`i`). They match both the translated and the English title (settings-search spec).
-9. **One export command.** `cargo xtask i18n-export` writes `translations/rbs.pot` from `slint-tr-extractor` over `crates/rbs-app/ui`, `rbs_ui::text::export_pot()` and the labels of decision 7. A test fails when the committed `.pot` is stale. A test of every shipped `.po` checks:
+9. **One export command.** `cargo xtask i18n-export` writes `translations/rbs.pot` from `slint-tr-extractor` over `crates/rbs-app/ui`, `rbs_ui::text::export_pot()` and the labels of decision 7. A test fails when the committed `.pot` is stale. A test of every committed `translations/<tag>/<version>.po` checks:
    - that it parses
    - that its placeholders match the English ones
    - that its plural forms are right
@@ -110,10 +110,11 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
       - the built-in `hosts = ["raw.githubusercontent.com"]`, with redirects followed only within it, as today
       
       Runtimes and plugins keep the compiled-in catalog.
-    - **The list lives in the repository.** `translations/index.toml` on `main` starts with `format = 1` and lists each language that is not shipped:
+    - **The list lives in the repository.** `translations/index.toml` on `main` starts with `format = 1` and lists every language, shipped or not:
       - `tag` and `name` (the language's own name)
       - `version` (a whole number raised on each change to that file)
-      - `path`, `size` and `sha256`. Each version has its own path, which is never rewritten (`translations/tr/7.po`). `raw.githubusercontent.com` caches each URL separately, so a rewritten file could disagree with a fresh list and fail with `hash_mismatch`. The shipped file (decision 5) is `translations/<tag>.po`, which the package build copies from the newest version.
+      - `shipped` (true when the package carries it)
+      - `path`, `size` and `sha256`. Each version has its own path, which is never rewritten (`translations/tr/7.po`). `raw.githubusercontent.com` caches each URL separately, so a rewritten file could disagree with a fresh list and fail with `hash_mismatch`. Only these versioned files are committed. The package build copies the newest version of each `shipped` language into the package's `translations` folder as `<tag>.po` (decision 5), with its version in a `X-RBS-Pack-Version` header. A fix to a shipped language is a new version, which installed copies see as an Update, so it reaches users without a release.
       
       Unknown fields are ignored, and an entry that does not parse is skipped and logged, as catalog entries are today. A breaking change to the format moves to a new path (`translations/v2/index.toml`), so installed releases keep reading the old one.
       
@@ -137,12 +138,12 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
         Until RBS has an organization or a bot account, the CLAUDE.md rule is what binds. The CODEOWNERS line still requests the owner's review automatically.
     - **A language needs no catalog entry once installed.** The `language` kind gets its own rules in the add-ons spec:
       - Resolve takes the highest version whose `.complete` marker matches, found by listing `org.rbs.language.*` on disk.
-      - `addon.list` lists languages after the catalog's entries, sorted by id, so catalog entries keep their places and their `addon.changed` state keys. A language's state key is its id, which never changes.
+      - `addon.list` lists languages after the catalog's entries, sorted by id, so catalog entries keep their places and their `addon.changed` state keys. `StateKey.object` is a `u32`, so each language gets a number after the catalog's places when it first appears in this run, and that number is never reused in the run.
       - Each language entry's fields: `kind` `language`, `name` its own name, `summary` empty, `unpacked_size` equal to `size`, `available` true.
       - A language that is installed but not in a list fetched in this run has `size` and `unpacked_size` `null` and status `installed`. It never shows `update_available`.
-      - `remove` and `clean` work without a list. `clean` keeps the highest version and the one before it.
+      - `remove` and `clean` work without a list. `clean` keeps the highest version and the one before it. The start-up `.clean-pending` check also covers the installed `org.rbs.language.*` ids, so an update cleanup interrupted by a quit finishes.
       - `install` and `addon.update` (the Update action) need the list fetched in this run. Without it they answer `invalid_params` with `data.reason` `list_not_fetched`.
-    - **Storage and lifecycle.** A pack installs like any add-on under the id `org.rbs.language.<tag in lower case>` (a valid `AddOnId`; `pt-BR` becomes `org.rbs.language.pt-br`), at `<add-ons root>/<id>/<version>/<tag>.po`. The whole-number `version` parses as an add-ons `Version`. The pack keeps the `.complete` marker, lock, clean and remove of the add-ons spec. An installed pack wins over a shipped file of the same language. Removing it goes back to the shipped file, or to English.
+    - **Storage and lifecycle.** A pack installs like any add-on under the id `org.rbs.language.<tag in lower case>` (a valid `AddOnId`; `pt-BR` becomes `org.rbs.language.pt-br`), at `<add-ons root>/<id>/<version>/<tag>.po`. The whole-number `version` parses as an add-ons `Version`. The pack keeps the `.complete` marker, lock, clean and remove of the add-ons spec. An installed pack wins over a shipped file of the same language when its version is higher. Otherwise the shipped file is used, and the older pack is offered for removal. Removing it goes back to the shipped file, or to English.
     - **When the list is fetched.** Only on a user action: a "Check for languages" action in Settings › Add-ons, which "More languages..." also runs. Opening the page contacts nothing. Never at start, on a timer, or in the background (P13).
       - The new control API method `addon.check` (`plugins` scope, effect `read`) fetches the list. Like `addon.install`, it needs the network permission (ADR-0052).
       - `addon.list` never fetches. It returns installed languages plus the last list fetched in this run.
@@ -155,7 +156,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
     - (b) the moves of decision 7, area by area
     - (c) decisions 8 and 9
     - (d) the Language row and live switch (rule 16 approval)
-    - (e) the Turkish file and a Turkish glossary beside `docs/ui/glossary.md`, reviewed by the owner
+    - (e) `translations/tr/1.po` with its `index.toml` entry (`shipped = true`) and a Turkish glossary beside `docs/ui/glossary.md`, reviewed by the owner
     - (f) decision 10: the `language` kind and the add-ons spec changes, `translations/index.toml`, `addon.check`, the Add-ons rows and the protocol bump
 
 ## Consequences
@@ -229,6 +230,12 @@ Round 3. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes re
 2. `index.toml` and a rewritten `.po` file can be cached apart after a merge. Resolved: each version has its own path that is never rewritten.
 3. `addon.list` order, fields and state keys were undefined for languages. Resolved in decision 10.
 4. `items.md` was missing from the follow-ups. Added.
+
+Round 4. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes requested. Round-3 resolutions confirmed (separator test, immutable paths, `items.md`). New concerns:
+
+1. A string id cannot be a state key (`StateKey.object` is `u32`). Resolved: a `u32` per language per run, after the catalog's places, never reused.
+2. Shipped languages and the list contradicted each other. Resolved: every language has versioned files and an index entry with `shipped`, and the package copies the newest shipped version. Fixes to shipped languages reach users as Updates, and the tests cover the versioned files.
+3. (Not blocking) The `.clean-pending` start check is per catalog entry. Resolved: it also covers installed language ids.
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
 
