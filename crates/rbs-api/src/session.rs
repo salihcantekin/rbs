@@ -220,7 +220,8 @@ use ui_routing::PendingUi;
 /// answers `deleted_sources` (ADR-0260).
 /// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
 /// 1.155 adds `item.set_opacity`.
-pub const PROTOCOL_VERSION: &str = "1.155";
+/// 1.157 adds the `media.state` topic (ADR-0200 decision 13, the media-ended trigger).
+pub const PROTOCOL_VERSION: &str = "1.157";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

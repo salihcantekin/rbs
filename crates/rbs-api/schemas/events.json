@@ -139,6 +139,11 @@
               "const": "device_send.changed",
               "description": "The device sends (state, protocol 1.149, ADR-0246).",
               "type": "string"
+            },
+            {
+              "const": "media.state",
+              "description": "One media file's or slide show's play state, one key per source (state,\nprotocol 1.157).",
+              "type": "string"
             }
           ]
         }
@@ -335,6 +340,11 @@
             {
               "const": "device_send.changed",
               "description": "The device sends (state, protocol 1.149, ADR-0246).",
+              "type": "string"
+            },
+            {
+              "const": "media.state",
+              "description": "One media file's or slide show's play state, one key per source (state,\nprotocol 1.157).",
               "type": "string"
             }
           ]

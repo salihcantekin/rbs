@@ -603,12 +603,13 @@ impl Host {
             .chain(slides)
             .collect();
         playing |= slides_playing;
+        self.publish_media_states(&ticks);
         if self.slides_follow > 0 {
             self.slides_follow -= 1;
             playing = true;
         }
-        if self.media_sent.as_ref() != Some(&ticks) {
-            self.media_sent = Some(ticks.clone());
+        if self.media_sent.ticks.as_ref() != Some(&ticks) {
+            self.media_sent.ticks = Some(ticks.clone());
             notify(Update::Media(ticks));
         }
         playing.then_some(MEDIA_TICK)

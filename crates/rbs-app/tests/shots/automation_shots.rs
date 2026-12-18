@@ -270,4 +270,84 @@ fn automation_screenshots() {
         g.set_rules(model(Vec::new()));
     });
     rule_window(&file, &dir);
+    media_ended(&file, &dir);
+}
+
+/// The Media ended trigger (ADR-0200 decision 13): the panel row and the Rule window
+/// with the trigger chosen, as the registry lists the trigger types.
+fn media_ended(file: &TokenFile, dir: &std::path::Path) {
+    panel(file, dir, "automation-panel-media-ended", |g| {
+        g.set_state_text("Automation on · 2 rules".into());
+        g.set_rules(model(vec![
+            rule(
+                1,
+                "After the intro",
+                "When Intro video ends, switch to Live",
+                "Ran 2 min ago",
+            ),
+            rule(
+                2,
+                "Zoom call",
+                "When zoom.exe comes to the front, switch to Meeting",
+                "",
+            ),
+        ]));
+    });
+    let theme = file.resolve(&ThemeBody::new(Base::Dark)).expect("resolves");
+    let s = slot(&theme, "").expect("a slot");
+    let w = RuleWindow::new().expect("the rule window");
+    apply_tokens(
+        &w.global::<Theme>(),
+        &w.global::<Tokens>(),
+        file,
+        [s.clone(), s],
+    )
+    .expect("the tokens apply");
+    let g = w.global::<Rule>();
+    g.set_title("Edit rule".into());
+    g.set_name("After the intro".into());
+    g.set_name_serial(1);
+    g.set_trigger_types(strings(&[
+        "Run by hand",
+        "App in front",
+        "Sound level",
+        "Studio event",
+        "Time",
+        "Media ended",
+    ]));
+    g.set_trigger(RulePartData {
+        type_index: 5,
+        fields: model(vec![SettingFieldData {
+            options: strings(&["Intro video", "Mic", "Slides"]),
+            index: 0,
+            placeholder: "Choose a source".into(),
+            help: "A media file or slide show. Fires when it plays to its end with Loop off."
+                .into(),
+            dropdown: true,
+            ..field("source", "Source", 2)
+        }]),
+    });
+    g.set_condition_types(strings(&[
+        "Scene on air",
+        "Stream or recording",
+        "Time window",
+    ]));
+    g.set_conditions(model(Vec::new()));
+    g.set_action_kinds(strings(&["Switch scene", "Any command"]));
+    g.set_any_kind(1);
+    g.set_actions(model(vec![RuleActionData {
+        kind: 0,
+        fields: model(vec![SettingFieldData {
+            options: strings(&["Intro", "Live", "BRB"]),
+            index: 1,
+            placeholder: "Choose a scene".into(),
+            dropdown: true,
+            ..field("scene", "Scene", 2)
+        }]),
+        ..Default::default()
+    }]));
+    w.window().set_size(slint::LogicalSize::new(640.0, 900.0));
+    w.show().expect("show");
+    save(dir, "rule-window-media-ended", w.window());
+    w.hide().expect("hide");
 }

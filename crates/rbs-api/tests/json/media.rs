@@ -62,3 +62,28 @@ fn a_slide_show_state_carries_its_index_and_count() {
         json!("slideshow")
     );
 }
+
+#[test]
+fn a_media_state_event_has_one_key_per_source() {
+    // Protocol 1.157: the `media.state` topic, the answer of `media.state` as data.
+    let event = Event {
+        object: Some(3),
+        seq: 4,
+        payload: EventPayload::MediaState(MediaStateInfo {
+            source: 3,
+            state: MediaPlayState::Ended,
+            cursor_ms: 10_000,
+            duration_ms: Some(10_000),
+            index: None,
+            count: None,
+        }),
+    };
+    round_trip(&event);
+    assert_eq!(
+        serde_json::to_value(&event).unwrap(),
+        json!({"object": 3, "seq": 4, "topic": "media.state",
+               "data": {"source": 3, "state": "ended", "cursor_ms": 10000, "duration_ms": 10000}})
+    );
+    assert_eq!(event.key().to_string(), "media.state:3");
+    assert_eq!(Topic::MediaState.name(), "media.state");
+}

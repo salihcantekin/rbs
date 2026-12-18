@@ -394,7 +394,7 @@
 # Background removal keeps the camera until its first mask, then cross-fades
 "0199" = "done"
 # Automation rules and the automatic scene switcher
-"0200" = "partial: phases 1 and 2 built; media-ended and idle-input triggers, plugin types and rule export not built"
+"0200" = "partial: phases 1 and 2 and the media-ended trigger (protocol 1.157) built; idle-input trigger, plugin types and rule export not built"
 # A guest share of several scenes
 "0201" = "partial: one picture (the program) only. Not built: several pictures, fixed-scene pictures, the per-share compositor role Role::Share(n) (decision 3), GuestShare.pictures (corrected 2026-12-09, ADR-0233 review)"
 # Pointer zoom, a filter that zooms in and follows the pointer

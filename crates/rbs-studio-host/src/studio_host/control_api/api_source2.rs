@@ -77,7 +77,7 @@ impl ApiTarget<'_> {
                 };
                 let done = host.media_command(source, op);
                 // The next tick sends the media state, also when it looks unchanged.
-                host.media_sent = None;
+                host.media_sent.ticks = None;
                 done.map(Response::MediaState).map_err(|e| refused(&e))
             }
             C::MediaState(p) => host

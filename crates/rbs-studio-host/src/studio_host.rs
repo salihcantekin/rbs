@@ -103,6 +103,7 @@ pub mod guest_sources;
 mod guest_sources_tests;
 mod log_summary;
 mod loudness;
+mod media_events;
 mod monitor;
 mod network;
 mod obs_import_api;
@@ -626,8 +627,8 @@ struct Host {
     swap_after_transition: bool,
     /// The media pause release the studio is started with (`pause_release_s`).
     media_pause_release: Duration,
-    /// The play states sent last ([`Update::Media`]); `None` sends them again.
-    media_sent: Option<Vec<MediaTick>>,
+    /// The play states sent last to the window and on `media.state`.
+    media_sent: media_events::MediaSent,
     /// Media ticks still sent after a slide show's Next, Previous or Restart, so a
     /// paused or manual one shows its new picture number once the picture moved.
     slides_follow: u8,
