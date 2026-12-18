@@ -8,6 +8,68 @@
     },
     "output_schema": {
       "$defs": {
+        "AdaptiveBitrate": {
+          "description": "Where a stream that follows the network stands (protocol 1.159).",
+          "properties": {
+            "configured_bps": {
+              "description": "The video bitrate of the stream settings, in bits per second; absent when it\ncannot adapt.",
+              "format": "uint64",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "current_bps": {
+              "description": "The video bitrate in use, in bits per second; absent when it cannot adapt.",
+              "format": "uint64",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "unavailable": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AdaptiveUnavailable"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why it cannot adapt now; absent while it can."
+            }
+          },
+          "type": "object"
+        },
+        "AdaptiveUnavailable": {
+          "description": "Why a stream cannot follow the network (protocol 1.159).",
+          "oneOf": [
+            {
+              "const": "not_cbr",
+              "description": "The rate control is not CBR (VBR or constant quality).",
+              "type": "string"
+            },
+            {
+              "const": "not_supported",
+              "description": "The encoder cannot change its bitrate while it runs.",
+              "type": "string"
+            },
+            {
+              "const": "shared",
+              "description": "A recording or another destination takes the same encoder.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A reason a newer server added.",
+              "type": "string"
+            }
+          ]
+        },
         "OutputCanvas": {
           "description": "The canvas an output records or streams (protocol 1.29, ADR-0093 decision 6).",
           "oneOf": [
@@ -210,6 +272,17 @@
         "ProtectionOutput": {
           "description": "One running output's lag level.",
           "properties": {
+            "bitrate": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AdaptiveBitrate"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A stream whose bitrate follows the network (protocol 1.159, ADR-0090 decision\n5): absent for a recording, a stream with the setting off, and from older\nservers."
+            },
             "canvas": {
               "$ref": "#/$defs/OutputCanvas",
               "description": "Its canvas."

@@ -43,12 +43,13 @@ mod returns;
 /// Adapter id.
 pub const ADAPTER_ID: &str = "org.rbs.capture.avf";
 
-/// Slots of the hand-off ring per session. The consumer may hold [`FRAMES_IN_FLIGHT`];
-/// one more waits as the latest frame and one is filled by the delegate.
-pub const RING_SLOTS: usize = 5;
-
 /// Frames the consumer may hold at once without stopping delivery.
-pub const FRAMES_IN_FLIGHT: usize = RING_SLOTS - 2;
+pub const FRAMES_IN_FLIGHT: usize = 3;
+
+/// Slots of the hand-off ring per session: the consumer may hold [`FRAMES_IN_FLIGHT`],
+/// up to `PACED_PENDING_LIMIT` frames wait for their tick (ADR-0265) and one is filled
+/// by the delegate.
+pub const RING_SLOTS: usize = rbs_capture::handoff::paced_ring_slots(FRAMES_IN_FLIGHT);
 
 pub use platform::AvfCaptureFactory;
 

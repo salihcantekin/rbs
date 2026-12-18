@@ -16,10 +16,19 @@
 /// waiting frames it finds.
 pub const MAX_WAITING: usize = 16;
 
-/// The pending limit camera adapters give their rings (ADR-0265 decision 3): three
-/// waiting frames of five slots, leaving one for the producer and one for the frame
-/// on the link.
+/// The pending limit camera adapters give their rings (ADR-0265 decision 3): up to
+/// three frames wait for their tick.
 pub const PACED_PENDING_LIMIT: usize = 3;
+
+/// Slots a paced camera ring needs: the frames the consumer may hold
+/// (`capture.frames.in_flight`), [`PACED_PENDING_LIMIT`] waiting frames and one the
+/// producer fills. With fewer, a consumer holding its in-flight frames leaves no room
+/// to wait: the producer takes the waiting frame back and `take_due` shows frames
+/// before they are due, which repeats and skips frames like the newest-frame read did
+/// (SC-PC, Logitech BRIO on the D3D11 path, 2026-12-18).
+pub const fn paced_ring_slots(frames_in_flight: usize) -> usize {
+    frames_in_flight + PACED_PENDING_LIMIT + 1
+}
 
 /// Frames whose mean interval gives the first period estimate.
 const WARM_UP_FRAMES: u64 = 16;

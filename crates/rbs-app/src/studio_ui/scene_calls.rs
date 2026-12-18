@@ -4,6 +4,7 @@
 use rbs_api::Command as C;
 use rbs_api::request as rq;
 use rbs_api::types as api;
+use rbs_app::option_lists::TRANSITION_KINDS;
 use rbs_app::studio_host::ApiReply;
 
 use super::StudioUi;
@@ -110,23 +111,65 @@ impl StudioUi {
     /// A scene's transition into it (ADR-0135): `kind` -1 the collection's, else the
     /// rail's index; `duration_ms` -1 the kind's own duration.
     pub fn set_scene_transition(&mut self, id: i32, kind: i32, duration_ms: i32) {
-        let kind = match kind {
-            0 => Some(api::TransitionKind::Cut),
-            1 => Some(api::TransitionKind::Fade),
-            2 => Some(api::TransitionKind::Move),
-            3 => Some(api::TransitionKind::Swipe),
-            4 => Some(api::TransitionKind::Slide),
-            5 => Some(api::TransitionKind::Stinger),
-            _ => None,
-        };
-        let duration_ms = u32::try_from(duration_ms).ok().map(|ms| ms.min(5_000));
-        let transition = (kind.is_some() || duration_ms.is_some())
-            .then_some(api::SceneTransition { kind, duration_ms });
-        self.call(C::SceneSetTransition(rq::SetSceneTransition {
-            scene: id as u32,
-            transition,
-            kind_id: None,
-        }));
+        self.call(C::SceneSetTransition(scene_transition_request(
+            id,
+            kind,
+            duration_ms,
+        )));
+    }
+
+    /// The transition kind from the rail (ADR-0128): `0` Cut, `1` Fade, `2` Move,
+    /// `3` Swipe, `4` Slide, `5` Stinger (ADR-0140). On a slot whose kind is not
+    /// installed every pick is sent, Cut included: it names the kind by id, which
+    /// replaces the missing kind (ADR-0221 decision 10).
+    pub fn set_transition_kind(&mut self, index: i32) {
+        let mut t = self.transition;
+        t.kind = TRANSITION_KINDS.at_or(index, rbs_scene::TransitionKind::Move);
+        if t != self.transition || self.missing_transition().kind.is_some() {
+            self.call(C::CollectionSetTransition(kind_pick(
+                &self.transition,
+                &t,
+                Slot::Kind,
+            )));
+        }
+    }
+
+    /// The kind a scene switch uses outside studio mode (Scene menu, ADR-0153); a
+    /// missing kind is replaced as on the rail.
+    pub fn set_direct_transition(&mut self, kind: rbs_scene::TransitionKind) {
+        let mut t = self.transition;
+        t.direct = kind;
+        if t != self.transition || self.missing_transition().direct.is_some() {
+            self.call(C::CollectionSetTransition(kind_pick(
+                &self.transition,
+                &t,
+                Slot::Direct,
+            )));
+        }
+    }
+
+    /// The collection's transition, its missing kind ids and the glide's duration,
+    /// for the Scene menu's choices outside studio mode.
+    pub fn direct_transition(&self) -> (rbs_scene::CollectionTransition, bool, u32) {
+        (
+            self.transition,
+            self.missing_transition().direct.is_some(),
+            self.glide.duration_ms,
+        )
+    }
+
+    /// Whether the rail's kind is not installed (it plays as a Cut, ADR-0221).
+    pub(super) fn transition_missing(&self) -> bool {
+        self.missing_transition().kind.is_some()
+    }
+
+    /// The stored ids of the collection's transition kinds that are not installed,
+    /// as the scene list last brought them (ADR-0221); none before the first list.
+    fn missing_transition(&self) -> rbs_scene::MissingTransitions {
+        self.scene_list
+            .as_ref()
+            .map(|l| l.missing_transitions.clone())
+            .unwrap_or_default()
     }
 
     /// Collection glide defaults (ADR-0100).
@@ -182,6 +225,56 @@ impl StudioUi {
     }
 }
 
+/// Which kind of the collection's transition a pick sets.
+#[derive(Clone, Copy)]
+enum Slot {
+    /// The studio mode kind (the rail).
+    Kind,
+    /// The kind outside studio mode (the Scene menu).
+    Direct,
+}
+
+/// The `collection.set_transition` request for a kind the user picked: the kind is
+/// named by its type id, so a pick replaces a missing kind, even when it is Cut
+/// (ADR-0221 decisions 10 and 12). Other parts that differ ride along as in
+/// [`transition_patch`].
+fn kind_pick(
+    old: &rbs_scene::CollectionTransition,
+    new: &rbs_scene::CollectionTransition,
+    slot: Slot,
+) -> rq::SetCollectionTransition {
+    let mut p = transition_patch(old, new);
+    match slot {
+        Slot::Kind => {
+            p.kind = None;
+            p.kind_id = Some(transition_kind(new.kind).type_id().to_owned());
+        }
+        Slot::Direct => {
+            p.direct_kind = None;
+            p.direct_kind_id = Some(transition_kind(new.direct).type_id().to_owned());
+        }
+    }
+    p
+}
+
+/// The `scene.set_transition` request of the scene card: `kind` -1 the collection's,
+/// else the rail's index; `duration_ms` -1 the kind's own. A kind is named by its type
+/// id, so picking one replaces a missing kind, Cut included (ADR-0221 decision 10).
+fn scene_transition_request(id: i32, kind: i32, duration_ms: i32) -> rq::SetSceneTransition {
+    let kind = usize::try_from(kind)
+        .ok()
+        .and_then(|i| TRANSITION_KINDS.items().get(i))
+        .map(|&(k, _)| transition_kind(k));
+    let duration_ms = u32::try_from(duration_ms).ok().map(|ms| ms.min(5_000));
+    let transition = (kind.is_some() || duration_ms.is_some())
+        .then_some(api::SceneTransition { kind, duration_ms });
+    rq::SetSceneTransition {
+        scene: id as u32,
+        transition,
+        kind_id: kind.map(|k| k.type_id().to_owned()),
+    }
+}
+
 /// The `collection.set_transition` request that turns `old` into `new`.
 fn transition_patch(
     old: &rbs_scene::CollectionTransition,
@@ -190,8 +283,8 @@ fn transition_patch(
     rq::SetCollectionTransition {
         kind: (old.kind != new.kind).then(|| transition_kind(new.kind)),
         direct_kind: (old.direct != new.direct).then(|| transition_kind(new.direct)),
-        // The window names kinds by short name; sending ids comes with showing a
-        // missing kind (ADR-0221 decision 12).
+        // A changed kind keeps its short name here: only a kind the user picks is
+        // named by id (`kind_pick`), so a settings change keeps a missing kind.
         kind_id: None,
         direct_kind_id: None,
         fade: (old.fade != new.fade).then(|| api::FadeTransition {
@@ -260,5 +353,55 @@ mod tests {
             transition_patch(&old, &old),
             rq::SetCollectionTransition::default()
         );
+    }
+
+    #[test]
+    fn a_picked_kind_is_named_by_id_so_it_replaces_a_missing_kind() {
+        use rbs_scene::TransitionKind as K;
+        // A missing kind loads as its Cut stand-in; picking Cut changes nothing in
+        // the transition, yet the request names Cut by id (ADR-0221 decision 10).
+        let old = rbs_scene::CollectionTransition {
+            kind: K::Cut,
+            direct: K::Cut,
+            ..Default::default()
+        };
+        let p = kind_pick(&old, &old, Slot::Kind);
+        assert_eq!(p.kind_id.as_deref(), Some("org.rbs.transition.cut"));
+        assert!(p.kind.is_none() && p.direct_kind.is_none() && p.direct_kind_id.is_none());
+        let mut fade = old;
+        fade.direct = K::Fade;
+        let p = kind_pick(&old, &fade, Slot::Direct);
+        assert_eq!(p.direct_kind_id.as_deref(), Some("org.rbs.transition.fade"));
+        assert!(p.direct_kind.is_none() && p.kind.is_none() && p.kind_id.is_none());
+        // A settings change is not a pick: it keeps a missing kind.
+        let mut slower = old;
+        slower.fade.duration_ms += 100;
+        let p = transition_patch(&old, &slower);
+        assert!(p.kind_id.is_none() && p.direct_kind_id.is_none());
+    }
+
+    #[test]
+    fn the_scene_card_names_its_kind_by_id_and_default_by_nothing() {
+        let cut = scene_transition_request(4, 0, -1);
+        assert_eq!(cut.kind_id.as_deref(), Some("org.rbs.transition.cut"));
+        assert_eq!(
+            cut.transition,
+            Some(api::SceneTransition {
+                kind: Some(api::TransitionKind::Cut),
+                duration_ms: None
+            })
+        );
+        let stinger = scene_transition_request(4, 5, -1);
+        assert_eq!(
+            stinger.kind_id.as_deref(),
+            Some("org.rbs.transition.stinger")
+        );
+        // Default (the collection's kind) clears the override, which drops the id.
+        let default = scene_transition_request(4, -1, -1);
+        assert_eq!((default.transition, default.kind_id), (None, None));
+        // Its own duration on the collection's kind names no kind.
+        let own_ms = scene_transition_request(4, -1, 800);
+        assert!(own_ms.kind_id.is_none());
+        assert_eq!(own_ms.transition.and_then(|t| t.duration_ms), Some(800));
     }
 }

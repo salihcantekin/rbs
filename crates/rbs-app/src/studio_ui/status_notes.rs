@@ -1,22 +1,34 @@
-//! The status bar's recording and stream notes through the registry (ADR-0254).
+//! The studio's status bar items (ADR-0254): the recording and stream notes, the
+//! stream's words while it runs, the disk left and the markers chip.
 //!
 //! The notes stay fields of the studio UI (Live controls shows them too); the
 //! registry adds the order, the "error never expires" rule and the expiry clock for
-//! the transient ones ("Saved ...", "Video encoder: ...").
+//! the transient ones ("Saved ...", "Video encoder: ..."). A note that expires or is
+//! dismissed is cleared here, at its source.
 
 use super::*;
+use rbs_app::host_text::text;
 use rbs_ui::status_bar::{Class, StatusItem};
+use rbs_ui::text::Message;
 
-const REC: &str = "rec-note";
-const ST: &str = "st-note";
+/// The recording note's id.
+pub(crate) const REC: &str = "rec-note";
+/// The stream's id: its words while it runs, its note while it does not.
+pub(crate) const ST: &str = "stream";
+/// The disk left for the running recording (ADR-0226).
+pub(crate) const DISK: &str = "disk";
+/// The markers chip (ADR-0089 decision 10).
+pub(crate) const MARKERS: &str = "markers";
 
-/// The status bar's notes in the registry, and the file the recording note names.
+/// The file the recording note names.
 #[derive(Default)]
 pub(crate) struct BarNotes {
-    pub(crate) items: std::cell::RefCell<rbs_ui::status_bar::StatusItems>,
     /// The last recording's file, while the recording note names it: the bar shows
     /// its name alone and a click opens its folder (owner, 2026-12-17).
     pub(crate) file: Option<std::path::PathBuf>,
+    /// Why recording is impossible, as the user dismissed it from the bar: it stays
+    /// away until the reason changes.
+    pub(crate) why_dismissed: Option<String>,
 }
 
 impl StudioUi {
@@ -61,26 +73,43 @@ impl StudioUi {
     /// The file the status bar's recording note names, while it shows one: a click on
     /// the note opens its folder (owner, 2026-12-17).
     pub(crate) fn bar_rec_file(&self) -> Option<&std::path::Path> {
-        let why_not = self.cannot_record.as_ref().is_some_and(|w| !w.is_empty());
+        let why_not = self
+            .cannot_record
+            .as_ref()
+            .is_some_and(|w| !w.is_empty() && self.status.why_dismissed.as_ref() != Some(w));
         (self.rec_state == rec_state::OFF && !why_not && !self.rec_note.is_empty())
             .then_some(self.status.file.as_deref())
             .flatten()
     }
 
     /// The recording note as the bar shows it: only while no recording runs, and why
-    /// recording is impossible first.
+    /// recording is impossible first (until dismissed). A saved file's note is a chip
+    /// that shows the file in its folder.
     fn bar_rec_note(&self) -> Option<StatusItem> {
         if self.rec_state != rec_state::OFF {
             return None;
         }
-        let (text, error) = match &self.cannot_record {
-            Some(why) if !why.is_empty() => (why.clone(), true),
-            _ => (
+        let why = self
+            .cannot_record
+            .as_ref()
+            .filter(|w| !w.is_empty() && self.status.why_dismissed.as_ref() != Some(*w));
+        let (words, error) = match why {
+            Some(why) => (why.clone(), true),
+            None => (
                 bar_words(&self.rec_note, self.status.file.as_deref()),
                 self.rec_note_bad,
             ),
         };
-        item(REC, text, error)
+        let mut it = item(REC, words, error)?.named(text(&Message::status_recording_name()));
+        if let (false, Some(file)) = (error, self.bar_rec_file()) {
+            let spoken = text(&Message::status_saved_spoken(it.text.clone()));
+            it = it
+                .icon("folder")
+                .tip(file.display().to_string())
+                .spoken(spoken)
+                .actionable(true);
+        }
+        Some(it)
     }
 
     /// The stream note: the words while no stream runs. What is still missing to
@@ -97,65 +126,81 @@ impl StudioUi {
         Some(it)
     }
 
-    /// Brings the registry in line with the note fields: publishes what is there
-    /// (the same words keep their clock), clears what is gone.
-    fn sync_status_notes(&self) {
-        let mut reg = self.status.items.borrow_mut();
-        for (id, want) in [(REC, self.bar_rec_note()), (ST, self.bar_st_note())] {
-            match want {
-                Some(it) => reg.publish(it),
-                None => reg.clear(id),
-            }
-        }
+    /// The studio's items for the bar, by id (`None`: not shown now).
+    pub(crate) fn bar_items(&self) -> [(&'static str, Option<StatusItem>); 4] {
+        [
+            (REC, self.bar_rec_note()),
+            (ST, self.bar_stream()),
+            (DISK, self.bar_disk()),
+            (MARKERS, self.bar_markers()),
+        ]
     }
 
-    /// The bar's note values for the `Outputs` global.
-    pub(super) fn push_status_notes(&self, g: &Outputs<'_>) {
-        self.sync_status_notes();
-        let reg = self.status.items.borrow();
-        let find = |id: &str| reg.ordered().into_iter().find(|i| i.id == id).cloned();
-        let (rec, st) = (find(REC), find(ST));
-        g.set_bar_rec_note(rec.as_ref().map(|i| i.text.as_str()).unwrap_or("").into());
-        g.set_bar_rec_note_bad(rec.as_ref().is_some_and(|i| i.class == Class::Error));
-        let file = rec.as_ref().and(self.bar_rec_file());
-        g.set_bar_rec_file(
-            file.map(|f| f.display().to_string())
-                .unwrap_or_default()
-                .into(),
-        );
-        g.set_bar_st_note(st.as_ref().map(|i| i.text.as_str()).unwrap_or("").into());
-        g.set_bar_st_note_bad(st.is_some_and(|i| i.class == Class::Error));
-        g.set_bar_timer(reg.needs_timer());
+    /// The stream's words while it runs, else its note.
+    fn bar_stream(&self) -> Option<StatusItem> {
+        let it = if self.st_state == st_state::OFF {
+            self.bar_st_note()?
+        } else {
+            let words = self.stream_text();
+            if words.is_empty() {
+                return None;
+            }
+            StatusItem::new(ST, Class::Info, words)
+        };
+        Some(it.named(text(&Message::status_stream_name())))
     }
 
-    /// One step of the bar's clock. A note that expired is cleared at its source, so
-    /// Live controls drops it too. Returns whether anything changed.
-    pub fn status_tick(
-        &mut self,
-        elapsed_ms: u32,
-        expire_ms: u32,
-        crowded: bool,
-        stream_hidden: bool,
-        held: bool,
-    ) -> bool {
-        self.sync_status_notes();
-        let hidden: &[&str] = if stream_hidden { &[ST] } else { &[] };
-        let gone = self
-            .status
-            .items
-            .borrow_mut()
-            .tick(elapsed_ms, crowded, hidden, held, expire_ms);
-        for id in &gone {
-            match id.as_str() {
-                REC => self.set_note(String::new(), false),
-                ST => {
-                    self.st_note.clear();
-                    self.st_bad = false;
-                }
-                _ => {}
-            }
+    /// About how long the disk lasts for the running recording, once the rate is known.
+    fn bar_disk(&self) -> Option<StatusItem> {
+        let minutes = self.disk_left_minutes();
+        let recording = self.rec_state != rec_state::OFF || self.vertical_rec == VerticalOut::On;
+        if minutes < 0 || !recording {
+            return None;
         }
-        !gone.is_empty()
+        let words = if minutes >= 120 {
+            Message::status_disk_hours(minutes / 60)
+        } else {
+            Message::status_disk_minutes(minutes)
+        };
+        let class = if minutes < 30 {
+            Class::Warning
+        } else {
+            Class::Info
+        };
+        Some(StatusItem::new(DISK, class, text(&words)).named(text(&Message::status_disk_name())))
+    }
+
+    /// The running recording's manual markers, while it writes an editor project; a
+    /// click adds one.
+    fn bar_markers(&self) -> Option<StatusItem> {
+        if !(self.rec_markers_shown && self.rec_state == rec_state::RECORDING) {
+            return None;
+        }
+        let n = self.rec_markers;
+        Some(
+            StatusItem::new(MARKERS, Class::Control, n.to_string())
+                .named(text(&Message::status_markers_name()))
+                .icon("flag")
+                .tip(text(&Message::status_markers_tip()))
+                .spoken(text(&Message::status_markers_spoken(n as i64)))
+                .actionable(true),
+        )
+    }
+
+    /// The bar's item `id` expired or was dismissed: its note goes at its source, so
+    /// Live controls drops it too.
+    pub(crate) fn bar_item_gone(&mut self, id: &str) {
+        match id {
+            REC => {
+                self.set_note(String::new(), false);
+                self.status.why_dismissed = self.cannot_record.clone();
+            }
+            ST => {
+                self.st_note.clear();
+                self.st_bad = false;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -172,31 +217,43 @@ fn bar_words(note: &str, file: Option<&std::path::Path>) -> String {
 }
 
 /// A note item: an error never expires, anything else is transient.
-fn item(id: &str, text: String, error: bool) -> Option<StatusItem> {
-    if text.is_empty() {
+fn item(id: &str, words: String, error: bool) -> Option<StatusItem> {
+    if words.is_empty() {
         return None;
     }
-    Some(StatusItem {
-        id: id.into(),
-        class: if error { Class::Error } else { Class::Info },
-        text,
-        transient: !error,
-    })
+    let class = if error { Class::Error } else { Class::Info };
+    Some(StatusItem::new(id, class, words).transient(!error))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use rbs_ui::status_bar::StatusItems;
+
+    /// The registry as the bar holds it after the studio's items are published.
+    fn publish(ui: &StudioUi, reg: &mut StatusItems) {
+        for (id, it) in ui.bar_items() {
+            match it {
+                Some(it) => reg.publish(it),
+                None => reg.clear(id),
+            }
+        }
+    }
 
     #[test]
     fn saved_note_expires_only_while_the_bar_is_crowded() {
         let (mut ui, d) = super::super::tests::ui("status-note");
+        ui.cannot_record = None;
         ui.set_note("Saved a.mp4".into(), false);
+        let mut reg = StatusItems::new();
+        publish(&ui, &mut reg);
         // Room for everything: it stays.
-        assert!(!ui.status_tick(60_000, 10_000, false, false, false));
-        assert_eq!(ui.rec_note, "Saved a.mp4");
-        // Crowded: after ten seconds seen it goes, at its source.
-        assert!(!ui.status_tick(9_000, 10_000, true, false, false));
-        assert!(ui.status_tick(1_000, 10_000, true, false, false));
+        assert!(reg.tick(60_000, false, &[], false, 10_000).is_empty());
+        // Crowded: after ten seconds seen it goes, and the app clears it at its source.
+        assert!(reg.tick(9_000, true, &[], false, 10_000).is_empty());
+        let gone = reg.tick(1_000, true, &[], false, 10_000);
+        assert_eq!(gone, [REC]);
+        ui.bar_item_gone(REC);
         assert_eq!(ui.rec_note, "");
         let _ = std::fs::remove_dir_all(d);
     }
@@ -210,21 +267,62 @@ mod tests {
         ui.status.file = Some(file.to_path_buf());
         let it = ui.bar_rec_note().expect("a note");
         assert_eq!(it.text, "Saved RBS 2026-12-17 14-30-06.mkv");
+        assert!(it.actionable, "a click shows the file");
+        assert_eq!(it.icon, "folder");
+        assert_eq!(it.tip, file.display().to_string());
         assert_eq!(ui.bar_rec_file(), Some(file));
         // Live controls keeps the whole sentence.
         assert_eq!(ui.rec_note, format!("Saved {}", file.display()));
-        // Another note names no file.
+        // Another note names no file, and is words, not a chip.
         ui.set_note("Video encoder: x".into(), false);
         assert_eq!(ui.bar_rec_file(), None);
+        assert!(!ui.bar_rec_note().expect("a note").actionable);
         let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
-    fn an_error_note_never_expires() {
+    fn an_error_note_never_expires_and_goes_when_dismissed() {
         let (mut ui, d) = super::super::tests::ui("status-error");
+        ui.cannot_record = None;
         ui.set_note("The recording did not start: disk full".into(), true);
-        assert!(!ui.status_tick(600_000, 10_000, true, false, false));
+        let mut reg = StatusItems::new();
+        publish(&ui, &mut reg);
+        assert!(reg.tick(600_000, true, &[], false, 10_000).is_empty());
         assert!(!ui.rec_note.is_empty());
+        ui.bar_item_gone(REC);
+        assert!(ui.bar_rec_note().is_none());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn why_recording_is_impossible_stays_away_once_dismissed_until_it_changes() {
+        let (mut ui, d) = super::super::tests::ui("status-why");
+        ui.cannot_record = Some("No encoder.".into());
+        assert_eq!(ui.bar_rec_note().expect("the reason").class, Class::Error);
+        ui.bar_item_gone(REC);
+        assert!(ui.bar_rec_note().is_none());
+        ui.cannot_record = Some("No disk.".into());
+        assert_eq!(ui.bar_rec_note().expect("the new reason").text, "No disk.");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn disk_and_markers_show_only_while_recording() {
+        let (mut ui, d) = super::super::tests::ui("status-rec");
+        ui.view.disk_left = Some(25);
+        ui.rec_markers_shown = true;
+        ui.rec_markers = 3;
+        assert!(ui.bar_disk().is_none());
+        assert!(ui.bar_markers().is_none());
+        ui.rec_state = rec_state::RECORDING;
+        let disk = ui.bar_disk().expect("the disk left");
+        assert_eq!(disk.text, "≈ 25 min left");
+        assert_eq!(disk.class, Class::Warning, "under half an hour warns");
+        ui.view.disk_left = Some(185);
+        assert_eq!(ui.bar_disk().expect("hours").text, "≈ 3 h left");
+        let m = ui.bar_markers().expect("the markers chip");
+        assert_eq!(m.text, "3");
+        assert!(m.actionable);
         let _ = std::fs::remove_dir_all(d);
     }
 }

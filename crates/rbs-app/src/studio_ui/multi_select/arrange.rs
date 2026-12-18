@@ -37,7 +37,8 @@ impl StudioUi {
             .picked
             .ids(self.selected)
             .iter()
-            .filter_map(|id| self.rows.iter().find(|r| r.id.get() as i32 == *id))
+            // The selected source's own placement (ADR-0189), else each one's first.
+            .filter_map(|id| self.placement_row(*id))
             .filter(|r| r.layout.is_some())
             .map(|r| r.item.get())
             .collect();

@@ -8,8 +8,10 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)] // Tests fail by panicking.
 
+use rbs_app::status_bar_view::BarView;
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
-use rbs_app_ui::{Automation, MainWindow, Outputs, Studio, Theme, Tokens};
+use rbs_app_ui::{MainWindow, Studio, Theme, Tokens};
+use rbs_ui::status_bar::{Class, StatusItem};
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition};
@@ -50,15 +52,33 @@ fn window(scale: f32, saved: bool) -> MainWindow {
     )
     .expect("the tokens apply");
     // The chip of the report, alone, so it starts at the left edge of the chips' box.
-    w.global::<Automation>().set_paused(true);
+    let bar = BarView::install(&w);
+    let chip = |id: &str, class, words: &str, icon| {
+        StatusItem::new(id, class, words)
+            .icon(icon)
+            .actionable(true)
+    };
+    bar.set(
+        "automation",
+        Some(chip(
+            "automation",
+            Class::Control,
+            "Automation paused",
+            "pause",
+        )),
+    );
     if saved {
         // A long saved-file note, as on Windows (the owner's report).
-        let o = w.global::<Outputs>();
-        o.set_bar_rec_note("Saved RBS 2026-12-17 14-30-06 with a long name.mkv".into());
-        o.set_bar_rec_file(
-            r"C:\Users\SC-PC\Videos\RBS 2026-12-17 14-30-06\RBS 2026-12-17 14-30-06 with a long name.mkv".into(),
-        );
+        let note = chip(
+            "rec-note",
+            Class::Info,
+            "Saved RBS 2026-12-17 14-30-06 with a long name.mkv",
+            "folder",
+        )
+        .tip(r"C:\Users\SC-PC\Videos\RBS 2026-12-17 14-30-06\RBS 2026-12-17 14-30-06 with a long name.mkv");
+        bar.set("rec-note", Some(note));
     }
+    bar.flush();
     w.global::<Studio>().set_profile_name("Default".into());
     w.global::<Studio>().set_collection_name("Show".into());
     w.window().dispatch_event(WindowEvent::ScaleFactorChanged {
@@ -70,6 +90,8 @@ fn window(scale: f32, saved: bool) -> MainWindow {
     ));
     w.show().expect("show");
     let _ = w.window().take_snapshot(); // a first frame lays the bar out
+    slint::platform::update_timers_and_animations(); // the items are placed
+    let _ = w.window().take_snapshot();
     w
 }
 

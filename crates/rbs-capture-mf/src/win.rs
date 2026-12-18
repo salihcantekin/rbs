@@ -43,7 +43,8 @@ use rbs_capture::camera::{self, NativeMode};
 use rbs_capture::handoff::{FrameMeta, Grave, Graveyard, Ring};
 use rbs_capture::{
     CaptureChange, CaptureError, CaptureFactory, CaptureRequest, CaptureSession, CaptureStats,
-    CaptureTarget, ErrorDomain, GpuDeviceId, Permission, SyncKind, TargetId, TargetKind, caps,
+    CaptureTarget, ErrorDomain, GpuDeviceId, Permission, RelatedDevice, SyncKind, TargetId,
+    TargetKind, caps,
 };
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
 use rbs_core::media::{ColorSpace, MemoryKind, PixelFormat, Size, VideoFormat};
@@ -57,6 +58,7 @@ use crate::{
 };
 
 mod arrival;
+mod related;
 
 /// Highest frame rate declared by the probe, which cannot ask devices (50 ms budget).
 /// Real limits are in each target's modes.
@@ -457,6 +459,9 @@ impl CaptureFactory for MfCaptureFactory {
         }
         let _runtime = Runtime::start()?;
         let mut out = Vec::new();
+        // The audio inputs, read once per listing, to pair each camera with its own
+        // microphone (ADR-0096 decision 5).
+        let inputs = related::inputs();
         for device in devices()? {
             // A camera the privacy settings block, or one busy elsewhere, is still
             // listed, without modes.
@@ -469,6 +474,9 @@ impl CaptureFactory for MfCaptureFactory {
                 TargetKind::Camera,
                 device.name,
             );
+            if let Some(mic) = related::microphone_of(&device.link, &inputs) {
+                target = target.with_related(RelatedDevice::audio(mic));
+            }
             if let Some(largest) = modes
                 .iter()
                 .max_by_key(|m| u64::from(m.width) * u64::from(m.height))

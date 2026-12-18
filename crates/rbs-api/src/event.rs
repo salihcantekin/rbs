@@ -106,11 +106,15 @@ pub enum Topic {
     /// The device sends (state, protocol 1.149, ADR-0246).
     #[serde(rename = "device_send.changed")]
     DeviceSendChanged,
+    /// One media file's or slide show's play state, one key per source (state,
+    /// protocol 1.163).
+    #[serde(rename = "media.state")]
+    MediaState,
 }
 
 impl Topic {
     /// Every topic.
-    pub const ALL: [Topic; 27] = [
+    pub const ALL: [Topic; 28] = [
         Topic::SourceChanged,
         Topic::RecordState,
         Topic::CanvasChanged,
@@ -138,6 +142,7 @@ impl Topic {
         Topic::AutomationChanged,
         Topic::VoiceCheckChanged,
         Topic::DeviceSendChanged,
+        Topic::MediaState,
     ];
 
     /// Its name on the wire.
@@ -170,6 +175,7 @@ impl Topic {
             Topic::AutomationChanged => "automation.changed",
             Topic::VoiceCheckChanged => "voice_check.changed",
             Topic::DeviceSendChanged => "device_send.changed",
+            Topic::MediaState => "media.state",
         }
     }
 
@@ -375,6 +381,9 @@ pub enum EventPayload {
     /// The device sends (protocol 1.149).
     #[serde(rename = "device_send.changed")]
     DeviceSendChanged(crate::request::DeviceSendChanged),
+    /// One media source's play state (protocol 1.163).
+    #[serde(rename = "media.state")]
+    MediaState(crate::request::MediaStateInfo),
 }
 
 impl EventPayload {
@@ -408,6 +417,7 @@ impl EventPayload {
             EventPayload::AutomationChanged(_) => Topic::AutomationChanged,
             EventPayload::VoiceCheckChanged(_) => Topic::VoiceCheckChanged,
             EventPayload::DeviceSendChanged(_) => Topic::DeviceSendChanged,
+            EventPayload::MediaState(_) => Topic::MediaState,
         }
     }
 }

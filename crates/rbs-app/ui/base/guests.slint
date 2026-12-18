@@ -1,11 +1,8 @@
-// Remote guests (ADR-0201, ADR-0208): the Guests panel and the guest chip.
+// Remote guests (ADR-0201, ADR-0208): the Guests panel and Settings › Guests.
 // Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
 import { GuestPanelChoice, GuestPanelRow, Studio } from "types.slint";
 
 export global Guests {
-    // The status bar's guest chip (a share runs): its words, empty when none; a click
-    // opens Settings › Guests.
-    in property <string> guest-chip;
     // The other guests that are connected, offered to an empty guest (Properties).
     in property <[string]> guest-choices;
     // Connect an empty guest: opens the pairing window for the source.

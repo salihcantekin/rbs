@@ -137,7 +137,7 @@ impl StudioUi {
             kinds: Rc::new(VecModel::default()),
             source_targets: Rc::new(VecModel::default()),
             source_settings: Rc::new(VecModel::default()),
-            source_settings_view: None,
+            source_settings_view: (None, None),
             sync_measure: Rc::new(VecModel::default()),
             attributes: Rc::new(VecModel::default()),
             attributes_dialog: None,

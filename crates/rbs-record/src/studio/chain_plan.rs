@@ -11,6 +11,8 @@ pub(crate) struct ChainPlans {
     pub(super) streams: Vec<StreamDescriptor>,
     pub(super) feedback: Option<rbs_nodes::EncoderFeedback>,
     pub(super) pause: Option<Arc<PauseWindow>>,
+    /// What the start planned for following the network (ADR-0090 decision 5).
+    pub(super) adaptive: adaptive::Adaptive,
 }
 
 /// Running chains a start must not share, by slot (ADR-0088 decision 2): the replay
@@ -44,6 +46,7 @@ impl ChainPlans {
         }
         let mut streams = Vec::new();
         let mut feedback = None;
+        let mut adaptive = adaptive::Adaptive::Off;
         let pause = out.pausable.then(|| {
             out.shared_pause.as_ref().map_or_else(
                 || Arc::new(PauseWindow::default()),
@@ -93,6 +96,11 @@ impl ChainPlans {
                             return Err(RecordError::DelayNeedsKeyframes);
                         }
                         streams.push(chain.stream.clone());
+                        // A shared encoder never follows one output (ADR-0047 decision 6).
+                        if out.adaptive_bitrate {
+                            adaptive =
+                                adaptive::Adaptive::Refused(adaptive::AdaptUnavailable::Shared);
+                        }
                         VideoPlan::Shared(i)
                     }
                     None => {
@@ -135,6 +143,14 @@ impl ChainPlans {
                                 own, encoder, &keyframes, video, adapters, &chosen,
                             );
                             (encoder, feedback) = (e, Some(f));
+                        }
+                        // A stream that follows the network (ADR-0090 decision 5); an own
+                        // chain already follows its transport's hints.
+                        let mut bitrate = None;
+                        if out.adaptive_bitrate && out.own_chain.is_none() {
+                            let (e, b, a) =
+                                adaptive::plan_new(encoder, video.rate_control, adapters, &chosen);
+                            (encoder, bitrate, adaptive) = (e, b, a);
                         }
                         let (export, chain_pause) = match &pause {
                             Some(_) => {
@@ -181,6 +197,7 @@ impl ChainPlans {
                             size: (width, height),
                             share,
                             owners,
+                            bitrate,
                         }
                     }
                 }
@@ -203,6 +220,7 @@ impl ChainPlans {
             streams,
             feedback,
             pause,
+            adaptive,
         })
     }
 }

@@ -70,6 +70,28 @@ impl Api for FakeApi {
                 }
                 Ok(json!({ "protocol": "1.110", "methods": methods }))
             }
+            "scene.list" => Ok(json!({ "data": { "scenes": [{ "id": 1, "name": "Main" }] } })),
+            // Answers like 1.164: `scene.add` makes scene 5, each `source.add` a source
+            // numbered by its place; a box of size zero is refused as RBS refuses it.
+            "edit.apply" => {
+                let ops = params["operations"].as_array().cloned().unwrap_or_default();
+                let mut results = Vec::new();
+                for (i, op) in ops.iter().enumerate() {
+                    if op["method"] == "item.set_box" && op["params"]["size"][0] == 0.0 {
+                        return Err(CallError::Api {
+                            kind: "invalid_params".into(),
+                            message: format!("operation {i} (item.set_box): size"),
+                            data: json!({ "kind": "invalid_params", "operation": i }),
+                        });
+                    }
+                    results.push(match op["method"].as_str() {
+                        Some("scene.add") => json!({ "scene": 5 }),
+                        Some("source.add") => json!({ "source": 100 + i }),
+                        _ => json!({}),
+                    });
+                }
+                Ok(json!({ "results": results }))
+            }
             "scene.remove" => Err(CallError::Api {
                 kind: "not_permitted".into(),
                 message: "on air".into(),
@@ -809,3 +831,4 @@ fn namespaces_limit_the_generated_tools() {
 }
 
 mod lazy;
+mod scene_build_tool;
