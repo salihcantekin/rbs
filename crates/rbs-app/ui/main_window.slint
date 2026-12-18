@@ -810,6 +810,7 @@ component StatusMore inherits PopoverLayer {
         if i == 3 { Guests.open-guest-settings(); }
         if i == 2 { Automation.show-panel(); }
         if i == 5 { Outputs.add-marker(); }
+        if i == 8 { Outputs.make-owed-layers(); }
         Overlays.more-open = false;
     }
     card := PopoverCard {
@@ -838,7 +839,7 @@ component StatusMore inherits PopoverLayer {
                     name: root.names[i];
                     value: root.values[i];
                     tip: root.tips[i];
-                    actionable: i == 2 || i == 3 || i == 5;
+                    actionable: i == 2 || i == 3 || i == 5 || i == 8;
                     activated => { root.act(i); }
                 }
             }
@@ -846,10 +847,10 @@ component StatusMore inherits PopoverLayer {
     }
     // One entry per chip of the bar, in the same order: its mark, its name, the short
     // value, and what hovering shows (what a click does, or the whole words).
-    property <[IconName]> icons: [IconName.info, IconName.broadcast, IconName.pause, IconName.link, IconName.clock, IconName.flag, IconName.camera];
-    property <[string]> names: [@tr("Recording"), @tr("Stream"), @tr("Automation"), @tr("Guests"), @tr("Disk"), @tr("Markers"), @tr("Virtual camera")];
-    property <[string]> values: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Paused"), Overlays.more-texts[3], Overlays.more-texts[4], Outputs.rec-markers, Outputs.vcam-on ? @tr("On") : Overlays.more-texts[6]];
-    property <[string]> tips: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Resume the rules in the Automation panel"), @tr("Open the guest settings"), Overlays.more-texts[4], @tr("Add a marker to the recording"), Overlays.more-texts[6]];
+    property <[IconName]> icons: [IconName.info, IconName.broadcast, IconName.pause, IconName.link, IconName.clock, IconName.flag, IconName.camera, IconName.hourglass, IconName.play];
+    property <[string]> names: [@tr("Recording"), @tr("Stream"), @tr("Automation"), @tr("Guests"), @tr("Disk"), @tr("Markers"), @tr("Virtual camera"), @tr("Cursor layer"), @tr("Cursor layers")];
+    property <[string]> values: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Paused"), Overlays.more-texts[3], Overlays.more-texts[4], Outputs.rec-markers, Outputs.vcam-on ? @tr("On") : Overlays.more-texts[6], Outputs.bar-layer-waiting ? @tr("Waits · {} %", Outputs.bar-layer-percent) : @tr("{} %", Outputs.bar-layer-percent), @tr("{} not made", Outputs.bar-layer-owed)];
+    property <[string]> tips: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Resume the rules in the Automation panel"), @tr("Open the guest settings"), Overlays.more-texts[4], @tr("Add a marker to the recording"), Overlays.more-texts[6], Overlays.more-texts[7], @tr("Make the owed cursor layers")];
 }
 
 // The transition options popover (ADR-0128): a layer of the main window over its
@@ -2494,7 +2495,8 @@ component StatusBar inherits Rectangle {
     }
     // What can be hidden under the "+N" pill (ADR-0254), in the order the pill hides
     // them last to first: 1 recording note, 2 stream words, 3 Automation paused, 4 guest
-    // chip, 5 disk left, 6 markers, 7 virtual camera line. The live state stays.
+    // chip, 5 disk left, 6 markers, 7 virtual camera line, 8 cursor layer being made,
+    // 9 owed cursor layers (ADR-0247 decision 9). The live state stays.
     property <length> g: Tokens.space-3;
     // Room the "+N" pill takes (a fixed measure, so its own text cannot move the fit).
     property <length> pill-w: Tokens.size-control-md + Tokens.space-3;
@@ -2510,6 +2512,11 @@ component StatusBar inherits Rectangle {
     property <bool> p5: disk-left != "";
     property <bool> p6: Outputs.rec-markers-shown;
     property <bool> p7: Outputs.vcam-shown && Outputs.vcam-text != "";
+    property <bool> p8: Outputs.bar-layer-percent >= 0;
+    property <bool> p9: Outputs.bar-layer-owed > 0;
+    property <string> t8: Outputs.bar-layer-waiting ? @tr("Cursor layer waits while live · {} %", Outputs.bar-layer-percent)
+        : @tr("Cursor layer {} %", Outputs.bar-layer-percent);
+    property <string> t9: @tr("{n} cursor layer not made" | "{n} cursor layers not made" % Outputs.bar-layer-owed);
     // Each chip's width and the gap after it, summed in priority order.
     property <length> w1: p1 ? (f1 ? c1f.min-width : c1.preferred-width) + g : 0px;
     property <length> w2: p2 ? c2.preferred-width + g : 0px;
@@ -2518,13 +2525,17 @@ component StatusBar inherits Rectangle {
     property <length> w5: p5 ? c5.preferred-width + g : 0px;
     property <length> w6: p6 ? c6.min-width + g : 0px;
     property <length> w7: p7 ? c7.preferred-width + g : 0px;
+    property <length> w8: p8 ? c8.preferred-width + g : 0px;
+    property <length> w9: p9 ? c9.min-width + g : 0px;
     property <length> cum2: w1 + w2;
     property <length> cum3: cum2 + w3;
     property <length> cum4: cum3 + w4;
     property <length> cum5: cum4 + w5;
     property <length> cum6: cum5 + w6;
     property <length> cum7: cum6 + w7;
-    property <bool> fits-all: cum7 - g <= avail;
+    property <length> cum8: cum7 + w8;
+    property <length> cum9: cum8 + w9;
+    property <bool> fits-all: cum9 - g <= avail;
     // A chip shows when everything fits or it fits with the pill beside it; the
     // recording note always shows (cut short when alone).
     property <bool> s1: p1;
@@ -2534,7 +2545,9 @@ component StatusBar inherits Rectangle {
     property <bool> s5: p5 && (fits-all || cum5 + pill-w <= avail);
     property <bool> s6: p6 && (fits-all || cum6 + pill-w <= avail);
     property <bool> s7: p7 && (fits-all || cum7 + pill-w <= avail);
-    property <int> hidden-count: (p2 && !s2 ? 1 : 0) + (p3 && !s3 ? 1 : 0) + (p4 && !s4 ? 1 : 0) + (p5 && !s5 ? 1 : 0) + (p6 && !s6 ? 1 : 0) + (p7 && !s7 ? 1 : 0);
+    property <bool> s8: p8 && (fits-all || cum8 + pill-w <= avail);
+    property <bool> s9: p9 && (fits-all || cum9 + pill-w <= avail);
+    property <int> hidden-count: (p2 && !s2 ? 1 : 0) + (p3 && !s3 ? 1 : 0) + (p4 && !s4 ? 1 : 0) + (p5 && !s5 ? 1 : 0) + (p6 && !s6 ? 1 : 0) + (p7 && !s7 ? 1 : 0) + (p8 && !s8 ? 1 : 0) + (p9 && !s9 ? 1 : 0);
     // Where each shown chip starts, in the order the bar draws them.
     property <length> e5: s5 ? w5 : 0px;
     property <length> e6: s6 ? w6 : 0px;
@@ -2543,9 +2556,11 @@ component StatusBar inherits Rectangle {
     property <length> e4: s4 ? w4 : 0px;
     property <length> e3: s3 ? w3 : 0px;
     property <length> e7: s7 ? w7 : 0px;
+    property <length> e8: s8 ? w8 : 0px;
+    property <length> e9: s9 ? w9 : 0px;
     // The words and hidden flags the pill's popover reads.
-    property <[string]> chip-texts: [Outputs.bar-rec-note, t2, @tr("Automation paused"), Guests.guest-chip, disk-left, @tr("Markers: {}", Outputs.rec-markers), Outputs.vcam-text];
-    property <[bool]> chip-hidden: [false, p2 && !s2, p3 && !s3, p4 && !s4, p5 && !s5, p6 && !s6, p7 && !s7];
+    property <[string]> chip-texts: [Outputs.bar-rec-note, t2, @tr("Automation paused"), Guests.guest-chip, disk-left, @tr("Markers: {}", Outputs.rec-markers), Outputs.vcam-text, t8, t9];
+    property <[bool]> chip-hidden: [false, p2 && !s2, p3 && !s3, p4 && !s4, p5 && !s5, p6 && !s6, p7 && !s7, p8 && !s8, p9 && !s9];
     changed chip-texts => { Overlays.more-texts = self.chip-texts; }
     changed chip-hidden => { Overlays.more-hidden = self.chip-hidden; Overlays.more-count = self.hidden-count; }
     init => {
@@ -2681,9 +2696,33 @@ component StatusBar inherits Rectangle {
                 font-size: Tokens.type-caption-size;
                 vertical-alignment: center;
             }
+            // The cursor layer being made after a recording (ADR-0247 decision 9),
+            // and whether it waits while an output is live.
+            c8 := Text {
+                x: e5 + e6 + e2 + e1 + e4 + e3 + e7;
+                width: p8 && s8 ? self.preferred-width : 0px;
+                height: parent.height;
+                visible: p8 && s8;
+                text: t8;
+                color: Theme.text-secondary;
+                font-size: Tokens.type-caption-size;
+                vertical-alignment: center;
+            }
+            // Owed cursor layers (Quit anyway, a crash): a click makes them, one after
+            // another (ADR-0247 decision 9).
+            c9 := StatusChip {
+                x: e5 + e6 + e2 + e1 + e4 + e3 + e7 + e8;
+                y: (parent.height - self.height) / 2;
+                width: p9 && s9 ? self.min-width : 0px;
+                visible: p9 && s9;
+                lead: IconName.play;
+                text: t9;
+                accessible-name: @tr("{}. Make them now", t9);
+                clicked => { Outputs.make-owed-layers(); }
+            }
             // The "+N" pill: what does not fit, in a popover (ADR-0254).
             pill := StatusChip {
-                x: e5 + e6 + e2 + e1 + e4 + e3 + e7;
+                x: e5 + e6 + e2 + e1 + e4 + e3 + e7 + e8 + e9;
                 y: (parent.height - self.height) / 2;
                 width: self.min-width;
                 visible: hidden-count > 0;

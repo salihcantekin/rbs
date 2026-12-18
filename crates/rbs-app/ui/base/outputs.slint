@@ -23,6 +23,18 @@ export global Outputs {
     in property <bool> rec-cursor-render;
     callback set-cursor-track(bool);
     callback set-cursor-render(bool);
+    // The cursor's size in the layer (ADR-0247 decision 9): the offered sizes in
+    // words ("100 %"), the one chosen, and the change.
+    in property <[string]> rec-cursor-sizes;
+    in property <int> rec-cursor-size;
+    callback set-cursor-size(int);
+    // The status bar's cursor layer items (ADR-0247 decision 9): the layer being made
+    // in whole percent (-1: none) and whether it waits while an output is live; the
+    // owed layers found (0: none) and the offer's Make, which asks for all of them.
+    in property <int> bar-layer-percent: -1;
+    in property <bool> bar-layer-waiting;
+    in property <int> bar-layer-owed;
+    callback make-owed-layers();
     // The running recording's separate files in words, for the Outputs card; empty
     // when it writes one file.
     in property <string> out-separate;

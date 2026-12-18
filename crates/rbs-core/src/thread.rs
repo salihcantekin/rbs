@@ -27,6 +27,10 @@ pub enum ThreadClass {
     /// Event-driven work that should run soon after a wake-up but has no deadline per
     /// period: outputs, muxers, network sends.
     Responsive,
+    /// Long, cold work that should yield to everything else and that nobody waits on
+    /// frame by frame: an offline render made after a recording (the cursor layer,
+    /// ADR-0247 decision 9). A policy lowers the thread; it never raises it.
+    Background,
 }
 
 impl ThreadClass {
@@ -63,6 +67,8 @@ pub enum ThreadGrant {
     Raised,
     /// A real-time or time-constrained class.
     RealTime,
+    /// A lower priority or class than the default ([`ThreadClass::Background`]).
+    Lowered,
 }
 
 /// Why a policy could not raise a thread. The thread keeps running at its default

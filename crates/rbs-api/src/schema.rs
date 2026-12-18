@@ -1187,6 +1187,10 @@ fn extra_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             "project.export".into(),
             pair::<ProjectExport, ProjectExported>(WireRequest::ProjectExport)?,
         ),
+        (
+            "recording.render_cursor".into(),
+            pair::<RenderCursor, CursorRenderQueued>(WireRequest::RecordingRenderCursor)?,
+        ),
     ])
 }
 

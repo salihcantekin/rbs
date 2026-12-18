@@ -279,6 +279,7 @@ impl RecordingMarkers {
                 crate::record_profile::EditorProject::Xmeml => rbs_project::Format::Xmeml,
             }),
             pause_markers: self.settings.pause_markers,
+            size: 1.0,
         })
     }
 

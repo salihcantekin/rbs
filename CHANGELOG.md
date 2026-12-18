@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Cursor layers: a Cursor size choice in Settings › Recording › Cursor as a separate track; the status bar shows how far a cursor layer is (and that it waits while you record or stream), offers to make layers that were not made (after Quit anyway or a crash), and layers asked for while one is made now wait their turn. Also `recording.render_cursor` in the control API. The layer is made at a low thread priority.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.
 - `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.

@@ -1,7 +1,9 @@
 //! Windows: MMCSS for periodic threads (the "Games" task at high priority, which the
 //! Multimedia Class Scheduler keeps above normal threads within its CPU budget), an
 //! above-normal priority for responsive ones, and 1 ms timer resolution for both so
-//! `park_timeout` does not round up to the 15.6 ms default tick.
+//! `park_timeout` does not round up to the 15.6 ms default tick. Background threads
+//! enter the thread background mode (lower CPU, I/O and memory priority) and keep the
+//! default timer.
 //!
 //! Side effects (ADR-0030): while any thread is registered with MMCSS, Windows applies
 //! `NetworkThrottlingIndex` to non-multimedia network traffic system-wide (10 packets
@@ -13,7 +15,8 @@ use rbs_core::thread::{ThreadClass, ThreadGrant, ThreadGuard, ThreadPolicyError,
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::{
     AVRT_PRIORITY_HIGH, AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
-    AvSetMmThreadPriority, GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY,
+    AvSetMmThreadPriority, GetCurrentThread, GetThreadPriority, SetThreadPriority,
+    THREAD_MODE_BACKGROUND_BEGIN, THREAD_MODE_BACKGROUND_END, THREAD_PRIORITY,
     THREAD_PRIORITY_ABOVE_NORMAL,
 };
 use windows::core::w;
@@ -42,6 +45,9 @@ pub(crate) fn enter(
     config: &OsThreadConfig,
     request: &ThreadRequest<'_>,
 ) -> Result<ThreadGuard, ThreadPolicyError> {
+    if request.class == ThreadClass::Background {
+        return background();
+    }
     let mut undo: Vec<Undo> = Vec::new();
     let mut grant = ThreadGrant::Unchanged;
     // SAFETY: plain value argument. The period is reference-counted by the system and
@@ -94,6 +100,19 @@ fn mmcss() -> Option<Undo> {
         // SAFETY: runs on the same thread (the guard is not `Send`) with the handle
         // `AvSetMmThreadCharacteristicsW` returned for it, once.
         let _ = unsafe { AvRevertMmThreadCharacteristics(task) };
+    }))
+}
+
+/// The thread background mode; the guard ends it on the same thread.
+fn background() -> Result<ThreadGuard, ThreadPolicyError> {
+    // SAFETY: `GetCurrentThread` returns the calling thread's pseudo-handle, which
+    // `THREAD_MODE_BACKGROUND_BEGIN` requires (it only applies to the calling thread).
+    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) }
+        .map_err(|_| ThreadPolicyError::Denied("thread background mode"))?;
+    Ok(ThreadGuard::restoring(ThreadGrant::Lowered, || {
+        // SAFETY: runs on the same thread (the guard is not `Send`), which entered the
+        // background mode above.
+        let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END) };
     }))
 }
 

@@ -17,6 +17,11 @@ pub(crate) struct BarNotes {
     /// The last recording's file, while the recording note names it: the bar shows
     /// its name alone and a click opens its folder (owner, 2026-12-17).
     pub(crate) file: Option<std::path::PathBuf>,
+    /// The cursor layer being made: whole percent and whether it waits while an
+    /// output is live (ADR-0247 decision 9).
+    pub(crate) layer: Option<(u32, bool)>,
+    /// The owed cursor layers the host found, as `recording.render_cursor` names them.
+    pub(crate) owed: Vec<String>,
 }
 
 impl StudioUi {
@@ -126,6 +131,48 @@ impl StudioUi {
         g.set_bar_st_note(st.as_ref().map(|i| i.text.as_str()).unwrap_or("").into());
         g.set_bar_st_note_bad(st.is_some_and(|i| i.class == Class::Error));
         g.set_bar_timer(reg.needs_timer());
+        let (percent, waiting) = self.status.layer.unwrap_or((0, false));
+        g.set_bar_layer_percent(if self.status.layer.is_some() {
+            i32::try_from(percent.min(100)).unwrap_or(100)
+        } else {
+            -1
+        });
+        g.set_bar_layer_waiting(waiting);
+        g.set_bar_layer_owed(i32::try_from(self.status.owed.len()).unwrap_or(i32::MAX));
+    }
+
+    /// What the host said about cursor layers, for the status bar's items (ADR-0247
+    /// decision 9).
+    pub fn cursor_layer_update(&mut self, u: &rbs_app::studio_host::CursorLayerUpdate) {
+        use rbs_app::studio_host::CursorLayerUpdate as L;
+        match u {
+            L::Started { .. } => self.status.layer = Some((0, false)),
+            L::Progress(p) => {
+                if let Some(l) = self.status.layer.as_mut() {
+                    l.0 = *p;
+                }
+            }
+            L::Waiting(w) => {
+                if let Some(l) = self.status.layer.as_mut() {
+                    l.1 = *w;
+                }
+            }
+            L::Done(_) => self.status.layer = None,
+            L::Owed(names) => self.status.owed = names.clone(),
+        }
+    }
+
+    /// The status bar's Make: asks for every owed layer; the host makes them one
+    /// after another and takes each off the offer.
+    pub fn make_owed_layers(&self) {
+        for name in &self.status.owed {
+            self.call(rbs_api::Command::RecordingRenderCursor(
+                rbs_api::request::RenderCursor {
+                    recording: name.clone(),
+                    size: None,
+                },
+            ));
+        }
     }
 
     /// One step of the bar's clock. A note that expired is cleared at its source, so
@@ -216,6 +263,27 @@ mod tests {
         // Another note names no file.
         ui.set_note("Video encoder: x".into(), false);
         assert_eq!(ui.bar_rec_file(), None);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn the_cursor_layer_items_follow_the_host() {
+        use rbs_app::studio_host::CursorLayerUpdate as L;
+        let (mut ui, d) = super::super::tests::ui("status-layer");
+        ui.cursor_layer_update(&L::Owed(vec!["a.rbs.toml".into(), "b".into()]));
+        assert_eq!(ui.status.owed.len(), 2);
+        ui.cursor_layer_update(&L::Started {
+            file: "a.mkv".into(),
+        });
+        ui.cursor_layer_update(&L::Progress(42));
+        ui.cursor_layer_update(&L::Waiting(true));
+        assert_eq!(ui.status.layer, Some((42, true)));
+        ui.cursor_layer_update(&L::Waiting(false));
+        assert_eq!(ui.status.layer, Some((42, false)));
+        ui.cursor_layer_update(&L::Done(Ok("a.cursor.mov".into())));
+        assert_eq!(ui.status.layer, None);
+        ui.cursor_layer_update(&L::Owed(Vec::new()));
+        assert!(ui.status.owed.is_empty());
         let _ = std::fs::remove_dir_all(d);
     }
 

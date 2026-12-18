@@ -308,6 +308,8 @@ pub enum Response {
     FieldOptions(FieldOptionList),
     /// `project.export` (protocol 1.58).
     ProjectExported(ProjectExported),
+    /// `recording.render_cursor` (protocol 1.161).
+    CursorRenderQueued(CursorRenderQueued),
     /// `item.remove`, `global.remove` (protocol 1.10).
     ItemRemoved(ItemRemoved),
     /// `scene.remove` (protocol 1.153).

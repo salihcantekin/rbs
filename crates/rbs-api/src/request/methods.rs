@@ -234,6 +234,7 @@ impl Command {
         match self {
             Command::SystemInfo => "system.info",
             Command::ItemSetOpacity(_) => "item.set_opacity",
+            Command::RecordingRenderCursor(_) => "recording.render_cursor",
             Command::TokensList => "tokens.list",
             Command::TokensCreate(_) => "tokens.create",
             Command::TokensRevoke(_) => "tokens.revoke",
@@ -599,6 +600,11 @@ pub const METHODS: &[MethodInfo] = &[
     m("marker.add", Some(Scope::Control), Effect::Edit),
     m("marker.remove", Some(Scope::Control), Effect::Destructive),
     m("project.export", Some(Scope::Control), Effect::Edit),
+    m(
+        "recording.render_cursor",
+        Some(Scope::Control),
+        Effect::Edit,
+    ),
     m("source.get_region", Some(Scope::Control), Effect::Read),
     m("source.set_chrome", Some(Scope::Control), Effect::Edit),
     m("source.get_chrome", Some(Scope::Control), Effect::Read),

@@ -1223,6 +1223,32 @@ impl Host {
         recording: &str,
         format: api::ProjectFormat,
     ) -> Result<rbs_api::request::ProjectExported, ApiError> {
+        let (dir, manifest) = self.locate_recording(recording)?;
+        let format = match format {
+            api::ProjectFormat::Fcpxml => rbs_project::Format::Fcpxml,
+            api::ProjectFormat::Xmeml => rbs_project::Format::Xmeml,
+        };
+        match rbs_project::export(&dir, &manifest, format, false) {
+            Ok(done) => Ok(rbs_api::request::ProjectExported {
+                file: done
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                missing: done.missing,
+            }),
+            Err(rbs_project::ProjectError::Incomplete) => Err(failed(
+                "the recording has no timing for an editor project: it was recorded without \
+                 separate files or the editor project setting, or it did not stop cleanly",
+            )),
+            Err(e) => Err(failed(e.to_string())),
+        }
+    }
+
+    /// The folder and manifest name of `recording` in the profile's recordings
+    /// folder: a folder name, a plain recording's file name or its manifest's name
+    /// (`project.export`, `recording.render_cursor`).
+    pub(super) fn locate_recording(&self, recording: &str) -> Result<(PathBuf, String), ApiError> {
         if !rbs_manifest::single_file_name(recording) {
             return Err(ApiError::new(
                 ErrorKind::InvalidParams,
@@ -1262,25 +1288,7 @@ impl Host {
                  the files it was made from were removed",
             ));
         }
-        let format = match format {
-            api::ProjectFormat::Fcpxml => rbs_project::Format::Fcpxml,
-            api::ProjectFormat::Xmeml => rbs_project::Format::Xmeml,
-        };
-        match rbs_project::export(&dir, &manifest, format, false) {
-            Ok(done) => Ok(rbs_api::request::ProjectExported {
-                file: done
-                    .path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-                missing: done.missing,
-            }),
-            Err(rbs_project::ProjectError::Incomplete) => Err(failed(
-                "the recording has no timing for an editor project: it was recorded without \
-                 separate files or the editor project setting, or it did not stop cleanly",
-            )),
-            Err(e) => Err(failed(e.to_string())),
-        }
+        Ok((dir, manifest))
     }
 
     /// The recording settings of `c`: the vertical canvas uses the main ones until
@@ -1785,6 +1793,9 @@ pub(super) struct RecordingState {
     /// `recording.cursor.render_at_stop`: render the cursor layer when the
     /// recording stops (ADR-0247 decision 6).
     pub(super) cursor_render_at_stop: bool,
+    /// `recording.cursor.layer_size`: the cursor's size in the layer, in percent
+    /// (ADR-0247 decision 9; the one style row built, owner 2026-12-18).
+    pub(super) cursor_layer_size: u32,
     /// Why the take just started has no cursor track, said once by the next
     /// publish (ADR-0249 decision 6).
     pub(super) cursor_notice: Option<Message>,
@@ -1805,6 +1816,7 @@ impl RecordingState {
             separate_files: true,
             cursor_track: false,
             cursor_render_at_stop: true,
+            cursor_layer_size: crate::record_profile::CURSOR_LAYER_SIZE_DEFAULT,
             cursor_notice: None,
             limit_policy: (LimitPolicy::Ask, true),
             iso: None,

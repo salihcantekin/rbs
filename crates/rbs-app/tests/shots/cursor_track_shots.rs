@@ -135,6 +135,10 @@ fn recording_card(file: &TokenFile, dir: &std::path::Path, on: bool) {
     o.set_rec_separate_limit(4);
     o.set_rec_cursor_on(on);
     o.set_rec_cursor_render(true);
+    o.set_rec_cursor_sizes(strings(&[
+        "50 %", "75 %", "100 %", "150 %", "200 %", "300 %",
+    ]));
+    o.set_rec_cursor_size(if on { 3 } else { 2 });
     w.set_section(1);
     // Tall enough for the whole Recording page, so the card is in the picture.
     show(w.window(), 900.0, 3200.0);
@@ -162,6 +166,36 @@ fn quit_layer(file: &TokenFile, dir: &std::path::Path) {
     w.hide().expect("hide");
 }
 
+/// The status bar while a cursor layer is made (`waiting`: an output is live) with
+/// two owed layers offered (ADR-0247 decision 9).
+fn status_bar(file: &TokenFile, dir: &std::path::Path, waiting: bool) {
+    let w = MainWindow::new().expect("the main window");
+    tokens(file, &w.global::<Theme>(), &w.global::<Tokens>());
+    let o = w.global::<Outputs>();
+    o.set_bar_rec_note("Saved RBS 2026-12-18 14-30-06.mkv".into());
+    o.set_bar_rec_file("/Users/macsc/Movies/RBS 2026-12-18 14-30-06.mkv".into());
+    o.set_bar_layer_percent(42);
+    o.set_bar_layer_waiting(waiting);
+    o.set_bar_layer_owed(2);
+    o.set_canvas_label("1920 × 1080".into());
+    w.global::<Studio>().set_profile_name("Default".into());
+    w.global::<Studio>().set_collection_name("Show".into());
+    if waiting {
+        w.global::<Shell>().set_live_state(1);
+        w.global::<Shell>().set_streaming(true);
+        w.global::<Shell>().set_live_duration("0:12:31".into());
+    }
+    show(w.window(), 1600.0, 240.0);
+    w.show().expect("show");
+    let name = if waiting {
+        "status-layer-waiting"
+    } else {
+        "status-layer"
+    };
+    save(w.window(), dir, name);
+    w.hide().expect("hide");
+}
+
 #[test]
 #[ignore = "a tool: writes screenshots for the owner's approval"]
 fn cursor_track_screenshots() {
@@ -181,4 +215,6 @@ fn cursor_track_screenshots() {
         recording_card(&file, &dir, locked);
     }
     quit_layer(&file, &dir);
+    status_bar(&file, &dir, false);
+    status_bar(&file, &dir, true);
 }

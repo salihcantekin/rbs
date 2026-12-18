@@ -55,6 +55,7 @@ pub(super) fn patch_rest() -> SettingsPatch {
         cursor_track: Some(CursorTrackSettings {
             enabled: true,
             render_at_stop: false,
+            layer_size: Some(150),
         }),
         ..SettingsPatch::default()
     }
@@ -104,6 +105,7 @@ fn the_cursor_track_settings_round_trip_and_refuse_unknown_keys() {
     s.cursor_track = Some(CursorTrackSettings {
         enabled: true,
         render_at_stop: true,
+        layer_size: None,
     });
     round_trip(&s);
     let text = serde_json::to_value(&s).unwrap();
@@ -116,6 +118,50 @@ fn the_cursor_track_settings_round_trip_and_refuse_unknown_keys() {
     assert!(old.get("cursor_track").is_none(), "{old}");
     let bad = json!({"cursor_track": {"enabled": true, "render_at_stop": true, "size": 2}});
     assert!(serde_json::from_value::<SettingsPatch>(bad).is_err());
+    // Protocol 1.161: the cursor size, absent from an older client's patch.
+    let p: SettingsPatch = serde_json::from_value(
+        json!({"cursor_track": {"enabled": true, "render_at_stop": true, "layer_size": 200}}),
+    )
+    .unwrap();
+    assert_eq!(p.cursor_track.and_then(|t| t.layer_size), Some(200));
+}
+
+#[test]
+fn render_cursor_round_trips_and_needs_a_recording() {
+    use rbs_api::request::{CursorRenderQueued, RenderCursor};
+    let decode = |text: &str| match JsonCodec.decode(text).map(|m| m.request) {
+        Ok(Request::Command(c)) => Ok(c),
+        Ok(other) => panic!("not a command: {other:?}"),
+        Err(e) => Err(e.error.kind),
+    };
+    assert_eq!(
+        decode(
+            r#"{"jsonrpc":"2.0","id":1,"method":"recording.render_cursor","params":{"recording":"RBS 2026-12-18 10-00-00","size":150}}"#
+        ),
+        Ok(Command::RecordingRenderCursor(RenderCursor {
+            recording: "RBS 2026-12-18 10-00-00".into(),
+            size: Some(150),
+        }))
+    );
+    for bad in [
+        r#"{"jsonrpc":"2.0","id":1,"method":"recording.render_cursor","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"recording.render_cursor","params":{"recording":"x","opacity":1}}"#,
+    ] {
+        assert_eq!(decode(bad), Err(ErrorKind::InvalidParams), "{bad}");
+    }
+    let answer = CursorRenderQueued {
+        layer: "take.cursor.mov".into(),
+        ahead: 1,
+    };
+    round_trip(&answer);
+    assert_eq!(
+        serde_json::to_value(&answer).unwrap(),
+        json!({"layer": "take.cursor.mov", "ahead": 1})
+    );
+    assert_eq!(
+        rbs_api::request::method_scope("recording.render_cursor"),
+        Some(Some(rbs_api::Scope::Control))
+    );
 }
 
 #[test]

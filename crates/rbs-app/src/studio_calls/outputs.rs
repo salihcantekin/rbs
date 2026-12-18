@@ -96,6 +96,10 @@ fn install_outputs(g: &Outputs<'_>, ctx: &Ctx) {
         }
     });
     install_bar_tick(g, ctx);
+    // The status bar's owed cursor layers: make them all (ADR-0247 decision 9).
+    on!(on_make_owed_layers, |app| {
+        app.studio.make_owed_layers();
+    });
     on!(on_hold_stream, |app| {
         app.studio.hold_stream();
     });
