@@ -124,7 +124,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
       - The file must match the list's `size` and `sha256` (`hash_mismatch`, `too_large`).
       - It must parse, and decision 2's checks apply per entry.
       - A file over 4 MB is refused.
-      - A translation longer than four times its English text falls back to English.
+      - A translation longer than four times its English text, or longer than 32 characters when that is more, falls back to English. Lengths are counted in characters. The floor lets short labels such as "Go" become "Yayına başla".
       - So does one with control characters, bidi override characters, or line breaks the English does not have.
       
       The list and the file come from the same origin, so the hash catches a broken or cut transfer, not a hostile repository. Repository review is the trust boundary.
@@ -248,8 +248,12 @@ Round 6. Reviewer: independent AI session. Date: 2026-12-18. Verdict: approve. T
 
 Owner: Salih accepted the ADR on 2026-12-18 (project thread decision card).
 
+Amendment, 2026-12-18, before merge. Building step (a) showed that the four-times length cap rejects natural translations of short labels ("Go" → "Yayına başla"). The owner chose a 32-character floor on his decision card. The cap is now the larger of four times the English length and 32 characters (decision 10). An independent AI session checked the change and approved it (round 7 below).
+
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
 
 Owner (Salih), 2026-12-18, in the project thread:
 - He chose to ship Turkish with the program and to offer downloads from Add-ons now ("evet bu indirmeyi de ekle bu adr'a").
 - This is a scope decision. It does not accept the ADR, which stays Proposed until the independent review.
+
+Round 7 (the amendment). Reviewer: independent AI session. Date: 2026-12-18. Verdict: approve. The floor only matters for short strings, so it keeps the cap's purpose. The control, bidi and line-break checks, the 4 MB limit, the hash and repository review all still apply. Layout is covered by U8 and the step (d) screenshots. Decision 10 is the only length cap, and its unit is now explicit.
