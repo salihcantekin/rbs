@@ -115,6 +115,7 @@ const SHARDS: &[(&str, &str)] = &[
     ("media", include_str!("../schemas/media.json")),
     ("monitor", include_str!("../schemas/monitor.json")),
     ("output", include_str!("../schemas/output.json")),
+    ("permissions", include_str!("../schemas/permissions.json")),
     ("profile", include_str!("../schemas/profile.json")),
     ("project", include_str!("../schemas/project.json")),
     ("protection", include_str!("../schemas/protection.json")),
@@ -1296,6 +1297,10 @@ fn list_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
         (
             "system.info".into(),
             pair::<Empty, crate::types::SystemInfo>(WireRequest::SystemInfo)?,
+        ),
+        (
+            "permissions.status".into(),
+            pair::<Empty, crate::types::PermissionsStatus>(WireRequest::PermissionsStatus)?,
         ),
         (
             "addon.list".into(),

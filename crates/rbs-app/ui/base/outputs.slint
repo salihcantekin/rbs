@@ -2,7 +2,7 @@
 // Outputs controls, markers, the Output settings pages, stream destinations and the
 // virtual camera button.
 // Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
-import { DestinationRow, EncoderData, SizeBand } from "types.slint";
+import { DestinationRow, EncoderData, SizeBand, StatRow } from "types.slint";
 
 export global Outputs {
     // Something goes out (a recording or a stream): edits to what is on air show at once.
@@ -35,6 +35,17 @@ export global Outputs {
     in property <bool> bar-layer-waiting;
     in property <int> bar-layer-owed;
     callback make-owed-layers();
+    // Settings › Recording › Test this computer (ADR-0087 decision 4): a test runs (the
+    // button reads Cancel) and is ending, when this computer was last tested, where the
+    // test is or how it ended in `test-tone` (SettingsStatus), and what it measured.
+    in property <bool> test-running;
+    in property <bool> test-cancelling;
+    in property <string> test-summary;
+    in property <string> test-status;
+    in property <int> test-tone;
+    in property <[StatRow]> test-lines;
+    callback test-computer();
+    callback cancel-test();
     // The running recording's separate files in words, for the Outputs card; empty
     // when it writes one file.
     in property <string> out-separate;

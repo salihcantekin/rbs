@@ -220,6 +220,7 @@ use ui_routing::PendingUi;
 /// answers `deleted_sources` (ADR-0260).
 /// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
 /// 1.155 adds `item.set_opacity`.
+/// 1.158 adds `permissions.status` (ADR-0141 decision 13): the OS permissions, read only.
 /// 1.161 adds `recording.render_cursor` and `settings.cursor_track.layer_size`
 /// (ADR-0247 decisions 9 and 11).
 pub const PROTOCOL_VERSION: &str = "1.161";

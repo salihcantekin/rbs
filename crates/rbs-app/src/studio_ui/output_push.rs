@@ -18,6 +18,7 @@ impl StudioUi {
         let sizes = rbs_app::option_lists::CURSOR_SIZES;
         g.set_rec_cursor_sizes(strings(sizes.labels().map(str::to_owned)));
         g.set_rec_cursor_size(sizes.index(self.cursor_track.layer_size));
+        self.push_test_computer(g);
         g.set_out_separate(separate_line(&self.rec_separate).into());
         g.set_rec_file(
             self.rec_file

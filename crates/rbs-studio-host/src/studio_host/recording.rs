@@ -111,7 +111,7 @@ impl Host {
         if r.take_folder && folder_path.exists() {
             return Err(Message::recording_file_exists(&folder_path.display()).into());
         }
-        let (started, folder) = if c == OutputCanvas::Main && r.iso && self.marks_separate() {
+        let (mut started, folder) = if c == OutputCanvas::Main && r.iso && self.marks_separate() {
             (
                 self.start_recording_with_tracks(c, r, profile, gate),
                 TakeFolder::Own,
@@ -129,10 +129,26 @@ impl Host {
                 folder,
             )
         };
-        if started.is_ok() {
+        if let Ok(update) = &mut started {
             self.outs[slot(c)].take_folder = folder;
+            if let RecordingUpdate::Started { left_out, .. } = update {
+                *left_out = self.left_out(c);
+            }
         }
         started
+    }
+
+    /// How many video files of marked sources the running recording of `c` left out
+    /// because this computer could not take them (`skipped`, reason `limit`, ADR-0087
+    /// decision 6), for the window's note.
+    fn left_out(&self, c: OutputCanvas) -> usize {
+        match &self.outs[slot(c)].record_state {
+            api::RecordState::Recording { skipped, .. } => skipped
+                .iter()
+                .filter(|s| s.role == api::TrackRole::Video && s.reason == api::SkipReason::Limit)
+                .count(),
+            _ => 0,
+        }
     }
 
     /// A take RBS names that writes files beside its master (the cursor track, an
@@ -862,6 +878,7 @@ impl Host {
                     video_encoder,
                     audio_encoder,
                     separate,
+                    left_out: 0,
                 },
             )
         });

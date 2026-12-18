@@ -202,6 +202,7 @@ pub(super) fn round(
     if failed.is_some() {
         // A run still meets its deadline while the studio is failed.
         let calibration = host.drive_calibration();
+        host.tell_calibration(notify);
         return if served_api {
             Some(Duration::ZERO)
         } else {
@@ -497,6 +498,7 @@ pub(super) fn drive_timed(
     if let Some(left) = host.drive_calibration() {
         arm(wait, armed, left);
     }
+    host.tell_calibration(notify);
     if let Some(left) = host.drive_sync_measure(notify) {
         arm(wait, armed, left);
     }
