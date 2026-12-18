@@ -3,6 +3,8 @@
 //! probe chose, and shows a failed open as the source's failure while the source tries
 //! again by itself.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
+
 use std::sync::Arc;
 
 use rbs_core::media::ContainerId;
