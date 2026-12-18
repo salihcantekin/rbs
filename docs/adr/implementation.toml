@@ -529,4 +529,4 @@
 "0269" = "done"
 "0270" = "done"
 # Groups get opacity, rotation and their own Show and hide motion
-"0272" = "not started"
+"0272" = "partial: format 39, group.apply set_opacity/rotate/set_show_style (protocol 1.169), flatten multiply, group motion box in show motion, group Properties rows; not yet hot-path numbers (P15) and owner screenshots approval"

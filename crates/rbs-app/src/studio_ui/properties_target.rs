@@ -12,10 +12,13 @@ use rbs_api::request::{self as rq, GroupOperation, GroupState};
 use rbs_api::types::ScrollDirection;
 use rbs_api::{ApiError, Command as C, Response};
 use rbs_app::option_lists::{OptionList, SCROLL_DIRECTIONS, SCROLL_REPEATS, SCROLL_STARTS};
-use rbs_app::studio_host::{OutputCanvas, SourceRow, scroll_for_api};
+use rbs_app::studio_host::{
+    OutputCanvas, SourceRow, scroll_for_api, show_style_for_api, show_style_from_api,
+};
 use rbs_scene::model::Layout;
 use slint::{Model as _, VecModel};
 
+use super::source_rows::show_style::{style_fields, style_of};
 use super::{NEW_SCROLL_SPEED, StudioUi, ui_gesture};
 use crate::ui::GroupPropsData;
 
@@ -126,10 +129,26 @@ fn props_data(t: &Target, s: &GroupState, rev: i32) -> GroupPropsData {
     let hidden = || m.iter().filter(|m| !m.visible);
     let scroll = s.scroll;
     let speed = scroll.map_or(NEW_SCROLL_SPEED, |s| s.speed);
+    let style = s.show_style.as_ref().map(show_style_from_api);
+    let ([ik, ims, idir, iease], [ok, oms, odir, oease]) = style_fields(style.as_ref());
     GroupPropsData {
         anchor: t.anchor,
         rev,
+        group: i32::try_from(t.group).unwrap_or(-1),
         name: s.name.as_str().into(),
+        hidden: !m.is_empty() && m.iter().all(|m| !m.visible),
+        locked: !m.is_empty() && m.iter().all(|m| m.locked),
+        opacity: s.opacity,
+        // A group Scroll and a group Show and hide refuse each other (ADR-0272 d5).
+        style_why: i32::from(scroll.is_some()),
+        show_in_kind: ik,
+        show_in_ms: ims,
+        show_in_dir: idir,
+        show_in_ease: iease,
+        show_out_kind: ok,
+        show_out_ms: oms,
+        show_out_dir: odir,
+        show_out_ease: oease,
         can_vertical: t.can_vertical,
         vertical: t.canvas == OutputCanvas::Vertical,
         x: b.map_or(0.0, |b| b.x),
@@ -174,8 +193,10 @@ fn props_data(t: &Target, s: &GroupState, rev: i32) -> GroupPropsData {
         scroll_fade: scroll.map_or(0.0, |s| s.fade),
         scroll_why: if m.iter().any(|m| !m.has_picture) {
             1
+        } else if s.scroll_bounds.is_none() {
+            2
         } else {
-            i32::from(s.scroll_bounds.is_none()) * 2
+            i32::from(scroll.is_none() && s.show_style.is_some()) * 3
         },
         run_paused: s.run.is_some_and(|r| r.paused),
         run_speed: s.run.map_or(speed, |r| r.speed),
@@ -348,6 +369,37 @@ impl StudioUi {
         self.group_apply(GroupOperation::SetShowFor { show_for_ms }, 0);
     }
 
+    /// The group's opacity, multiplied with each member's own (ADR-0272 decision 1).
+    pub fn group_set_opacity(&mut self, opacity: f32, gesture: i32) {
+        let op = GroupOperation::SetOpacity {
+            opacity: opacity.clamp(0.0, 1.0),
+        };
+        self.group_apply(op, ui_gesture(gesture));
+    }
+
+    /// Turns every member about the group's centre by `degrees`, clockwise
+    /// (ADR-0272 decision 2).
+    pub fn group_rotate(&mut self, degrees: f32) {
+        self.group_apply(GroupOperation::Rotate { degrees }, 0);
+    }
+
+    /// Mirrors the whole group across its centre.
+    pub fn group_flip(&mut self, horizontal: bool) {
+        let axis = if horizontal {
+            rq::Axis::Horizontal
+        } else {
+            rq::Axis::Vertical
+        };
+        self.group_apply(GroupOperation::Flip { axis }, 0);
+    }
+
+    /// The group's own Show and hide from the rows' indexes; both Cut clears it
+    /// (ADR-0272 decision 4).
+    pub fn group_set_show_style(&mut self, enter: [i32; 4], exit: [i32; 4]) {
+        let show_style = style_of(enter, exit).as_ref().map(show_style_for_api);
+        self.group_apply(GroupOperation::SetShowStyle { show_style }, 0);
+    }
+
     /// Show now: every hidden member for its own duration (live).
     pub fn group_show(&mut self) {
         self.group_apply(GroupOperation::Show {}, 0);
@@ -472,6 +524,8 @@ mod tests {
             scroll: None,
             run: None,
             render_failures: Vec::new(),
+            opacity: 1.0,
+            show_style: None,
         };
         (t, s)
     }
@@ -538,5 +592,38 @@ mod tests {
         s.members[0].locked = false;
         s.bounds = None;
         assert_eq!(props_data(&t, &s, 1).box_why, 2);
+    }
+
+    #[test]
+    fn a_group_style_and_a_group_scroll_each_say_why_the_other_is_off() {
+        let (t, mut s) = state(vec![member(1, true, None), member(2, false, None)]);
+        s.opacity = 0.5;
+        let d = props_data(&t, &s, 1);
+        assert_eq!((d.style_why, d.scroll_why, d.opacity), (0, 0, 0.5));
+        assert!(!d.hidden, "one member is shown");
+        let fade = rbs_scene::ShowStyle::default_fade();
+        s.show_style = Some(show_style_for_api(&fade));
+        let d = props_data(&t, &s, 1);
+        assert_eq!((d.style_why, d.scroll_why), (0, 3));
+        let enter = [d.show_in_kind, d.show_in_ms, d.show_in_dir, d.show_in_ease];
+        let exit = [
+            d.show_out_kind,
+            d.show_out_ms,
+            d.show_out_dir,
+            d.show_out_ease,
+        ];
+        assert_eq!(style_of(enter, exit), Some(fade), "the rows round-trip");
+        s.show_style = None;
+        let a = api_of(0, 0, 0);
+        s.scroll = Some(rq::GroupScroll {
+            speed: 80.0,
+            direction: a.direction,
+            gap: 0.0,
+            repeat: a.repeat,
+            start: a.start,
+            fade: 0.0,
+            ramp_ms: 0,
+        });
+        assert_eq!(props_data(&t, &s, 1).style_why, 1);
     }
 }

@@ -1,0 +1,184 @@
+format = 39
+kind = "scene-collection"
+name = "Evening show"
+
+[[canvases]]
+frame_rate = [60000, 1001]
+height = 1080
+id = 0
+name = "Horizontal"
+preview = 0
+program = 1
+width = 1920
+
+[[canvases.buses]]
+id = 1
+name = "VOD safe"
+
+[[canvases.left_out]]
+sends = [1]
+source = 0
+
+[canvases.master]
+volume = 0.5
+
+[[canvases.sends]]
+bus = 0
+level = 0.0
+source = 0
+
+[[canvases.sends]]
+bus = 1
+level = 0.8
+source = 2
+
+[[canvases]]
+follow = 0
+frame_rate = [30, 1]
+height = 1920
+id = 1
+name = "Vertical"
+program = 0
+width = 1080
+
+[canvases.fallback]
+scene = 0
+
+[next]
+bus = 2
+canvas = 2
+filter = 1
+group = 1
+item = 4
+scene = 3
+source = 3
+
+[[scenes]]
+id = 0
+name = "Talk"
+
+[[scenes.groups]]
+id = 0
+name = "Host"
+opacity = 0.8
+
+[scenes.groups.show_style.enter]
+direction = "up"
+duration_ms = 400
+kind = "slide"
+
+[scenes.groups.show_style.exit]
+direction = "down"
+duration_ms = 400
+kind = "slide"
+
+[[scenes.items]]
+group = 0
+id = 0
+source = 1
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[scenes.items.layout.style]
+shape = "circle"
+
+[scenes.items.layout.style.border]
+angle = 135.0
+anim = "rotate"
+anim_speed = 90.0
+color = "#ff0080c8"
+color2 = "#b43cffff"
+width = 6.5
+
+[[scenes.items.overrides]]
+canvas = 1
+
+[scenes.items.overrides.layout]
+crop = [420, 0, 420, 0]
+position = [0.0, 420.0]
+size = [1080.0, 1080.0]
+
+[scenes.items.overrides.layout.style]
+radius = 24.0
+
+[scenes.items.overrides.layout.style.shadow]
+blur = 12.0
+color = "#00000080"
+offset = [4.0, 6.0]
+
+[[scenes.items]]
+group = 0
+id = 1
+source = 2
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1.0, 1.0]
+
+[[scenes]]
+canvas = 0
+id = 1
+name = "Game"
+
+[[scenes.items]]
+id = 2
+source = 0
+
+[scenes.items.layout]
+position = [0.0, 0.0]
+size = [1920.0, 1080.0]
+
+[[scenes.items]]
+id = 3
+locked = true
+show_for_ms = 5000
+source = 1
+visible = false
+
+[scenes.items.layout]
+opacity = 0.75
+position = [1440.5, 810.25]
+rotation = 12.5
+size = [-480.0, 270.0]
+
+[scenes.items.show_style.enter]
+duration_ms = 300
+kind = "fade"
+
+[scenes.items.show_style.exit]
+direction = "right"
+duration_ms = 500
+easing = "linear"
+kind = "slide"
+
+[[sources]]
+id = 0
+name = "Screen"
+type = "org.rbs.source.display"
+
+[sources.settings]
+cursor = true
+fps = 60
+scale = 0.1
+target = 'display:1 "main"'
+
+[[sources]]
+id = 1
+name = "Camera"
+type = "org.rbs.source.camera"
+
+[[sources.filters]]
+enabled = false
+id = 0
+type = "org.rbs.filter.blur"
+
+[[sources]]
+id = 2
+monitor = "only"
+muted = true
+name = "Mic"
+sync_offset_ms = -40
+type = "org.rbs.source.audio-input"
+volume = 0.3

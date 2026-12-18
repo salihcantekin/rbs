@@ -1136,6 +1136,12 @@ pub struct Group {
     pub name: String,
     /// Saved group Scroll settings for each canvas.
     pub scrolls: BTreeMap<CanvasId, GroupScroll>,
+    /// Multiplied into every member's layer alpha, `0.0..=1.0`, the same on every
+    /// canvas (ADR-0272 decision 1).
+    pub opacity: f32,
+    /// How the members appear and disappear while set, instead of their own styles,
+    /// moved by the group's box (ADR-0272 decision 4).
+    pub show_style: Option<ShowStyle>,
 }
 
 impl Group {
@@ -1145,7 +1151,14 @@ impl Group {
             id,
             name: name.to_owned(),
             scrolls: BTreeMap::new(),
+            opacity: 1.0,
+            show_style: None,
         }
+    }
+
+    /// True when `opacity` is a finite value in `0.0..=1.0`.
+    pub fn opacity_is_valid(opacity: f32) -> bool {
+        (0.0..=1.0).contains(&opacity)
     }
 }
 

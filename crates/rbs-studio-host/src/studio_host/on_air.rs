@@ -284,6 +284,13 @@ impl Host {
         if irreversible || command.effect() != Effect::Edit || !self.output_running() {
             return Ok(());
         }
+        // Like `item.set_show_style`: only the next Show or eye change uses a group's
+        // style, so setting it changes nothing on air (ADR-0272 decision 7).
+        if let Command::GroupApply(p) = command
+            && matches!(p.operation, GroupOperation::SetShowStyle { .. })
+        {
+            return Ok(());
+        }
         let on_air = self.collection.on_air();
         let filter_source = |f: FilterId| self.filter_owner(f).ok().map(|(s, _)| s);
         if changes_on_air(command, &on_air, &filter_source)

@@ -83,6 +83,7 @@ fn a_send_number_other_than_1_or_2_is_refused() {
 
 #[test]
 fn a_newer_file_is_refused() {
-    let text = format!("format = 38\nkind = \"scene-collection\"\n{CANVAS}{SOURCE}");
+    let newer = SceneCollection::FORMAT + 1;
+    let text = format!("format = {newer}\nkind = \"scene-collection\"\n{CANVAS}{SOURCE}");
     assert!(document::parse::<SceneCollection>(&text).is_err());
 }

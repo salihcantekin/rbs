@@ -10,9 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use rbs_core::time::Timestamp;
 use rbs_gpu::node::LayerList;
 use rbs_scene::binder::{BoundCompositor, BoundLayer};
-use rbs_scene::model::{CanvasId, ItemContent, ItemId, SceneId};
+use rbs_scene::model::{CanvasId, GroupId, ItemContent, ItemId, SceneId};
 use rbs_scene::{SceneCollection, ShowStyle};
-use rbs_sources::show_motion::{ShowMotionRun, freeze_show_motions, show_motion_layers};
+use rbs_sources::show_motion::{
+    GroupBoxes, ShowMotionRun, freeze_show_motions, show_motion_layers,
+};
 
 use super::{Studio, program_scene};
 use crate::timed_show::{CuePhase, ShowPress};
@@ -27,11 +29,12 @@ fn canvas_size(collection: &SceneCollection, canvas: CanvasId) -> [f32; 2] {
         .map_or([0.0, 0.0], |c| [c.size.width as f32, c.size.height as f32])
 }
 
-/// Applies `motions` to a built layer list of `bound`. Untouched when empty.
+/// Applies `motions` to a built layer list of `bound`, group runs moving by `groups`
+/// (ADR-0272). Untouched when empty.
 pub(super) fn with_show_motions(
     mut list: LayerList,
     bound: &BoundCompositor,
-    motions: &ShowMotions,
+    (motions, groups): (&ShowMotions, &GroupBoxes),
     canvas: [f32; 2],
     now: Timestamp,
 ) -> LayerList {
@@ -42,6 +45,7 @@ pub(super) fn with_show_motions(
         std::mem::take(&mut list.layers),
         &bound.layers,
         motions,
+        groups,
         canvas,
         now,
     );
@@ -81,11 +85,57 @@ impl Studio {
         canvas_size(&self.collection, canvas)
     }
 
-    /// Starts `item`'s Appear at `now` from what it shows now. A cut drops any run.
-    fn start_enter(&mut self, item: ItemId, style: Option<&ShowStyle>, now: Timestamp) {
+    /// The motion boxes on `canvas` of the groups that running motions move by
+    /// (ADR-0272 decision 3). Empty, and nothing computed, while no run has a group.
+    pub(super) fn motion_group_boxes(&self, canvas: CanvasId) -> GroupBoxes {
+        let mut out = GroupBoxes::new();
+        for key in self.motions.values().filter_map(|run| run.group) {
+            if out.contains_key(&key) {
+                continue;
+            }
+            if let Some(b) = self
+                .binder
+                .group_box(&self.collection, key.0, key.1, canvas)
+            {
+                out.insert(key, b);
+            }
+        }
+        out
+    }
+
+    /// A group run takes the hidden edge of a member of the same group that started
+    /// at the same instant, so the members never split (ADR-0272 decision 4).
+    fn shared_edge(&self, run: ShowMotionRun) -> ShowMotionRun {
+        let Some(key) = run.group else {
+            return run;
+        };
+        match self
+            .motions
+            .values()
+            .find(|other| other.group == Some(key) && other.start == run.start)
+        {
+            Some(other) => ShowMotionRun {
+                hidden_edge: other.hidden_edge,
+                ..run
+            },
+            None => run,
+        }
+    }
+
+    /// Starts `item`'s Appear at `now` from what it shows now, moving by `group`'s box
+    /// when given. A cut drops any run.
+    fn start_enter(
+        &mut self,
+        item: ItemId,
+        style: Option<&ShowStyle>,
+        group: Option<(SceneId, GroupId)>,
+        now: Timestamp,
+    ) {
         match style.map(|s| &s.enter).filter(|m| !m.is_cut()) {
             Some(motion) => {
-                let run = ShowMotionRun::enter(motion, now, self.motions.get(&item));
+                let run =
+                    ShowMotionRun::enter(motion, now, self.motions.get(&item)).in_group(group);
+                let run = self.shared_edge(run);
                 self.motions.insert(item, run);
             }
             None => {
@@ -94,11 +144,19 @@ impl Studio {
         }
     }
 
-    /// Starts `item`'s Disappear at `at` from what it shows then. A cut drops any run.
-    fn start_exit(&mut self, item: ItemId, style: Option<&ShowStyle>, at: Timestamp) {
+    /// Starts `item`'s Disappear at `at` from what it shows then, moving by `group`'s
+    /// box when given. A cut drops any run.
+    fn start_exit(
+        &mut self,
+        item: ItemId,
+        style: Option<&ShowStyle>,
+        group: Option<(SceneId, GroupId)>,
+        at: Timestamp,
+    ) {
         match style.map(|s| &s.exit).filter(|m| !m.is_cut()) {
             Some(motion) => {
-                let run = ShowMotionRun::exit(motion, at, self.motions.get(&item));
+                let run = ShowMotionRun::exit(motion, at, self.motions.get(&item)).in_group(group);
+                let run = self.shared_edge(run);
                 self.motions.insert(item, run);
             }
             None => {
@@ -122,9 +180,10 @@ impl Studio {
             .filter(|m| !m.is_cut())
             .map_or(0, |m| m.duration_ms);
         let press = self.cues.press(item, visible, show_for_ms, exit_ms, now);
+        let group = self.collection.show_group(item);
         match press {
-            ShowPress::Started => self.start_enter(item, style, now),
-            ShowPress::Leaving => self.start_exit(item, style, now),
+            ShowPress::Started => self.start_enter(item, style, group, now),
+            ShowPress::Leaving => self.start_exit(item, style, group, now),
             ShowPress::Ended => {
                 self.motions.remove(&item);
             }
@@ -139,12 +198,10 @@ impl Studio {
         let mut left = Vec::new();
         let changed = self.cues.expire_into(now, &mut left);
         for (item, at) in left {
-            let style = self
-                .collection
-                .item(item)
-                .and_then(|(_, i)| i.show_style.clone());
+            let style = self.collection.effective_show_style(item).cloned();
+            let group = self.collection.show_group(item);
             if style.as_ref().is_some_and(|s| !s.exit.is_cut()) {
-                self.start_exit(item, style.as_ref(), at);
+                self.start_exit(item, style.as_ref(), group, at);
             } else {
                 // The style lost its exit since the press: hide at once.
                 self.cues.drop_item(item);
@@ -167,11 +224,7 @@ impl Studio {
         if self.same_picture {
             return;
         }
-        let has_style = |c: &SceneCollection| {
-            c.scenes()
-                .any(|s| s.items.iter().any(|i| i.show_style.is_some()))
-        };
-        if self.motions.is_empty() && !has_style(new) {
+        if self.motions.is_empty() && !new.any_show_style() {
             return;
         }
         let before = shown_items(&self.collection);
@@ -180,15 +233,16 @@ impl Studio {
             if before.get(&item).is_none_or(|was| *was == visible) {
                 continue;
             }
-            let style = new.item(item).and_then(|(_, i)| i.show_style.clone());
+            let style = new.effective_show_style(item).cloned();
+            let group = new.show_group(item);
             if visible {
-                self.start_enter(item, style.as_ref(), now);
+                self.start_enter(item, style.as_ref(), group, now);
                 continue;
             }
             match style.as_ref().map(|s| &s.exit).filter(|m| !m.is_cut()) {
                 Some(exit) => {
                     self.cues.leave(item, exit.duration_ms, true, now);
-                    self.start_exit(item, style.as_ref(), now);
+                    self.start_exit(item, style.as_ref(), group, now);
                 }
                 None => {
                     self.motions.remove(&item);
@@ -220,7 +274,8 @@ impl Studio {
         let now = self.engine.clock().now();
         for (canvas, layers) in old_layers.iter_mut() {
             let size = self.motion_canvas(*canvas);
-            freeze_show_motions(layers, &self.motions, size, now);
+            let groups = self.motion_group_boxes(*canvas);
+            freeze_show_motions(layers, &self.motions, &groups, size, now);
         }
         self.motions.clear();
         self.cues.drop_leaving();

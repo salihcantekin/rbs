@@ -228,7 +228,9 @@ use ui_routing::PendingUi;
 /// 1.165: optional `item` on `item.set_box`, `look.apply`, `source.duplicate`,
 /// `source.copy_attributes`, `source.reset` and `source.fit_chrome`, and `item.move`
 /// moves the named item (ADR-0189).
-pub const PROTOCOL_VERSION: &str = "1.165";
+/// 1.169 adds the `group.apply` operations `set_opacity`, `rotate` and
+/// `set_show_style`, and `opacity` and `show_style` in `group.get` (ADR-0272).
+pub const PROTOCOL_VERSION: &str = "1.169";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.
