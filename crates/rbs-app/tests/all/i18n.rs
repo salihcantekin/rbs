@@ -153,7 +153,7 @@ fn every_committed_po_file_is_sound() {
         );
         // Reported, not failed (decision 9): the id or the English text has moved on.
         if !audit.unknown.is_empty() {
-            eprintln!(
+            rbs_crash::errln!(
                 "{name}: {} entries are no longer in rbs.pot",
                 audit.unknown.len()
             );
