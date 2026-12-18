@@ -141,6 +141,10 @@ fn normalise(text: &str) -> String {
         }
         if line.is_empty() {
             seen_here.clear();
+        } else if !line.starts_with(['#', '"']) && !line.starts_with("msg") {
+            // The extractor writes only the first line of a multi-line comment with its
+            // `#.` prefix; the rest is not valid `.po`. Make it a comment line again.
+            out.push_str("#. ");
         }
         out.push_str(line);
         out.push('\n');
@@ -197,6 +201,17 @@ mod tests {
         // A file is named once per entry, and again for the next entry.
         assert_eq!(n.matches("#: crates/rbs-app/ui/a.slint\n").count(), 2);
         assert_eq!(normalise(&n), n);
+    }
+
+    #[test]
+    fn the_unprefixed_rest_of_a_long_comment_becomes_a_comment() {
+        let text =
+            "#. first\nrest of it\n#: crates/rbs-app/ui/a.slint:1\nmsgid \"x\"\nmsgstr \"\"\n";
+        let n = normalise(text);
+        assert!(
+            n.starts_with("#. first\n#. rest of it\n#: crates/rbs-app/ui/a.slint\n"),
+            "{n}"
+        );
     }
 
     #[test]
