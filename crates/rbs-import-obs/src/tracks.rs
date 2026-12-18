@@ -34,12 +34,10 @@ pub(crate) fn apply<'a>(
         used.dedup();
         let mut names = Names::default();
         names.unique(MAIN_BUS_NAME, MAIN_BUS_NAME);
-        let mut next = 1;
-        for n in used.into_iter().filter(|n| (2..=6).contains(n)) {
+        for (next, n) in (1..).zip(used.into_iter().filter(|n| (2..=6).contains(n))) {
             let fallback = format!("Track {n}");
             let name = names.unique(&out.tracks.wanted_name(n), &fallback);
             let id = BusId::from_raw(next);
-            next += 1;
             canvas.buses.push(Bus::new(id, &name));
             buses.insert(n, (id, name));
         }

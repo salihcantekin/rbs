@@ -18,7 +18,7 @@ use rbs_core::media::MAX_CHANNELS;
 use rbs_graph::node::NodeTypeId;
 use rbs_params::{Field, ParamError, Values};
 
-use crate::{AudioDsp, AudioFilterType, DspSetup, FilterMeter, amp_to_db, clean, db_to_amp};
+use crate::{AudioDsp, AudioFilterType, DspSetup, FilterMeter, amp_to_db, clean};
 
 /// Type id of [`Leveler`].
 pub const LEVELER: &str = "org.rbs.audio-filter.leveler";
