@@ -1,6 +1,6 @@
 # ADR-0165: Show mouse and keyboard input on the picture
 
-- Status: Accepted (2026-11-21; phase 1 mouse only, keys later on the same port)
+- Status: Accepted (2026-11-21; phase 1 mouse only, keys later on the same port); decision 4 and the keys-source parts of decisions 6 and 7 superseded in part by [ADR-0266](0266-pressed-shortcuts-are-a-text-source-kind.md) (pressed shortcuts are a kind of the text source)
 - Date: 2026-11-21
 - Deciders: Salih (owner)
 - Builds on: ADR-0013 (zero cost when unused), ADR-0023 (parameter channels), ADR-0060 (shortcuts), ADR-0129 (text source), ADR-0141 (OS permissions), ADR-0158 (diagnostics log), ADR-0162 (extension-ready registries)
