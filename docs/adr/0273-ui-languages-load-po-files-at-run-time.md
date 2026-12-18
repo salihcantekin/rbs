@@ -1,0 +1,131 @@
+# ADR-0273: UI languages load `.po` files at run time, with English built in
+
+- Status: Proposed
+- Date: 2026-12-18
+- Deciders: Salih (owner)
+- Builds on:
+  - [ADR-0215](0215-message-ids-for-text-from-the-host.md) decision 8, which chose gettext `.po` and left "how the `.po` files are loaded at run time" to this work
+  - [ADR-0227](0227-sample-scenes-and-profiles-in-the-package.md) decision 1, for where a shipped folder lives
+  - [ADR-0213](0213-source-settings-schemas-and-one-source-for-option-lists.md) decision 9, labels collected for a catalogue
+  - [ADR-0145](0145-add-ons-one-place-to-download-and-install.md), which a later download of language packs would extend
+
+## Context
+
+U8 asks that every user-facing string goes through gettext catalogues and that numbers follow the user's locale. Today only half of that exists (check of main `9d5ecf6`, 2026-12-18):
+
+- **What exists:**
+  - `.slint` files use `@tr` everywhere: about 2,540 uses and 2,000 distinct strings, and `check-ui` keeps the count of unmarked literals at 0.
+  - Host text is in the `rbs_ui::text` catalogue: about 730 messages with typed arguments and plurals, `Catalogue::translated(forms, plural)` and `export_pot()`.
+- **What is missing:**
+  - No translation is ever loaded, and there is no language choice.
+  - English is still built in Rust outside the catalogue in several places:
+    - command titles and tooltips (`rbs-ui` `command`)
+    - the settings index titles that search matches
+    - key names (`shortcut`)
+    - `rbs-params` labels and option lists
+    - about 170 `format!` sentences in `rbs-app`
+    - the macOS menu bar
+  - Five `.slint` lines build a label from two `@tr` parts (`main_window.slint` transition labels).
+  - Numbers always use a `.` decimal point.
+  - Search folds case with `to_lowercase`, which is wrong for Turkish `I`/`ı` and `İ`/`i`.
+
+Slint 1.18 offers two documented ways to translate `@tr`, and neither fits:
+
+- **Bundled translations** compile every `.po` into each UI crate's code. A translation fix needs a new build, a file added later can never be used, and the five UI crates (ADR-0241) would each bundle them.
+- **The `gettext` feature** loads `.mo` files through libintl, but only on Unix. On Windows it does nothing.
+
+A third, internal path works on every platform. With `i-slint-core`'s `tr` feature, `SlintContext::set_external_translator` installs a Rust translator, and `slint::update_all_translations()` re-renders every `@tr` live. Context strings and plural counts reach the translator. A spike on Slint 1.18.1 rendered "Hello", "Open" and "3 items" as "Merhaba", "Aç" and "3 öğe", then went back to English when the translator was removed (`/mnt/project-files/ui-languages/` in the project, need check of 2026-12-18).
+
+The owner wants text read from files, a live language switch if possible (restart acceptable), English shipped, and further languages installable later from Add-ons. The independent need check (rule 21) found the need real, and recommended shipping translations with the program first and adding downloads only later. The owner's choice between those is recorded in Review.
+
+## Decision
+
+1. **One file per language.** `<tag>.po` (BCP 47 language tag, for example `tr`) holds every translated string for that language:
+   - Slint `@tr` entries (`msgctxt` = the component name or the explicit context, as `slint-tr-extractor` writes them)
+   - `rbs_ui::text` messages (`msgctxt` = the message id)
+   - the labels of decision 7
+   
+   An entry is matched by context and English `msgid`. When the English text changes, the old translation stops matching and English shows. A pack therefore never needs a version number to stay correct, only to stay complete.
+2. **English is compiled in and is never a file.** No translation installed means English, with no file read, no translator installed and no per-string lookup (P13). A missing, empty or `fuzzy` entry shows English for that entry alone. So does an entry whose placeholders differ from the English ones, or whose plural form count differs from the language's rule.
+3. **One parser, two consumers.**
+   - `rbs-ui` gets a toolkit-neutral `.po` reader. It turns a file into a `Translation`: entries by context and `msgid`, the language's plural rule, and its decimal separator.
+   - `rbs_ui::text` renders from it (`Catalogue::translated`).
+   - `rbs-app` installs it into Slint through `set_external_translator` and calls `update_all_translations()`.
+   
+   Plural rules and decimal separators come from a table in `rbs-ui` keyed by language tag. The file's `Plural-Forms` header must agree with that table, or the file is refused. No C expression is evaluated. A file is read once, when the language is chosen, never per frame or per string draw.
+4. **The internal Slint call is guarded.**
+   - `set_external_translator` is not part of `slint`'s public API. It is used only in one `rbs-app` module.
+   - A test translates a tiny component through it.
+   - `i-slint-core` stays pinned with `slint` (`=1.18.1` today).
+   - A Slint upgrade re-checks the call. If a later Slint makes it public, that public form replaces it. If Slint removes it, the fallback is bundled translations with a restart (Alternatives).
+5. **Shipped languages live in a `translations` folder next to the program,** in the same places as `samples` (ADR-0227 decision 1):
+   - Windows and Linux zips: next to the executable.
+   - macOS: `RBS.app/Contents/Resources/translations`.
+   - Dev builds: copied by `tools/dev/build.sh` and `build.ps1`.
+   
+   Turkish is the first language. A language is offered only when its file is there and covers at least the strings of the first-run page and the main window menus. A test of the shipped files checks this coverage.
+6. **The language choice belongs to the window, not the host.**
+   - Settings › General gets a Language row: "Use the system language", then English, then each shipped language by its own name.
+   - The choice is stored per computer with the window's other preferences. It is not a control API setting, because the host never chooses a language (ADR-0215 decision 7).
+   - "System" takes the OS locale (`sys-locale`) and matches the full tag first, then the language alone, else English.
+   - Changing it switches live: the translator is replaced, `@tr` re-renders, and the shell rebuilds every Rust-built string it has pushed (menus, the command list, the settings index, open messages). A test switches English → Turkish → English and compares the pushed strings.
+   - The row is a change to an existing card, so it follows rule 16: proposal, dark screenshots, owner approval.
+7. **Rust-built English moves into the catalogue before Turkish ships:**
+   - command titles and tooltips
+   - settings index titles
+   - key names
+   - `rbs-params` labels and option lists (ADR-0213 decision 9)
+   - `rbs-app` sentences
+   - the macOS menu bar
+   
+   Each becomes a catalogue message or a labelled entry exported to the same `.pot`. `check-text` (ADR-0215 decision 9) extends its scan to `rbs-app/src` and the `rbs-ui` command and settings index modules, with a baseline that may only fall. The five `@tr(..) + @tr(..)` lines become one `@tr` each.
+8. **Locale details follow the chosen language.**
+   - Decimal numbers, sizes and durations rendered by `rbs_ui::text` and by `rbs-app` use the language's decimal separator.
+   - File names (recordings, screenshots, replays) keep their fixed date format.
+   - Settings and command search fold case by the language's rule (Turkish `I`→`ı`, `İ`→`i`). They match both the translated and the English title (settings-search spec).
+9. **One export command.** `cargo xtask i18n-export` writes `translations/rbs.pot` from `slint-tr-extractor` over `crates/rbs-app/ui`, `rbs_ui::text::export_pot()` and the labels of decision 7. A test fails when the committed `.pot` is stale. A test of every shipped `.po` checks:
+   - that it parses
+   - that its placeholders match the English ones
+   - that its plural forms are right
+   - that it has no entry for an id that no longer exists (reported, not failed)
+10. **Downloading languages is not part of this ADR.** A later ADR may add language packs to Add-ons (ADR-0145). Such a pack writes a `<tag>.po` into a per-user `translations` folder that the same reader loads, and decides the remote catalogue, its integrity checks and its updates. Nothing in decisions 1-9 may assume a language is only shipped.
+11. **Order, each its own pull request:**
+    - (a) the `.po` reader, `Translation`, plural and separator table, and the guarded Slint translator, with tests, but no language offered
+    - (b) the moves of decision 7, area by area
+    - (c) decisions 8 and 9
+    - (d) the Language row and live switch (rule 16 approval)
+    - (e) the Turkish file and a Turkish glossary beside `docs/ui/glossary.md`, reviewed by the owner
+
+## Consequences
+
+- **Easier:**
+  - A language is one text file. A translator works from `rbs.pot` in any gettext tool.
+  - A wording fix in a translation needs no code change.
+  - The same reader later serves downloaded packs.
+- **Zero cost when unused:** English installs no translator and reads no file.
+- **Harder:**
+  - Every new English string leaves Turkish incomplete until it is translated. The coverage test reports it, and English shows meanwhile.
+  - Layouts must hold Turkish text, which is often longer. U8 already asks for 40 % room; step (d) screenshots check the main window and Settings in Turkish.
+- **Risk:** the internal Slint call (decision 4). It is contained to one module and one test, and it has a documented fallback.
+- **Accepted limit (ADR-0215 decision 8):** Turkish suffixes after an inserted name are handled by phrasing the template, not by the catalogue.
+- **Follow-ups:**
+  - U8's "how loaded" sentence
+  - `settings-search.md` (case folding by language)
+  - `ui-design-system.md` (Language row)
+  - the `ui-review` skill (check new text in Turkish too)
+  - `tools/package` and `bundle.sh` (the `translations` folder)
+  - `docs/platform-parity.md` (same on all platforms)
+
+## Alternatives considered
+
+- **Slint bundled translations.** This is the documented path with a live switch. But every `.po` is compiled into each of the five UI crates, a fix needs a release, and a file added later can never be used. It stays the fallback if the internal call disappears.
+- **Slint `gettext` feature.** It does nothing on Windows in Slint 1.18, and it needs libintl and `.mo` files.
+- **Downloaded packs only, English alone in the program (the owner's first idea).** A user who does not read English must find Settings › Add-ons in English before seeing their language. An offline machine never gets one. It also needs a remote catalogue and integrity design before any language works. Kept as a later step on the same reader (decision 10).
+- **Project Fluent.** Rejected by ADR-0215 (two formats).
+- **Restart to switch language.** Not needed, because the translator switch is live. It remains acceptable if a Rust-built string turns out not to refresh, but then the choice must say so.
+
+## Review
+
+Independent review per ADR-0014: pending.
+
+Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
