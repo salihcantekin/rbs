@@ -12,7 +12,10 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.
 - `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.
 - Stream delay: viewers see the stream a set time later, while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene or a still on air; Restore delay builds the delay up again.
-- Scenes panel grid view with a remembered picture of each scene and a tile size slider.
+- Scenes panel grid view with a remembered picture of each scene (in studio mode too) and a tile size slider.
+- Double-click a scene in the Scenes panel to put it on air, in the list view as well as the grid.
+- Preview zoom with the pointer: Ctrl+wheel (Cmd+wheel on macOS) zooms around the pointer, a trackpad pinch zooms around its centre, and a middle-button drag moves the zoomed picture. A zoom close to Fit, 50, 100 or 200 % snaps to it.
+- Help › What's new in this version opens the release notes of the RBS version you run.
 - Show and hide: Appear and Disappear (cut, fade, slide, zoom) for an item's eye button and its timed show, in a Show and hide section of the Properties Transform tab. Both start as Cut, and setting a timed show no longer turns on a fade by itself.
 - Cursor as a separate track (Settings › Recording): the main recording is made without the cursor, and a cursor layer video with transparency is made when the recording stops, for an editor to place over it. A take with more than one file gets its own folder.
 - Send to a device (Settings › Audio): plays a bus on a playback device such as VB-Cable or BlackHole for calls, with chosen sources left out (mix-minus) and an optional mono mix.
@@ -31,6 +34,8 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - The status bar folds notes that do not fit under a +N button, most important first; short notes such as "Saved" go away after a while when the bar is full.
 - Blur with a large radius is much faster; background removal is faster on the GPU and has a cleaner edge.
 - Scaling the output to a size that is not a whole fraction of the canvas keeps thin lines and text sharper.
+- An inactive scene can still be selected and previewed, but it no longer goes on air: Transition, the T-bar and a double-click refuse it. Removing the scene on air switches to the nearest active scene.
+- In studio mode a workspace saved without the Preview and Program pictures or the Transition panel gets one of them, so a transition can always be started.
 - Removing a scene also removes the sources that no other scene uses; Undo brings them back. A stinger video, a guest in a call and what a held program in studio mode still shows are kept.
 
 ### Fixed
