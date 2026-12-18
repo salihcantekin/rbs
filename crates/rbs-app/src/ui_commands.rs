@@ -231,7 +231,7 @@ fn list(app: &App, caller: &rbs_api::Caller) -> Vec<UiCommandInfo> {
                 });
             UiCommandInfo {
                 id: entry.id.into(),
-                title: entry.title_text().into(),
+                title: entry.title_text(),
                 kind: match entry.kind {
                     Kind::Action { .. } => "action",
                     Kind::Picker { .. } => "picker",
