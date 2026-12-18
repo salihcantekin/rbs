@@ -618,8 +618,8 @@ impl Encoders {
             return (n * self.frame, n * self.frame, true);
         }
         // Anchors every third packet, shown after the two B-frames that follow them.
-        let shown = if n % 3 == 0 { n + 2 } else { n - 1 };
-        ((shown + 2) * self.frame, n * self.frame, n % 3 == 0)
+        let shown = if n.is_multiple_of(3) { n + 2 } else { n - 1 };
+        ((shown + 2) * self.frame, n * self.frame, n.is_multiple_of(3))
     }
 }
 
