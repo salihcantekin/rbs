@@ -183,44 +183,18 @@ The main window is a frame around a centre and three areas ([ADR-0049](../adr/00
 
 ### Planned independent source-placement selection (ADR-0189)
 
-**Not implemented; ADR-0189 is Proposed.** The owner approved independently
-selecting and highlighting placements and decided on 2026-11-25 that changing
-a shared capture region re-aspects only the selected placement while source
-pixels and region remain shared. The control/API contract remains unapproved.
-The Sources panel row and a preview hit carry the selected `ItemId`, not only
-its `SourceId`; repeated placements of the same source can be selected and
-highlighted independently. Properties, context menus, drag/resize, keyboard
-actions and attribute dialogs retain that item id for placement-scoped
-operations. The selection mark uses the existing selected row and preview
-treatments; no new token, component or visual exception is proposed.
-
-Properties keeps shared-source and placement state distinct. Source settings,
-filters, audio and playback controls still edit the shared source and affect
-every placement. Layout, crop, style, item attribute groups and item order
-affect the selected placement only, except for existing source-wide operations:
-`item.fit_text_box` still fits every placement of the source, and
-`item.set_filled` still changes shared fill with its border effect on the
-selected item. Changing the shared capture region re-aspects only the selected
-placement; `source.reset` of the `region` group follows the same rule. A Look
-changes the selected item's style and the shared source filters.
-
-The UI queries `api.describe` before sending a placement selector. If the
-server does not support it, the placement-specific action is disabled or
-refused with a plain-language reason and a fixing action; it is never retried
-as a source-only request. A request without `item` retains the older
-source-addressed behavior. A selected item in the global section is addressed
-by its item id without treating the hidden global scene as a showable scene.
-Properties opened from a placement must retain that item context. Where the
-legacy source-addressed lookup uses `Host::item_of`, it prefers the edited
-scene's first matching item and uses the global-scene item only as a fallback.
-
-The existing Paste attributes dialog targets its explicit item list. Pasting
-the shared `region` group changes the source region without re-aspecting item
-boxes, preserving existing client behavior. Requests without a new opt-in must
-retain this behavior. Owner input is needed on whether to keep all paste
-requests unchanged, add an opt-in to re-aspect every listed placement of each
-affected source, or add an opt-in naming one item from the list per affected
-source and re-aspect only that item. The opt-in request shape is unresolved.
+**Not implemented; ADR-0189 is Proposed** (rewritten 2026-12-18). The window's
+selection key is the item id, not the source id: a Sources row, a hit on the
+picture panel, its marks, multi-selection, Properties, context menus, keyboard
+nudges and the Remove from scene confirmation carry the item id, so two
+placements of one source are selected and highlighted on their own.
+Properties' placement controls (Position and size, Crop, Rotation, Opacity,
+Shape and border, Scroll, Timed show, lock, eye, order) edit the selected
+item only; Source settings, filters, audio, region and chrome edit the shared
+source and so every placement. A region change is sent as `area.set {item}`,
+so only the selected placement's box keeps its place and takes the new
+aspect. No new token, component or layout; the selected row and picture use
+the existing treatments.
 
 ### Group Properties (ADR-0184, ADR-0185)
 

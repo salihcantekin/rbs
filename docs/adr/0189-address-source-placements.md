@@ -1,192 +1,167 @@
 # ADR-0189: Address source placements independently
 
 - Status: Proposed
-- Date: 2026-11-25
+- Date: 2026-12-18
 - Deciders: Salih (owner)
-- Supersedes in part: ADR-0065 decisions 5 and 9, for `global.add`
 
 ## Context
 
-A source can be placed more than once in a scene. The Sources panel and
-preview currently select by source id, while item layouts and many edit
-methods belong to a placement. A source-id lookup can select or edit a
-different placement from the one the user chose. Group Properties also needs
-the complete set of item ids ([ADR-0184](0184-group-properties-batch-to-members.md)).
-The owner approved independent selection and highlighting of placements, and
-the explicit `global.add` conflict described below. The request contracts and
-their effects are still proposed; neither this ADR nor the planned spec sections
-authorize implementation.
+A source can be placed more than once in one scene (Add existing source into
+the scene that already has it, `item.add`, Duplicate scene with shared sources).
+The scene model already separates the shared `Source` (settings, audio,
+filters, region, chrome) from each placement, a `SceneItem` with its own
+`ItemId` and layout ([scene-model spec](../specs/scene-model.md)). The Sources
+panel already shows one row per placement (`SourceRow` carries `item`).
 
-On 2026-11-25, the owner decided that changing a shared capture region re-aspects
-only the selected placement; the source pixels and region remain shared.
+The window does not use that. Its selection is the source id
+(`Sources.selected-source` in `ui/base/sources.slint`, `StudioUi::selected`),
+the picture panel's `Placed.id` is the source id, and every placement edit
+finds its item with `StudioUi::row_item(source)`, the first row of that source.
+So with two placements of one source in a scene:
+
+- clicking either row or picture selects and highlights both;
+- Position and size, Crop, Rotation, Opacity, Shape and border, Scroll, Timed
+  show, Lock, Remove from scene and layer order edit the first placement, even
+  when the user picked the second;
+- a drag on the second picture moves the first.
+
+The control API has the same gap where a request names a source but changes a
+placement: `item.set_box {source}`, `look.apply {source}` (its style),
+`source.duplicate`, `source.copy_attributes` and `source.reset` (their item
+groups) and `source.fit_chrome` resolve the item with `Host::item_of`, the
+first item of the source in the edited scene, else its global item.
+`item.move {item, direction}` turns the item into its source and moves that
+source's first item. Every other placement edit (`item.set_style`,
+`item.set_crop`, `item.set_rotation`, `item.set_opacity`, `area.set`, ...)
+already names the item.
+
+The 2026-11-25 version of this ADR covered every source-addressed method, a
+paste opt-in for region re-aspecting and a `global.add` refusal, and its
+protocol numbers are long taken (main speaks 1.155). The need check of
+2026-12-18 (rule 21) gave **build smaller**, and the owner approved that scope
+on 2026-12-18: the window carries the item id so each placement edits itself;
+`item?` goes only on the methods the window uses; no paste opt-in.
 
 ## Decision
 
-1. The Sources panel, preview, Properties and their selection, menus, drag,
-   grouping and attribute dialogs must carry item ids wherever the operation
-   changes a placement. Each repeated placement is selected and highlighted
-   separately. Properties must keep the distinction between source-owned
-   controls (settings, filters, audio and playback) and item-owned controls
-   (layout and other placement attributes): a source-owned change still has its
-   existing shared-source effect.
-2. The following requests gain an optional `item` selector. Existing fields
-   and answers remain unchanged; `item` identifies the exact placement for each
-   placement-scoped effect:
+1. **What belongs to a placement.** Position and size, crop, rotation and
+   flips, opacity, style (shape, border, shadow), scroll, timed show and show
+   style, visibility, lock, layer order and group membership are the item's:
+   an edit from the window changes only the selected placement. Settings,
+   audio (volume, mute, sync, sends, monitoring), filters, region, display
+   chrome, name, activity, glide, text and colour fill are the source's and
+   stay shared by every placement, as today. This restates the scene model; no
+   model type, document field or scene format changes.
 
-   | Method | Proposed request shape |
+2. **The window selects placements.** The window's selection key must be the
+   item id, not the source id: the Sources rows, the picture panel's hit test
+   and marks (`Placed`), multi-selection, the group target anchor, Properties,
+   context menus, keyboard nudges and the Remove from scene confirmation all
+   carry the item id. A repeated placement is selected and highlighted on its
+   own. A call that edits the source (settings, filters, audio, region,
+   chrome, rename, delete) takes the source id from the selected item's row.
+   A call that edits the placement names that item. `StudioUi::row_item`
+   (first row of a source) must not be used for a selection; it may remain
+   only where a source id comes from outside the selection, such as an Add
+   source that selects its new item.
+
+3. **Optional `item` on six requests (protocol 1.160).** These requests gain
+   an optional `item` (the item's numeric id). Every other field and every
+   answer stays as it is.
+
+   | Method | Request at 1.160 |
    | --- | --- |
    | `item.set_box` | `{source, item?, position, size, gesture?, seq?, canvas?}` |
-   | `source.duplicate` | `{source, scene?, item?}` |
-   | `source.copy_attributes` | `{source, scene?, canvas?, item?}` |
-   | `source.reset` | `{source, scene?, canvas?, groups?, item?}` |
    | `look.apply` | `{source, look, item?}` |
-   | `source.set_region` | `{source, region, item?}` |
+   | `source.duplicate` | `{source, item?, scene?}` |
+   | `source.copy_attributes` | `{source, item?, scene?, canvas?}` |
+   | `source.reset` | `{source, item?, scene?, canvas?, groups?}` |
    | `source.fit_chrome` | `{source, item?}` |
 
-   `item` is the item's numeric id, not a source id. When present it must name
-   an item placing `source`; if `scene` is also present, it must name that
-   item's scene. A selected item in the canvas's global scene is addressed by
-   its `item` id, with `scene` absent. An unknown item is `not_found`; a
-   source/item or explicit-scene mismatch is `invalid_params`. A refusal never
-   falls back to another placement or changes state.
+   With `item`, the placement part of the request acts on exactly that item:
+   the box (`item.set_box`, on `canvas`), the look's style (`look.apply`; its
+   filters still go to the shared source), the item groups read or written
+   (`source.copy_attributes`, `source.reset`; source groups still act on the
+   source), the place of the new item (`source.duplicate`: directly above the
+   named item, as today above the resolved one), and the fitted box
+   (`source.fit_chrome`). An unknown `item` is `not_found`. An item that does
+   not place `source`, or that is not in `scene` when `scene` is given, is
+   `invalid_params`. A refusal changes nothing; there is never a fallback to
+   another placement. Without `item`, each method resolves its item exactly as
+   today (`Host::item_of`). A global source's item is named by its id with
+   `scene` absent, as today.
 
-   When `item` is absent, every method retains its existing resolution and
-   defaults. In particular, legacy `Host::item_of` lookup selects the first
-   matching item in the edited scene (preview in studio mode, otherwise
-   program), then falls back to the canvas's global scene only when there is no
-   edited-scene match. If both scenes contain that source, the edited-scene item
-   wins. Explicit `scene` handling remains method-specific and unchanged;
-   notably, existing methods that reject a `scene` for global sources continue
-   to do so. `source.reset` may still reset source-only groups without an item.
-   `canvas` continues to mean the existing `main`/`vertical` selector only on
-   methods that already accept it; this ADR adds no new canvas field.
-3. Keep the effects distinct:
-   - Settings, filters, audio, playback, `region`, `chrome`, and other
-     source-owned data remain shared by every placement of a source.
-   - `look.apply` applies its optional style to the selected item, while its
-     filters still change the shared source filter chain. `source.reset` and
-     `source.copy_attributes` use the selected item for item attribute groups
-     and the source for source attribute groups. `source.duplicate` copies the
-     source and inserts the new item relative to the selected item.
-   - `source.set_region` changes the shared source region. If picture size is
-     known, the item-specific layout adjustment follows ADR-0178: keep that
-     item's centre, area, rotation and flips and use the visible picture's
-     aspect (region intersected with that item's crop). If picture size is
-     unknown, save the region and do not change the item's box. This layout
-     adjustment applies only to the selected placement, even though the source
-     pixels and region remain shared. `source.reset` of the `region` group uses
-     the same selected-placement adjustment. The layout adjustment is one part
-     of the same undo step as the source-region edit. This follows the owner's
-     decision of 2026-11-25; ADR-0178 predates repeated-placement targeting.
-   - `source.paste_attributes` remains a multi-target operation addressed by
-     its existing `items` list, not the single-item selector in this ADR. Under
-     ADR-0133, item groups apply to each listed item while source groups apply
-     once per source. The existing `region` group writes the shared region but
-     does not re-aspect any item. Requests without a new opt-in must retain that
-     behavior. Owner input is needed on these options: keep all paste requests
-     as they are; add an opt-in to re-aspect every listed placement of each
-     affected source; or add an opt-in naming one item from the list per
-     affected source and re-aspect only that item. The opt-in request shape is
-     also unresolved.
-   - `source.fit_chrome` applies the stored `cover` or `fit` placement to the
-     selected item's box, using the existing canvas and region-size rules; it
-     does not change the shared region or chrome. `source.set_chrome` keeps its
-     existing source-only behaviour and does not move an item.
-   - `item.fit_text_box` remains source-wide: every placement keeps its centre
-     and scale. `item.set_filled` keeps its shared source fill and
-     item-specific border semantics.
-4. `item.move {item, direction}` must move exactly the named item. It must not
-   resolve the item's source and then move another placement. The existing
-   `to_item` form and all other item-addressed operations, including their
-   window callers, must preserve the chosen item id. Existing lock semantics
-   remain: an item lock blocks pointer selection, move, resize and crop on the
-   preview panel; Properties, control API, undo and layer-order edits may still
-   change it. ADR-0184's
-   explicit group move/resize lock rule remains specific to group operations.
-5. Authorization and preflight must cover every effect, not just the request's
-   first id. Keep the existing scope and effect classifications, including
-   `source.reset`'s destructive permission. When an edit changes source-owned
-   data, check the shared source's on-air effect; when it changes an item,
-   check the selected item; a mixed operation checks both. In particular,
-   `look.apply` checks the source filter effects and selected item style,
-   `source.set_region` checks the shared region and its item-layout effect,
-   and `global.add` checks the source and all placements it removes. The
-   control thread validates the selector and affected state again immediately
-   before mutation. All edit paths keep their existing serialized control
-   thread; no new lock or check is added to a render or audio hot path.
-6. Preserve operation atomicity and history behavior. A refused selector,
-   permission check, semantic check or validation changes no collection,
-   clipboard, history, gesture state or event. `source.set_region` records the
-   source region and selected-item layout together as one undo step; `look.apply`
-   remains one undo step across style and shared filters; `source.reset` and
-   `source.duplicate` remain one undo step. `source.copy_attributes` remains a
-   clipboard read/write only, with no scene undo. `item.set_box` keeps its
-   existing gesture, sequence and per-call answer semantics; selector-aware
-   calls in one gesture continue to target their exact item. Live effects stay
-   outside undo as they do today.
-7. For well-formed requests, apply the existing authorization gates before
-   method-level selector lookup or mutation. Then resolve the named source and
-   item, validate their relationship and any explicit scene, and validate
-   method-specific type/range preconditions before recording an edit. Unknown
-   source or item ids are `not_found`; an existing but mismatched source/item
-   or item/scene pair is `invalid_params`; existing type/range errors keep
-   their current kinds. On every refusal, the entire operation is unchanged.
-   Malformed payloads (including unknown fields) remain `invalid_params` at
-   request decoding. No error path may silently substitute the first placement
-   when an explicit selector was supplied.
-8. If `global.add` would remove more than one placement of its source from any
-   one showable scene on that canvas, it must refuse with `conflict` before
-   changing anything and explain that the extra placements in that scene must
-   first be removed. One placement in each of several scenes retains the
-   existing conversion. This refusal applies to old clients too, as the
-   owner's explicit exception to the control API's major-version compatibility
-   rule.
-9. The UI must pass the selected `item` for placement-scoped actions, preserve
-   it through preview/list selection, drag, context menus and Properties, and
-   keep group Properties addressed by its scene, group and complete member
-   item-id set. It must query `api.describe` before relying on the new fields.
-   If the server does not support this contract, it must disable or refuse the
-   placement-specific action with a clear reason; it must not retry the same
-   action without `item`. Old requests without `item` keep their old server
-   semantics.
-10. Before implementation, update the control API, scene-model and UI specs
-    with these exact shapes, selector/default-scene/global rules, shared-source
-    and selected-item effects, authorization and lock semantics, error
-    precedence, atomicity, undo/gesture behaviour, and old-server refusal.
-    Record the owner's 2026-11-25 decision that shared region changes re-aspect
-    only the selected placement while source pixels and region remain shared.
-    Resolve how an opt-in region paste chooses which targeted placement boxes
-    to re-aspect, without changing existing `source.paste_attributes` requests.
-    Independently review these contracts before implementation. Use the next
-    free protocol minor after 1.109 (currently 1.111, rechecked before
-    implementation); do not advertise it until the full contract is
-    implemented.
+   The window does not need `item?` on `source.set_region`: it sends a region
+   change as `area.set {item, scope: "source", ...}`, which already names the
+   item whose box keeps its place and takes the visible aspect (ADR-0178,
+   ADR-0204). Other placements of the source keep their boxes.
+   `source.set_region`, `source.paste_attributes`, `item.fit_text_box` and
+   `item.set_filled` do not change.
+
+4. **`item.move` moves the named item.** `item.move {item, direction}` must
+   move that item within its scene; it must not resolve the item's source and
+   move its first placement. The request shape does not change.
+
+5. **Checks, undo and cost stay as they are.** On-air checks already read the
+   `source` and `item` ids of a request; a request with `item` is checked
+   against both. Undo steps, gestures, `seq` answers and lock rules are
+   unchanged (an item lock still only stops the picture panel's pointer,
+   ADR-0059). All of this runs on the control thread at edit time; nothing is
+   added to a render or audio path, and nothing runs while no edit is made
+   (rule 10).
+
+6. **Older peers.** A 1.159 server refuses the unknown `item` field with
+   `invalid_params` (`deny_unknown_fields`), so a new client never edits the
+   wrong placement by accident; the window and the host always ship together.
+   A client that omits `item` behaves as before.
+
+7. **Out of scope.** No paste opt-in (`source.paste_attributes` keeps its
+   `items` list and does not re-aspect boxes when it pastes the region group).
+   No change to `global.add`: making a source global that has two placements
+   in one scene keeps today's behaviour, and the explicit refusal the owner
+   approved on 2026-11-25 can come back as its own change if it is needed. No
+   per-placement settings, filters or audio.
 
 ## Consequences
 
-- Repeated placements can be edited without changing an unintended item.
-- Existing source-only clients keep their targeting except for the expressly
-  approved `global.add` refusal. Old servers cannot serve the new selection
-  workflow without refusing unsafe placement actions.
-- Tests must cover repeated placements, mismatched and stale selectors,
-  precedence, permissions, locks, both canvases, undo and gestures, each
-  affected operation, shared source effects, region/fitting effects, atomic
-  global conversion and old-client/server behaviour.
-- UI review and dark and light screenshots or an owner local test, followed by
-  owner approval, remain required.
+- A second placement of a source can be moved, cropped, styled, faded,
+  rotated, locked, hidden, reordered and removed on its own, from the window
+  and from remote clients.
+- The window change is wide but mechanical: the selection key moves from
+  source id to item id in `studio.slint`, `base/sources.slint`, `studio_ui`,
+  `preview_edit`, `multi_select` and `properties_target`. Source calls look up
+  the row's source instead.
+- Specs to update in the build change: `control-api/items.md` and
+  `control-api/sources.md` (the six request shapes, protocol 1.160 note,
+  `item.move`), `scene-model.md` and `ui-design-system.md` (the "Proposed
+  placement-address" sections are replaced by the decisions above). The
+  control API schema snapshot changes.
+- Tests: host tests with two placements of one source in one scene for each
+  of the six methods (with `item`, without `item`, mismatched source/item,
+  item in another scene, unknown item), `item.move` of the second placement,
+  and an `rbs-app` test that selecting the second row or picture and editing
+  Position, Crop and Opacity changes only that item.
+- UI: no new token, component or layout. The visible change is that only the
+  picked placement is highlighted. It is a change to existing UI behaviour, so
+  dark screenshots of two placements of one source, one selected, go to the
+  owner before merge (rule 16).
+- ADR-0204 step 2's dependency on this ADR is met by `area.set {item}`.
 
 ## Alternatives considered
 
-- **Keep source-id selection.** Rejected: repeated placements are not
-  distinguishable and may edit the wrong item.
-- **Change source-wide settings per placement.** Rejected: these settings belong
-  to the shared source and other placements already depend on them.
-- **Choose one layout while making a multiply placed source global.** Rejected
-  by the owner in favour of explicit refusal.
+- **Keep source-id selection.** Rejected: repeated placements cannot be told
+  apart and the wrong one is edited.
+- **`item?` on every source-addressed method (the 2026-11-25 version).**
+  Rejected by the need check: only six methods change a placement from the
+  window; the rest are source-wide by meaning.
+- **Make `source` optional when `item` is given.** Rejected: keeps one shape
+  for old and new clients and lets the server catch a stale pair.
+- **Per-placement settings or filters.** Rejected by the owner: settings,
+  audio and filters stay shared.
 
 ## Review
 
-Independent review feedback received 2026-11-25: legacy `Host::item_of`
-resolution and the ADR-0065 supersession references have been clarified.
-Region-paste behavior remains an owner decision; a follow-up independent review
-and owner approval are pending. ADR-0189 remains Proposed.
+The 2026-11-25 version had one independent review round (legacy
+`Host::item_of` resolution and the ADR-0065 references clarified) and left
+region paste open. This 2026-12-18 rewrite replaces it after the need check;
+it needs a new independent review and the owner's acceptance.
