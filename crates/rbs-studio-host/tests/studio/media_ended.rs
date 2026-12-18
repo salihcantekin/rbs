@@ -106,3 +106,97 @@ fn a_film_that_plays_to_its_end_runs_a_media_ended_rule() {
     drop(host);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Salih's Mac test (2026-12-18): a film in its own scene, put on air by hand, and a
+/// rule that switches back when it ends. The hand-made cut starts the manual hold.
+#[test]
+fn a_film_put_on_air_by_hand_switches_back_when_it_ends() {
+    let Some(gpu) = crate::gpu() else { return };
+    let dir = std::env::temp_dir().join(format!("rbs-media-ended-hand-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("film.mov");
+    std::fs::write(&file, b"film").unwrap();
+    let mut settings = Settings::new();
+    settings.insert(
+        "path".to_owned(),
+        SettingValue::Text(file.display().to_string()),
+    );
+    settings.insert("loop".to_owned(), SettingValue::Bool(false));
+    let mut doc = rbs_scene::SceneCollection::default();
+    let fps = FrameRate::new(30, 1).unwrap();
+    let (main, _) = doc.add_canvas("Main", Size::new(1280, 720), fps).unwrap();
+    let (desk, _) = doc.add_scene("Desk", SceneScope::Shared).unwrap();
+    let (intro, _) = doc.add_scene("Intro", SceneScope::Shared).unwrap();
+    doc.set_program(main, Some(desk)).unwrap();
+    let (film, _) = doc
+        .add_source("Film", NodeTypeId::new("org.rbs.source.media"), settings)
+        .unwrap();
+    doc.add_item(
+        intro,
+        ItemContent::Source(film),
+        Layout::new([0.0, 0.0], [1280.0, 720.0]),
+        None,
+    )
+    .unwrap();
+    let step = Duration::from_millis(100);
+    let mut clip = ScriptClip::silent_frames();
+    clip.frames = (0..3)
+        .map(|i| ScriptFrame::rgba(16, 9, step * i, step, 1))
+        .collect();
+    clip.duration = Some(step * 3);
+    let clock = TestClock::new();
+    let mut config = HostConfig::desktop();
+    config.collection = Some(doc);
+    let (host, rx) = crate::record::spawn_host_input(
+        gpu,
+        &clock,
+        config,
+        (false, false),
+        Arc::new(TestCaptureFactory::new()),
+        None,
+        Some(Arc::new(ScriptFactory::new(clip))),
+    );
+    let rule = json!({"name": "Back to the desk",
+        "trigger": {"type": "org.rbs.trigger.media-ended", "params": {"source": film.get()}},
+        "actions": [{"method": "scene.switch", "params": {"scene": desk.get()}}]});
+    host.send(crate::window_call(Call::Automation(
+        AutomationCommand::Set(SetRule {
+            rule: rule.as_object().unwrap().clone(),
+        }),
+    )));
+    crate::record_into(&host, dir.join("take.mkv"), Some(crate::record::WORKING));
+    host.send(crate::window_call(Call::SceneSwitch(
+        rbs_api::request::SwitchScene {
+            scene: intro.get(),
+            kind: None,
+            kind_id: None,
+            duration_ms: None,
+        },
+    )));
+    host.send(crate::window_call(Call::MediaPlay(MediaSource {
+        source: film.get(),
+    })));
+    let deadline = Instant::now() + LIMIT;
+    let mut on_intro = false;
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "the rule never switched back after the film"
+        );
+        clock.advance(Duration::from_millis(33));
+        match rx.recv_timeout(Duration::from_millis(10)) {
+            Ok(Update::Scenes(list)) => {
+                if list.program == intro {
+                    on_intro = true;
+                } else if on_intro && list.program == desk {
+                    break;
+                }
+            }
+            Ok(Update::Failed(e)) => panic!("{e}"),
+            _ => {}
+        }
+    }
+    drop(host);
+    let _ = std::fs::remove_dir_all(&dir);
+}

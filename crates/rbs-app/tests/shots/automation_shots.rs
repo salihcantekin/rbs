@@ -318,7 +318,8 @@ fn media_ended(file: &TokenFile, dir: &std::path::Path) {
     g.set_trigger(RulePartData {
         type_index: 5,
         fields: model(vec![SettingFieldData {
-            options: strings(&["Intro video", "Mic", "Slides"]),
+            // Only media files and slide shows (2026-12-18).
+            options: strings(&["Intro video", "Slides"]),
             index: 0,
             placeholder: "Choose a source".into(),
             help: "A media file or slide show. Fires when it plays to its end with Loop off."
@@ -346,6 +347,8 @@ fn media_ended(file: &TokenFile, dir: &std::path::Path) {
         }]),
         ..Default::default()
     }]));
+    // The source loops, so the note with Turn off Loop shows.
+    g.set_loop_note(true);
     // Scale 2, as the owner sees it on a Retina screen.
     w.window()
         .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });

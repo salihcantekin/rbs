@@ -46,6 +46,11 @@ thread_local! {
     static SUGGESTED: RefCell<Vec<(String, Options)>> = const { RefCell::new(Vec::new()) };
     /// `automation.field_options` questions out: `(ticket, list)`.
     static ASKED_SUGGEST: RefCell<Vec<(u64, String)>> = const { RefCell::new(Vec::new()) };
+    /// Whether Loop is on, by source, for a media-ended trigger's note (asked with
+    /// `source.get_settings` each opening: the setting changes elsewhere).
+    static LOOPS: RefCell<Vec<(u32, bool)>> = const { RefCell::new(Vec::new()) };
+    /// `source.get_settings` and `source.set_settings` questions out: `(ticket, source)`.
+    static ASKED_LOOP: RefCell<Vec<(u64, u32)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Calls `f` with the window while it is open (theme and capture settings).
@@ -80,6 +85,7 @@ pub fn open(ctx: &Ctx, app: &mut App, rule: Option<Map<String, Value>>) {
     DRAFT.with(|x| *x.borrow_mut() = d);
     CTX.with(|c| *c.borrow_mut() = Some(ctx.clone()));
     SUGGESTED.with(|s| s.borrow_mut().clear());
+    LOOPS.with(|l| l.borrow_mut().clear());
     NAMES.with(|n| *n.borrow_mut() = app.studio.automation_names());
     let asked = WINDOW.with(|w| w.borrow().is_some());
     if !asked {
@@ -156,6 +162,8 @@ fn forget() {
     ASKED_ITEMS.with(|a| a.borrow_mut().clear());
     ASKED_SUGGEST.with(|a| a.borrow_mut().clear());
     SUGGESTED.with(|s| s.borrow_mut().clear());
+    ASKED_LOOP.with(|a| a.borrow_mut().clear());
+    LOOPS.with(|l| l.borrow_mut().clear());
     CTX.with(|c| c.borrow_mut().take());
     SAVING.set(None);
 }
@@ -252,6 +260,23 @@ pub(crate) fn answered(ticket: u64, result: &Result<Response, ApiError>) -> bool
         }
         return true;
     }
+    let looped = ASKED_LOOP.with(|a| {
+        let mut a = a.borrow_mut();
+        let i = a.iter().position(|(t, _)| *t == ticket)?;
+        Some(a.remove(i).1)
+    });
+    if let Some(source) = looped {
+        LOOPS.with(|l| {
+            let mut l = l.borrow_mut();
+            l.retain(|(id, _)| *id != source);
+            // A settings answer says the loop; any other (Turn off Loop's) is asked again.
+            if let Ok(Response::SourceSettings(info)) = result {
+                l.push((source, loop_on(source, &info.settings)));
+            }
+        });
+        push();
+        return true;
+    }
     let scene = ASKED_ITEMS.with(|a| {
         let mut a = a.borrow_mut();
         let i = a.iter().position(|(t, _)| *t == ticket)?;
@@ -322,16 +347,37 @@ impl Lists for Choices {
     }
 }
 
-/// The lists the fields of the trigger of type `type_id` choose from.
-fn trigger_lists(type_id: &str) -> &'static dyn Lists {
-    if type_id == rbs_automation::builtin::AUDIO_LEVEL {
-        &SoundChoices
-    } else {
-        &Choices
+/// Which sources a trigger's source field may name. Every built-in trigger with a
+/// source field has one, so its list never offers a source that cannot work (a guard
+/// test checks each type of the registry).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SourceFilter {
+    /// Sources with sound: a rule that listens to a level.
+    Sound,
+    /// Sources that play to an end: a media-ended rule.
+    PlaysToEnd,
+}
+
+/// The source filter of the trigger of type `type_id`; `None` for one with no
+/// source field.
+fn source_filter(type_id: &str) -> Option<SourceFilter> {
+    match type_id {
+        rbs_automation::builtin::AUDIO_LEVEL => Some(SourceFilter::Sound),
+        rbs_automation::builtin::MEDIA_ENDED => Some(SourceFilter::PlaysToEnd),
+        _ => None,
     }
 }
 
-/// The lists the fields of a trigger (`part` 0) or condition or action choose from.
+/// The lists the fields of the trigger of type `type_id` choose from.
+fn trigger_lists(type_id: &str) -> &'static dyn Lists {
+    match source_filter(type_id) {
+        Some(SourceFilter::Sound) => &SoundChoices,
+        Some(SourceFilter::PlaysToEnd) => &EndChoices,
+        None => &Choices,
+    }
+}
+
+/// The lists a trigger (`part` 0) or condition or action chooses from.
 fn lists_for(part: i32, d: &Draft) -> &'static dyn Lists {
     if part == 0 {
         trigger_lists(&d.trigger.type_id)
@@ -349,13 +395,7 @@ impl Lists for SoundChoices {
     }
 
     fn sources(&self) -> Vec<(u64, String)> {
-        NAMES.with(|n| {
-            n.borrow()
-                .sound_sources()
-                .into_iter()
-                .map(|(id, s)| (u64::from(id), s))
-                .collect()
-        })
+        NAMES.with(|n| ids(n.borrow().sound_sources()))
     }
 
     fn host(&self, list: &str) -> Vec<(String, String)> {
@@ -365,6 +405,31 @@ impl Lists for SoundChoices {
     fn suggested(&self, list: &str) -> Vec<(String, String)> {
         Choices.suggested(list)
     }
+}
+
+/// The lists of a media-ended trigger: only media files and slide shows.
+struct EndChoices;
+
+impl Lists for EndChoices {
+    fn scenes(&self) -> Vec<(u64, String)> {
+        Choices.scenes()
+    }
+
+    fn sources(&self) -> Vec<(u64, String)> {
+        NAMES.with(|n| ids(n.borrow().ending_sources()))
+    }
+
+    fn host(&self, list: &str) -> Vec<(String, String)> {
+        Choices.host(list)
+    }
+
+    fn suggested(&self, list: &str) -> Vec<(String, String)> {
+        Choices.suggested(list)
+    }
+}
+
+fn ids(list: Vec<(u32, String)>) -> Vec<(u64, String)> {
+    list.into_iter().map(|(id, s)| (u64::from(id), s)).collect()
 }
 
 fn kinds(list: &[AutomationType]) -> Vec<SharedString> {
@@ -432,6 +497,83 @@ fn part_data(list: &[AutomationType], p: &Part, lists: &dyn Lists) -> RulePartDa
     }
 }
 
+/// The source a media-ended trigger names, if that is the trigger.
+fn ending_source(d: &Draft) -> Option<u32> {
+    if d.trigger.type_id != rbs_automation::builtin::MEDIA_ENDED {
+        return None;
+    }
+    d.trigger
+        .params
+        .get("source")
+        .and_then(Value::as_u64)
+        .and_then(|id| u32::try_from(id).ok())
+}
+
+/// Whether Loop is on in `settings` (the stored ones), its type's default when unset.
+fn loop_on(source: u32, settings: &std::collections::BTreeMap<String, Value>) -> bool {
+    settings
+        .get(rbs_sources::types::keys::LOOP)
+        .and_then(Value::as_bool)
+        .unwrap_or_else(|| NAMES.with(|n| n.borrow().loops_by_default.contains(&source)))
+}
+
+/// Whether the note "Loop is on" shows; asks the source's settings once when unknown.
+fn loop_note(d: &Draft) -> bool {
+    let Some(source) = ending_source(d) else {
+        return false;
+    };
+    if let Some(on) = LOOPS.with(|l| l.borrow().iter().find(|(id, _)| *id == source).map(|x| x.1)) {
+        return on;
+    }
+    let asked = ASKED_LOOP.with(|a| a.borrow().iter().any(|(_, id)| *id == source));
+    if !asked && count() > 0 {
+        ask_loop(
+            Api::SourceGetSettings(rbs_api::request::GetSourceSettings { source }),
+            source,
+        );
+    }
+    false
+}
+
+/// Sends `call` about `source`'s Loop and notes its ticket.
+fn ask_loop(call: Api, source: u32) {
+    let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
+        return;
+    };
+    // Marked now with ticket 0, so a redraw before the call goes out asks nothing more.
+    ASKED_LOOP.with(|a| a.borrow_mut().push((0, source)));
+    ctx.update(move |app| {
+        ASKED_LOOP.with(|a| a.borrow_mut().retain(|(t, id)| !(*t == 0 && *id == source)));
+        if app.studio.host.is_none() || count() == 0 {
+            return;
+        }
+        let ticket = app.studio.ask_quietly(call);
+        ASKED_LOOP.with(|a| a.borrow_mut().push((ticket, source)));
+    });
+}
+
+/// Turn off Loop: sets the media-ended source's `loop` to false (one undo step).
+fn turn_off_loop() {
+    let Some(source) = DRAFT.with(|d| ending_source(&d.borrow())) else {
+        return;
+    };
+    let mut settings = std::collections::BTreeMap::new();
+    settings.insert(
+        rbs_sources::types::keys::LOOP.to_owned(),
+        Value::Bool(false),
+    );
+    LOOPS.with(|l| l.borrow_mut().retain(|(id, _)| *id != source));
+    ask_loop(
+        Api::SourceSetSettings(rbs_api::request::SetSourceSettings {
+            source,
+            settings,
+            gesture: 0,
+        }),
+        source,
+    );
+    push();
+}
+
 /// Draws the draft.
 fn push() {
     let types = TYPES
@@ -468,6 +610,8 @@ fn push() {
         g.set_priority(i32::try_from(d.priority).unwrap_or(0));
         g.set_not_while_live(d.not_while_live);
     });
+    let note = loop_note(&d);
+    each_window(|w| w.global::<Rule>().set_loop_note(note));
 }
 
 fn action_data(a: &ActionDraft) -> RuleActionData {
@@ -762,6 +906,7 @@ fn install(ctx: &Ctx, w: &RuleWindow) {
         })
     });
     g.on_set_not_while_live(|on| entry::guard(|| edit(true, |d| d.not_while_live = on)));
+    g.on_turn_off_loop(|| entry::guard(turn_off_loop));
     g.on_set_advanced(|on| {
         entry::guard(|| {
             ADVANCED.set(on);
@@ -827,6 +972,97 @@ mod tests {
             &model(&[("level", -19.0), ("reset", -60.0)])
         ));
         assert_eq!(same.row_data(0).map(|r| r.number), Some(-19.0));
+    }
+
+    /// Salih 2026-12-18: the media-ended source list offered every source. Every
+    /// built-in trigger with a source field must name the sources it can work with,
+    /// and conditions (which choose from the whole list) have none.
+    #[test]
+    fn every_source_field_of_a_trigger_has_a_filter() {
+        let reg = rbs_automation::AutomationRegistry::with_builtins();
+        let is_source = |f: &rbs_params::doc::DocField| {
+            matches!(
+                f.kind,
+                rbs_params::doc::DocKind::Plain {
+                    kind: rbs_params::FieldKind::Source,
+                    ..
+                }
+            )
+        };
+        for t in reg.triggers() {
+            if t.fields().iter().any(is_source) {
+                assert!(
+                    source_filter(t.id()).is_some(),
+                    "trigger {} lists every source",
+                    t.id()
+                );
+            }
+        }
+        for c in reg.conditions() {
+            assert!(
+                !c.fields().iter().any(is_source),
+                "condition {} has a source field with no filter",
+                c.id()
+            );
+        }
+    }
+
+    #[test]
+    fn a_media_ended_rule_offers_only_media_files_and_slide_shows() {
+        NAMES.with(|n| {
+            *n.borrow_mut() = AutomationNames {
+                sources: vec![
+                    (1, "Mic".into()),
+                    (2, "Film".into()),
+                    (3, "Window".into()),
+                    (4, "Slides".into()),
+                ],
+                with_sound: vec![1, 2],
+                plays_to_end: vec![2, 4],
+                ..AutomationNames::default()
+            };
+        });
+        let lists = trigger_lists(rbs_automation::builtin::MEDIA_ENDED);
+        assert_eq!(
+            lists.sources(),
+            vec![(2, "Film".to_owned()), (4, "Slides".to_owned())]
+        );
+        let sound = trigger_lists(rbs_automation::builtin::AUDIO_LEVEL);
+        assert_eq!(
+            sound.sources(),
+            vec![(1, "Mic".to_owned()), (2, "Film".to_owned())]
+        );
+    }
+
+    #[test]
+    fn loop_is_read_from_the_setting_else_from_the_type_default() {
+        NAMES.with(|n| {
+            *n.borrow_mut() = AutomationNames {
+                loops_by_default: vec![2],
+                ..AutomationNames::default()
+            };
+        });
+        let unset = std::collections::BTreeMap::new();
+        let mut off = std::collections::BTreeMap::new();
+        off.insert("loop".to_owned(), Value::Bool(false));
+        assert!(loop_on(2, &unset), "a film loops by default");
+        assert!(!loop_on(2, &off));
+        assert!(!loop_on(3, &unset), "a type with no Loop");
+    }
+
+    #[test]
+    fn media_files_and_slide_shows_loop_by_default() {
+        use crate::studio_ui::source_look::automation_names::loop_default;
+        use rbs_graph::node::NodeTypeId;
+        for id in [
+            rbs_sources::types::MEDIA_SOURCE,
+            rbs_sources::types::SLIDESHOW_SOURCE,
+        ] {
+            assert!(loop_default(&NodeTypeId::new(id)), "{id}");
+        }
+        assert!(!loop_default(&NodeTypeId::new(
+            rbs_sources::types::DISPLAY_SOURCE
+        )));
     }
 
     #[test]
