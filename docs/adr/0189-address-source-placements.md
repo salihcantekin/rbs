@@ -70,17 +70,22 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    `look.apply {item}`) and `OpenAttributes` (its `AttributesView` is built
    for that item and the Reset source dialog sends `source.reset {item}`).
    They keep their `command_path.rs` classes; no command variant is added.
-   The Source settings window keeps the item it was opened for. The item is
-   held in the app (`StudioUi`) when the window opens;
+   The Source settings window keeps the item and the canvas it was opened
+   for. Both are held in the app (`StudioUi`) when the window opens;
    `Command::OpenSourceSettings` and the host's source settings view stay
-   keyed by source. That item's crop fills the crop fields, its canvas is the
-   one Properties targets, and Apply (region plus crop, including a Crop to
-   window choice) sends `area.set` for that item. An opener that names only a
-   source (Help on a source problem, the preview's source settings) uses the
-   selected item if it places that source, else the source's first item in
-   the edited scene, else no item. Without an item, or once the kept item is
-   removed while the window is open, the window shows no crop fields and
-   Apply writes only the region with `source.set_region`, re-fitting no box.
+   keyed by source. That item's crop on that canvas fills the crop fields,
+   and every write of the window names them, whatever is selected meanwhile:
+   Apply with a region (including a Crop to window choice) sends `area.set`
+   for that item and canvas, and a crop-only Apply sends `item.set_crop` for
+   them (its own path, not Properties' `set-source-crop`, which follows the
+   selection). The "Show it and take a picture" button keeps them. An opener
+   that names only a source (`Run::OpenSourceSettings` from the menu, the
+   command palette or a control surface, and Help on a source problem) uses
+   the selected item if it places that source, else the source's first item
+   in the edited scene, else no item. When a row refresh no longer has the
+   kept item (it was removed while the window is open), the window's data
+   drops it. Without an item the window shows no crop fields and Apply
+   writes only the region with `source.set_region`, re-fitting no box.
 
 3. **Optional `item` on six requests (protocol 1.160).** These requests gain
    an optional `item` (the item's numeric id). Every other field and every
@@ -179,7 +184,8 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
   `studio_ui/updates.rs` (Source settings crop fields), `tool_windows.rs`,
   `ui/source_settings.slint` and `ui/base/sources.slint`'s
   `open-source-settings` and `set-source-area` callbacks,
-  `studio_calls/source_settings.rs`, `problem_ui.rs`, `settings_choices.rs`, `studio_calls/items.rs`
+  `set-source-crop` (Source settings' own crop path),
+  `studio_calls/source_settings.rs`, `problem_ui.rs`, `menu_bar/dispatch.rs`, `studio_calls/items.rs`
   and the other `studio_calls` taking a source `id`,
   `preview_edit.rs`, `main.rs` (Show properties in every window),
   `menu_bar.rs` (`Run::OpenSourceSettings`, `Run::OpenAttributes`), and in the host
@@ -196,8 +202,10 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
   item in a scene that is not edited, unknown item, vertical canvas,
   `source.fit_chrome` refusing an unknown field); `item.move` of the second
   placement and of an item in a non-edited scene; Reset source dialog and
-  Source settings Apply (region plus crop) for the second placement and after
-  its kept item is removed; an
+  Source settings Apply (region plus crop, and crop only) for the second
+  placement, with the selection moved elsewhere and with the canvas switched
+  after opening, and after its kept item is removed (crop fields hidden,
+  region-only Apply); an
   unknown item with `scene` on a global source answering `not_found`; and `rbs-app` tests that
   selecting the second row or picture and editing Position, Crop and Opacity
   changes only that item, and that Add existing source into the same scene
@@ -252,3 +260,11 @@ region paste open. This 2026-12-18 rewrite replaces it after the need check.
   missing files listed. Non-blocking, all taken: rule for openers that name
   only a source, behaviour when the kept item is removed, fallback wording,
   canvas taken from the kept item.
+- Independent AI session, 2026-12-18, round 4: changes requested. Blocking:
+  a crop-only Apply in Source settings goes through `set-source-crop` and
+  `row_item`, not covered; resolved: every write of the window names its kept
+  item and canvas, crop-only Apply sends `item.set_crop` on its own path.
+  Non-blocking, all taken: the real source-only openers named
+  (`Run::OpenSourceSettings`, Help on a problem; "Show it and take a picture"
+  keeps the item), the row refresh drops a removed item, the window keeps
+  its canvas too.
