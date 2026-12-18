@@ -219,6 +219,8 @@ export global Outputs {
     // "Record when the stream starts", and what it costs (shown while it is on).
     in property <bool> st-auto-record;
     in property <string> st-auto-record-note;
+    // "Lower bitrate when the network is slow" (ADR-0090 decision 5).
+    in property <bool> st-adaptive-bitrate;
     // "While on hold": 0 Last frame, 1 Black, 2 A scene (ADR-0124). With a scene, the
     // canvas's scenes, the one chosen (-1: none yet) and whether its sound goes out.
     in property <int> st-hold-picture;
@@ -283,6 +285,7 @@ export global Outputs {
     callback remove-key();
     callback set-reconnect(bool);
     callback set-auto-record(bool);
+    callback set-adaptive-bitrate(bool);
     callback set-hold-picture(int);
     callback set-hold-scene(int);
     callback set-hold-sound(int);

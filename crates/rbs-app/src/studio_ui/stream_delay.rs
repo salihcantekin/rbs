@@ -270,9 +270,18 @@ impl StudioUi {
         i32::try_from(delay_megabytes(video, st.encoding.audio_kbps, secs)).unwrap_or(i32::MAX)
     }
 
+    /// "Lower bitrate when the network is slow" (ADR-0090 decision 5): saved with the
+    /// stream settings; the next Go live uses it.
+    pub fn set_adaptive_bitrate(&mut self, on: bool) {
+        self.stream_form_mut().adaptive_bitrate = on;
+        self.save_stream_form();
+    }
+
     /// The Stream delay card's values and the safe button's state.
     pub(super) fn push_stream_delay(&self, g: &Outputs<'_>) {
         let st = self.stream_form();
+        // The While live card's adaptive bitrate switch is pushed with the delay.
+        g.set_st_adaptive_bitrate(st.adaptive_bitrate);
         let secs = st.stream_delay.unwrap_or(DEFAULT_STREAM_DELAY_S);
         g.set_st_delay_on(st.stream_delay.is_some());
         g.set_st_delay_secs(i32::from(secs));

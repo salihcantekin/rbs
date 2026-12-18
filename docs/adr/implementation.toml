@@ -183,7 +183,7 @@
 # Recording markers and an editor project (FCPXML) written from the recording manifest
 "0089" = "partial: markers, FCPXML and FCP7 export, automatic markers and Matroska chapters built; chapters in MP4/MOV are a later step"
 # Recording protection: early warnings for disk and encoder trouble, ordered load shedding, and adaptive bitrate
-"0090" = "partial: phase one (warnings, reserve stop, `protection.*`) built; the visible parts are ADR-0237 (decision 7 phase two replaced); settings and load shedding are later phases"
+"0090" = "partial: phase one (warnings, reserve stop, `protection.*`) built; the visible parts are ADR-0237 (decision 7 phase two replaced); decision 5 built for streams only (one switch in the stream settings, protocol 1.159, owner 2026-12-18); recording ABR, its settings card and load shedding are later phases"
 # Per-scene audio levels: a scene can remember its own volumes and mutes
 "0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
 # Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
