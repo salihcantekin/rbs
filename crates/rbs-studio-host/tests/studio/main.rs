@@ -21,6 +21,7 @@ mod loudness;
 mod media_ended;
 mod monitor;
 mod owner_setup;
+mod permissions_status;
 mod projector;
 mod record;
 mod region_preview;

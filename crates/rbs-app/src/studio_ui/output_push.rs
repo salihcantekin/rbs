@@ -15,6 +15,7 @@ impl StudioUi {
         g.set_rec_separate_on(self.separate_files.enabled);
         g.set_rec_cursor_on(self.cursor_track.enabled);
         g.set_rec_cursor_render(self.cursor_track.render_at_stop);
+        self.push_test_computer(g);
         g.set_out_separate(separate_line(&self.rec_separate).into());
         g.set_rec_file(
             self.rec_file

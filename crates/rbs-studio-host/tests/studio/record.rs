@@ -496,8 +496,10 @@ fn recordings_start_with_the_picked_encoder_and_stop_into_a_closed_file() {
             video_encoder,
             audio_encoder,
             separate,
+            left_out,
         } => {
             assert!(separate.is_empty());
+            assert_eq!(left_out, 0);
             assert_eq!(path, first);
             assert_eq!(video_encoder, WORKING);
             assert!(audio_encoder.is_some());

@@ -1,0 +1,143 @@
+{
+  "permissions.status": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "OsPermission": {
+          "description": "One permission kind and its status.",
+          "properties": {
+            "can_ask": {
+              "description": "`not_asked` and the window's **Allow** shows the OS prompt now; otherwise the\nuser changes it in the OS settings.",
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/OsPermissionKind",
+              "description": "What the permission is for."
+            },
+            "restart": {
+              "description": "A grant takes effect only after RBS restarts (macOS screen recording).",
+              "type": "boolean"
+            },
+            "status": {
+              "$ref": "#/$defs/OsPermissionStatus",
+              "description": "Its status, folded over every adapter that serves the kind."
+            }
+          },
+          "required": [
+            "kind",
+            "status",
+            "can_ask",
+            "restart"
+          ],
+          "type": "object"
+        },
+        "OsPermissionKind": {
+          "description": "What a permission is for.",
+          "oneOf": [
+            {
+              "const": "camera",
+              "description": "Cameras.",
+              "type": "string"
+            },
+            {
+              "const": "microphone",
+              "description": "Microphones and other audio inputs.",
+              "type": "string"
+            },
+            {
+              "const": "screen",
+              "description": "Screens, windows and applications.",
+              "type": "string"
+            },
+            {
+              "const": "system_sound",
+              "description": "The sound of the computer or of one application.",
+              "type": "string"
+            },
+            {
+              "const": "input_monitoring",
+              "description": "Mouse input anywhere on the desktop (pointer effects, cursor track).",
+              "type": "string"
+            },
+            {
+              "const": "local_network",
+              "description": "Local network discovery and traffic (NDI on macOS).",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A kind this client does not know.",
+              "type": "string"
+            }
+          ]
+        },
+        "OsPermissionStatus": {
+          "description": "A permission's status, in the words of Settings › Permissions.",
+          "oneOf": [
+            {
+              "const": "allowed",
+              "description": "\"Allowed\".",
+              "type": "string"
+            },
+            {
+              "const": "not_asked",
+              "description": "\"Not asked yet\": the OS asks when RBS requests it.",
+              "type": "string"
+            },
+            {
+              "const": "blocked",
+              "description": "\"Blocked\": refused; only the OS settings change it.",
+              "type": "string"
+            },
+            {
+              "const": "managed",
+              "description": "\"Managed by your organization\": forbidden, and the user cannot change it.",
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "description": "The OS asks the first time the kind is used; it cannot be read before.",
+              "type": "string"
+            },
+            {
+              "const": "asked_each_time",
+              "description": "\"Asked each time\": the OS asks in its own dialog on every pick.",
+              "type": "string"
+            },
+            {
+              "const": "not_needed",
+              "description": "\"No permission needed on this computer\".",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A status this client does not know.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The answer of `permissions.status`: one row per permission kind this computer\nhas an adapter for, in the order Settings › Permissions lists them.",
+      "properties": {
+        "kinds": {
+          "description": "The kinds; a kind no installed adapter serves is left out.",
+          "items": {
+            "$ref": "#/$defs/OsPermission"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kinds"
+      ],
+      "title": "PermissionsStatus",
+      "type": "object"
+    }
+  }
+}
