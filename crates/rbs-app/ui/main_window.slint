@@ -541,12 +541,12 @@ component TransitionCaption inherits Text {
         : Studio.transition-kind == 4 ? Studio.slide-duration : Studio.glide-duration;
     text: Studio.transition-missing ? @tr("Not installed, plays as a Cut")
         : Studio.transition-kind == 0 ? @tr("Cut")
-        : Studio.transition-kind == 1 ? @tr("Fade") + "\n" + @tr("{} ms", root.ms)
-        : Studio.transition-kind == 3 ? @tr("Swipe") + "\n" + @tr("{} ms", root.ms)
-        : Studio.transition-kind == 4 ? @tr("Slide") + "\n" + @tr("{} ms", root.ms)
+        : Studio.transition-kind == 1 ? @tr("Fade\n{} ms", root.ms)
+        : Studio.transition-kind == 3 ? @tr("Swipe\n{} ms", root.ms)
+        : Studio.transition-kind == 4 ? @tr("Slide\n{} ms", root.ms)
         : Studio.transition-kind == 5 ? (Studio.stinger-length-ms >= 0
-            ? @tr("Stinger") + "\n" + @tr("{} ms", Studio.stinger-length-ms) : @tr("Stinger"))
-        : @tr("Move") + "\n" + @tr("{} ms", root.ms);
+            ? @tr("Stinger\n{} ms", Studio.stinger-length-ms) : @tr("Stinger"))
+        : @tr("Move\n{} ms", root.ms);
     color: Theme.text-secondary;
     font-size: Tokens.type-caption-size;
     horizontal-alignment: center;

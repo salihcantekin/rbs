@@ -83,17 +83,16 @@ impl StudioUi {
         if id == self.user.profile_id {
             return Ok(None);
         }
-        self.can_switch_profile("switching output profiles")?;
+        self.can_switch_profile(Doing::SwitchProfiles)?;
         let load = self.user.load_profile_later(&id);
         Ok(Some(EntryWrite::loaded(self, load, |ui, loaded, _| {
-            ui.use_profile(loaded, "switching output profiles")
-                .map(|()| None)
+            ui.use_profile(loaded, Doing::SwitchProfiles).map(|()| None)
         })))
     }
 
     /// Why an output profile switch cannot start now: live, or another switch still
     /// reads its entry.
-    fn can_switch_profile(&self, doing: &str) -> Result<(), String> {
+    fn can_switch_profile(&self, doing: Doing) -> Result<(), String> {
         self.idle_for(doing)?;
         if self.wait.loading {
             return Err("The output profile is still loading.".into());
@@ -104,7 +103,7 @@ impl StudioUi {
     /// Uses the profile the writer thread read, unless the studio went live since.
     /// The studio gets the profile's settings and key account before the list that
     /// shows it in use.
-    fn use_profile(&mut self, loaded: LoadedProfile, doing: &str) -> Result<(), String> {
+    fn use_profile(&mut self, loaded: LoadedProfile, doing: Doing) -> Result<(), String> {
         let result = self.idle_for(doing);
         if result.is_ok() {
             self.user.use_profile(loaded);
@@ -117,11 +116,10 @@ impl StudioUi {
     /// Output profile menu: makes a profile named `name`, with default settings or a
     /// copy of the one in use (`copy`), and uses it.
     pub fn new_profile(&mut self, name: &str, copy: bool) -> Result<EntryWrite, String> {
-        self.can_switch_profile("switching output profiles")?;
+        self.can_switch_profile(Doing::SwitchProfiles)?;
         let made = self.user.new_profile_loaded_later(name, copy);
         Ok(EntryWrite::loaded(self, made, |ui, loaded, _| {
-            ui.use_profile(loaded, "switching output profiles")
-                .map(|()| None)
+            ui.use_profile(loaded, Doing::SwitchProfiles).map(|()| None)
         }))
     }
 
@@ -147,7 +145,7 @@ impl StudioUi {
             .into_iter()
             .find(|(other, _)| *other != id)
             .ok_or("The only output profile cannot be deleted. Make another first.")?;
-        const DOING: &str = "deleting the output profile in use";
+        const DOING: Doing = Doing::DeleteProfile;
         self.can_switch_profile(DOING)?;
         let load = self.user.load_profile_later(&other.0);
         // The delete is queued once the other profile is in use, so no save of the
