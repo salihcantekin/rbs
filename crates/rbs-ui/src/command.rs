@@ -433,7 +433,7 @@ const ENTRIES_MAIN: &[Entry] = &[
             method: "filter.add",
             param: "type",
         },
-        // `bus` instead of `source`: a track's or the master's chain (protocol 1.162).
+        // `bus` instead of `source`: a track's or the master's chain (protocol 1.166).
         params: &[
             target("source"),
             target("bus"),

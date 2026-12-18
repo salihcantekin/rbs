@@ -37,7 +37,7 @@ pub struct FilterUi {
     slides: Models<FilterFieldData>,
     /// A slide show's slider drag: source, field and position, until it is released.
     pub(super) slides_drag: Option<(i32, i32, f32)>,
-    /// The chains of `main` and of each track (protocol 1.162), from the host.
+    /// The chains of `main` and of each track (protocol 1.166), from the host.
     pub(super) bus_chains: Vec<rbs_app::studio_host::BusChainView>,
     /// The chain a Filters window should open on (0 the master, `i + 1` track `i`),
     /// until the window takes it.
@@ -1043,7 +1043,7 @@ pub fn filter_types_for(audio: bool, pointer: bool) -> Vec<(String, String)> {
     }
 }
 
-/// What the Filters window of a track or the master shows (protocol 1.162).
+/// What the Filters window of a track or the master shows (protocol 1.166).
 pub struct BusFiltersView {
     /// The chain as a source's Audio tab takes it.
     pub data: crate::ui::SourceData,

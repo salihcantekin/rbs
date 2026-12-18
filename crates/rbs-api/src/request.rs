@@ -685,7 +685,7 @@ pub struct FilterTypesParams {
 }
 
 /// `filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain, or
-/// (protocol 1.162) of a bus's chain. Exactly one of `source` and `bus`.
+/// (protocol 1.166) of a bus's chain. Exactly one of `source` and `bus`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -693,7 +693,7 @@ pub struct AddFilter {
     /// The source's id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<u32>,
-    /// A bus of the main canvas, by name; `main` is the master chain (protocol 1.162).
+    /// A bus of the main canvas, by name; `main` is the master chain (protocol 1.166).
     /// Only audio filter types go on a bus.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bus: Option<String>,

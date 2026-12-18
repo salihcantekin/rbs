@@ -28,12 +28,12 @@ pub struct SetMasterMuted {
 pub struct BusList {
     /// The buses.
     pub buses: Vec<BusRow>,
-    /// The master chain of `main` (protocol 1.162); absent while it has no filter.
+    /// The master chain of `main` (protocol 1.166); absent while it has no filter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main: Option<BusChain>,
 }
 
-/// A bus's filter chain in [`BusList`] (protocol 1.162).
+/// A bus's filter chain in [`BusList`] (protocol 1.166).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BusChain {
@@ -55,7 +55,7 @@ pub struct BusRow {
     pub volume: f32,
     /// Muted.
     pub muted: bool,
-    /// Its filters and latency (protocol 1.162); both absent without filters.
+    /// Its filters and latency (protocol 1.166); both absent without filters.
     #[serde(flatten)]
     pub chain: BusChain,
 }

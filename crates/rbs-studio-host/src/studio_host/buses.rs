@@ -25,7 +25,7 @@ pub(super) struct BusEvents {
     chains: Vec<Vec<rbs_scene::model::Filter>>,
 }
 
-/// One bus's filter chain as the window's Filters window shows it (protocol 1.162):
+/// One bus's filter chain as the window's Filters window shows it (protocol 1.166):
 /// `main` (the master chain) first, then each track in order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BusChainView {
@@ -93,7 +93,7 @@ fn scene_refusal(e: &rbs_scene::SceneError) -> ApiError {
 
 impl Host {
     /// The `bus.list` answer: the main canvas's buses other than `main`, in order, with
-    /// their chains and the master chain (protocol 1.162).
+    /// their chains and the master chain (protocol 1.166).
     pub(super) fn bus_list(&self) -> BusList {
         let mut list = BusList {
             buses: self

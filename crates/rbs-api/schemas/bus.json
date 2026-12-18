@@ -33,7 +33,7 @@
     "output_schema": {
       "$defs": {
         "BusChain": {
-          "description": "A bus's filter chain in [`BusList`] (protocol 1.162).",
+          "description": "A bus's filter chain in [`BusList`] (protocol 1.166).",
           "properties": {
             "filters": {
               "description": "Its filters in chain order, as in `source.list` rows; absent when empty.",
@@ -144,7 +144,7 @@
               "type": "null"
             }
           ],
-          "description": "The master chain of `main` (protocol 1.162); absent while it has no filter."
+          "description": "The master chain of `main` (protocol 1.166); absent while it has no filter."
         }
       },
       "required": [

@@ -3,10 +3,10 @@
     "input_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "`filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain, or\n(protocol 1.162) of a bus's chain. Exactly one of `source` and `bus`.",
+      "description": "`filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain, or\n(protocol 1.166) of a bus's chain. Exactly one of `source` and `bus`.",
       "properties": {
         "bus": {
-          "description": "A bus of the main canvas, by name; `main` is the master chain (protocol 1.162).\nOnly audio filter types go on a bus.",
+          "description": "A bus of the main canvas, by name; `main` is the master chain (protocol 1.166).\nOnly audio filter types go on a bus.",
           "type": [
             "string",
             "null"

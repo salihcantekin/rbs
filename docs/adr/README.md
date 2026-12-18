@@ -109,7 +109,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0089](0089-recording-markers-and-editor-project-export.md) | Recording markers and an editor project (FCPXML) written from the recording manifest | Accepted |
 | [0090](0090-recording-protection-disk-lag-and-adaptive-bitrate.md) | Recording protection: early warnings for disk and encoder trouble, ordered load shedding, and adaptive bitrate | Accepted |
 | [0091](0091-per-scene-audio-levels.md) | Per-scene audio levels: a scene can remember its own volumes and mutes | Accepted |
-| [0092](0092-loudness-metering-and-leveling.md) | Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing | Accepted; decisions 5 and 6 changed by ADR-0271 (proposed) |
+| [0092](0092-loudness-metering-and-leveling.md) | Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing | Accepted; decisions 5 and 6 changed by ADR-0271 |
 | [0093](0093-vertical-second-canvas-from-the-same-sources.md) | A vertical (9:16) second canvas running at the same time as the main one | Accepted |
 | [0094](0094-ui-interaction-patterns-and-tabler-icon-set.md) | UI interaction patterns (info hints, feature sections, one menu system) and the Tabler icon set | Accepted |
 | [0095](0095-audio-ducker-and-key-tap.md) | Audio ducker and the pre-fader key tap | Accepted |
@@ -282,4 +282,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Accepted |
 | [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
 | [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Accepted |
-| [0271](0271-the-leveler-carries-its-own-target-and-a-limiter-guards-its-peaks.md) | The leveler carries its own target, and a Limiter after it guards its peaks | Proposed |
+| [0271](0271-the-leveler-carries-its-own-target-and-a-limiter-guards-its-peaks.md) | The leveler carries its own target, and a Limiter after it guards its peaks | Accepted |

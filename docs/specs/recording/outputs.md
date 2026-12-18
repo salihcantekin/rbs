@@ -103,7 +103,7 @@ A delayed stream's output node carries a delay stage (`rbs-nodes` `output_delay`
 - **UI (decision 9):** the Mixer's Tracks group and Send to tracks, Settings › Recording › Audio tracks and Settings › Stream › Audio at the Advanced level (`ui-design-system.md`, "Track strips"); the window gets the tracks and their meters as `Update::Tracks`. Not built yet: a send level between off and full, OBS import of tracks. Track filters: see "Bus filter chains".
 - Tests: `crates/rbs-record/tests/all/buses.rs` (`an_output_on_a_bus_hears_only_what_is_sent_to_it`: an unknown name is refused, `main` and a bus take encoders of their own and two outputs on one bus share, the bus hears only its sends), `studio/buses.rs` unit tests (slot keeping, a read slot of a removed bus, sends and faders in the parameters).
 
-### Bus filter chains (ADR-0097 decision 6, ADR-0092 decisions 2 and 6a, ADR-0170 decision 13; scene format 38, protocol 1.162)
+### Bus filter chains (ADR-0097 decision 6, ADR-0092 decisions 2 and 6a, ADR-0170 decision 13; scene format 38, protocol 1.166)
 
 Each bus of the main canvas, `main` included, runs its stored audio filters (`Bus::filters`; `main`'s are `Canvas::master_filters`, scene model) after its mixer pin, before every reader of that bus. `main`'s chain is the *master chain* of ADR-0092 decision 2: after the master volume and mute, before the encoders, the meter and the loudness tap. Collections of formats 29 to 37 that already store bus filters start running them when loaded by a build with this change.
 

@@ -202,7 +202,7 @@ fn a_stream_bus_follows_a_rename_and_an_undo_may_not_remove_a_used_bus() {
     drop(host);
 }
 
-/// Protocol 1.162: a filter goes on a bus or the master chain by name, is edited
+/// Protocol 1.166: a filter goes on a bus or the master chain by name, is edited
 /// through the shared filter methods by its id, shows in `bus.list` and publishes
 /// `bus.changed`; undo takes it back; a video filter, an unknown bus and a call naming
 /// both a source and a bus are refused.

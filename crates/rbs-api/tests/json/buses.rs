@@ -65,7 +65,7 @@ fn bus_methods_have_their_wire_form_and_refuse_unknown_keys() {
     });
 }
 
-/// Protocol 1.162: bus filter chains. A row without filters looks as in 1.115; a
+/// Protocol 1.166: bus filter chains. A row without filters looks as in 1.115; a
 /// filter goes on a bus by name, never on a source and a bus at once.
 #[test]
 fn bus_rows_carry_their_chain_and_a_filter_names_its_bus() {

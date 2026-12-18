@@ -1,6 +1,6 @@
 # ADR-0271: The leveler carries its own target, and a Limiter after it guards its peaks
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: Salih (owner; chose this on 2026-12-18 in the audio buses thread)
 
@@ -17,7 +17,7 @@ ADR-0092 stage 3 adds the leveler, a slow gain ride on the master chain toward a
 2. **No Ceiling field; a Limiter after it.** The leveler has *Target*, *Max boost* (0 to 20 dB, default 0), *Max reduction* (0 to 30 dB, default 12), *Speed* (slow, medium or fast, as ADR-0092 decision 5) and *Gate* (−70 to −20 LUFS, default −50). A Limiter placed after the leveler in the same chain bounds the peaks. That bound is a *sample*-peak bound, and only at 48 kHz (ADR-0130 decision 7; at other rates the Limiter is a pass-through reported as unavailable). The true peak can still pass it by up to about 1 dB, so the help suggests a Limiter ceiling 1 dB under the true-peak limit. *Max boost*'s help says to add the Limiter.
 
    This replaces four things in ADR-0092: decision 6's monitored ceiling and its two-part delivery, step (4) of decision 10 (the look-ahead limiter "after the latency decision"), and review note (a)'s Ceiling defaulting to the True-peak limit. The loudness meter's true-peak dot still lights once the true peak passes the Settings limit.
-3. **A Limiter on the master is not compensated.** A filter's latency on the master chain or any bus chain is not compensated. The chain has no input node to advance, so the 2 ms of a Limiter there leaves that mix's audio 2 ms behind its picture. It is reported as `latency_ms` on `bus.list` (protocol 1.162) and in the Filters window's latency line. ADR-0130 decision 4 left this open for the master ("advance every input, or delay the video"). This ADR takes "accept and report": 2 ms is far under what viewers notice (ITU-R BT.1359 puts the detectability threshold at about 125 ms of audio lag), and neither compensation is worth its cost for it.
+3. **A Limiter on the master is not compensated.** A filter's latency on the master chain or any bus chain is not compensated. The chain has no input node to advance, so the 2 ms of a Limiter there leaves that mix's audio 2 ms behind its picture. It is reported as `latency_ms` on `bus.list` (protocol 1.166) and in the Filters window's latency line. ADR-0130 decision 4 left this open for the master ("advance every input, or delay the video"). This ADR takes "accept and report": 2 ms is far under what viewers notice (ITU-R BT.1359 puts the detectability threshold at about 125 ms of audio lag), and neither compensation is worth its cost for it.
 4. **Behaviour as ADR-0092 decision 6.** The leveler keeps the rest of that decision:
    - It estimates its own input loudness with BS.1770 short-term loudness: K-weighting, 100 ms steps, a 3 s window.
    - It smooths the gain error with the *Speed* time constant and moves the gain no faster than the slew limit, within its limits.
@@ -26,7 +26,7 @@ ADR-0092 stage 3 adds the leveler, a slow gain ride on the master chain toward a
    - It has no latency.
 
    The K-weighting code is a copy of `rbs-audio`'s, with the same constants and derivation. ADR-0082 decision 3 keeps `rbs-audio-filters` off `rbs-audio`. A test pins the published 48 kHz coefficients. Every channel is weighted 1. That is BS.1770's weighting for mono and stereo. On surround layouts it differs from the meter, which weights the surround channels 1.41 and leaves out the LFE.
-5. **Its gain is reported.** The leveler's filter meter stores its gain negated as the "reduction", so a boost is negative there. That is the one exception to the `FilterMeter` contract (`reduction >= 0`), and the contract says so. The filter editor's reduction bar clamps at 0, so it shows the leveler's cuts and not its boosts; the boost is read from `leveler_gain`. `loudness.status` gains `leveler_gain` (dB, positive a boost) from the first turned-on leveler of the main canvas's master chain, and leaves it out when there is none (protocol 1.162; ADR-0092 decision 8 named the field).
+5. **Its gain is reported.** The leveler's filter meter stores its gain negated as the "reduction", so a boost is negative there. That is the one exception to the `FilterMeter` contract (`reduction >= 0`), and the contract says so. The filter editor's reduction bar clamps at 0, so it shows the leveler's cuts and not its boosts; the boost is read from `leveler_gain`. `loudness.status` gains `leveler_gain` (dB, positive a boost) from the first turned-on leveler of the main canvas's master chain, and leaves it out when there is none (protocol 1.166; ADR-0092 decision 8 named the field).
 6. **Hot path.** The leveler is an audio filter node (ADR-0082). Its ceiling is 20 µs per 480-frame stereo block at 48 kHz (0.2 % of the block). `cargo bench --workspace --bench dsp -- leveler` measures it, and its test file holds the allocation guard. The owner signs off as for every hot-path change (P15).
 
 ## Consequences
@@ -55,4 +55,5 @@ ADR-0092 stage 3 adds the leveler, a slow gain ride on the master chain toward a
     3. A NaN could latch in the K-weighting state. The state is now zeroed when it is not finite.
     4. Decision 1 was vague about the window. It is now decided: no copy.
     5. The list of superseded text was incomplete. Decision 2 now lists the rest.
-  - Nits: the ramp now advances by the part's frames, not by a channel's length; the step-end re-anchor is in f64; `reset` clears the meter; the spec states the channel weighting and the step length at rates not divisible by 10. The owner's acceptance is pending.
+  - Nits: the ramp now advances by the part's frames, not by a channel's length; the step-end re-anchor is in f64; `reset` clears the meter; the spec states the channel weighting and the step length at rates not divisible by 10. 
+- 2026-12-18: Salih (owner) accepted the ADR after the review changes, and signed off the leveler's hot-path cost (P15: 7.8 µs per 10 ms block on the cloud machine against a 20 µs budget, nothing when no leveler is in a chain).

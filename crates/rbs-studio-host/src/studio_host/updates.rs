@@ -128,7 +128,7 @@ pub enum Update {
     /// order, with their meters; sent when one is added, removed, renamed or set, and
     /// when their meters are made again.
     Tracks(Vec<TrackView>),
-    /// The filter chains of `main` and of each track (protocol 1.162), when one changes.
+    /// The filter chains of `main` and of each track (protocol 1.166), when one changes.
     BusChains(Vec<super::buses::BusChainView>),
     /// The loudness meter for the Mixer (ADR-0092 decision 7): whether it is shown,
     /// the running meter's values (`None` while off or without audio), the target and

@@ -1,4 +1,4 @@
-//! Filters on audio buses and the master chain in the host (protocol 1.162; recording
+//! Filters on audio buses and the master chain in the host (protocol 1.166; recording
 //! spec, "Bus filter chains"; ADR-0097 decision 6, ADR-0092 decision 2): who owns a
 //! filter, `filter.add` on a bus, and the collection edits the shared filter methods
 //! make on either kind of chain.
@@ -208,7 +208,7 @@ impl Host {
             .collect()
     }
 
-    /// Adds every bus's chain, and `main`'s, to `list` (protocol 1.162).
+    /// Adds every bus's chain, and `main`'s, to `list` (protocol 1.166).
     pub(super) fn add_bus_chains(&self, list: &mut BusList) {
         let buses = self.collection.buses(self.canvas).unwrap_or(&[]);
         for (row, bus) in list.buses.iter_mut().zip(buses) {
