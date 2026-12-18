@@ -198,10 +198,13 @@ fn without_loop_the_last_picture_stays() {
     rig.show(a);
     let b = rig.next_frame(a).0;
     rig.show(b);
+    // Next at the last picture does nothing; it is sent once, not in the loop: a
+    // command waiting at every pass of the thread kept it from ever reaching the
+    // end check (a hang on the slower macOS runner).
+    rig.hub.command(rig.id, SlideCommand::Next);
     let start = Instant::now();
     while !rig.hub.state(rig.id, Timestamp::ZERO).unwrap().ended {
         assert!(start.elapsed() < HANG_GUARD);
-        rig.hub.command(rig.id, SlideCommand::Next);
         rig.hub.nudge();
         std::thread::yield_now();
     }

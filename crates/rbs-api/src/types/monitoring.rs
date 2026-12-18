@@ -69,6 +69,10 @@ pub struct LoudnessStatus {
     /// The saved true-peak limit, dBTP (protocol 1.59).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub true_peak_limit: Option<f32>,
+    /// The gain of the first turned-on leveler in the master chain, dB, positive a
+    /// boost (protocol 1.166, ADR-0092 decision 8, ADR-0271); absent without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leveler_gain: Option<f32>,
 }
 
 /// `monitor.status` and `monitor.changed` (protocol 1.30, ADR-0097).

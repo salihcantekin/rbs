@@ -136,6 +136,10 @@ pub struct SourceType {
     /// of a display, window or application, whose picture the pointer can be placed on.
     /// The Filters menus offer pointer filters only to such a source.
     pub pointer_filters: bool,
+    /// Whether it plays to an end: it takes `media.*` commands and publishes
+    /// `media.state`, so a media-ended automation rule can name it (ADR-0200
+    /// decision 13). The Rule window offers only such sources there.
+    pub plays_to_end: bool,
     /// The built-in code that runs it.
     pub(crate) family: SourceClass,
 }
@@ -162,14 +166,15 @@ impl SourceType {
             SourceClass::Text => Stillness::BySettings,
             _ => Stillness::Never,
         };
-        let live_keys = match family {
-            SourceClass::Media => LiveKeys::Static(&MEDIA_LIVE_KEYS),
+        // The live keys, and whether it plays to an end (`media.*`, `media.state`).
+        let (live_keys, plays_to_end) = match family {
+            SourceClass::Media => (LiveKeys::Static(&MEDIA_LIVE_KEYS), true),
             // CSS, zoom, the script and the timers reach the running page over IPC
             // (ADR-0132 decision 4, ADR-0149 decision 1).
-            SourceClass::Browser => LiveKeys::Static(&crate::browser::BROWSER_LIVE_KEYS),
+            SourceClass::Browser => (LiveKeys::Static(&crate::browser::BROWSER_LIVE_KEYS), false),
             // Every schema key but `transition` (ADR-0171 decision 4).
-            SourceClass::Slideshow => LiveKeys::Static(crate::slideshow::LIVE_KEYS),
-            _ => LiveKeys::NONE,
+            SourceClass::Slideshow => (LiveKeys::Static(crate::slideshow::LIVE_KEYS), true),
+            _ => (LiveKeys::NONE, false),
         };
         let activity = match family {
             SourceClass::Media => MEDIA_ACTIVITY,
@@ -197,6 +202,7 @@ impl SourceType {
                     TargetKind::Display | TargetKind::Window | TargetKind::Application
                 )
             ),
+            plays_to_end,
             family,
         }
     }
@@ -381,6 +387,19 @@ mod tests {
                 types::APPLICATION_SOURCE
             ]
         );
+    }
+
+    #[test]
+    fn only_media_files_and_slide_shows_play_to_an_end() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let fitting: Vec<_> = reg
+            .types()
+            .filter(|t| t.plays_to_end)
+            .map(|t| t.id.as_str())
+            .collect();
+        let mut expected = [types::MEDIA_SOURCE, types::SLIDESHOW_SOURCE];
+        expected.sort_by_key(|id| types::ALL.iter().position(|a| a == id));
+        assert_eq!(fitting, expected);
     }
 
     #[test]

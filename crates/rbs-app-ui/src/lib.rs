@@ -16,7 +16,7 @@ macro_rules! reexport {
             AttributesWindow, GuestWindow, InteractWindow, ObsImportWindow, ProjectorWindow,
             RuleWindow, SourceSettingsWindow, SyncMeasureWindow, VoiceCheckWindow,
         };
-        pub use $main::{FloatWindow, MainWindow};
+        pub use $main::{BusFiltersWindow, FloatWindow, MainWindow};
         pub use $settings::SettingsWindow;
         pub use $types::{
             AddOnRowData, AiActionRow, AppMenuPicker, AppMenuRow, AppMenus, Appearance,
@@ -29,7 +29,7 @@ macro_rules! reexport {
             LoudnessData, MarkData, MenuChoice, MenuRow, Menus, MeterRow, Mixer, ModeData,
             ObsReportRow, ObsSceneChoice, Outputs, OverlayCover, Overlays, PanelEntry,
             PermissionRowData, PickerRow, RailData, ReplayBuffer, Rule, RuleActionData,
-            RulePartData, SampleData, ScaleMark, SceneData, SceneSketchBox, Sections,
+            RulePartData, SampleData, ScaleMark, SceneData, SceneSketchBox, Sections, SendLevelRow,
             SettingFieldData, SettingsFind, SettingsHit, SettingsScroll, Shell, ShortcutChip,
             ShortcutRow, Shortcuts, SizeBand, SourceData, SourceSettingsData, SourceTargetData,
             Sources, StackData, StatRow, StatusBarItem, Studio, SyncMeasureData, TabData, TextData,

@@ -387,7 +387,6 @@ component CursorTrackCard inherits SettingsCard {
     }
     SettingRow {
         find: "recording.cursor-layer";
-        divider: false;
         label: @tr("Make the cursor layer when the recording stops");
         help: @tr("A video of the pointer alone, with transparency, for a track above the recording.");
         Toggle {
@@ -395,6 +394,20 @@ component CursorTrackCard inherits SettingsCard {
             checked: Outputs.rec-cursor-render;
             enabled: Outputs.rec-cursor-on;
             toggled(on) => { Outputs.set-cursor-render(on); }
+        }
+    }
+    // The one layer style row built (owner, 2026-12-18): the pointer grows around its
+    // tip, so its path stays where it was (ADR-0247 decision 9).
+    SettingRow {
+        find: "recording.cursor-size";
+        label: @tr("Cursor size");
+        help: @tr("How large the pointer is in the cursor layers made from now on.");
+        Select {
+            label: @tr("Cursor size");
+            options: Outputs.rec-cursor-sizes;
+            index: Outputs.rec-cursor-size;
+            enabled: Outputs.rec-cursor-on;
+            selected(i) => { Outputs.set-cursor-size(i); }
         }
     }
 }

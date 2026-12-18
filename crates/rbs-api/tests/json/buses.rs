@@ -59,8 +59,69 @@ fn bus_methods_have_their_wire_form_and_refuse_unknown_keys() {
             name: "Music".into(),
             volume: 0.8,
             muted: true,
+            chain: BusChain::default(),
         }],
+        main: None,
     });
+}
+
+/// Protocol 1.166: bus filter chains. A row without filters looks as in 1.115; a
+/// filter goes on a bus by name, never on a source and a bus at once.
+#[test]
+fn bus_rows_carry_their_chain_and_a_filter_names_its_bus() {
+    let decode = |v: Value| match JsonCodec.decode(&v.to_string()).map(|m| m.request) {
+        Ok(Request::Command(c)) => Ok(c),
+        Ok(other) => panic!("not a command: {other:?}"),
+        Err(e) => Err(e.error.kind),
+    };
+    let add = decode(json!({"jsonrpc": "2.0", "id": 1, "method": "filter.add",
+        "params": {"bus": "main", "type": "org.rbs.audio-filter.limiter"}}))
+    .unwrap();
+    assert_eq!(
+        add,
+        Command::FilterAdd(AddFilter {
+            source: None,
+            bus: Some("main".into()),
+            type_id: "org.rbs.audio-filter.limiter".into(),
+            settings: None,
+        })
+    );
+
+    let plain = BusList {
+        buses: vec![BusRow {
+            name: "Music".into(),
+            volume: 1.0,
+            muted: false,
+            chain: BusChain::default(),
+        }],
+        main: None,
+    };
+    let v = serde_json::to_value(&plain).unwrap();
+    assert_eq!(
+        v,
+        json!({"buses": [{"name": "Music", "volume": 1.0, "muted": false}]})
+    );
+
+    let chain = BusChain {
+        filters: vec![FilterInfo {
+            id: 4,
+            type_id: "org.rbs.audio-filter.limiter".into(),
+            enabled: true,
+            settings: BTreeMap::from([("ceiling".to_owned(), json!(-1.0))]),
+        }],
+        latency_ms: Some(2.0),
+    };
+    let full = BusList {
+        buses: vec![BusRow {
+            chain: chain.clone(),
+            ..plain.buses[0].clone()
+        }],
+        main: Some(chain),
+    };
+    let v = serde_json::to_value(&full).unwrap();
+    assert_eq!(v["buses"][0]["latency_ms"], json!(2.0));
+    assert_eq!(v["main"]["filters"][0]["id"], json!(4));
+    round_trip(&full);
 }
 
 #[test]

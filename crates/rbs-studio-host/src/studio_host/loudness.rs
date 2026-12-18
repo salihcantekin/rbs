@@ -125,6 +125,29 @@ impl Host {
 
     /// `loudness.status`.
     pub(super) fn api_loudness(&self) -> api::LoudnessStatus {
+        let status = self.api_loudness_meter();
+        api::LoudnessStatus {
+            leveler_gain: self.leveler_gain(),
+            ..status
+        }
+    }
+
+    /// The gain of the first turned-on leveler in the master chain, dB (ADR-0271),
+    /// read from its filter meter while it runs.
+    fn leveler_gain(&self) -> Option<f32> {
+        let chain = self
+            .collection
+            .bus_filters(self.canvas, rbs_scene::model::BusId::MAIN)
+            .ok()?;
+        let leveler = chain
+            .iter()
+            .find(|f| f.enabled && f.type_id.as_str() == rbs_audio_filters::leveler::LEVELER)?;
+        let meter = self.studio.audio_filter_meter(leveler.id)?;
+        // The leveler's meter stores its gain negated as the "reduction".
+        Some(-meter.gain_reduction_db())
+    }
+
+    fn api_loudness_meter(&self) -> api::LoudnessStatus {
         match self.studio.loudness() {
             Some(l) => api::LoudnessStatus {
                 enabled: self.loudness_state.loudness_on,
@@ -137,6 +160,7 @@ impl Host {
                 short_term_max: value(l.max_short_term),
                 target: Some(self.loudness_state.loudness_settings.target),
                 true_peak_limit: Some(self.loudness_state.loudness_settings.true_peak_limit),
+                leveler_gain: None,
             },
             None => api::LoudnessStatus {
                 enabled: self.loudness_state.loudness_on,

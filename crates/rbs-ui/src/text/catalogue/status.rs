@@ -40,4 +40,19 @@ messages! {
     status_vcam_name = "status.vcam-name": "Virtual camera";
     /// The popover's value of the virtual camera while it sends.
     status_on = "status.on": "On";
+    /// The cursor layer being made after a recording, in whole percent (ADR-0247
+    /// decision 9).
+    status_cursor_layer = "status.cursor-layer": "Cursor layer {percent} %", percent: Int;
+    /// The cursor layer waits while a recording, a stream or the replay buffer is live.
+    status_cursor_layer_waiting = "status.cursor-layer-waiting": "Cursor layer waits while live · {percent} %", percent: Int;
+    /// The popover's name of the cursor layer item.
+    status_cursor_layer_name = "status.cursor-layer-name": "Cursor layer";
+    /// Cursor layers whose data is still there but that were never made.
+    status_cursor_owed = "status.cursor-owed": "{n} cursor layer not made" / "{n} cursor layers not made", n: Count;
+    /// The popover's name of the owed cursor layers item.
+    status_cursor_owed_name = "status.cursor-owed-name": "Cursor layers";
+    /// The owed cursor layers row's tooltip in the popover.
+    status_cursor_owed_tip = "status.cursor-owed-tip": "Make the owed cursor layers";
+    /// The owed cursor layers chip's accessible name.
+    status_cursor_owed_spoken = "status.cursor-owed-spoken": "{words}. Make them", words: Detail;
 }

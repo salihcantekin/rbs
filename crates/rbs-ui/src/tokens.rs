@@ -180,6 +180,8 @@ pub const LENGTHS: &[&str] = &[
     "size.rule.min-w",
     "size.voice-check.w",
     "size.voice-check.h",
+    "size.bus-filters.w",
+    "size.bus-filters.h",
     "step.nudge",
     "step.nudge-large",
     "size.tracking.caps",

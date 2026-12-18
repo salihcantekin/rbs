@@ -2,13 +2,14 @@
 //! system, "Searchable picker"): opening and closing it, the filter, a pick, "Look
 //! again", the pictures of display and window rows (ADR-0077) and what it shows.
 
-use rbs_app::studio_host::{Command, SourceKind};
+use rbs_app::studio_host::{Command, SourceEntry, SourceKind, SourceRow};
+use rbs_scene::model::SourceId;
 
 use super::{StudioUi, THUMB_REQUEST, THUMBS_PER_LIST, add_picker};
 
 impl StudioUi {
     /// Opens the Add source picker for a source type (its devices are listed by the
-    /// studio and fill the rows when they arrive) or for the sources of other scenes.
+    /// studio and fill the rows when they arrive) or for the sources already made.
     /// A picker that is open is replaced.
     pub fn open_add_picker(&mut self, what: crate::menu_bar::AddWhat) {
         use crate::menu_bar::AddWhat;
@@ -174,4 +175,68 @@ pub struct PickerView {
     /// The dialog offers "Add its microphone too" (a camera with a microphone of its own).
     pub offers_mic: bool,
     pub audio: bool,
+}
+
+/// What "Add existing source" offers: each placed source of the collection that is
+/// not global. A source this scene already has is offered while it has a picture, so it
+/// can be placed a second time with a box of its own (ADR-0189); one with only sound
+/// is not, as a second placement would change nothing.
+pub(super) fn existing_choices(
+    sources: &[SourceEntry],
+    rows: &[SourceRow],
+) -> Vec<(SourceId, String, Option<SourceKind>)> {
+    sources
+        .iter()
+        .filter(|s| s.placed && !s.global)
+        .filter(|s| {
+            rows.iter()
+                .filter(|r| r.id == s.id)
+                .all(|r| r.layout.is_some())
+        })
+        .map(|s| (s.id, s.name.clone(), s.kind))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use rbs_app::studio_host::{SourceEntry, SourceKind};
+    use rbs_scene::model::SourceId;
+
+    use super::existing_choices;
+    use crate::studio_ui::multi_select::member_tests::row;
+
+    fn entry(id: u32, placed: bool, global: bool) -> SourceEntry {
+        SourceEntry {
+            id: SourceId::from_raw(id),
+            name: format!("S{id}"),
+            kind: Some(SourceKind::Color),
+            type_id: rbs_graph::node::NodeTypeId::new_static("org.rbs.source.color"),
+            type_missing: false,
+            global,
+            glide: None,
+            record_separately: Default::default(),
+            placed,
+        }
+    }
+
+    /// A picture already in this scene is offered for a second placement (ADR-0189);
+    /// sound only in this scene, a global source and one placed nowhere are not.
+    #[test]
+    fn a_picture_in_this_scene_is_offered_again_and_its_sound_alone_is_not() {
+        let mut mic = row(3, None, 0.0);
+        mic.layout = None;
+        let rows = vec![row(1, None, 0.0), mic];
+        let sources = [
+            entry(1, true, false),
+            entry(2, true, false),
+            entry(3, true, false),
+            entry(4, false, false),
+            entry(5, true, true),
+        ];
+        let ids: Vec<u32> = existing_choices(&sources, &rows)
+            .iter()
+            .map(|(id, _, _)| id.get())
+            .collect();
+        assert_eq!(ids, [1, 2]);
+    }
 }

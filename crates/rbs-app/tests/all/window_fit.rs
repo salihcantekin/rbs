@@ -16,9 +16,9 @@ use i_slint_core::window::WindowInner;
 use rbs_app::window_fit::{SMALLEST_WORK_AREA, content_sizes};
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
 use rbs_app_ui::{
-    AttributesWindow, Experience, FloatWindow, GuestWindow, InteractWindow, MainWindow,
-    ObsImportWindow, ProjectorWindow, RuleWindow, SettingsWindow, SourceSettingsWindow, Studio,
-    SyncMeasureWindow, Theme, Tokens, VoiceCheckWindow,
+    AttributesWindow, BusFiltersWindow, Experience, FloatWindow, GuestWindow, InteractWindow,
+    MainWindow, ObsImportWindow, ProjectorWindow, RuleWindow, SettingsWindow, SourceSettingsWindow,
+    Studio, SyncMeasureWindow, Theme, Tokens, VoiceCheckWindow,
 };
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::ComponentHandle;
@@ -27,6 +27,7 @@ use std::ops::ControlFlow;
 /// The windows this test checks, by component name.
 const CHECKED: &[&str] = &[
     "AttributesWindow",
+    "BusFiltersWindow",
     "FloatWindow",
     "GuestWindow",
     "InteractWindow",
@@ -220,6 +221,10 @@ fn dialog_windows_fit() {
     check!(
         "AttributesWindow",
         AttributesWindow::new().expect("the window")
+    );
+    check!(
+        "BusFiltersWindow",
+        BusFiltersWindow::new().expect("the window")
     );
     check!("GuestWindow", GuestWindow::new().expect("the window"));
     check!("InteractWindow", InteractWindow::new().expect("the window"));

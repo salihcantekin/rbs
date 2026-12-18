@@ -28,6 +28,7 @@
 
 #![forbid(unsafe_code)]
 
+mod bus_out;
 mod config;
 mod encoder;
 pub mod gate;
@@ -42,6 +43,7 @@ mod sink;
 mod sync_probe;
 mod voice_check_probe;
 
+pub use bus_out::{BUS_OUT_NODE_TYPE, BusOutNode, BusOutParams, BusOutStats, bus_out_descriptor};
 pub use config::{AudioGraphConfig, AudioGraphError, DEFAULT_LATENCY, MAX_LATENCY, MIN_LATENCY};
 pub use encoder::{
     ENCODER_NODE_TYPE, EncoderNode, HOLD_PIN as ENCODER_HOLD_PIN, encoder_descriptor,

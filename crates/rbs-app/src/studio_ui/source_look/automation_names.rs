@@ -14,6 +14,11 @@ pub struct AutomationNames {
     /// Ids of the sources that make sound (a sound-only type, or a type with both
     /// tracks), for a rule that listens to a source's level.
     pub with_sound: Vec<u32>,
+    /// Ids of the sources that play to an end (media files, slide shows), for a
+    /// media-ended rule (ADR-0200 decision 13).
+    pub plays_to_end: Vec<u32>,
+    /// Of those, the ones whose type turns Loop on when the source leaves it unset.
+    pub loops_by_default: Vec<u32>,
 }
 
 impl Names for AutomationNames {
@@ -37,6 +42,15 @@ impl AutomationNames {
         self.sources
             .iter()
             .filter(|(id, _)| self.with_sound.contains(id))
+            .cloned()
+            .collect()
+    }
+
+    /// `(id, name)` of each source that plays to an end.
+    pub fn ending_sources(&self) -> Vec<(u32, String)> {
+        self.sources
+            .iter()
+            .filter(|(id, _)| self.plays_to_end.contains(id))
             .cloned()
             .collect()
     }
@@ -71,8 +85,41 @@ impl StudioUi {
                 .filter(|s| has_sound(&s.type_id))
                 .map(|s| s.id.get())
                 .collect(),
+            plays_to_end: l
+                .sources
+                .iter()
+                .filter(|s| rbs_sources::source_type(&s.type_id).is_some_and(|t| t.plays_to_end))
+                .map(|s| s.id.get())
+                .collect(),
+            loops_by_default: l
+                .sources
+                .iter()
+                .filter(|s| loop_default(&s.type_id))
+                .map(|s| s.id.get())
+                .collect(),
         }
     }
+}
+
+/// Whether the source type `type_id` has a Loop switch that is on by default.
+pub fn loop_default(type_id: &rbs_graph::node::NodeTypeId) -> bool {
+    use rbs_params::FieldKind;
+    use rbs_params::doc::DocKind;
+    rbs_sources::schema::schema(type_id)
+        .and_then(|fields| {
+            fields
+                .iter()
+                .find(|f| f.key == rbs_sources::types::keys::LOOP)
+        })
+        .is_some_and(|f| {
+            matches!(
+                f.kind,
+                DocKind::Plain {
+                    kind: FieldKind::Toggle { default: true },
+                    ..
+                }
+            )
+        })
 }
 
 /// Whether the source type `type_id` has a sound track.

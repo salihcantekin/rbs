@@ -154,10 +154,8 @@ pub(super) fn filter_of(
     collection: &SceneCollection,
     filter: FilterId,
 ) -> Option<(FilterKind, std::borrow::Cow<'_, rbs_scene::model::Settings>)> {
-    let f = collection
-        .sources()
-        .flat_map(|s| s.filters.iter())
-        .find(|f| f.id == filter)?;
+    // Source filters and bus filters (recording spec, "Bus filter chains").
+    let f = collection.any_filter(filter)?;
     let kind = match rbs_filters::registry().find(f.type_id.as_str()) {
         Some(ty) => FilterKind::Video(ty),
         None => FilterKind::Audio(rbs_audio_filters::registry().find(f.type_id.as_str())?),

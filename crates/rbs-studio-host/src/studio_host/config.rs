@@ -59,6 +59,10 @@ pub struct HostConfig {
     /// Writes markers into a finished Matroska master as chapters (ADR-0159 decision 4);
     /// `None`: the markers stay in the manifest only.
     pub chapters: Option<Arc<dyn ChapterWriter>>,
+    /// The thread class policy for the host's own cold workers (the cursor layer in
+    /// the background class, ADR-0247 decision 9); `None`: they run at the default
+    /// class.
+    pub thread_policy: Option<super::ThreadPolicyHandle>,
     /// The OS name and version in the calibration key; always pass it (ADR-0159).
     pub os_version: Option<String>,
     /// This computer's OS release and memory for `system.info` (ADR-0262); the
@@ -154,6 +158,7 @@ impl HostConfig {
             calibration: crate::calibration_file::CalibrationFile::default(),
             read_free_space: None,
             chapters: None,
+            thread_policy: None,
             os_version: None,
             system: Default::default(),
             main_display: None,

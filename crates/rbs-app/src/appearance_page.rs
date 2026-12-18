@@ -747,6 +747,9 @@ fn apply_all(ctx: &Ctx, app: &App) {
     crate::voice_window::each_window(|w| {
         look::apply(&w.global::<Theme>(), &w.global::<Tokens>(), look);
     });
+    crate::tool_windows::bus_window::each_window(|w| {
+        look::apply(&w.global::<Theme>(), &w.global::<Tokens>(), look);
+    });
 }
 
 /// Runs the "Keep this look?" countdown while it is asked; the timeout is Undo.

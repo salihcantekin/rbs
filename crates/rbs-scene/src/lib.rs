@@ -31,7 +31,7 @@ mod zoom;
 pub use arrange::{AutoItem, AutoLayout, CenterAxis, FitMode, FlipState, auto_layout};
 pub use attributes::AttributeGroup;
 pub use collection::{
-    Duplicated, IdCounters, LevelEdits, MAX_CANVAS_SIDE, MAX_FRAME_RATE, MAX_LAYERS,
+    Duplicated, FilterOwner, IdCounters, LevelEdits, MAX_CANVAS_SIDE, MAX_FRAME_RATE, MAX_LAYERS,
     MAX_NESTING_DEPTH, OnAir, Removed, SceneCollection, SceneError, SourceCopy, SourceFields, Undo,
 };
 pub use crop::{VisibleArea, place_chrome, recrop_keeping, visible_size};

@@ -303,6 +303,7 @@ pub const CONTEXT_LAYOUT: &[(Context, &[&str])] = &[
             "source.monitor",
             "source.monitor_solo.toggle",
             "source.sends",
+            "ui.mixer.send_levels",
             "|",
             "source.rename",
             "ui.properties.show?tab=audio",
@@ -336,6 +337,7 @@ pub const CONTEXT_LAYOUT: &[(Context, &[&str])] = &[
             "loudness.reset",
             "ui.settings.open?setting=settings.audio.loudness",
             "|",
+            "ui.mixer.bus_filters",
             "mixer.track.add",
             "|",
             "ui.mixer.orientation",
@@ -345,6 +347,7 @@ pub const CONTEXT_LAYOUT: &[(Context, &[&str])] = &[
         Context::MixerTrack,
         &[
             "mixer.track.rename",
+            "ui.mixer.bus_filters",
             "mixer.track.remove",
             "|",
             "mixer.track.add",

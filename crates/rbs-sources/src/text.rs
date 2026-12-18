@@ -26,7 +26,11 @@ pub const KINDS: &[(&str, &str)] = &[
     ("stopwatch", "Stopwatch"),
     ("recording_time", "Recording time"),
     ("stream_time", "Stream time"),
+    ("keys", "Keys pressed"),
 ];
+/// How long a shortcut stays shown after its key is released: default and range in
+/// milliseconds (ADR-0266 decision 2).
+pub const KEYS_HOLD_MS: (u32, u32, u32) = (1500, 300, 10_000);
 /// Horizontal alignment, stored name and label.
 pub const ALIGNS: &[(&str, &str)] = &[("left", "Left"), ("center", "Centre"), ("right", "Right")];
 /// Vertical alignment, stored name and label.
@@ -100,6 +104,17 @@ pub const TEXT_SCHEMA: &[DocField] = &[
         DocKind::text(MAX_CHARS as u32, TextHint::MultiLine, ""),
     )
     .optional(),
+    DocField::new(
+        keys::KEYS_HOLD_MS,
+        "Shows for",
+        DocKind::int(
+            KEYS_HOLD_MS.1 as i64,
+            KEYS_HOLD_MS.2 as i64,
+            KEYS_HOLD_MS.0 as i64,
+            "ms",
+        ),
+    )
+    .with_help("How long a shortcut stays after its key is released."),
     DocField::new(
         keys::FONT,
         "Font",
@@ -212,6 +227,8 @@ pub enum TextKind {
     RecordingTime,
     /// How long the main stream has run.
     StreamTime,
+    /// The shortcut last pressed on the keyboard (ADR-0266).
+    Keys,
 }
 
 impl TextKind {
@@ -224,6 +241,7 @@ impl TextKind {
             TextKind::Stopwatch => "stopwatch",
             TextKind::RecordingTime => "recording_time",
             TextKind::StreamTime => "stream_time",
+            TextKind::Keys => "keys",
         }
     }
 
@@ -236,6 +254,7 @@ impl TextKind {
             "stopwatch" => TextKind::Stopwatch,
             "recording_time" => TextKind::RecordingTime,
             "stream_time" => TextKind::StreamTime,
+            "keys" => TextKind::Keys,
             _ => return None,
         })
     }
@@ -268,6 +287,9 @@ pub struct TextSettings {
     /// spaces, nothing wraps, and the picture's width follows the text up to the caps
     /// ([`single_line_block`]); `width` is not used.
     pub single_line: bool,
+    /// How long a `keys` source shows a shortcut after its key is released, in
+    /// milliseconds (ADR-0266 decision 2).
+    pub keys_hold_ms: u32,
 }
 
 impl TextSettings {
@@ -331,6 +353,52 @@ pub fn text_on_air(
         })
     });
     out
+}
+
+/// Whether a visible item of a `keys` text source is on air (ADR-0266 decision 4):
+/// in each canvas's program, preview or globals scene or in `scenes` (hold scenes),
+/// through visible items of nested scenes. A hidden item does not count, nor does an
+/// open settings window.
+pub fn keys_on_air(
+    collection: &rbs_scene::SceneCollection,
+    scenes: impl IntoIterator<Item = rbs_scene::model::SceneId>,
+) -> bool {
+    use rbs_scene::model::ItemContent;
+    let mut todo: Vec<rbs_scene::model::SceneId> = collection
+        .canvases()
+        .flat_map(|c| [c.program, c.preview, c.globals])
+        .flatten()
+        .chain(scenes)
+        .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(id) = todo.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(scene) = collection.scene(id) else {
+            continue;
+        };
+        for item in scene.items.iter().filter(|i| i.visible) {
+            match item.content {
+                ItemContent::Source(s) => {
+                    let keys = collection.source(s).is_some_and(|src| {
+                        crate::types::class_of(&src.type_id)
+                            == Some(crate::types::SourceClass::Text)
+                            && matches!(
+                                src.settings.get(keys::KIND),
+                                Some(SettingValue::Text(k)) if k == "keys"
+                            )
+                    });
+                    if keys {
+                        return true;
+                    }
+                }
+                ItemContent::Scene(inner) => todo.push(inner),
+                _ => {}
+            }
+        }
+    }
+    false
 }
 
 /// Whether `text` has a character usually drawn as a colour glyph (emoji and
@@ -532,6 +600,7 @@ fn from_values(
         duration_ms: v.int(keys::DURATION_MS).map(|ms| ms as u64),
         end_text: text(keys::END_TEXT),
         single_line: flag(keys::SINGLE_LINE, false),
+        keys_hold_ms: int(keys::KEYS_HOLD_MS, i64::from(KEYS_HOLD_MS.0)) as u32,
     }
 }
 
@@ -812,5 +881,37 @@ mod tests {
             validate_text(&boxed(&[(keys::KIND, SettingValue::Text("clock".into()))])).unwrap();
         assert!(!clock.is_still());
         assert!(clock.block.tabular_figures);
+    }
+
+    /// ADR-0266: `keys` is a live kind with one setting of its own, kept out of the
+    /// option keys, and an older document without it reads with the default.
+    #[test]
+    fn keys_kind_and_its_hold() {
+        let t = validate_text(&boxed(&[(keys::KIND, SettingValue::Text("keys".into()))])).unwrap();
+        assert_eq!(t.kind, TextKind::Keys);
+        assert_eq!(t.keys_hold_ms, KEYS_HOLD_MS.0);
+        assert!(!t.is_still());
+        assert!(!text_is_still(&boxed(&[(
+            keys::KIND,
+            SettingValue::Text("keys".into())
+        )])));
+        let t = validate_text(&boxed(&[
+            (keys::KIND, SettingValue::Text("keys".into())),
+            (keys::KEYS_HOLD_MS, SettingValue::Int(300)),
+        ]))
+        .unwrap();
+        assert_eq!(t.keys_hold_ms, 300);
+        assert!(validate_text(&boxed(&[(keys::KEYS_HOLD_MS, SettingValue::Int(299))])).is_err());
+        let (t, adjusted) =
+            read_text_lenient(&boxed(&[(keys::KEYS_HOLD_MS, SettingValue::Int(60_000))]));
+        assert_eq!(t.keys_hold_ms, KEYS_HOLD_MS.2);
+        assert_eq!(adjusted, vec![keys::KEYS_HOLD_MS]);
+        let hold = TEXT_SCHEMA
+            .iter()
+            .find(|f| f.key == keys::KEYS_HOLD_MS)
+            .unwrap();
+        assert!(!hold.option);
+        assert_eq!(TextKind::parse("keys").map(TextKind::as_str), Some("keys"));
+        assert!(KINDS.iter().any(|(k, _)| *k == "keys"));
     }
 }

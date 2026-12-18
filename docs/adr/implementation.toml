@@ -187,7 +187,7 @@
 # Per-scene audio levels: a scene can remember its own volumes and mutes
 "0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
 # Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
-"0092" = "partial: stage 1 metering and its UI built; per-recording measurement (stage 2) and the leveler (stage 3) not built"
+"0092" = "partial: stage 1 metering and its UI built; the master chain (decision 2, as Canvas::master_filters, scene format 38) built; the leveler (stage 3) built under ADR-0271; per-recording measurement (stage 2) not built"
 # A vertical (9:16) second canvas running at the same time as the main one
 "0093" = "partial: vertical canvas built; per-canvas visibility and order are not built (items and order are shared per scene)"
 # UI interaction patterns (info hints, feature sections, one menu system) and the Tabler icon set
@@ -197,7 +197,7 @@
 # "Capture audio too" companions and the camera's own microphone
 "0096" = "done"
 # Audio monitoring and buses
-"0097" = "partial: monitoring built; per-output mixes beyond the bus choice are not built (see ADR-0170)"
+"0097" = "partial: monitoring and bus filter chains (decision 6) built; per-output mixes beyond the bus choice are not built (see ADR-0170)"
 # Transition keeps the preview scene; swapping is a setting, off by default
 "0098" = "done"
 # Run the studio in its own process
@@ -340,7 +340,7 @@
 # The audio branch rests while nothing reads it
 "0169" = "done"
 # Multi-track recording and six buses
-"0170" = "partial: buses, sends and multi-track recording built; track filters, the send slider and OBS bus import open"
+"0170" = "partial: buses, sends, multi-track recording and bus filter chains (engine, scene format 38, protocol 1.166) and the Filters window for tracks and the master built; OBS import maps track flags, RecTracks and TrackIndex to buses, sends, audio_tracks and audio_bus (14e); the send levels card open"
 # Image slide show source
 "0171" = "done"
 # The Panels menu toggles, and a closed panel reopens where it was
@@ -490,7 +490,7 @@
 # Device sends: play a bus, minus chosen sources, on a playback device
 "0246" = "partial: everything built and checked on SC-PC (VB-Cable) and the Mac (BlackHole) 2026-12-14; the Mixer menu entry is not built (owner: not now); the bus-filter instance on the tap is later (decision 3)"
 # Record the cursor as a separate track
-"0247" = "partial: cursor file format (rbs-cursor), input port cursor shape call with Windows and macOS adapters (device check owed), writer thread, placement snapshot from flatten, Studio start/stop with the mapping switch predicate, host start/stop with the main take, manifest cursor key, CodecId::Png with the MOV `png ` sample entry, renderer rbs-cursor-render (layer job, style without smoothing or custom image, PNG-in-MOV writing, manifest cursor-layer entry with `of`, owed search) and the rbs-project cursor-layer lane, the Settings card and settings.set field (ADR-0249), the render at stop on a worker that waits while an output is live, adds the manifest entry and then writes the editor project, its start and done notices, and a quit that stops it (layer owed) built; not built: background thread priority, status bar progress, owed-render offer, render_cursor API method, layer style in the card; built since: [[skipped]] role cursor without a source and its notice; the quit card's Wait / Quit anyway question while a layer is made, with its progress (owner approved the dark shot 2026-12-14)"
+"0247" = "partial: cursor file format (rbs-cursor), input port cursor shape call with Windows and macOS adapters (device check owed), writer thread, placement snapshot from flatten, Studio start/stop with the mapping switch predicate, host start/stop with the main take, manifest cursor key, CodecId::Png with the MOV `png ` sample entry, renderer rbs-cursor-render (layer job, style without smoothing or custom image, PNG-in-MOV writing, manifest cursor-layer entry with `of`, owed search) and the rbs-project cursor-layer lane, the Settings card and settings.set field (ADR-0249), the render at stop on a worker that waits while an output is live, adds the manifest entry and then writes the editor project, its start and done notices, and a quit that stops it (layer owed) built; not built: background thread priority, status bar progress, owed-render offer, render_cursor API method, layer style in the card; built since: [[skipped]] role cursor without a source and its notice; the quit card's Wait / Quit anyway question while a layer is made, with its progress (owner approved the dark shot 2026-12-14); 2026-12-18 (owner: build smaller, no opacity, no click ring): the background thread class (rbs-core ThreadClass::Background), a queue of layers instead of leaving a second one owed, status bar progress and waiting, the owed search at turn-on with the status bar offer, recording.render_cursor (protocol 1.168) and the Cursor size row (profile section format 2, settings.set layer_size); not built: the other style fields (opacity, click rings, smoothing, custom image; owner: not needed), render time numbers, NLE import check"
 # Both sides of a virtual cable pair on Windows
 "0248" = "done"
 # Hide the cursor while the cursor track is on
@@ -522,11 +522,12 @@
 "0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built; device checks owed (unplug and replug a camera on the Mac and on SC-PC); displays are a later decision"
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
 # Pressed shortcuts are a kind of the text source
-"0266" = "not started"
+"0266" = "partial: built on Windows and macOS (keys kind, adapters, API refusal, protocol 1.167); owner screenshot approval, SC-PC and Mac device checks and P15 numbers owed"
 # `edit.apply` runs existing edit requests as one undo step
 "0268" = "done"
 # Quit does not ask about a recording that is already stopping
 "0269" = "done"
 "0270" = "done"
+"0271" = "partial: the Leveler filter, its gain in `loudness.status` (protocol 1.166) and the master chain it sits in are built; a by-ear device check (music and voice through Leveler + Limiter on Master) is owed on the Mac and SC-PC"
 # Groups get opacity, rotation and their own Show and hide motion
-"0272" = "partial: format 39, group.apply set_opacity/rotate/set_show_style (protocol 1.169), flatten multiply, group motion box in show motion, group Properties rows; not yet hot-path numbers (P15) and owner screenshots approval"
+"0272" = "partial: format 39, group.apply set_opacity/rotate/set_show_style (protocol 1.169), flatten multiply, group motion box in show motion, group Properties rows; owner approved the Properties look 2026-12-18; not yet hot-path numbers (P15)"

@@ -166,6 +166,7 @@ fn grant_code(grant: ThreadGrant) -> u8 {
         ThreadGrant::Unchanged => 1,
         ThreadGrant::Raised => 2,
         ThreadGrant::RealTime => 3,
+        ThreadGrant::Lowered => 4,
         // A grant added later counts as raised.
         _ => 2,
     }
@@ -224,6 +225,7 @@ impl WorkerStats {
             1 => Some(ThreadGrant::Unchanged),
             2 => Some(ThreadGrant::Raised),
             3 => Some(ThreadGrant::RealTime),
+            4 => Some(ThreadGrant::Lowered),
             _ => None,
         }
     }
@@ -1045,5 +1047,20 @@ mod tests {
         let ticks = run.ticks.load(Ordering::Relaxed);
         assert!((101..=103).contains(&ticks), "{ticks}");
         assert_eq!(run.indices_ok.load(Ordering::Relaxed), ticks);
+    }
+
+    #[test]
+    fn every_grant_reads_back_as_stored() {
+        let stats = WorkerStats::default();
+        assert_eq!(stats.thread_grant(), None);
+        for grant in [
+            ThreadGrant::Unchanged,
+            ThreadGrant::Raised,
+            ThreadGrant::RealTime,
+            ThreadGrant::Lowered,
+        ] {
+            stats.grant.store(grant_code(grant), Ordering::Relaxed);
+            assert_eq!(stats.thread_grant(), Some(grant));
+        }
     }
 }

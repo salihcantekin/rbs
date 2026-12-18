@@ -24,10 +24,15 @@ use rbs_core::time::{Clock, Timestamp};
 use rbs_core::timing::EdgeClock;
 use rbs_input::{
     CursorShape, DesktopPoint, EventMask, InputBackend, InputError, InputEvent, InputSink,
-    Permission, PointerSample, RunningInput, TimedEvent, caps,
+    KeyPress, KeyVerdict, Permission, PointerSample, RunningInput, ShortcutFilter, ShortcutPolicy,
+    TimedEvent, caps,
 };
 
+use crate::layout::Layouts;
 use crate::model::{self, Kind};
+
+/// The shortcut rule of this platform (ADR-0266 decision 3).
+const POLICY: ShortcutPolicy = ShortcutPolicy::COMMAND_KEYS;
 
 /// How long `start` waits for the tap thread to report.
 const READY_WAIT: Duration = Duration::from_millis(500);
@@ -57,7 +62,7 @@ fn own_app() -> bool {
     rbs_system_probe::app_identity::cached().is_own_app()
 }
 
-/// Mouse input from a listen-only `CGEventTap`.
+/// Mouse and shortcut key input from a listen-only `CGEventTap`.
 pub struct MacInput {
     clock: Arc<dyn Clock>,
     stats: Arc<TapStats>,
@@ -123,6 +128,7 @@ impl InputBackend for MacInput {
             .with(caps::PERMISSION_PROMPT, CapabilityValue::Flag(own_app()))
             .with(caps::PERMISSION_RESTART, CapabilityValue::Flag(true))
             .with(caps::CURSOR_SHAPE, CapabilityValue::Flag(true))
+            .with(caps::KEYS, CapabilityValue::Flag(true))
     }
 
     fn current_cursor(&self) -> Option<CursorShape> {
@@ -161,7 +167,11 @@ impl InputBackend for MacInput {
             stop: AtomicBool::new(false),
             wanted: AtomicU8::new(model::mask_bits(mask)),
             stats: Arc::clone(&self.stats),
+            layouts: Arc::new(Layouts::default()),
         });
+        if mask.contains(EventMask::KEYS) {
+            control.layouts.watch();
+        }
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let thread = std::thread::Builder::new()
             .name("rbs-input-mac".into())
@@ -179,19 +189,23 @@ impl InputBackend for MacInput {
             })),
             Ok(Err(e)) => {
                 let _ = thread.join();
+                control.layouts.unwatch();
                 Err(e)
             }
             Err(RecvTimeoutError::Timeout) => {
                 // The thread sees the stop flag (or the closed channel) when it
                 // reports and removes its tap; it is not joined here, so `start`
-                // keeps its 500 ms bound.
+                // keeps its 500 ms bound. The layouts the watch caches stay alive
+                // while the thread holds the control, then drop with it.
                 control.stop.store(true, Ordering::Release);
+                control.layouts.unwatch();
                 Err(InputError::Backend {
                     code: codes::READY_TIMEOUT,
                 })
             }
             Err(RecvTimeoutError::Disconnected) => {
                 let _ = thread.join();
+                control.layouts.unwatch();
                 Err(InputError::Backend {
                     code: codes::THREAD_ENDED,
                 })
@@ -206,6 +220,9 @@ struct Control {
     /// The wanted mask ([`model::mask_bits`]).
     wanted: AtomicU8,
     stats: Arc<TapStats>,
+    /// The keyboard layout cache, watched from the first time keys are wanted until
+    /// the adapter stops (ADR-0266 decision 3).
+    layouts: Arc<Layouts>,
 }
 
 /// The tap thread's run loop, for the calls Core Foundation allows from any thread.
@@ -259,6 +276,9 @@ struct Running {
 
 impl RunningInput for Running {
     fn set_mask(&mut self, mask: EventMask) {
+        if mask.contains(EventMask::KEYS) {
+            self.control.layouts.watch();
+        }
         self.control
             .wanted
             .store(model::mask_bits(mask), Ordering::Release);
@@ -278,6 +298,8 @@ impl Running {
         self.control.stop.store(true, Ordering::Release);
         self.run_loop.interrupt();
         let _ = thread.join();
+        // The tap is gone: the cached layouts may be freed (on the main queue).
+        self.control.layouts.unwatch();
     }
 }
 
@@ -297,6 +319,8 @@ struct TapState {
     control: Arc<Control>,
     /// The installed tap, to enable it again. Set before the run loop runs.
     tap: *const CFMachPort,
+    /// Keys down and shortcuts pushed (ADR-0266 decision 3).
+    filter: ShortcutFilter,
 }
 
 /// Owns the boxed [`TapState`] the callback's `user_info` points to.
@@ -394,6 +418,7 @@ fn listen(
         denom,
         control: Arc::clone(control),
         tap: ptr::null(),
+        filter: ShortcutFilter::new(),
     })));
     let mut built = control.wanted.load(Ordering::Acquire);
     let mut tap = match Tap::install(owned.0, model::mask_from_bits(built), &run_loop) {
@@ -425,6 +450,12 @@ fn listen(
         }
         let wanted = control.wanted.load(Ordering::Acquire);
         if wanted != built {
+            if model::wants_keys(wanted) && !model::wants_keys(built) {
+                // A keys subscription opens: nothing held before it counts.
+                // SAFETY: the run loop is not running, so the callback is not using
+                // the state; it lives until `owned` drops below.
+                unsafe { (*owned.0).filter.clear() };
+            }
             built = wanted;
             match Tap::install(owned.0, model::mask_from_bits(wanted), &run_loop) {
                 Ok(new) => {
@@ -499,6 +530,18 @@ impl TapState {
             Kind::Move => EventMask::POINTER,
             Kind::Down(_) | Kind::Up(_) => EventMask::BUTTONS,
             Kind::Wheel => EventMask::WHEEL,
+            Kind::Key(down) => {
+                if wanted.contains(EventMask::KEYS) {
+                    self.key(event, Some(down));
+                }
+                return;
+            }
+            Kind::Flags => {
+                if wanted.contains(EventMask::KEYS) {
+                    self.key(event, None);
+                }
+                return;
+            }
             Kind::Disabled => return,
         };
         let pointer = wanted.contains(EventMask::POINTER);
@@ -534,9 +577,61 @@ impl TapState {
                     dy: axis(CGEventField::ScrollWheelEventFixedPtDeltaAxis1),
                 }
             }
-            Kind::Move | Kind::Disabled => return,
+            Kind::Move | Kind::Key(_) | Kind::Flags | Kind::Disabled => return,
         };
         self.sink.event(TimedEvent { time, event });
+    }
+
+    /// One key event (`Some(down)`) or modifier change (`None`). Only shortcuts reach
+    /// the sink (ADR-0266 decision 3): the modifiers are the event's own flags, so
+    /// they cannot stick; plain typing is neither translated nor kept. Nothing is
+    /// pushed until the main thread cached a layout (fails closed). Real-time: no
+    /// allocation, lock or log.
+    fn key(&mut self, event: &CGEvent, down: Option<bool>) {
+        let layouts = &self.control.layouts;
+        if !layouts.ready() {
+            return;
+        }
+        let raw = CGEvent::integer_value_field(Some(event), CGEventField::KeyboardEventKeycode);
+        let Ok(code) = u16::try_from(raw) else {
+            return;
+        };
+        let Some(key) = model::key_of(code) else {
+            return;
+        };
+        let mods = model::modifiers(CGEvent::flags(Some(event)).0);
+        let press = KeyPress {
+            key,
+            mods,
+            types_char: false,
+            numpad_position: false,
+            base: None,
+        };
+        let down = match down {
+            Some(down) => down,
+            // A modifier change: its key is down when its own bit is in the flags.
+            None if key.is_modifier() => mods.any(key.modifier()),
+            None => return,
+        };
+        if !down {
+            if self.filter.key_up(key, mods) == KeyVerdict::Up {
+                let time = self.stamp(event);
+                self.sink.event(TimedEvent {
+                    time,
+                    event: InputEvent::KeyUp { key },
+                });
+            }
+            return;
+        }
+        if self.filter.key_down(POLICY, &press) != KeyVerdict::Down {
+            return;
+        }
+        let base = layouts.base(code);
+        let time = self.stamp(event);
+        self.sink.event(TimedEvent {
+            time,
+            event: InputEvent::KeyDown { key, mods, base },
+        });
     }
 
     /// The event's master time: the edge clock observes (host now, master now), then
@@ -679,8 +774,10 @@ mod tests {
                 stop: AtomicBool::new(false),
                 wanted: AtomicU8::new(model::mask_bits(EventMask::MOUSE)),
                 stats: Arc::new(TapStats::default()),
+                layouts: Arc::new(Layouts::default()),
             }),
             tap: ptr::null(),
+            filter: ShortcutFilter::new(),
         };
         let at = CGPoint { x: 10.0, y: 20.0 };
         let events = (

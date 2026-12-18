@@ -433,8 +433,10 @@ const ENTRIES_MAIN: &[Entry] = &[
             method: "filter.add",
             param: "type",
         },
+        // `bus` instead of `source`: a track's or the master's chain (protocol 1.166).
         params: &[
             target("source"),
+            target("bus"),
             target("audio"),
             COLLECTION,
             choice("type"),
@@ -1400,6 +1402,19 @@ const ENTRIES_MAIN: &[Entry] = &[
         fixed: &[],
     },
     Entry {
+        id: "ui.mixer.bus_filters",
+        title: "Filters…",
+        tooltip: "Compressor, limiter, EQ and other audio filters on this mix; Master's change everything that hears the main mix",
+        icon: Some("filter"),
+        shortcut: None,
+        menu: Menu::Source,
+        // Opens the Filters window of track `track`; without `track`, of the master.
+        kind: action("ui.mixer.bus_filters"),
+        params: &[target("track")],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
         id: "mixer.track.remove",
         title: "Remove track",
         tooltip: "Remove the track and the sends to it; refused while a recording or stream setting uses it",
@@ -1423,6 +1438,20 @@ const ENTRIES_MAIN: &[Entry] = &[
             param: "bus",
         },
         params: &[target("source"), choice("bus"), COLLECTION],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
+        id: "ui.mixer.send_levels",
+        title: "Send levels…",
+        tooltip: "How loud the source is in Master and in each track",
+        icon: Some("sliders"),
+        shortcut: None,
+        menu: Menu::Source,
+        // ADR-0170 decision 9: opens the source's card under its Mixer strip; the card
+        // sets the levels with `source.set_sends`.
+        kind: action("ui.mixer.send_levels"),
+        params: &[target("source"), COLLECTION],
         checkable: false,
         fixed: &[],
     },

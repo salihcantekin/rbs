@@ -19,6 +19,10 @@ pub(crate) const ST: &str = "stream";
 pub(crate) const DISK: &str = "disk";
 /// The markers chip (ADR-0089 decision 10).
 pub(crate) const MARKERS: &str = "markers";
+/// The cursor layer being made (ADR-0247 decision 9).
+pub(crate) const LAYER: &str = "cursor-layer";
+/// The owed cursor layers; a click makes them (ADR-0247 decision 9).
+pub(crate) const OWED: &str = "cursor-owed";
 
 /// The file the recording note names.
 #[derive(Default)]
@@ -29,6 +33,11 @@ pub(crate) struct BarNotes {
     /// Why recording is impossible, as the user dismissed it from the bar: it stays
     /// away until the reason changes.
     pub(crate) why_dismissed: Option<String>,
+    /// The cursor layer being made: whole percent and whether it waits while an
+    /// output is live (ADR-0247 decision 9).
+    pub(crate) layer: Option<(u32, bool)>,
+    /// The owed cursor layers the host found, as `recording.render_cursor` names them.
+    pub(crate) owed: Vec<String>,
 }
 
 impl StudioUi {
@@ -127,13 +136,82 @@ impl StudioUi {
     }
 
     /// The studio's items for the bar, by id (`None`: not shown now).
-    pub(crate) fn bar_items(&self) -> [(&'static str, Option<StatusItem>); 4] {
+    pub(crate) fn bar_items(&self) -> [(&'static str, Option<StatusItem>); 6] {
         [
             (REC, self.bar_rec_note()),
             (ST, self.bar_stream()),
             (DISK, self.bar_disk()),
             (MARKERS, self.bar_markers()),
+            (LAYER, self.bar_layer()),
+            (OWED, self.bar_owed()),
         ]
+    }
+
+    /// The cursor layer being made, and that it waits while an output is live.
+    fn bar_layer(&self) -> Option<StatusItem> {
+        let (percent, waiting) = self.status.layer?;
+        let percent = i64::from(percent.min(100));
+        let words = if waiting {
+            Message::status_cursor_layer_waiting(percent)
+        } else {
+            Message::status_cursor_layer(percent)
+        };
+        Some(
+            StatusItem::new(LAYER, Class::Info, text(&words))
+                .named(text(&Message::status_cursor_layer_name()))
+                .value(format!("{percent} %")),
+        )
+    }
+
+    /// The owed cursor layers; a click asks for every one ([`Self::make_owed_layers`]).
+    fn bar_owed(&self) -> Option<StatusItem> {
+        if self.status.owed.is_empty() {
+            return None;
+        }
+        let n = u32::try_from(self.status.owed.len()).unwrap_or(u32::MAX);
+        let words = text(&Message::status_cursor_owed(n));
+        Some(
+            StatusItem::new(OWED, Class::Control, words.clone())
+                .named(text(&Message::status_cursor_owed_name()))
+                .icon("play")
+                .tip(text(&Message::status_cursor_owed_tip()))
+                .spoken(text(&Message::status_cursor_owed_spoken(words)))
+                .actionable(true),
+        )
+    }
+
+    /// What the host said about cursor layers, for the status bar's items (ADR-0247
+    /// decision 9).
+    pub fn cursor_layer_update(&mut self, u: &rbs_app::studio_host::CursorLayerUpdate) {
+        use rbs_app::studio_host::CursorLayerUpdate as L;
+        match u {
+            L::Started { .. } => self.status.layer = Some((0, false)),
+            L::Progress(p) => {
+                if let Some(l) = self.status.layer.as_mut() {
+                    l.0 = *p;
+                }
+            }
+            L::Waiting(w) => {
+                if let Some(l) = self.status.layer.as_mut() {
+                    l.1 = *w;
+                }
+            }
+            L::Done(_) => self.status.layer = None,
+            L::Owed(names) => self.status.owed = names.clone(),
+        }
+    }
+
+    /// The status bar's owed layers chip: asks for every owed layer; the host makes
+    /// them one after another and takes each off the offer.
+    pub fn make_owed_layers(&self) {
+        for name in &self.status.owed {
+            self.call(rbs_api::Command::RecordingRenderCursor(
+                rbs_api::request::RenderCursor {
+                    recording: name.clone(),
+                    size: None,
+                },
+            ));
+        }
     }
 
     /// The stream's words while it runs, else its note.
@@ -238,6 +316,33 @@ mod tests {
                 None => reg.clear(id),
             }
         }
+    }
+
+    #[test]
+    fn the_cursor_layer_items_follow_the_host() {
+        use rbs_app::studio_host::CursorLayerUpdate as L;
+        let (mut ui, d) = super::super::tests::ui("status-layer");
+        ui.cursor_layer_update(&L::Owed(vec!["a.rbs.toml".into(), "b".into()]));
+        let owed = ui.bar_owed().unwrap();
+        assert_eq!(owed.text, "2 cursor layers not made");
+        assert!(owed.actionable);
+        ui.cursor_layer_update(&L::Started {
+            file: "a.mkv".into(),
+        });
+        ui.cursor_layer_update(&L::Progress(42));
+        assert_eq!(ui.bar_layer().unwrap().text, "Cursor layer 42 %");
+        ui.cursor_layer_update(&L::Waiting(true));
+        assert_eq!(
+            ui.bar_layer().unwrap().text,
+            "Cursor layer waits while live · 42 %"
+        );
+        ui.cursor_layer_update(&L::Waiting(false));
+        assert_eq!(ui.status.layer, Some((42, false)));
+        ui.cursor_layer_update(&L::Done(Ok("a.cursor.mov".into())));
+        assert!(ui.bar_layer().is_none());
+        ui.cursor_layer_update(&L::Owed(Vec::new()));
+        assert!(ui.bar_owed().is_none());
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

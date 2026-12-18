@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering, fence};
 use rbs_core::time::Timestamp;
 
 use crate::event::{Button, DesktopPoint, EventMask, InputEvent, PointerSample, TimedEvent};
+use crate::keys::{KeyCode, Modifiers};
 
 /// Events each subscription's ring holds.
 pub const EVENT_RING: usize = 256;
@@ -21,6 +22,10 @@ const READ_ATTEMPTS: usize = 4;
 const KIND_DOWN: u64 = 1;
 const KIND_UP: u64 = 2;
 const KIND_WHEEL: u64 = 3;
+const KIND_KEY_DOWN: u64 = 4;
+const KIND_KEY_UP: u64 = 5;
+/// Set in the `wheel` word of a key-down that has a base character.
+const HAS_CHAR: u64 = 1 << 32;
 
 #[derive(Default)]
 struct EventSlot {
@@ -58,13 +63,13 @@ impl EventRing {
 
     /// Producer. `generation` names the subscription the producer saw on this channel;
     /// the reader skips events of any other. Drops the newest event and counts it when
-    /// the ring is full.
-    pub(crate) fn push(&self, timed: &TimedEvent, generation: u32) {
+    /// the ring is full. True when the event was stored.
+    pub(crate) fn push(&self, timed: &TimedEvent, generation: u32) -> bool {
         let head = self.head.load(Ordering::Relaxed);
         let tail = self.tail.load(Ordering::Acquire);
         if head.wrapping_sub(tail) >= EVENT_RING as u64 {
             self.dropped.fetch_add(1, Ordering::Relaxed);
-            return;
+            return false;
         }
         let (at, tag, wheel) = match timed.event {
             InputEvent::ButtonDown { button, at } => {
@@ -78,6 +83,16 @@ impl EventRing {
                 KIND_WHEEL,
                 u64::from(dx.to_bits()) << 32 | u64::from(dy.to_bits()),
             ),
+            InputEvent::KeyDown { key, mods, base } => (
+                DesktopPoint::default(),
+                KIND_KEY_DOWN | u64::from(key.0) << 8 | u64::from(mods.0) << 16,
+                base.map_or(0, |c| HAS_CHAR | u64::from(u32::from(c))),
+            ),
+            InputEvent::KeyUp { key } => (
+                DesktopPoint::default(),
+                KIND_KEY_UP | u64::from(key.0) << 8,
+                0,
+            ),
         };
         let slot = self.slot(head);
         slot.time.store(timed.time.as_nanos(), Ordering::Relaxed);
@@ -87,6 +102,7 @@ impl EventRing {
             .store(tag | u64::from(generation) << 32, Ordering::Relaxed);
         slot.wheel.store(wheel, Ordering::Relaxed);
         self.head.store(head.wrapping_add(1), Ordering::Release);
+        true
     }
 
     /// Consumer. Returns only events pushed for `generation` whose class is in `mask`,
@@ -116,6 +132,18 @@ impl EventRing {
                     at,
                     dx: f32::from_bits((wheel >> 32) as u32),
                     dy: f32::from_bits(wheel as u32),
+                },
+                (KIND_KEY_DOWN, _) => InputEvent::KeyDown {
+                    key: KeyCode(((tag >> 8) & 0xff) as u8),
+                    mods: Modifiers(((tag >> 16) & 0xff) as u8),
+                    base: if wheel & HAS_CHAR != 0 {
+                        char::from_u32(wheel as u32)
+                    } else {
+                        None
+                    },
+                },
+                (KIND_KEY_UP, _) => InputEvent::KeyUp {
+                    key: KeyCode(((tag >> 8) & 0xff) as u8),
                 },
                 // Not written by `push`; skip rather than invent an event.
                 _ => continue,
@@ -288,14 +316,35 @@ mod tests {
                     dy: 2.0,
                 },
             },
+            TimedEvent {
+                time: ts(4),
+                event: InputEvent::KeyDown {
+                    key: KeyCode(0x0E),
+                    mods: Modifiers::LEFT_META | Modifiers::RIGHT_SHIFT,
+                    base: Some('ğ'),
+                },
+            },
+            TimedEvent {
+                time: ts(5),
+                event: InputEvent::KeyDown {
+                    key: KeyCode::F24,
+                    mods: Modifiers::NONE,
+                    base: None,
+                },
+            },
+            TimedEvent {
+                time: ts(6),
+                event: InputEvent::KeyUp { key: KeyCode::F24 },
+            },
         ];
+        let all = EventMask::MOUSE | EventMask::KEYS;
         for e in &events {
-            ring.push(e, GEN);
+            assert!(ring.push(e, GEN));
         }
         for e in &events {
-            assert_eq!(ring.pop(GEN, EventMask::MOUSE).as_ref(), Some(e));
+            assert_eq!(ring.pop(GEN, all).as_ref(), Some(e));
         }
-        assert_eq!(ring.pop(GEN, EventMask::MOUSE), None);
+        assert_eq!(ring.pop(GEN, all), None);
     }
 
     #[test]

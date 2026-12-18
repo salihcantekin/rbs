@@ -788,6 +788,12 @@ impl SceneBinder {
         true
     }
 
+    /// The filter types that rest now ([`SceneBinder::set_resting_filter_types`]); a
+    /// bus chain leaves them out too (recording spec, "Bus filter chains").
+    pub fn resting_filter_types(&self) -> &BTreeSet<NodeTypeId> {
+        &self.state.resting_types
+    }
+
     /// When the soonest linger ends; `None` while no source lingers, so the host arms
     /// no wake (P13). The host syncs again at or after that time to end it.
     pub fn linger_end(&self) -> Option<Timestamp> {

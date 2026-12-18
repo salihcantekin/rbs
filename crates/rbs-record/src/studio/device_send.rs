@@ -60,6 +60,8 @@ impl Studio {
                 &self.solo,
                 self.meters_on,
             ));
+            // The send runs its bus's chain as its own instance (ADR-0246 decision 3).
+            self.apply_bus_sinks();
         }
         true
     }
@@ -90,9 +92,9 @@ impl Studio {
         volume: f32,
         mix: OutputMix,
     ) -> Result<(), RecordError> {
-        let pin = *SEND_PINS
-            .get(tap)
-            .ok_or(RecordError::NotBound("device send"))?;
+        if tap >= SEND_PINS.len() {
+            return Err(RecordError::NotBound("device send"));
+        }
         if self.buses.device_send(tap).is_none() {
             return Err(RecordError::NotBound("device send"));
         }
@@ -102,7 +104,12 @@ impl Studio {
         let Some(mixer) = &self.mixer else {
             return Err(RecordError::NotBound("mixer"));
         };
-        let mixer_id = mixer.node;
+        // The send's bus out: after the send's own instance of its bus's chain
+        // (ADR-0246 decision 3).
+        let send_out = mixer
+            .outs
+            .node(bus_chains::send_out(tap))
+            .ok_or(RecordError::NotBound("device send"))?;
         let partition = self.settings.partitions.audio;
         let (node, mut params, stats) = OutputNode::with_mix(
             output,
@@ -114,7 +121,7 @@ impl Studio {
         let _ = params.send(OutputParams::with_volume(clamp_volume(volume)));
         let mut graph = self.graph.clone();
         let id = add_active(&mut graph, Node::<()>::descriptor(&node), partition)?;
-        graph.connect(mixer_id, pin, id, "in")?;
+        graph.connect(send_out, "out", id, "in")?;
         // A refused adoption drops the node, and with it the output, here.
         self.engine.adopt::<()>(partition, id, Box::new(node))?;
         let added = Added {

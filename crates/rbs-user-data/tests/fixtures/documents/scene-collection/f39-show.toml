@@ -15,12 +15,24 @@ width = 1920
 id = 1
 name = "VOD safe"
 
+[[canvases.buses.filters]]
+enabled = false
+id = 2
+type = "org.rbs.audio-filter.gain"
+
 [[canvases.left_out]]
 sends = [1]
 source = 0
 
 [canvases.master]
 volume = 0.5
+
+[[canvases.master_filters]]
+id = 1
+type = "org.rbs.audio-filter.limiter"
+
+[canvases.master_filters.settings]
+ceiling = -2.0
 
 [[canvases.sends]]
 bus = 0
@@ -47,7 +59,7 @@ scene = 0
 [next]
 bus = 2
 canvas = 2
-filter = 1
+filter = 3
 group = 1
 item = 4
 scene = 3

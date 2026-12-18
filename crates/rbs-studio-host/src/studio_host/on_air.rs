@@ -292,7 +292,8 @@ impl Host {
             return Ok(());
         }
         let on_air = self.collection.on_air();
-        let filter_source = |f: FilterId| self.filter_owner(f).ok().map(|(s, _)| s);
+        // A bus filter has no source: it fails closed, as an edit of what is on air.
+        let filter_source = |f: FilterId| self.filter_owner(f).ok().and_then(|(o, _)| o.source());
         if changes_on_air(command, &on_air, &filter_source)
             || self.group_member_on_air(command, &on_air)
             || self.area_source_on_air(command, &on_air)

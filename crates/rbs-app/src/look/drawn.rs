@@ -31,7 +31,7 @@ use std::rc::Rc;
 use rbs_ui::tokens::{CONTRAST_RULES, FIXED, LIVE_SURFACES, THEME_COLORS, THEME_CONTRAST_RULES};
 
 /// Every `.slint` file of the app (`every_slint_file_is_read` checks the list).
-const FILES: [(&str, &str); 33] = [
+const FILES: [(&str, &str); 35] = [
     ("app.slint", include_str!("../../ui/app.slint")),
     ("app_menu.slint", include_str!("../../ui/app_menu.slint")),
     (
@@ -54,6 +54,10 @@ const FILES: [(&str, &str); 33] = [
     (
         "browser_fields.slint",
         include_str!("../../ui/browser_fields.slint"),
+    ),
+    (
+        "bus_filters.slint",
+        include_str!("../../ui/bus_filters.slint"),
     ),
     (
         "components.slint",
@@ -92,6 +96,10 @@ const FILES: [(&str, &str); 33] = [
     (
         "scenes_grid.slint",
         include_str!("../../ui/scenes_grid.slint"),
+    ),
+    (
+        "send_levels.slint",
+        include_str!("../../ui/send_levels.slint"),
     ),
     (
         "setting_fields.slint",

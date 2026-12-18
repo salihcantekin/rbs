@@ -1,0 +1,117 @@
+// A source's Send levels card (ADR-0170 decision 9): how loud the source is in Master
+// and in each track, one slider each, under the source's Mixer strip. Send levels... in
+// the source's menu opens it; a click outside or Escape closes it.
+
+import { Theme, Tokens } from "tokens.slint";
+import { PopoverLayer, PopoverCard, Slider, ValueReadout, InfoHint } from "components.slint";
+import { Overlays } from "base/types.slint";
+import { Mixer } from "base/mixer.slint";
+
+// Opens the Send levels card under the strip or row it fills when Send levels... asks
+// for its source. Draws nothing and takes no input.
+export component SendLevelsAnchor inherits Rectangle {
+    // The source's id; -1 for the master and the tracks, which have no sends.
+    in property <int> source: -1;
+    in property <string> title;
+    property <int> asked: Mixer.send-levels-asked;
+    changed asked => { root.take(); }
+    // A strip made after the ask (the Mixer just opened) takes it too.
+    init => { root.take(); }
+    function take() {
+        if root.source >= 0 && Mixer.send-levels-asked-source == root.source {
+            Mixer.send-levels-asked-source = -1;
+            Overlays.send-levels-source = root.source;
+            Overlays.send-levels-name = root.title;
+            Overlays.send-levels-x = root.absolute-position.x;
+            Overlays.send-levels-y = root.absolute-position.y;
+            Overlays.send-levels-w = root.width;
+            Overlays.send-levels-h = root.height;
+            Overlays.send-levels-open = true;
+        }
+    }
+}
+
+// One send: the bus's name and its level in words on the first line, the slider under
+// them, so every slider has the same length whatever the names.
+component SendLevelItem inherits VerticalLayout {
+    in property <string> title;
+    in property <string> bus;
+    in property <float> level;
+    in property <string> text;
+    spacing: Tokens.space-1;
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            text: root.title;
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-role: none;
+        }
+        ValueReadout { text: root.text; }
+    }
+    Slider {
+        label: @tr("{} send of {}", root.title, Overlays.send-levels-name);
+        value: root.level;
+        value-text: root.text;
+        quiet: true;
+        moved(v) => { Mixer.set-send-level(Overlays.send-levels-source, root.bus, v); }
+        // The default level: full in Master, none in a track.
+        reset => { Mixer.set-send-level(Overlays.send-levels-source, root.bus, root.bus == "main" ? 1 : 0); }
+    }
+}
+
+export component SendLevelsCard inherits PopoverLayer {
+    dismissed => { Overlays.send-levels-open = false; }
+    card := PopoverCard {
+        width: max(Tokens.size-menu-md, body.preferred-width);
+        height: body.preferred-height;
+        x: clamp(Overlays.send-levels-x, Tokens.space-1, max(Tokens.space-1, root.width - self.width - Tokens.space-1));
+        // Under the strip; above it when the window has no room below.
+        y: Overlays.send-levels-y + Overlays.send-levels-h + Tokens.space-1 + self.height > root.height
+            ? max(Tokens.space-1, Overlays.send-levels-y - self.height - Tokens.space-1)
+            : Overlays.send-levels-y + Overlays.send-levels-h + Tokens.space-1;
+        accessible-role: groupbox;
+        accessible-label: @tr("Send levels of {}", Overlays.send-levels-name);
+        init => { Overlays.send-levels-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; keys.focus(); }
+        changed x => { Overlays.send-levels-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+        changed y => { Overlays.send-levels-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+        changed height => { Overlays.send-levels-cover = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape { Overlays.send-levels-open = false; return accept; }
+                reject
+            }
+        }
+        body := VerticalLayout {
+            padding: Tokens.space-3;
+            spacing: Tokens.space-3;
+            HorizontalLayout {
+                spacing: Tokens.space-1;
+                Text {
+                    text: @tr("Send levels · {}", Overlays.send-levels-name);
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    font-weight: Tokens.type-label-weight;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                InfoHint {
+                    label: @tr("About send levels");
+                    text: @tr("How loud this source is in Master and in each track. Its own fader and mute come first.");
+                    detail: @tr("Master is full by default, a track off until the source is sent to it.");
+                }
+                Rectangle { }
+            }
+            for row in Mixer.send-levels: SendLevelItem {
+                title: row.title;
+                bus: row.bus;
+                level: row.level;
+                text: row.text;
+            }
+        }
+    }
+}

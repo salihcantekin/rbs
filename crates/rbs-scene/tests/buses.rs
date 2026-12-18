@@ -5,8 +5,8 @@
 use rbs_core::media::Size;
 use rbs_core::timing::FrameRate;
 use rbs_graph::node::NodeTypeId;
-use rbs_scene::model::{BusId, CanvasId, MAIN_BUS_NAME, MAX_BUSES, Settings, SourceId};
-use rbs_scene::{SceneCollection, SceneError};
+use rbs_scene::model::{BusId, CanvasId, FilterId, MAIN_BUS_NAME, MAX_BUSES, Settings, SourceId};
+use rbs_scene::{FilterOwner, SceneCollection, SceneError};
 
 fn studio() -> (SceneCollection, CanvasId, SourceId, SourceId) {
     let mut col = SceneCollection::new();
@@ -165,4 +165,129 @@ fn a_loaded_collection_issues_bus_ids_above_its_buses() {
     let mut loaded = loaded;
     let (next, _) = loaded.add_bus(canvas, "Other").unwrap();
     assert!(next.get() > vod.get());
+}
+
+// ----- bus filter chains (ADR-0097 decision 6, ADR-0092 decision 6a) -----
+
+fn gain() -> NodeTypeId {
+    NodeTypeId::new("org.rbs.audio-filter.gain")
+}
+
+#[test]
+fn a_bus_and_the_master_take_filters_with_ids_shared_with_sources() {
+    let (mut col, canvas, mic, _) = studio();
+    let (vod, _) = col.add_bus(canvas, "VOD safe").unwrap();
+    let (on_mic, _) = col.add_filter(mic, gain(), Settings::new()).unwrap();
+    let (on_main, _) = col
+        .add_bus_filter(canvas, BusId::MAIN, gain(), Settings::new())
+        .unwrap();
+    let (on_vod, _) = col
+        .add_bus_filter(canvas, vod, gain(), Settings::new())
+        .unwrap();
+    assert!(on_mic != on_main && on_main != on_vod && on_mic != on_vod);
+    assert_eq!(col.bus_filters(canvas, BusId::MAIN).unwrap()[0].id, on_main);
+    assert_eq!(col.bus_filters(canvas, vod).unwrap()[0].id, on_vod);
+    assert_eq!(
+        col.filter_owner(on_main),
+        Some(FilterOwner::Bus(canvas, BusId::MAIN))
+    );
+    assert_eq!(
+        col.filter_owner(on_vod),
+        Some(FilterOwner::Bus(canvas, vod))
+    );
+    assert_eq!(col.filter_owner(on_mic), Some(FilterOwner::Source(mic)));
+    assert_eq!(col.any_filter(on_vod).unwrap().type_id, gain());
+    assert_eq!(
+        col.add_bus_filter(canvas, BusId::from_raw(99), gain(), Settings::new())
+            .unwrap_err(),
+        SceneError::UnknownBus(BusId::from_raw(99))
+    );
+}
+
+#[test]
+fn bus_filter_edits_are_undo_steps_of_their_chain_only() {
+    let (mut col, canvas, _, _) = studio();
+    let (vod, _) = col.add_bus(canvas, "VOD safe").unwrap();
+    let (a, _) = col
+        .add_bus_filter(canvas, vod, gain(), Settings::new())
+        .unwrap();
+    let (b, _) = col
+        .add_bus_filter(canvas, vod, gain(), Settings::new())
+        .unwrap();
+    let moved = col.move_bus_filter(canvas, vod, b, 0).unwrap();
+    let ids = |col: &SceneCollection| -> Vec<FilterId> {
+        col.bus_filters(canvas, vod)
+            .unwrap()
+            .iter()
+            .map(|f| f.id)
+            .collect()
+    };
+    assert_eq!(ids(&col), vec![b, a]);
+    // A rename after the filter edit: undoing the move keeps the new name, and
+    // undoing the rename keeps the filters.
+    let renamed = col.rename_bus(canvas, vod, "Stream").unwrap();
+    col.undo(moved).unwrap();
+    assert_eq!(ids(&col), vec![a, b]);
+    assert_eq!(col.bus_name(canvas, vod), Some("Stream"));
+    col.undo(renamed).unwrap();
+    assert_eq!(ids(&col), vec![a, b]);
+    assert_eq!(col.bus_name(canvas, vod), Some("VOD safe"));
+    // A level edit never conflicts with a chain record.
+    let off = col.set_bus_filter_enabled(canvas, vod, a, false).unwrap();
+    col.set_bus_volume(canvas, vod, 0.5).unwrap();
+    col.undo(off).unwrap();
+    assert!(col.bus_filters(canvas, vod).unwrap()[0].enabled);
+    assert_eq!(
+        col.move_bus_filter(canvas, vod, a, 2).unwrap_err(),
+        SceneError::IndexOutOfRange(2)
+    );
+}
+
+#[test]
+fn the_master_chain_survives_canvas_edits_and_keeps_live_values() {
+    let (mut col, canvas, _, _) = studio();
+    let (f, _) = col
+        .add_bus_filter(canvas, BusId::MAIN, gain(), Settings::new())
+        .unwrap();
+    let renamed = col.rename_canvas(canvas, "Wide").unwrap();
+    let mut settings = Settings::new();
+    settings.insert(
+        "gain".to_owned(),
+        rbs_scene::model::SettingValue::Float(-3.0),
+    );
+    let set = col
+        .set_bus_filter_settings(canvas, BusId::MAIN, f, settings.clone())
+        .unwrap();
+    col.set_bus_filter_live(canvas, BusId::MAIN, f, "bypass", true)
+        .unwrap();
+    // Undoing the canvas rename keeps the chain as it is now.
+    col.undo(renamed).unwrap();
+    let chain = col.bus_filters(canvas, BusId::MAIN).unwrap();
+    assert_eq!(chain[0].settings, settings);
+    // Undoing the settings edit keeps the live value (it has records of its own).
+    col.undo(set).unwrap();
+    let chain = col.bus_filters(canvas, BusId::MAIN).unwrap();
+    assert!(chain[0].settings.is_empty());
+    assert!(!chain[0].live.is_empty());
+    let removed = col.remove_bus_filter(canvas, BusId::MAIN, f).unwrap();
+    assert!(col.bus_filters(canvas, BusId::MAIN).unwrap().is_empty());
+    assert_eq!(col.filter_owner(f), None);
+    col.undo(removed).unwrap();
+    assert_eq!(
+        col.filter_owner(f),
+        Some(FilterOwner::Bus(canvas, BusId::MAIN))
+    );
+}
+
+#[test]
+fn removing_a_bus_removes_its_chain_and_undo_brings_it_back() {
+    let (mut col, canvas, _, _) = studio();
+    let (vod, _) = col.add_bus(canvas, "VOD safe").unwrap();
+    let (f, _) = col
+        .add_bus_filter(canvas, vod, gain(), Settings::new())
+        .unwrap();
+    let undo = col.remove_bus(canvas, vod).unwrap();
+    assert_eq!(col.filter_owner(f), None);
+    col.undo(undo).unwrap();
+    assert_eq!(col.filter_owner(f), Some(FilterOwner::Bus(canvas, vod)));
 }

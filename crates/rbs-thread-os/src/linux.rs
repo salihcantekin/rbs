@@ -1,6 +1,7 @@
 //! Linux: `SCHED_FIFO` when the process may (`CAP_SYS_NICE` or `RLIMIT_RTPRIO`), else
 //! rtkit, else a lower nice value; per-thread timer slack of 1 ns so `park_timeout`
-//! wakes on time.
+//! wakes on time. Background threads get a higher nice value (10) and keep the
+//! default timer slack.
 
 use rbs_core::thread::{ThreadClass, ThreadGrant, ThreadGuard, ThreadPolicyError, ThreadRequest};
 
@@ -12,6 +13,9 @@ pub(crate) fn enter(
     config: &OsThreadConfig,
     request: &ThreadRequest<'_>,
 ) -> Result<ThreadGuard, ThreadPolicyError> {
+    if request.class == ThreadClass::Background {
+        return background();
+    }
     let mut undo: Vec<Undo> = Vec::new();
     let mut grant = ThreadGrant::Unchanged;
     if let Some(restore) = timer_slack(1) {
@@ -136,6 +140,36 @@ fn nice(value: libc::c_int) -> Option<Undo> {
     }))
 }
 
+/// The nice value of a background thread.
+const BACKGROUND_NICE: libc::c_int = 10;
+
+/// A background thread: a higher nice value. Lowering a thread needs no privilege;
+/// setting it back may (`RLIMIT_NICE`), so the guard's restore is best effort, and a
+/// background thread is normally a worker that ends with its work.
+fn background() -> Result<ThreadGuard, ThreadPolicyError> {
+    let tid = tid();
+    // SAFETY: as in `nice`: the calling thread's own errno slot.
+    unsafe { *libc::__errno_location() = 0 };
+    // SAFETY: plain value arguments; reads the priority of this process's own thread.
+    let old = unsafe { libc::getpriority(libc::PRIO_PROCESS, tid as libc::id_t) };
+    // SAFETY: as above.
+    let errno = unsafe { *libc::__errno_location() };
+    if old == -1 && errno != 0 {
+        return Err(ThreadPolicyError::Os(errno));
+    }
+    if old >= BACKGROUND_NICE {
+        return Ok(ThreadGuard::new(ThreadGrant::Lowered));
+    }
+    // SAFETY: plain value arguments; changes only this process's own thread.
+    if unsafe { libc::setpriority(libc::PRIO_PROCESS, tid as libc::id_t, BACKGROUND_NICE) } != 0 {
+        return Err(ThreadPolicyError::Denied("nice value not changed"));
+    }
+    Ok(ThreadGuard::restoring(ThreadGrant::Lowered, move || {
+        // SAFETY: as above, on the same thread (the guard is not `Send`).
+        let _ = unsafe { libc::setpriority(libc::PRIO_PROCESS, tid as libc::id_t, old) };
+    }))
+}
+
 /// The longest an rtkit call may take before the worker gives up on it.
 #[cfg(feature = "rtkit")]
 const RTKIT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
@@ -243,6 +277,33 @@ mod tests {
             // SAFETY: as above.
             let nice_after = unsafe { libc::getpriority(libc::PRIO_PROCESS, tid() as libc::id_t) };
             assert_eq!(nice_after, nice_before);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_background_guard_lowers_the_nice_value() {
+        std::thread::spawn(|| {
+            let nice = || {
+                // SAFETY: plain value arguments; reads this thread's own nice value.
+                unsafe { libc::getpriority(libc::PRIO_PROCESS, tid() as libc::id_t) }
+            };
+            let before = nice();
+            let guard = enter(
+                &OsThreadConfig::default(),
+                &ThreadRequest::new("t", ThreadClass::Background),
+            )
+            .unwrap();
+            assert_eq!(guard.grant(), ThreadGrant::Lowered);
+            assert!(nice() >= BACKGROUND_NICE, "{}", nice());
+            drop(guard);
+            // Without `RLIMIT_NICE` the thread may stay lowered (the class's contract).
+            let after = nice();
+            assert!(
+                after == before.max(BACKGROUND_NICE) || after == before,
+                "{before} -> {after}"
+            );
         })
         .join()
         .unwrap();

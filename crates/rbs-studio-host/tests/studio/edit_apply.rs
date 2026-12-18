@@ -226,3 +226,30 @@ fn after_a_refused_list_the_next_edit_is_listed_and_saved() {
     assert!(names.contains(&"Other".to_owned()), "{names:?}");
     assert!(!names.contains(&"Interview".to_owned()), "{names:?}");
 }
+
+/// A list cannot make a text show pressed keys either (ADR-0266 decision 6): its
+/// `source.set_settings` is refused as the single call is, and nothing it did stays.
+#[test]
+fn a_list_cannot_make_a_keys_text() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let before = scene_names(&mut c);
+    let answer = c.call(
+        "edit.apply",
+        json!({"label": "Keys", "operations": [
+            {"method": "scene.add", "params": {"name": "Keys"}},
+            {"method": "source.add", "params": {
+                "kind": "text", "text": "Hello", "name": "Keys",
+                "scene": {"$from": 0, "field": "scene"},
+            }},
+            {"method": "source.set_settings", "params": {
+                "source": {"$from": 1, "field": "source"},
+                "settings": {"kind": "keys"},
+            }},
+        ]}),
+    );
+    assert_eq!(kind(&answer), "forbidden", "{answer}");
+    assert_eq!(answer["error"]["data"]["operation"], 2, "{answer}");
+    assert_eq!(scene_names(&mut c), before);
+}

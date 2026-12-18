@@ -6,6 +6,7 @@ import { Theme, Tokens } from "tokens.slint";
 import { DialogActions, HScrollArea, ListBox, ScrollArea, Button, Checkbox, ColorPicker, GradientBar, FocusRing, RingFocus, HeaderBand, SectionHeader, Tabs, Icon, IconButton, MenuItem, MenuSurface, EmptyState, NumberField, Select, SegmentedControl, SizeNest, Slider, VSlider, LevelText, ValueReadout, TextField, TextArea, Toggle, InfoHint, FeatureSection, SettingRow, ListRow, PickerItem, StatusLine, ProblemStrip, HintText as Hint, CaptionField as Field, MenuArea, SurfaceCard } from "components.slint";
 import { SettingsCard, SettingBlock, SettingsStatus, SettingsNotice, SettingsCallout, RevealOnShow, Shown } from "settings.slint";
 import { CommandMenu } from "context_menu.slint";
+import { SendLevelsAnchor } from "send_levels.slint";
 import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
 import { SourceOptions, TimedShowOptions, ShowHideFields, GroupShowHideFields } from "source_options.slint";
@@ -1573,6 +1574,8 @@ component MeterView inherits Rectangle {
         target: root.master ? "" : root.is-track ? "track=" + root.track : data.scene-level ? "source=" + data.id + "&scene=" + Studio.program-scene : "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    // Send levels... opens its card under this strip (ADR-0170 decision 9).
+    SendLevelsAnchor { width: root.width; height: root.height; source: root.master || root.is-track ? -1 : data.id; title: root.title; }
     VerticalLayout {
         width: 100%;
         spacing: Tokens.space-1;
@@ -1652,6 +1655,7 @@ component HiddenStrip inherits Rectangle {
         target: "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    SendLevelsAnchor { width: root.width; height: root.height; source: data.id; title: data.name; }
     HorizontalLayout {
         x: root.pad;
         y: root.pad;
@@ -1688,6 +1692,7 @@ component HiddenRow inherits Rectangle {
         target: "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    SendLevelsAnchor { width: root.width; height: root.height; source: data.id; title: data.name; }
     HorizontalLayout {
         spacing: Tokens.space-2;
         VerticalLayout {
@@ -1769,6 +1774,8 @@ component MeterStrip inherits Rectangle {
         target: root.master ? "" : root.is-track ? "track=" + root.track : data.scene-level ? "source=" + data.id + "&scene=" + Studio.program-scene : "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    // Send levels... opens its card under this strip (ADR-0170 decision 9).
+    SendLevelsAnchor { width: root.width; height: root.height; source: root.master || root.is-track ? -1 : data.id; title: root.title; }
     HorizontalLayout {
         x: root.pad;
         y: root.pad;
@@ -4075,9 +4082,11 @@ component AddFilterButton inherits Rectangle {
         icon: IconName.chevron-down;
         clicked => { menu.open-from({ x: 0px, y: root.height }, root.width, root.height); }
     }
+    // A track's or the master's chain (the Filters window): its bus by name.
+    in property <string> bus;
     menu := CommandMenu {
         context: "add-filter";
-        target: "source=" + source.id + (root.audio ? "&audio=1" : "");
+        target: root.bus != "" ? "bus=" + root.bus + "&audio=1" : "source=" + source.id + (root.audio ? "&audio=1" : "");
     }
 }
 
@@ -4212,8 +4221,11 @@ component GateBar inherits VerticalLayout {
 }
 
 // The Filters tab: the chain in order, Add filter, and the selected filter's fields.
-component FiltersFields inherits VerticalLayout {
+export component FiltersFields inherits VerticalLayout {
     in property <SourceData> data;
+    // A track's or the master's chain in the Filters window: its bus by name (empty
+    // for a source's chain).
+    in property <string> bus;
     // The Filters section of the Audio tab (ADR-0082): audio filter types, and a note
     // about the short dip when the chain's tail changes.
     in property <bool> audio;
@@ -4227,7 +4239,7 @@ component FiltersFields inherits VerticalLayout {
         empty := EmptyState {
             width: parent.width;
             title: @tr("No filters");
-            message: audio ? @tr("Add filter to raise or lower the level of this source or to gate out its background noise.") : @tr("Add filter to change colours, key out a green screen, blur or sharpen this source.");
+            message: root.bus != "" ? @tr("Add filter to compress, limit or equalise everything this mix carries.") : audio ? @tr("Add filter to raise or lower the level of this source or to gate out its background noise.") : @tr("Add filter to change colours, key out a green screen, blur or sharpen this source.");
         }
     }
     for f[i] in data.filters: FilterRowView {
@@ -4238,10 +4250,14 @@ component FiltersFields inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: Tokens.space-1;
-        AddFilterButton { source: data; audio: audio; horizontal-stretch: 1; }
-        if audio: InfoHint {
+        AddFilterButton { source: data; audio: audio; bus: root.bus; horizontal-stretch: 1; }
+        if audio && root.bus == "": InfoHint {
             label: @tr("Changing filters");
             text: @tr("Adding, removing or reordering a filter can cause a brief dip (10 to 20 ms) in this source's sound. Changing a setting never does.");
+        }
+        if root.bus != "": InfoHint {
+            label: @tr("Changing filters");
+            text: @tr("Adding, removing or reordering a filter puts 10 ms of silence in this mix's recordings and streams. Changing a setting never does. A filter's delay is not made up for.");
         }
     }
     for f[i] in data.filters: VerticalLayout {
@@ -5028,8 +5044,9 @@ component TextFields inherits VerticalLayout {
             accepted(v) => { if v != t.target { Sources.set-text-countdown(t.id, true, v, t.minutes * 60 + t.seconds, 0); } }
         }
     }
-    if t.kind >= 1: TextFormatField { text: t; name: data.name; }
-    if t.kind == 2 || t.kind >= 4: Field {
+    // Kinds 1 to 5 are clock and timers; 6 is Keys pressed (ADR-0266), plain text.
+    if t.kind >= 1 && t.kind <= 5: TextFormatField { text: t; name: data.name; }
+    if t.kind == 2 || t.kind == 4 || t.kind == 5: Field {
         label: t.kind == 2 ? @tr("Text at zero") : @tr("Text while stopped");
         TextField {
             label: t.kind == 2 ? @tr("Text of {} at zero", data.name) : @tr("Text of {} while stopped", data.name);
@@ -5039,6 +5056,39 @@ component TextFields inherits VerticalLayout {
         }
     }
     if (t.kind == 2 && !t.until) || t.kind == 3: TimerButtons { text: t; name: data.name; }
+    // Keys pressed: how long a shortcut stays after its key is released, and why
+    // nothing shows where keys cannot be seen (ADR-0266 decisions 2 and 7).
+    if t.kind == 6: Field {
+        label: @tr("Shows for");
+        NumberField {
+            minimum: Sources.limit-min("text.keys_hold_ms");
+            maximum: Sources.limit-max("text.keys_hold_ms");
+            step: 100;
+            label: @tr("How long {} shows a shortcut after its key is released", data.name);
+            unit: @tr("ms");
+            value: t.keys-hold;
+            edited(v) => { Sources.set-text-number(t.id, "keys_hold_ms", round(v), self.gesture); }
+        }
+    }
+    if t.kind == 6 && t.keys-note != "": StatusLine {
+        tone: 2;
+        text: t.keys-note;
+        if t.keys-action == 1: Button {
+            text: @tr("Allow");
+            accessible-name: @tr("Allow Input monitoring for {}", data.name);
+            kind: "primary";
+            dense: true;
+            // 4: Input monitoring (`permission_text::kind_code`).
+            clicked => { Studio.permission-action(4, 1); }
+        }
+        if t.keys-action == 2: Button {
+            lead: IconName.lock;
+            text: @tr("Fix permission");
+            accessible-name: @tr("Fix permission for {}", data.name);
+            dense: true;
+            clicked => { Studio.open-permission-settings(); }
+        }
+    }
     // The font: the searchable picker of the installed families, the system font first.
     Field {
         label: @tr("Font");
