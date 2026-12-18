@@ -53,6 +53,15 @@ impl Setting {
     pub fn is_card(&self) -> bool {
         self.key.starts_with("settings.")
     }
+
+    /// The title as a catalogue message (`setting.<key>`, ADR-0273 decision 1), which a
+    /// translation renders; its English is [`Setting::title`]. Search keeps matching the
+    /// English `title`. `None` only if the catalogue lacks the entry, which a test rules
+    /// out.
+    pub fn title_message(&self) -> Option<crate::text::Message> {
+        let entry = crate::text::entry(&format!("setting.{}", self.key))?;
+        Some(crate::text::Message::new(entry, Vec::new()))
+    }
 }
 
 const fn at(section: &'static str, card: &'static str) -> Place {
@@ -1465,6 +1474,31 @@ mod tests {
             .into_iter()
             .map(|h| (h.place.section.to_owned(), h.setting.key))
             .collect()
+    }
+
+    #[test]
+    fn every_title_is_a_catalogue_entry_with_the_same_english() {
+        for s in SETTINGS {
+            let id = format!("setting.{}", s.key);
+            let entry = crate::text::entry(&id)
+                .unwrap_or_else(|| panic!("{id} is missing from the `setting` catalogue area"));
+            assert_eq!(entry.template, s.title, "{id}");
+            assert!(entry.args.is_empty() && entry.plural.is_none(), "{id}");
+            let m = s.title_message().expect("entry found above");
+            assert_eq!(m.english(), s.title, "{id}");
+        }
+    }
+
+    #[test]
+    fn the_catalogue_area_names_no_key_the_index_lacks() {
+        for e in crate::text::catalogue::setting::ENTRIES {
+            let key = e.id.strip_prefix("setting.").expect("prefix");
+            assert!(find(key).is_some(), "{} has no index entry", e.id);
+        }
+        assert_eq!(
+            crate::text::catalogue::setting::ENTRIES.len(),
+            SETTINGS.len()
+        );
     }
 
     #[test]

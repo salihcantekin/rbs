@@ -356,6 +356,53 @@ pub fn source_type(type_id: &NodeTypeId) -> Option<&'static SourceType> {
     registry().find(type_id.as_str())
 }
 
+/// The English labels of every built-in source type and of the built-in video and
+/// audio filter types: names, fields, help sentences and option labels, for the
+/// translation catalogue (ADR-0213 decision 9, ADR-0273 decision 7). Types a plugin
+/// registers are not included. Sorted by context, without repeats.
+pub fn label_entries() -> Vec<rbs_params::labels::LabelEntry> {
+    let mut out = Vec::new();
+    for ty in SourceTypeRegistry::with_builtins().types() {
+        rbs_params::labels::push_name(&mut out, ty.id.as_str(), &ty.name);
+        rbs_params::labels::push_doc_fields(&mut out, ty.id.as_str(), ty.schema.fields);
+    }
+    out.extend(rbs_filters::label_entries());
+    out.extend(rbs_audio_filters::label_entries());
+    rbs_params::labels::tidy(&mut out);
+    out
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn every_built_in_type_and_field_label_is_collected_without_clashes() {
+        let labels = label_entries();
+        assert_eq!(rbs_params::labels::conflict(&labels), None);
+        let reg = SourceTypeRegistry::with_builtins();
+        for ty in reg.types() {
+            let name_context = format!("param.{}", ty.id.as_str());
+            assert!(
+                labels
+                    .iter()
+                    .any(|e| e.context == name_context && e.msgid == *ty.name),
+                "{} has no name entry",
+                ty.id
+            );
+            for f in ty.schema.fields {
+                let context = format!("param.{}.{}", ty.id.as_str(), f.key);
+                assert!(
+                    labels.iter().any(|e| e.context == context),
+                    "{context} is missing"
+                );
+            }
+        }
+        // Video and audio filters are included.
+        assert!(labels.iter().any(|e| e.msgid == "Noise gate"));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

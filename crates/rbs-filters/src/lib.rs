@@ -25,7 +25,7 @@ pub use pointer_types::{
     CLICK_RINGS, ClickRings, POINTER_HALO, POINTER_ZOOM, PointerHalo, PointerZoom, ZoomMotion,
     ZoomSettings,
 };
-pub use registry::{FilterRegistry, RegisterError, install, registry};
+pub use registry::{FilterRegistry, RegisterError, install, label_entries, registry};
 pub use types::{
     CustomNode, Field, FieldKind, FilterType, MAX_FIELDS, MAX_PASSES, Options, ParamError, Pass,
     PassSource, Scale, Schema, Text, Uniforms, Value, Values, color_text, parse_color,
