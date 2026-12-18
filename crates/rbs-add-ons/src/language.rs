@@ -439,7 +439,10 @@ impl AddOns {
         let Some(highest) = self.installed_language(id) else {
             return Ok(());
         };
-        self.clean_below(id, &highest.version, |_| true)
+        self.clean_below(id, &highest.version, |p| {
+            self.read_marker_text(p)
+                .is_some_and(|t| toml::from_str::<FileMarker>(&t).is_ok())
+        })
     }
 
     /// Ends a language pack's update: cleans as [`clean_language`] does, then deletes

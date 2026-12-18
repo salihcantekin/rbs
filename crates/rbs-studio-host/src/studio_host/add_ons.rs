@@ -386,7 +386,7 @@ impl Host {
             AddOnMsg::Progress(status) if index >= self.add_ons.catalog.len() => {
                 if let Some(run) = self.add_ons.runs.get_mut(index).and_then(Option::as_mut) {
                     run.shown = status;
-                    let shipped = Vec::new();
+                    let shipped = self.add_ons.shipped();
                     self.publish_language(index, &shipped, notify);
                 }
                 return;

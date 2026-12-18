@@ -66,6 +66,13 @@ impl View<'_> {
     }
 }
 
+/// True when this build can read the language of `id` (ADR-0273 decision 3: a
+/// language missing from the `rbs-ui` plural and separator table is refused). A list
+/// newer than this build may name one; it is listed with `available: false`.
+fn has_rules(id: &AddOnId) -> bool {
+    rbs_ui::text::po::language_rules(id.as_str().trim_start_matches(LANGUAGE_PREFIX)).is_some()
+}
+
 fn hosts() -> Vec<String> {
     vec![LANGUAGE_HOST.to_owned()]
 }
@@ -85,7 +92,7 @@ impl AddOnsHost {
 
     /// The shipped files, read when asked (a cold path: `addon.list` and the language
     /// calls).
-    fn shipped(&self) -> Vec<LanguageFile> {
+    pub(super) fn shipped(&self) -> Vec<LanguageFile> {
         self.setup
             .as_ref()
             .and_then(|s| {
@@ -190,6 +197,7 @@ impl AddOnsHost {
             .or_else(|| view.installed())
             .map_or_else(String::new, |v| v.as_str().to_owned());
         Some(api::AddOnInfo {
+            available: has_rules(id),
             id: id.as_str().to_owned(),
             kind: "language".into(),
             name,
@@ -197,7 +205,6 @@ impl AddOnsHost {
             version,
             size: view.listed.map(|l| l.size),
             unpacked_size: view.listed.map(|l| l.size),
-            available: true,
             status: api_status(&self.language_status(place, shipped)),
         })
     }
@@ -257,6 +264,28 @@ impl AddOnsHost {
     }
 }
 
+/// Sends the check's result when the check thread ends, also when it unwinds, so the
+/// list never stays `fetching` for the rest of the run.
+struct CheckReply {
+    inbox: std::sync::Weak<super::control_out::ControlOut>,
+    result: Option<Result<LanguageIndex, InstallError>>,
+}
+
+impl Drop for CheckReply {
+    fn drop(&mut self) {
+        let result = self
+            .result
+            .take()
+            .unwrap_or_else(|| Err(InstallError::Network("the check ended early".into())));
+        if let Some(tx) = self.inbox.upgrade() {
+            let _ = tx.send(Msg::AddOn {
+                index: usize::MAX,
+                msg: AddOnMsg::Checked(result),
+            });
+        }
+    }
+}
+
 impl Host {
     fn publish_checked(&mut self) {
         let checked = api::AddOnChecked {
@@ -280,18 +309,17 @@ impl Host {
                 "this computer has no folder for add-ons",
             ));
         };
-        let inbox = self.inbox.clone();
+        let reply = CheckReply {
+            inbox: self.inbox.clone(),
+            result: None,
+        };
         std::thread::Builder::new()
             .name("rbs-add-on-check".into())
             .spawn(move || {
+                // The whole guard moves here, so its drop sends from this thread.
+                let mut reply = reply;
                 let url = format!("{LANGUAGE_BASE}/{LANGUAGE_LIST_PATH}");
-                let result = language::fetch_index(setup.fetch.as_ref(), &url, &hosts());
-                if let Some(tx) = inbox.upgrade() {
-                    let _ = tx.send(Msg::AddOn {
-                        index: usize::MAX,
-                        msg: AddOnMsg::Checked(result),
-                    });
-                }
+                reply.result = Some(language::fetch_index(setup.fetch.as_ref(), &url, &hosts()));
             })
             .map_err(|e| {
                 ApiError::new(ErrorKind::Failed, format!("cannot start the check: {e}"))
@@ -342,12 +370,19 @@ impl Host {
         shipped: &[LanguageFile],
         notify: &dyn Fn(Update),
     ) {
-        let Some(info) = self.add_ons.language_info(place, shipped) else {
-            return;
-        };
-        let changed = api::AddOnChanged {
-            id: info.id,
-            status: info.status,
+        // A place that is no longer installed, shipped or listed reports `not_installed`
+        // once, so a client never keeps a stale state (it then leaves `addon.list`).
+        let changed = match self.add_ons.language_info(place, shipped) {
+            Some(info) => api::AddOnChanged {
+                id: info.id,
+                status: info.status,
+            },
+            None => api::AddOnChanged {
+                id: self.add_ons.languages.ids[place - self.add_ons.catalog.len()]
+                    .as_str()
+                    .to_owned(),
+                status: api::AddOnStatus::NotInstalled,
+            },
         };
         let key = StateKey {
             topic: Topic::AddonChanged,
@@ -391,6 +426,26 @@ impl Host {
                 format!("the language list has no `{id}`"),
             ));
         };
+        if !has_rules(&id) {
+            return Err(invalid(
+                "not_available",
+                format!("this version of RBS cannot show `{id}`"),
+            ));
+        }
+        if update {
+            let shipped = self.add_ons.shipped();
+            if self
+                .add_ons
+                .view(&id, &shipped)
+                .installed()
+                .is_some_and(|have| have >= pack.version)
+            {
+                return Err(ApiError::new(
+                    ErrorKind::Conflict,
+                    format!("`{id}` is already at the listed version or newer"),
+                ));
+            }
+        }
         if self.add_ons.runs[place].is_some() {
             return Err(busy("this add-on is already being installed"));
         }

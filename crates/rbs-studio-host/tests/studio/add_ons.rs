@@ -783,6 +783,9 @@ fn languages_are_checked_installed_and_removed_through_the_api() {
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].path, pack);
     assert!(!files[0].shipped);
+    // Nothing newer to update to.
+    let r = c.call("addon.update", json!({"id": tr}));
+    assert_eq!(r["error"]["data"]["kind"], "conflict", "{r}");
 
     // Remove takes the pack away and goes back to the shipped file.
     let r = c.call("addon.remove", json!({"id": tr}));
