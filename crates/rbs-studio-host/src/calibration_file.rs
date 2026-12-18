@@ -282,6 +282,15 @@ fn keep_newest<T>(entries: &mut Vec<T>, at: impl Fn(&T) -> u64) {
 }
 
 impl CalibrationFile {
+    /// When a run last measured anything here, in seconds since the Unix epoch;
+    /// `None` when nothing was ever measured.
+    pub fn measured_at(&self) -> Option<u64> {
+        let encoders = self.encoders.iter().map(|e| e.measured_at);
+        let exports = self.exports.iter().map(|e| e.measured_at);
+        let folders = self.folders.iter().map(|e| e.measured_at);
+        encoders.chain(exports).chain(folders).max()
+    }
+
     /// The results that still describe this computer, for the estimate of a start
     /// that records into `folder`. Entries with a class name this build does not know
     /// are skipped. Export results hold while the RBS version is unchanged.

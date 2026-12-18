@@ -1,6 +1,6 @@
 # Control API: Clients, sessions and the window
 
-Part of the [control API spec](../control-api.md): `session.*`, `api.*`, `studio.*`, `system.*`, `events.*`, `tokens.*`, the client-scoped `ui.*` commands and `automation.*`. The wire protocol, scopes, errors and versioning are in the main file; what is built is in [Implementation status](../control-api/implementation-status.md).
+Part of the [control API spec](../control-api.md): `session.*`, `api.*`, `studio.*`, `system.*`, `permissions.*`, `events.*`, `tokens.*`, the client-scoped `ui.*` commands and `automation.*`. The wire protocol, scopes, errors and versioning are in the main file; what is built is in [Implementation status](../control-api/implementation-status.md).
 
 ## Methods
 
@@ -10,6 +10,7 @@ Part of the [control API spec](../control-api.md): `session.*`, `api.*`, `studio
 | `api.describe` | `read` | Protocol version, methods with scope and effect; JSON Schema for the methods asked for (1.110) |
 | `studio.get` | `read` | Canvas size and rate, encoders, whether recording is possible |
 | `system.info` | `control` | This computer: OS and release, CPU cores and architecture, physical memory and the GPU the studio renders on (protocol 1.154, ADR-0262). A starting point for suggesting settings: encoders are in `studio.get`, and `record.estimate` (after Test this computer) says whether a profile fits |
+| `permissions.status` | `read` | The operating system's permissions as Settings › Permissions shows them: camera, microphone, screen, system sound, input monitoring and local network, each `allowed`, `not_asked`, `blocked`, `managed`, `unknown`, `asked_each_time` or `not_needed` (protocol 1.158, ADR-0141 decision 13). Tells why a source with fault `permission_denied` shows nothing; asking the OS stays a press in the window |
 | `events.subscribe`, `events.unsubscribe` | `read` | Topics `monitor.changed` (protocol 1.30), `replay.changed` (protocol 1.27), `source.changed`, `record.state`, `stream.state` (protocol 1.1), `record.canvas_state` and `stream.canvas_state` (protocol 1.29), `canvas.changed`, `settings.changed`, `audio.levels`, `scene.changed` (protocol 1.6), `vcam.changed` (protocol 1.12), `calibration.state` (protocol 1.55); `source.changed` rows carry `filters` and `sync_offset_ms` (protocol 1.8) |
 | `tokens.list` | `tokens` | Access tokens: name and scopes, never the token or its hash |
 | `tokens.create {name, scopes}` | `tokens` | Make a named token; the answer holds the token, the only time it exists in readable form. `scopes` is one of the desktop app's access levels: `["read"]`, `["read", "control"]` or `["read", "control", "admin"]`; other sets, an empty, too long or taken name, or a name with control characters are refused (`invalid_params`, `conflict` for a taken name) |
@@ -105,6 +106,21 @@ Client-scoped like every `ui.*` method, scope `control`; routed, so not in the s
 - `invalid_params` for an unknown content or size, or `fullscreen` without `display`; `not_found` for an unknown id or display; `conflict` past the limits (four projectors, and a surface budget that lets two 2160p projectors open but not a third). Protocol version: the next free one when the routing is built.
 
 ## Protocol notes
+
+### Protocol 1.158: `permissions.status` (ADR-0141 decision 13)
+
+- **`permissions.status {}`** (`read`, effect `read`): `{kinds: [{kind, status, can_ask, restart}]}`, one row per permission kind an installed adapter serves, in the order of Settings › Permissions. A kind no adapter serves on this computer is left out (local network outside macOS, for example).
+  - `kind`: `camera`, `microphone`, `screen` (screens, windows and applications), `system_sound` (the computer's or one application's sound), `input_monitoring` (the pointer anywhere on the desktop: pointer effects and the cursor track) or `local_network` (NDI on macOS).
+  - `status`, folded over every adapter that serves the kind as the page folds it (ADR-0141 decision 1): `allowed`, `not_asked` (the OS asks when RBS requests it), `blocked` (refused; only the OS settings change it), `managed` (forbidden by the OS or an administrator; the user cannot change it), `unknown` (the OS asks on first use and cannot be read before), `asked_each_time` (the OS asks in its own dialog on every pick) or `not_needed`.
+  - `can_ask`: the status is `not_asked` and the window's **Allow** shows the OS prompt now. When false, the fix is in the OS settings (Settings › Permissions has **Open system settings**).
+  - `restart`: a grant takes effect only after RBS restarts (macOS screen recording).
+  - A client reads an unknown `kind` or `status` as `other`.
+- **Use.** A source whose status has fault `permission_denied` (`source.list`) is fixed through the row of its kind. A client explains the row and may open the page with `ui.settings.open {section: "permissions"}`; it cannot ask the OS itself, because an OS prompt must answer to a person's press (decision 13). `can_ask` and `restart` are always present.
+- **Cost.** Each call asks every adapter's `permission` for each kind: a few OS calls (registry reads on Windows), no prompt, on the control thread. Nothing is cached, polled or started for it.
+- **Privacy.** Statuses only: no app identity, path or device name. A View-only token sees the method.
+- **Errors.** None of its own; while the studio has stopped (a failed start), the method answers like every other method then.
+- **Older clients and servers.** A 1.157 server answers `method_not_found`. Nothing changes for older clients.
+- **Rust crate.** `Command::PermissionsStatus`, `Response::PermissionsStatus` and the types `PermissionsStatus`, `OsPermission`, `OsPermissionKind`, `OsPermissionStatus`. Exhaustive matches on `Command` and `Response` must add the variants (a breaking change of the crate, not of the protocol).
 
 ### Protocol 1.154: `system.info` (ADR-0262)
 

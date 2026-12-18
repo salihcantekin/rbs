@@ -1,4 +1,4 @@
-//! Control API answers, from `SourceResetChrome` on, and `system.info` (ADR-0159 decision 8; routed by `ApiTarget::run`).
+//! Control API answers, from `SourceResetChrome` on, `system.info` and `permissions.status` (ADR-0159 decision 8; routed by `ApiTarget::run`).
 
 use super::*;
 
@@ -13,6 +13,10 @@ impl ApiTarget<'_> {
         match command {
             // ADR-0262: the root's OS facts and the live adapter.
             C::SystemInfo => Ok(Response::SystemInfo(host.seams.system_info(&host.gpu))),
+            // ADR-0141 decision 13: read only, never prompts.
+            C::PermissionsStatus => Ok(Response::PermissionsStatus(
+                super::api_permissions::permissions_status(&host.adapters.sources),
+            )),
             C::SourceResetChrome(p) => {
                 if host
                     .reset_display_chrome(SourceId::from_raw(p.source))
