@@ -1,8 +1,9 @@
 //! macOS: `THREAD_TIME_CONSTRAINT_POLICY` for periodic threads (the class Core Audio
 //! and display-linked renderers use), QoS user-interactive for responsive ones. Timers
 //! on macOS are already precise; nothing to change there. Background threads get QoS
-//! utility: below the default, but not the I/O-throttled background class, so a
-//! render a user waits for later still ends in reasonable time.
+//! utility: below the default, with only light I/O throttling, rather than the
+//! background class (heaviest throttling), so a render a user waits for later still
+//! ends in reasonable time.
 
 use std::time::Duration;
 
@@ -167,6 +168,28 @@ mod tests {
             )
             .unwrap();
             assert_eq!(qos(), QOS_CLASS_USER_INTERACTIVE);
+            drop(guard);
+            let after = qos();
+            assert!(
+                after == before || (before == QOS_CLASS_UNSPECIFIED && after == QOS_CLASS_DEFAULT),
+                "{before:#x} -> {after:#x}"
+            );
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_background_guard_lowers_and_restores_the_qos_class() {
+        std::thread::spawn(|| {
+            let before = qos();
+            let guard = enter(
+                &OsThreadConfig::default(),
+                &ThreadRequest::new("t", ThreadClass::Background),
+            )
+            .unwrap();
+            assert_eq!(guard.grant(), ThreadGrant::Lowered);
+            assert_eq!(qos(), QOS_CLASS_UTILITY);
             drop(guard);
             let after = qos();
             assert!(

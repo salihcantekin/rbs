@@ -153,8 +153,9 @@ fn background() -> Result<ThreadGuard, ThreadPolicyError> {
     // SAFETY: plain value arguments; reads the priority of this process's own thread.
     let old = unsafe { libc::getpriority(libc::PRIO_PROCESS, tid as libc::id_t) };
     // SAFETY: as above.
-    if old == -1 && unsafe { *libc::__errno_location() } != 0 {
-        return Err(ThreadPolicyError::Os(-1));
+    let errno = unsafe { *libc::__errno_location() };
+    if old == -1 && errno != 0 {
+        return Err(ThreadPolicyError::Os(errno));
     }
     if old >= BACKGROUND_NICE {
         return Ok(ThreadGuard::new(ThreadGrant::Lowered));
@@ -276,6 +277,33 @@ mod tests {
             // SAFETY: as above.
             let nice_after = unsafe { libc::getpriority(libc::PRIO_PROCESS, tid() as libc::id_t) };
             assert_eq!(nice_after, nice_before);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_background_guard_lowers_the_nice_value() {
+        std::thread::spawn(|| {
+            let nice = || {
+                // SAFETY: plain value arguments; reads this thread's own nice value.
+                unsafe { libc::getpriority(libc::PRIO_PROCESS, tid() as libc::id_t) }
+            };
+            let before = nice();
+            let guard = enter(
+                &OsThreadConfig::default(),
+                &ThreadRequest::new("t", ThreadClass::Background),
+            )
+            .unwrap();
+            assert_eq!(guard.grant(), ThreadGrant::Lowered);
+            assert!(nice() >= BACKGROUND_NICE, "{}", nice());
+            drop(guard);
+            // Without `RLIMIT_NICE` the thread may stay lowered (the class's contract).
+            let after = nice();
+            assert!(
+                after == before.max(BACKGROUND_NICE) || after == before,
+                "{before} -> {after}"
+            );
         })
         .join()
         .unwrap();

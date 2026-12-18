@@ -6,7 +6,7 @@
 //! | --- | --- | --- | --- |
 //! | `Periodic { period }` | MMCSS task "Games" at high priority, 1 ms timer resolution | `THREAD_TIME_CONSTRAINT_POLICY` (computation half the period, constraint the period) | `SCHED_FIFO`, else rtkit (`SCHED_RR`), else a lower nice value; 1 ns timer slack |
 //! | `Responsive` | `THREAD_PRIORITY_ABOVE_NORMAL`, 1 ms timer resolution | QoS class user-interactive | a lower nice value if allowed; 1 ns timer slack |
-//! | `Background` | `THREAD_MODE_BACKGROUND_BEGIN` | QoS class utility | nice value 10 |
+//! | `Background` | `THREAD_PRIORITY_BELOW_NORMAL` | QoS class utility | nice value 10 |
 //!
 //! Every change is undone by the returned guard on the same thread. When the platform
 //! refuses everything, `enter` returns an error and the thread runs at its default

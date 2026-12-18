@@ -1048,4 +1048,19 @@ mod tests {
         assert!((101..=103).contains(&ticks), "{ticks}");
         assert_eq!(run.indices_ok.load(Ordering::Relaxed), ticks);
     }
+
+    #[test]
+    fn every_grant_reads_back_as_stored() {
+        let stats = WorkerStats::default();
+        assert_eq!(stats.thread_grant(), None);
+        for grant in [
+            ThreadGrant::Unchanged,
+            ThreadGrant::Raised,
+            ThreadGrant::RealTime,
+            ThreadGrant::Lowered,
+        ] {
+            stats.grant.store(grant_code(grant), Ordering::Relaxed);
+            assert_eq!(stats.thread_grant(), Some(grant));
+        }
+    }
 }
