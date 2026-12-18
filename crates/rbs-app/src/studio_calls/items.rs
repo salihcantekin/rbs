@@ -188,6 +188,12 @@ fn install_transform(g: &Globals<'_>, ctx: &Ctx) {
         }
     );
     on!(
+        sources.on_set_settings_crop,
+        |app, id: i32, l: i32, t: i32, r: i32, b: i32| {
+            app.studio.set_settings_crop(id, [l, t, r, b]);
+        }
+    );
+    on!(
         sources.on_set_source_zoom,
         |app, id: i32, factor: f32, cx: f32, cy: f32, gesture: i32| {
             app.studio.set_source_zoom(id, factor, cx, cy, gesture);

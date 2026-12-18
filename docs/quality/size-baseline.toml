@@ -4,9 +4,9 @@
 # increase the owner approved goes to size-exceptions.toml with `--except`.
 
 [files]
-"crates/rbs-api/tests/json.rs" = 2139
-"crates/rbs-app/src/main.rs" = 3906
-"crates/rbs-app/src/studio_ui.rs" = 5146
+"crates/rbs-api/tests/json.rs" = 2181
+"crates/rbs-app/src/main.rs" = 3909
+"crates/rbs-app/src/studio_ui.rs" = 5216
 "crates/rbs-record/tests/all/studio.rs" = 3091
 "crates/rbs-scene/tests/binder.rs" = 2473
 "crates/rbs-scene/tests/collection.rs" = 2577

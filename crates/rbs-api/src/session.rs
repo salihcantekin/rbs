@@ -225,7 +225,10 @@ use ui_routing::PendingUi;
 /// `protection.status` (ADR-0090 decision 5).
 /// 1.163 adds the `media.state` topic (ADR-0200 decision 13, the media-ended trigger).
 /// 1.164 adds `edit.apply` (ADR-0052 decision 7) and `scene` in `item.set_box`.
-pub const PROTOCOL_VERSION: &str = "1.164";
+/// 1.165: optional `item` on `item.set_box`, `look.apply`, `source.duplicate`,
+/// `source.copy_attributes`, `source.reset` and `source.fit_chrome`, and `item.move`
+/// moves the named item (ADR-0189).
+pub const PROTOCOL_VERSION: &str = "1.165";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

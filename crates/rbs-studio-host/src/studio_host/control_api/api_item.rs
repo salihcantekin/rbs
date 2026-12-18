@@ -185,10 +185,14 @@ impl ApiTarget<'_> {
         let notify = self.notify;
         let host = &mut *self.host;
         let source = SourceId::from_raw(p.source);
+        // `item` (ADR-0189): one placement of the source; absent, its first one.
+        let item = p.item.map(ItemId::from_raw);
         let place = |h: &mut Host| {
             match p.canvas {
-                OutputCanvas::Main => h.set_source_box(source, p.position, p.size, p.gesture),
-                OutputCanvas::Vertical => h.set_vertical_box(source, p.position, p.size, p.gesture),
+                OutputCanvas::Main => h.set_source_box(source, item, p.position, p.size, p.gesture),
+                OutputCanvas::Vertical => {
+                    h.set_vertical_box(source, item, p.position, p.size, p.gesture)
+                }
             }
             .map_err(|e| refused(&e))
         };

@@ -176,8 +176,8 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(sources.on_delete_source, |app, id: i32| {
         app.studio.delete_source(id);
     });
-    on!(sources.on_remove_from_scene, |app, id: i32| {
-        app.studio.remove_from_scene(id);
+    on!(sources.on_remove_from_scene, |app, item: i32| {
+        app.studio.row_remove(item);
     });
     on!(sources.on_set_global, |app, id: i32, global: bool| {
         app.studio.set_global(id, global);
@@ -191,15 +191,19 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(sources.on_add_global, |app, option: i32| {
         app.studio.add_global(option);
     });
-    on!(sources.on_select_source, |app, id: i32| {
-        app.studio.select_one(id);
+    on!(sources.on_select_source, |app, item: i32| {
+        app.studio.select_placement(item);
         app.studio.reveal_sound();
         app.studio.refresh_marks();
     });
     on!(
         sources.on_select_source_with,
-        |app, id: i32, ctrl: bool, shift: bool| {
+        |app, item: i32, ctrl: bool, shift: bool| {
+            let id = app.studio.source_of_item(item);
             app.studio.select_with(id, ctrl, shift);
+            if app.studio.selected == id {
+                app.studio.picked.set_item(item);
+            }
         }
     );
 }

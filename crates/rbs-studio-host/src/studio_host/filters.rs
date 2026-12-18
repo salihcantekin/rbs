@@ -12,7 +12,7 @@ use rbs_filters::{FilterType, Values};
 use rbs_graph::node::NodeTypeId;
 use rbs_params::{Curve, Field, FieldKind, Schema, Value, color_text, parse_color};
 use rbs_scene::SceneCollection;
-use rbs_scene::model::{Filter, FilterId, Settings, Source, SourceId};
+use rbs_scene::model::{Filter, FilterId, ItemId, Settings, Source, SourceId};
 use rbs_sources::{filter_settings, filter_values, filter_values_lenient};
 
 use super::{Host, Refusal, SourceKind};
@@ -518,7 +518,12 @@ impl Host {
     /// of the look replacing the source's filter of that type (set enabled with the
     /// look's values) or added at the end of the chain. `Ok(false)` when nothing
     /// changes.
-    pub(super) fn apply_look(&mut self, source: SourceId, look: &str) -> Result<bool, Refusal> {
+    pub(super) fn apply_look(
+        &mut self,
+        source: SourceId,
+        item: Option<ItemId>,
+        look: &str,
+    ) -> Result<bool, Refusal> {
         let look = rbs_scene::look::find(look)
             .ok_or_else(|| Refusal::NotFound(Message::filter_there_look(format!("{:?}", look))))?;
         let name = self.source_name(source)?;
@@ -530,7 +535,11 @@ impl Host {
         if !has_picture {
             return Err(Refusal::Invalid(Message::filter_has_picture_change(&name)));
         }
-        // Everything is checked before anything is changed.
+        // Everything is checked before anything is changed, the named placement too
+        // (ADR-0189), even for a look without a style.
+        if item.is_some() {
+            self.placement(source, item)?;
+        }
         let mut filters = Vec::new();
         for f in &look.filters {
             let ty = rbs_filters::registry().find(f.type_id).ok_or_else(|| {
@@ -543,7 +552,7 @@ impl Host {
             filters.push((ty, filter_settings(ty, &values)));
         }
         let mut records = Vec::new();
-        let result = self.apply_look_steps(source, &look, filters, &mut records);
+        let result = self.apply_look_steps(source, item, &look, filters, &mut records);
         match result {
             Ok(()) if records.is_empty() => Ok(false),
             Ok(()) => {
@@ -560,12 +569,13 @@ impl Host {
     fn apply_look_steps(
         &mut self,
         source: SourceId,
+        item: Option<ItemId>,
         look: &rbs_scene::look::Look,
         filters: Vec<(&'static dyn FilterType, Settings)>,
         records: &mut Vec<rbs_scene::Undo>,
     ) -> Result<(), Refusal> {
         if let Some(style) = look.style {
-            let (_, item) = self.item_of(source)?;
+            let (_, item) = self.placement(source, item)?;
             let (item_id, mut layout) = (item.id, self.shown_layout(item));
             let own = item
                 .overrides

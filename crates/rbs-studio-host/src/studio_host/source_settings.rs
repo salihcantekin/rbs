@@ -906,10 +906,11 @@ impl Host {
             }
             // Without its engine Browser leads to Settings › Add-ons and adds nothing
             // (ADR-0145 decision 8).
-            Command::ApplyLook { source, look } => {
+            Command::ApplyLook { source, item, look } => {
                 self.run_ui_api(
                     rbs_api::Command::LookApply(rbs_api::request::ApplyLook {
                         source: source.get(),
+                        item: item.map(ItemId::get),
                         look,
                     }),
                     notify,
