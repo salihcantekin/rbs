@@ -3,16 +3,25 @@
 
 use std::time::Duration;
 
+use rbs_core::media::ContainerId;
 use rbs_core::time::Clock;
-use rbs_record::{CuePhase, Studio, StudioSettings};
+use rbs_record::{CuePhase, OutputId, OutputSettings, Studio, StudioSettings};
 use rbs_scene::model::ItemId;
 use rbs_scene::{SceneCollection, ShowMotion, ShowStyle};
 
-use crate::support::{engine_at_start, gpu, rig, run_until, scene};
+use crate::support::{Rig, engine_at_start, gpu, rig, run_until, scene};
 
 fn first_item(col: &SceneCollection, canvas: rbs_scene::model::CanvasId) -> Option<ItemId> {
     let program = col.canvas(canvas)?.program?;
     Some(col.scene(program)?.items.first()?.id)
+}
+
+/// A recording to memory, so the render partition runs and the program compositor
+/// takes its lists (a studio with nothing to show rests, ADR-0223).
+fn rendering(studio: &mut Studio, rig: &Rig) -> OutputId {
+    let mut output = OutputSettings::new("mem://show-motion", ContainerId::Matroska);
+    output.audio = None;
+    studio.start_output(&rig.adapters, &output).unwrap()
 }
 
 fn style() -> ShowStyle {
@@ -34,6 +43,7 @@ fn a_timed_cue_plays_its_disappear_after_the_deadline() {
     let (engine, clock) = engine_at_start();
     let mut studio =
         Studio::start(engine, gpu, &col, sources, &StudioSettings::new(canvas)).unwrap();
+    let output = rendering(&mut studio, &rig);
 
     let shown_at = clock.now();
     assert!(studio.show_cue(item, false, Some(1_000)));
@@ -68,6 +78,7 @@ fn a_timed_cue_plays_its_disappear_after_the_deadline() {
     assert_eq!(studio.cue_phase(item), None);
     assert!(studio.cue_wait(clock.now()).is_none());
     studio.update(&col, sources).unwrap();
+    studio.stop_output(output).unwrap();
     let (_, errors) = studio.shutdown();
     assert!(errors.is_empty(), "{errors:?}");
 }
@@ -103,6 +114,7 @@ fn an_exit_whose_list_is_not_drawn_yet_keeps_its_layer_until_it_is() {
     let (engine, clock) = engine_at_start();
     let mut studio =
         Studio::start(engine, gpu, &col, sources, &StudioSettings::new(canvas)).unwrap();
+    let output = rendering(&mut studio, &rig);
     studio.update(&col, sources).unwrap();
 
     leaving_with_its_list_unsent(&mut studio, &clock, item);
@@ -126,6 +138,7 @@ fn an_exit_whose_list_is_not_drawn_yet_keeps_its_layer_until_it_is() {
     clock.advance(Duration::from_millis(20));
     assert!(studio.expire_cues(clock.now()));
     assert_eq!(studio.cue_phase(item), None);
+    studio.stop_output(output).unwrap();
     let (_, errors) = studio.shutdown();
     assert!(errors.is_empty(), "{errors:?}");
 }
