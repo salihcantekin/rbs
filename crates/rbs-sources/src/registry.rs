@@ -394,8 +394,13 @@ pub struct SourceTypes {
     text: Vec<Arc<dyn rbs_text::TextRenderer>>,
     /// Local wall time for live texts, from the composition root (ADR-0129 decision 11).
     text_clock: Option<Arc<dyn crate::text_worker::TextClock>>,
+    /// How `keys` texts write shortcuts: the host OS's convention (ADR-0266).
+    shortcut_style: crate::text_live::ShortcutStyle,
     /// The process's input monitor, lent to pointer filters (ADR-0165; `input.rs`).
     pub(crate) input: Option<rbs_input::InputMonitor>,
+    /// Host services the composition root adds to filters, such as a person mask
+    /// backend (ADR-0179 decision 7; `input.rs`).
+    pub(crate) served: rbs_filters::Needs,
     /// Live decoders for guest sources (ADR-0139); the type is installed once complete.
     guest: crate::guest::GuestDecoding,
     /// Composition-root NDI helper supervisor (ADR-0229); installed when runtime exists.
@@ -543,7 +548,9 @@ impl SourceTypes {
             media: Registry::new(),
             text: Vec::new(),
             text_clock: None,
+            shortcut_style: crate::text_live::ShortcutStyle::Words,
             input: None,
+            served: rbs_filters::Needs::NONE,
             guest: crate::guest::GuestDecoding::default(),
             ndi: None,
         }
@@ -579,6 +586,17 @@ impl SourceTypes {
     /// time zone). Without one, clocks read UTC.
     pub fn set_text_clock(&mut self, clock: Arc<dyn crate::text_worker::TextClock>) {
         self.text_clock = Some(clock);
+    }
+
+    /// How `keys` text sources write shortcuts (ADR-0266 decision 5): the host OS's
+    /// convention, chosen by the composition root. Default `Words`.
+    pub fn set_shortcut_style(&mut self, style: crate::text_live::ShortcutStyle) {
+        self.shortcut_style = style;
+    }
+
+    /// The style set with [`Self::set_shortcut_style`].
+    pub fn shortcut_style(&self) -> crate::text_live::ShortcutStyle {
+        self.shortcut_style
     }
 
     /// The local wall clock set with [`Self::set_text_clock`].
@@ -1385,32 +1403,6 @@ impl SourceTypes {
                 None => SourceError::NoAdapter(source.type_id.clone()),
             });
         }
-        // Probe (ADR-0108 decision 3): the first adapter that opens the file and
-        // yields a picture wins; when all refuse, report the most specific error. Its
-        // decoder is kept for the first run when the adapter allows it (ADR-0218
-        // decision 3), else dropped here.
-        let mut refusal: Option<(u8, SourceError)> = None;
-        let mut chosen = None;
-        let mut probed = None;
-        for factory in &candidates {
-            match probe_media(factory.as_ref(), &path) {
-                Ok(decoder) => {
-                    chosen = Some(Arc::clone(factory));
-                    probed = factory.reusable_after_probe().then_some(decoder);
-                    break;
-                }
-                Err((rank, error)) => {
-                    if refusal.as_ref().is_none_or(|(best, _)| rank < *best) {
-                        refusal = Some((rank, error));
-                    }
-                }
-            }
-        }
-        let Some(factory) = chosen else {
-            return Err(refusal
-                .map(|(_, error)| error)
-                .unwrap_or_else(|| SourceError::NoAdapter(source.type_id.clone())));
-        };
         let loop_playback = v.toggle(keys::LOOP).unwrap_or(true);
         // The return edge comes from the activity policy (ADR-0152 decision 6); the
         // old `restart_when_shown` key is mapped into it by the document upgrade and
@@ -1429,6 +1421,90 @@ impl SourceTypes {
             .and_then(|ms| u64::try_from(ms).ok())
             .map(Duration::from_millis)
             .filter(|end| *end > start);
+        // An adapter that reads the file may take seconds to open it (a cloud
+        // placeholder, a sleeping disk, a network drive): the probe and every open then
+        // run on the source's worker thread and the control path never waits
+        // (ADR-0108 decisions 3 and 7). Only when every candidate opens at once
+        // (`media.open.instant`) does the probe run here and refuse the file now.
+        let instant = candidates.iter().all(|factory| {
+            self.media.capabilities(&factory.id()).is_some_and(|caps| {
+                caps.get(&rbs_media_decode::caps::OPEN_INSTANT)
+                    == Some(&CapabilityValue::Flag(true))
+            })
+        });
+        let (pair, adapter) = if instant {
+            self.media_pair_probed(source, ctx, &candidates, path, loop_playback, restart)?
+        } else {
+            // Until the first run's probe chose one, the source names the adapter it
+            // tries first; the studio shows the chosen one once it opened.
+            let adapter = candidates
+                .first()
+                .map(|factory| factory.id())
+                .ok_or_else(|| SourceError::NoAdapter(source.type_id.clone()))?;
+            let pair = rbs_nodes::media_pair_probing(
+                candidates,
+                path,
+                loop_playback,
+                restart,
+                Arc::clone(&ctx.clock),
+                ctx.audio,
+            );
+            (pair, adapter)
+        };
+        // A file added to a scene stays stopped until Play (owner, 2026-11-20).
+        pair.control.hold_until_play();
+        pair.control
+            .set_range(start, end)
+            .map_err(|_| SourceError::InvalidSetting {
+                key: keys::END_MS,
+                expected: "greater than start_ms",
+            })?;
+        let stats = pair.picture.stats();
+        Ok(SourceInstance::Media(Box::new(MediaSource {
+            picture: pair.picture,
+            sound: pair.sound,
+            control: pair.control,
+            stats,
+            adapter,
+        })))
+    }
+
+    /// The probe on the calling thread, for candidates that all open at once
+    /// (`media.open.instant`, ADR-0108 decision 3): the first adapter that opens the
+    /// file and yields a picture wins; when all refuse, the most specific error is
+    /// returned. Its decoder is kept for the first run when the adapter allows it
+    /// (ADR-0218 decision 3), else dropped here.
+    fn media_pair_probed(
+        &self,
+        source: &Source,
+        ctx: &InstanceContext,
+        candidates: &[Arc<dyn rbs_media_decode::MediaDecoderFactory>],
+        path: std::path::PathBuf,
+        loop_playback: bool,
+        restart: bool,
+    ) -> Result<(rbs_nodes::MediaPair, AdapterId), SourceError> {
+        let mut refusal: Option<(u8, SourceError)> = None;
+        let mut chosen = None;
+        let mut probed = None;
+        for factory in candidates {
+            match probe_media(factory.as_ref(), &path) {
+                Ok(decoder) => {
+                    chosen = Some(Arc::clone(factory));
+                    probed = factory.reusable_after_probe().then_some(decoder);
+                    break;
+                }
+                Err((rank, error)) => {
+                    if refusal.as_ref().is_none_or(|(best, _)| rank < *best) {
+                        refusal = Some((rank, error));
+                    }
+                }
+            }
+        }
+        let Some(factory) = chosen else {
+            return Err(refusal
+                .map(|(_, error)| error)
+                .unwrap_or_else(|| SourceError::NoAdapter(source.type_id.clone())));
+        };
         let pair = rbs_nodes::media_pair(
             factory.clone(),
             path,
@@ -1447,14 +1523,6 @@ impl SourceTypes {
                 );
             }
         }
-        // A file added to a scene stays stopped until Play (owner, 2026-11-20).
-        pair.control.hold_until_play();
-        pair.control
-            .set_range(start, end)
-            .map_err(|_| SourceError::InvalidSetting {
-                key: keys::END_MS,
-                expected: "greater than start_ms",
-            })?;
         // The candidates after the chosen one, tried in order when it cannot keep
         // the file's alpha as the stinger (ADR-0140 decision 2).
         let after: Vec<Arc<dyn rbs_media_decode::MediaDecoderFactory>> = candidates
@@ -1466,14 +1534,7 @@ impl SourceTypes {
         if !after.is_empty() {
             pair.control.set_alpha_alternates(after);
         }
-        let stats = pair.picture.stats();
-        Ok(SourceInstance::Media(Box::new(MediaSource {
-            picture: pair.picture,
-            sound: pair.sound,
-            control: pair.control,
-            stats,
-            adapter: factory.id(),
-        })))
+        Ok((pair, factory.id()))
     }
 
     fn instantiate_browser(

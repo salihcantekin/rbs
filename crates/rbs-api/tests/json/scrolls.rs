@@ -134,6 +134,41 @@ fn group_scroll_and_atomic_operations_have_strict_wire_shapes() {
 }
 
 #[test]
+fn group_opacity_rotate_and_show_style_have_strict_wire_shapes() {
+    // Protocol 1.169 (ADR-0272).
+    assert_eq!(
+        serde_json::from_value::<GroupOperation>(json!({"type": "set_opacity", "opacity": 0.5}))
+            .unwrap(),
+        GroupOperation::SetOpacity { opacity: 0.5 }
+    );
+    assert_eq!(
+        serde_json::from_value::<GroupOperation>(json!({"type": "rotate", "degrees": -90.0}))
+            .unwrap(),
+        GroupOperation::Rotate { degrees: -90.0 }
+    );
+    // Clearing the style is an explicit null; a missing field is refused.
+    assert_eq!(
+        serde_json::from_value::<GroupOperation>(
+            json!({"type": "set_show_style", "show_style": null})
+        )
+        .unwrap(),
+        GroupOperation::SetShowStyle { show_style: None }
+    );
+    assert!(serde_json::from_value::<GroupOperation>(json!({"type": "set_show_style"})).is_err());
+    assert!(serde_json::from_value::<GroupOperation>(json!({"type": "set_opacity"})).is_err());
+    assert!(
+        serde_json::from_value::<GroupOperation>(json!({"type": "rotate", "angle": 90})).is_err()
+    );
+    for saved in [
+        GroupOperation::SetOpacity { opacity: 1.0 },
+        GroupOperation::Rotate { degrees: 90.0 },
+        GroupOperation::SetShowStyle { show_style: None },
+    ] {
+        assert!(!saved.is_live());
+    }
+}
+
+#[test]
 fn group_live_actions_are_distinguished_from_saved_edits() {
     for operation in [
         GroupOperation::Show {},
@@ -182,8 +217,13 @@ fn group_state_keeps_explicit_nulls_and_run_identity() {
         "canvas": "main", "bounds": null, "scroll_bounds": null, "scroll": null,
         "run": {"id": 9, "paused": true, "speed": 42.0}, "render_failures": []
     });
+    // An answer from before protocol 1.169 reads with the group's own opacity 1 and no
+    // style; a 1.169 answer always carries both (ADR-0272).
     let state: GroupState = serde_json::from_value(value.clone()).unwrap();
-    assert_eq!(serde_json::to_value(state).unwrap(), value);
+    let mut now = value;
+    now["opacity"] = json!(1.0);
+    now["show_style"] = json!(null);
+    assert_eq!(serde_json::to_value(state).unwrap(), now);
     let request: GetGroup = serde_json::from_value(json!({"scene": 2, "group": 3})).unwrap();
     assert_eq!(request.canvas, OutputCanvas::Main);
     assert!(

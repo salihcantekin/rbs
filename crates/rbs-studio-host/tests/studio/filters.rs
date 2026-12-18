@@ -420,7 +420,8 @@ fn audio_filters_are_listed_by_domain_and_edited_on_sound_sources_only() {
             "org.rbs.audio-filter.noise-suppression",
             "org.rbs.audio-filter.compressor",
             "org.rbs.audio-filter.limiter",
-            "org.rbs.audio-filter.equaliser"
+            "org.rbs.audio-filter.equaliser",
+            "org.rbs.audio-filter.leveler"
         ]
     );
     let attack = types[1]["fields"]
@@ -433,7 +434,7 @@ fn audio_filters_are_listed_by_domain_and_edited_on_sound_sources_only() {
     assert_eq!(attack["unit"], "ms");
     assert!(attack["help"].as_str().is_some_and(|h| !h.is_empty()));
     let all = c.call("filter.types", json!({"domain": "all"}));
-    assert_eq!(ok(&all)["types"].as_array().unwrap().len(), 11);
+    assert_eq!(ok(&all)["types"].as_array().unwrap().len(), 12);
 
     let mic = add(&mut c, "audio_input", "Mic");
     let screen = add(&mut c, "screen", "Screen");
@@ -616,7 +617,8 @@ fn the_properties_tabs_commands_edit_filters_and_the_sync_offset() {
 
     host.send(Command::Api {
         call: Box::new(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen.get(),
+            source: Some(screen.get()),
+            bus: None,
             type_id: "org.rbs.filter.sharpen".into(),
             settings: None,
         })),
@@ -747,12 +749,14 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     });
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:no-such-look".into(),
     });
 
     // A colour look adds a colour correction; the same kind of look replaces it.
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:warm".into(),
     });
     let got = rows(&|r| chain(r, screen).len() == 1);
@@ -760,6 +764,7 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     assert_eq!(warm.type_id, "org.rbs.filter.color-correction");
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:vivid".into(),
     });
     let got = rows(&|r| {
@@ -774,6 +779,7 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     // A shape look sets the item's style.
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:circle".into(),
     });
     rows(&|r| {
@@ -1027,6 +1033,46 @@ fn a_display_can_capture_the_system_sound_too() {
     assert_eq!(kind(&bad), "invalid_params", "{bad}");
     c.call("source.delete", json!({"source": screen}));
     assert!(sources(&mut c).iter().all(|s| s["companion_of"].is_null()));
+}
+
+/// A camera lists its sound only when its own microphone is there to add (SC-PC
+/// 2026-12-18: every camera said it had sound, and "with its sound" then failed with
+/// "No microphone belongs with this camera").
+#[test]
+fn a_camera_offers_its_sound_only_while_its_microphone_can_be_added() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let camera = |c: &mut Client| {
+        ok(&c.call("source.targets", json!({"kind": "camera"})))["targets"][0].clone()
+    };
+    let cam = camera(&mut c);
+    assert!(cam["mic"].is_string(), "{cam}");
+    assert_eq!(cam["sound"], true, "{cam}");
+    let added = c.call(
+        "source.add",
+        json!({"kind": "camera", "adapter": cam["adapter"], "target": cam["target"],
+               "name": "Cam", "with_audio": true}),
+    );
+    let picture = ok(&added)["source"].as_u64().unwrap();
+    assert!(sources(&mut c).iter().any(|s| s["companion_of"] == picture));
+
+    // Its microphone is a source now: the camera lists no sound, and asking for it
+    // anyway is refused without adding anything.
+    let again = camera(&mut c);
+    assert!(again["mic"].is_null(), "{again}");
+    assert!(
+        again["sound"].is_null() || again["sound"] == false,
+        "{again}"
+    );
+    let before = sources(&mut c);
+    let refused = c.call(
+        "source.add",
+        json!({"kind": "camera", "adapter": again["adapter"], "target": again["target"],
+               "name": "Cam 2", "with_audio": true}),
+    );
+    assert!(refused.get("error").is_some(), "{refused}");
+    assert_eq!(sources(&mut c), before);
 }
 
 #[test]
@@ -1345,7 +1391,8 @@ fn the_first_pointer_filter_from_the_window_asks_for_input_monitoring_once() {
     let screen = add(&mut c, "screen", "Screen");
     let add_rings = || {
         crate::window_call(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen as u32,
+            source: Some(screen as u32),
+            bus: None,
             type_id: rbs_filters::CLICK_RINGS.to_owned(),
             settings: None,
         }))

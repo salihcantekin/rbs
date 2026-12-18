@@ -8,25 +8,7 @@ impl ApiTarget<'_> {
         let notify = self.notify;
         let host = &mut *self.host;
         match command {
-            C::ItemSetBox(p) => {
-                let source = SourceId::from_raw(p.source);
-                let changed = match p.canvas {
-                    OutputCanvas::Main => {
-                        host.set_source_box(source, p.position, p.size, p.gesture)
-                    }
-                    OutputCanvas::Vertical => {
-                        host.set_vertical_box(source, p.position, p.size, p.gesture)
-                    }
-                }
-                .map_err(|e| refused(&e))?;
-                if changed {
-                    host.apply(notify);
-                }
-                Ok(Response::BoxPlaced(BoxPlaced {
-                    seq: p.seq,
-                    ok: true,
-                }))
-            }
+            C::ItemSetBox(p) => self.answer_set_box(p),
             C::GlobalList => Ok(Response::GlobalSources(GlobalSourceList {
                 sources: host.global_rows().iter().map(api_source).collect(),
             })),
@@ -194,5 +176,54 @@ impl ApiTarget<'_> {
             // Routed elsewhere by `ApiTarget::run`.
             _ => Err(rbs_api::control::unsupported(&command)),
         }
+    }
+}
+
+impl ApiTarget<'_> {
+    /// `item.set_box`, in `scene` when the call names one (protocol 1.164).
+    fn answer_set_box(&mut self, p: rbs_api::request::SetItemBox) -> Result<Response, ApiError> {
+        let notify = self.notify;
+        let host = &mut *self.host;
+        let source = SourceId::from_raw(p.source);
+        // `item` (ADR-0189): one placement of the source; absent, its first one.
+        let item = p.item.map(ItemId::from_raw);
+        let place = |h: &mut Host| {
+            match p.canvas {
+                OutputCanvas::Main => h.set_source_box(source, item, p.position, p.size, p.gesture),
+                OutputCanvas::Vertical => {
+                    h.set_vertical_box(source, item, p.position, p.size, p.gesture)
+                }
+            }
+            .map_err(|e| refused(&e))
+        };
+        // `scene` (protocol 1.164): the item of that scene, never a global one;
+        // absent, the scene being edited (the preview in studio mode), as before.
+        let changed = match p.scene {
+            Some(raw) => {
+                let placed = host
+                    .collection
+                    .scene(SceneId::from_raw(raw))
+                    .is_some_and(|s| {
+                        s.items
+                            .iter()
+                            .any(|i| i.content == ItemContent::Source(source))
+                    });
+                if !placed {
+                    return Err(ApiError::new(
+                        ErrorKind::NotFound,
+                        format!("scene {raw} has no item of source {}", p.source),
+                    ));
+                }
+                host.placing_into(p.scene, place)?
+            }
+            None => place(host)?,
+        };
+        if changed {
+            host.apply(notify);
+        }
+        Ok(Response::BoxPlaced(BoxPlaced {
+            seq: p.seq,
+            ok: true,
+        }))
     }
 }

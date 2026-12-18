@@ -351,6 +351,8 @@ pub(crate) enum WireRequest {
     EditRedo(Empty),
     #[serde(rename = "edit.undo_delete")]
     EditUndoDelete(Empty),
+    #[serde(rename = "edit.apply")]
+    EditApply(EditApply),
     #[serde(rename = "output.profiles")]
     OutputProfiles(Empty),
     #[serde(rename = "record.start")]
@@ -407,6 +409,8 @@ pub(crate) enum WireRequest {
     ProtectionStatus(Empty),
     #[serde(rename = "system.info")]
     SystemInfo(Empty),
+    #[serde(rename = "permissions.status")]
+    PermissionsStatus(Empty),
     #[serde(rename = "calibration.run")]
     CalibrationRun(CalibrationRun),
     #[serde(rename = "calibration.cancel")]
@@ -483,6 +487,8 @@ pub(crate) enum WireRequest {
     MarkerRemove(MarkerRemove),
     #[serde(rename = "project.export")]
     ProjectExport(ProjectExport),
+    #[serde(rename = "recording.render_cursor")]
+    RecordingRenderCursor(RenderCursor),
     #[serde(rename = "source.get_region")]
     SourceGetRegion(SourceRef),
     #[serde(rename = "source.set_chrome")]
@@ -490,7 +496,7 @@ pub(crate) enum WireRequest {
     #[serde(rename = "source.get_chrome")]
     SourceGetChrome(SourceRef),
     #[serde(rename = "source.fit_chrome")]
-    SourceFitChrome(SourceRef),
+    SourceFitChrome(FitChrome),
     #[serde(rename = "source.reset_chrome")]
     SourceResetChrome(SourceRef),
     #[serde(rename = "scene.audio.get")]
@@ -599,6 +605,7 @@ wire_conversions! {
         WireRequest::ReplayStatus(_) => Request::Command(C::ReplayStatus),
         WireRequest::ProtectionStatus(_) => Request::Command(C::ProtectionStatus),
         WireRequest::SystemInfo(_) => Request::Command(C::SystemInfo),
+        WireRequest::PermissionsStatus(_) => Request::Command(C::PermissionsStatus),
         WireRequest::CalibrationCancel(_) => Request::Command(C::CalibrationCancel),
         WireRequest::CalibrationStatus(_) => Request::Command(C::CalibrationStatus),
         WireRequest::MonitorStatus(_) => Request::Command(C::MonitorStatus),
@@ -686,6 +693,7 @@ wire_conversions! {
         C::ReplayStatus => WireRequest::ReplayStatus(Empty {}),
         C::ProtectionStatus => WireRequest::ProtectionStatus(Empty {}),
         C::SystemInfo => WireRequest::SystemInfo(Empty {}),
+        C::PermissionsStatus => WireRequest::PermissionsStatus(Empty {}),
         C::CalibrationCancel => WireRequest::CalibrationCancel(Empty {}),
         C::CalibrationStatus => WireRequest::CalibrationStatus(Empty {}),
         C::MonitorStatus => WireRequest::MonitorStatus(Empty {}),
@@ -766,7 +774,7 @@ wire_conversions! {
     SourceSetMonitor, MonitorSetDevice, MonitorSetVolume, MonitorSetSolo, LoudnessSetEnabled,
     ReplaySave, SettingsSet, ProfileSwitch, CollectionSwitch, CollectionSetGlide,
     SourceSetGlide, SourceSetActivity, SourceGetActivity, SourceSetRegion, MarkerAdd,
-    MarkerRemove, ProjectExport, SourceGetRegion, SourceSetChrome, SourceGetChrome,
+    MarkerRemove, ProjectExport, RecordingRenderCursor, SourceGetRegion, SourceSetChrome, SourceGetChrome,
     SourceFitChrome, SourceResetChrome, SceneAudioGet, SceneAudioSet, SceneAudioOwn,
     SceneAudioShared, SceneAudioResetSource, EventsSubscribe, TokensCreate, TokensRevoke,
     ImportObsCheck, ImportObsRun, TextTimer, AddonInstall, AddonCancel, AddonClean,
@@ -779,5 +787,6 @@ wire_conversions! {
     GroupCreate, GroupRemove, GroupRename, GroupList, GroupGet, GroupApply,
     CanvasRehearse,
     AddonUpdate,
+    EditApply,
     ]
 }

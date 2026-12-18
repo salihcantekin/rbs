@@ -72,7 +72,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0049](0049-main-window-areas-panel-states-and-sizes.md) | Main window areas, panel states and sizes (workspace format 2) | Accepted |
 | [0050](0050-command-registry-menus-and-toolbar.md) | One command registry for menus, context menus, the toolbar and the palette | Accepted |
 | [0051](0051-user-data-profiles-and-scene-collections.md) | User data as versioned documents; output profiles and scene collections as libraries of named files | Accepted; amended or superseded in part by ADR-0188 |
-| [0052](0052-ai-agent-control-through-mcp.md) | AI agents control RBS through an MCP server that is a plain control API client | Accepted |
+| [0052](0052-ai-agent-control-through-mcp.md) | AI agents control RBS through an MCP server that is a plain control API client | Accepted; amended by ADR-0268 |
 | [0053](0053-item-style-and-video-filter-chains.md) | Item shape, border and shadow drawn by the compositor; video filters as a per-source chain of GPU nodes | Accepted |
 | [0054](0054-preview-never-disappears.md) | The preview picture never disappears behind popups | Accepted |
 | [0055](0055-crash-resilience.md) | Crash resilience: a fault in the app must not end a recording or a stream | Accepted |
@@ -109,7 +109,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0089](0089-recording-markers-and-editor-project-export.md) | Recording markers and an editor project (FCPXML) written from the recording manifest | Accepted |
 | [0090](0090-recording-protection-disk-lag-and-adaptive-bitrate.md) | Recording protection: early warnings for disk and encoder trouble, ordered load shedding, and adaptive bitrate | Accepted |
 | [0091](0091-per-scene-audio-levels.md) | Per-scene audio levels: a scene can remember its own volumes and mutes | Accepted |
-| [0092](0092-loudness-metering-and-leveling.md) | Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing | Accepted |
+| [0092](0092-loudness-metering-and-leveling.md) | Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing | Accepted; decisions 5 and 6 changed by ADR-0271 |
 | [0093](0093-vertical-second-canvas-from-the-same-sources.md) | A vertical (9:16) second canvas running at the same time as the main one | Accepted |
 | [0094](0094-ui-interaction-patterns-and-tabler-icon-set.md) | UI interaction patterns (info hints, feature sections, one menu system) and the Tabler icon set | Accepted |
 | [0095](0095-audio-ducker-and-key-tap.md) | Audio ducker and the pre-fader key tap | Accepted |
@@ -172,7 +172,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0153](0153-a-transition-of-its-own-outside-studio-mode.md) | A transition of its own outside studio mode | Accepted |
 | [0154](0154-wake-the-control-thread-on-bypass.md) | Wake the control thread when a node is bypassed | Accepted |
 | [0155](0155-one-noise-state-until-each-channel-is-selected.md) | One noise-suppression state until each channel is selected | Accepted |
-| [0156](0156-ask-before-quitting-while-recording-and-stop-off-the-ui-thread.md) | Ask before quitting while recording, and stop the studio off the UI thread | Accepted |
+| [0156](0156-ask-before-quitting-while-recording-and-stop-off-the-ui-thread.md) | Ask before quitting while recording, and stop the studio off the UI thread | Accepted; amended or superseded in part by ADR-0269 |
 | [0157](0157-browser-gpu-pages-sync-on-a-shared-fence.md) | Browser pages on the GPU sync on a shared fence; the helper never waits on the CPU | Accepted |
 | [0158](0158-diagnostics-log.md) | A diagnostics log with levels, written to a rotating file off the calling thread | Accepted |
 | [0159](0159-studio-host-in-its-own-crate.md) | The studio host in its own toolkit-free crate, then split by concern | Accepted |
@@ -181,7 +181,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0162](0162-extension-ready-registries-and-plugin-order.md) | Extension-ready registries, and the order the plugin tiers arrive in | Accepted |
 | [0163](0163-one-command-path-for-the-window-and-the-api.md) | One command path for the window and the control API | Accepted |
 | [0164](0164-protocol-minor-for-the-window-commands-left.md) | One protocol minor for the window commands that are left | Accepted |
-| [0165](0165-show-mouse-and-keyboard-input.md) | Show mouse and keyboard input on the picture | Accepted |
+| [0165](0165-show-mouse-and-keyboard-input.md) | Show mouse and keyboard input on the picture | Accepted; amended or superseded in part by ADR-0266 |
 | [0166](0166-item-set-rotation.md) | `item.set_rotation`, a free angle for an item | Accepted |
 | [0167](0167-browser-gpu-pages-on-macos.md) | Browser pages on macOS paint into studio-owned IOSurfaces | Accepted |
 | [0168](0168-the-last-pending-window-commands.md) | The last fifteen Pending window commands | Accepted |
@@ -198,21 +198,21 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0179](0179-camera-background-removal.md) | Camera background removal: key and reference-frame options first, a person-segmentation port later | Accepted; amended or superseded in part by ADR-0199 |
 | [0180](0180-the-toolbar-row-is-the-title-bar-on-macos.md) | The toolbar row is the title bar on macOS too, as on Windows | Accepted |
 | [0181](0181-one-rbs-at-a-time.md) | One RBS at a time, on every system | Accepted |
-| [0182](0182-source-groups.md) | Sources can be grouped, and a group moves, resizes and hides as one | Accepted; amended or superseded in part by ADR-0186, ADR-0184, ADR-0194 |
+| [0182](0182-source-groups.md) | Sources can be grouped, and a group moves, resizes and hides as one | Accepted; amended or superseded in part by ADR-0186, ADR-0184, ADR-0194, ADR-0272 |
 | [0183](0183-background-removal-picture-and-mask-in-step.md) | Background removal draws each picture with its own mask (Exact), the newest picture stays an option (Fast) | Accepted |
-| [0184](0184-group-properties-batch-to-members.md) | Group Properties target the group and batch to its members | Accepted; amended or superseded in part by ADR-0185 |
+| [0184](0184-group-properties-batch-to-members.md) | Group Properties target the group and batch to its members | Accepted; amended or superseded in part by ADR-0185, ADR-0272 |
 | [0185](0185-scroll-a-group-as-one-picture.md) | Scroll a group as one picture | Accepted; amended or superseded in part by ADR-0188, ADR-0187, ADR-0193 |
 | [0186](0186-do-not-regroup-grouped-items.md) | Do not regroup items already in a group | Accepted |
 | [0187](0187-version-group-scroll-settings.md) | Version group Scroll settings for run identity | Accepted |
 | [0188](0188-defer-new-nested-scenes.md) | Scenes cannot contain scenes | Accepted |
-| [0189](0189-address-source-placements.md) | Address source placements independently | Proposed |
+| [0189](0189-address-source-placements.md) | Address source placements independently | Accepted |
 | [0190](0190-prepare-group-resources-on-executors.md) | Prepare group resources on their owning executor | Superseded by ADR-0193 |
 | [0191](0191-incremental-node-release-for-quiesce.md) | Bounded control-thread service and quiesce | Superseded by ADR-0193 |
 | [0192](0192-transactional-group-show.md) | Transactional group Show | Superseded by ADR-0193 |
 | [0193](0193-simple-group-show-and-scroll-resources.md) | Simple group Show and group Scroll resources | Accepted |
 | [0194](0194-member-row-selects-the-member.md) | A member row in the Sources list selects that member | Accepted |
 | [0195](0195-inactive-scenes-and-list-filters.md) | Inactive scenes and filters for the Scenes and Sources lists | Accepted |
-| [0196](0196-load-control-api-schemas-in-parts.md) | Load control API schemas in parts | Accepted |
+| [0196](0196-load-control-api-schemas-in-parts.md) | Load control API schemas in parts | Accepted; amended by ADR-0268 |
 | [0197](0197-panel-drag-feedback-and-full-height-side-areas.md) | Panel drag feedback and full-height side areas | Accepted |
 | [0198](0198-stream-deck-plugin.md) | Stream Deck plugin as a Control API client in `integrations/stream-deck/` | Accepted |
 | [0199](0199-background-removal-keeps-the-camera-until-its-first-mask.md) | Background removal keeps the camera until its first mask, then cross-fades | Accepted |
@@ -267,8 +267,8 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
 | [0249](0249-hide-the-cursor-while-the-cursor-track-is-on.md) | Hide the cursor while the cursor track is on | Accepted |
 | [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
-| [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted; superseded in part by ADR-0261 |
-| [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted |
+| [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted; superseded in part by ADR-0261, ADR-0272 |
+| [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted; amended in part by ADR-0270 |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
 | [0255](0255-keep-only-the-two-videos-after-the-cursor-layer.md) | Keep only the two videos after the cursor layer is made, in a folder of their own | Accepted |
 | [0256](0256-blur-decodes-once-and-works-at-quarter-size-for-large-radii.md) | Blur decodes its input once and works at quarter size for a large radius | Accepted |
@@ -281,3 +281,9 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0263](0263-keep-the-computer-awake-while-an-output-runs.md) | Keep the computer awake while an output runs | Accepted |
 | [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Accepted |
 | [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
+| [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Accepted |
+| [0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) | `edit.apply` runs existing edit requests as one undo step | Accepted |
+| [0269](0269-quit-does-not-ask-about-a-recording-that-is-stopping.md) | Quit does not ask about a recording that is already stopping | Accepted |
+| [0270](0270-stream-delay-joins-keep-sound-on-the-picture.md) | Stream delay joins keep sound on the picture | Accepted |
+| [0271](0271-the-leveler-carries-its-own-target-and-a-limiter-guards-its-peaks.md) | The leveler carries its own target, and a Limiter after it guards its peaks | Accepted |
+| [0272](0272-group-opacity-rotation-and-show-motion.md) | Groups get opacity, rotation and their own Show and hide motion | Accepted |

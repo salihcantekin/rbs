@@ -14,6 +14,7 @@ mod estimate;
 mod glide;
 mod monitoring;
 mod obs_import;
+mod os_permissions;
 mod output_canvas;
 mod output_settings;
 mod record_state;
@@ -34,6 +35,7 @@ pub use estimate::*;
 pub use glide::{Glide, GlideEasing};
 pub use monitoring::*;
 pub use obs_import::*;
+pub use os_permissions::{OsPermission, OsPermissionKind, OsPermissionStatus, PermissionsStatus};
 pub use output_canvas::{OutputCanvas, OutputTarget};
 pub use output_settings::{
     CursorTrackSettings, ReplaySettings, SeparateFilesSettings, Settings, StreamSettings,
@@ -1480,6 +1482,43 @@ pub struct ProtectionOutput {
     pub output: OutputKind,
     /// `ok` or `warning` in this version.
     pub level: ProtectionLevel,
+    /// A stream whose bitrate follows the network (protocol 1.159, ADR-0090 decision
+    /// 5): absent for a recording, a stream with the setting off, and from older
+    /// servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<AdaptiveBitrate>,
+}
+
+/// Where a stream that follows the network stands (protocol 1.159).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AdaptiveBitrate {
+    /// The video bitrate of the stream settings, in bits per second; absent when it
+    /// cannot adapt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configured_bps: Option<u64>,
+    /// The video bitrate in use, in bits per second; absent when it cannot adapt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_bps: Option<u64>,
+    /// Why it cannot adapt now; absent while it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<AdaptiveUnavailable>,
+}
+
+/// Why a stream cannot follow the network (protocol 1.159).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AdaptiveUnavailable {
+    /// The rate control is not CBR (VBR or constant quality).
+    NotCbr,
+    /// The encoder cannot change its bitrate while it runs.
+    NotSupported,
+    /// A recording or another destination takes the same encoder.
+    Shared,
+    /// A reason a newer server added.
+    #[serde(other)]
+    Other,
 }
 
 /// System memory.

@@ -1,6 +1,6 @@
 # ADR-0196: Load control API schemas in parts
 
-- Status: Accepted (2026-11-27)
+- Status: Accepted (2026-11-27), amended by [ADR-0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) (task tools in the default list, decision 3)
 - Date: 2026-11-27
 - Deciders: Salih (owner)
 - Refines: [ADR-0044](0044-control-api-protocol-and-security.md) (generated schema, served by `api.describe`), [ADR-0052](0052-ai-agent-control-through-mcp.md) (generated MCP tools), [ADR-0134](0134-ai-tools-settings-page.md)

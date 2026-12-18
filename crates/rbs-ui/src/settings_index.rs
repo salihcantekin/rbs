@@ -99,6 +99,7 @@ const SOURCES_ADD: &[Place] = &[at("global_sources", "settings.sources.add-globa
 const RECORDING_FILES: &[Place] = &[at("recording", "settings.recording.files")];
 const RECORDING_SEPARATE: &[Place] = &[at("recording", "settings.recording.separate")];
 const RECORDING_CURSOR: &[Place] = &[at("recording", "settings.recording.cursor")];
+const RECORDING_TEST: &[Place] = &[at("recording", "settings.recording.test")];
 const RECORDING_MARKERS: &[Place] = &[at("recording", "settings.recording.markers")];
 const RECORDING_ENCODING: &[Place] = &[at("recording", "settings.recording.encoding")];
 const RECORDING_REPLAY: &[Place] = &[at("recording", "settings.recording.replay")];
@@ -769,6 +770,26 @@ pub const SETTINGS: &[Setting] = &[
         RECORDING_CURSOR,
         Simple,
     ),
+    row(
+        "recording.cursor-size",
+        "Cursor size",
+        "mouse pointer cursor layer size bigger larger scale style",
+        RECORDING_CURSOR,
+        Simple,
+    ),
+    c(
+        "settings.recording.test",
+        "Test this computer",
+        "benchmark calibrate measure speed encoder sessions limit hardware separate disk write",
+        RECORDING_TEST,
+    ),
+    row(
+        "recording.test-computer",
+        "Test this computer",
+        "benchmark calibrate measure speed encoder sessions limit hardware separate disk write",
+        RECORDING_TEST,
+        Simple,
+    ),
     // Stream
     c(
         "settings.stream.destinations",
@@ -799,6 +820,13 @@ pub const SETTINGS: &[Setting] = &[
         "stream.record-on-start",
         "Record when the stream starts",
         "auto record automatic recording",
+        STREAM_WHILE_LIVE,
+        Simple,
+    ),
+    row(
+        "stream.adaptive-bitrate",
+        "Lower bitrate when the network is slow",
+        "adaptive bitrate abr dynamic bitrate network congestion dropped frames",
         STREAM_WHILE_LIVE,
         Simple,
     ),

@@ -12,8 +12,11 @@
 //! A guard exists only while a recording or stream runs; the composition root creates
 //! it with the first output and drops it with the last (P13).
 
+mod adaptive;
 mod guard;
 mod probe;
+
+pub use adaptive::{AdaptiveBitrate, AdaptiveSettings};
 
 pub use guard::{
     Alert, AlertKind, AlertWhy, AtCritical, DiskState, Guard, GuardStatus, Level, OutputSample,

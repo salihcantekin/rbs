@@ -82,8 +82,8 @@ mod seams;
 use failures::{answer_on_panic, api_error_of, refused};
 pub use seams::{
     Applied, BrowserTrees, Chapter, ChapterWriter, EngineRuntime, EngineSlot, FreeSpaceReader,
-    GPU_FALLBACK, HostBrowserTree, MainDisplayProbe, SystemFacts, display_from_default_screen,
-    page_reason,
+    GPU_FALLBACK, HostBrowserTree, MainDisplayProbe, SystemFacts, ThreadPolicyHandle,
+    display_from_default_screen, page_reason,
 };
 pub use start::HostStartError;
 pub mod filters;
@@ -103,6 +103,7 @@ pub mod guest_sources;
 mod guest_sources_tests;
 mod log_summary;
 mod loudness;
+mod media_events;
 mod monitor;
 mod network;
 mod obs_import_api;
@@ -135,7 +136,7 @@ use api_convert::*;
 /// The API forms of a style and a scroll, for the window's calls (ADR-0164).
 pub use api_convert::{
     api_kind as kind_for_api, api_scroll as scroll_for_api, api_show_style as show_style_for_api,
-    api_style as style_for_api, app_kind as kind_from_api,
+    api_style as style_for_api, app_kind as kind_from_api, scene_show_style as show_style_from_api,
 };
 pub use command::*;
 pub use command_path::{CommandPath, WindowReason};
@@ -150,8 +151,9 @@ pub use canvas::AUDIO_REST_AFTER;
 mod picture_rest;
 pub use picture_rest::PICTURE_REST_AFTER;
 mod arrange;
+mod bus_filters;
 mod buses;
-pub use buses::TrackView;
+pub use buses::{BusChainView, TrackView};
 mod command;
 mod command_path;
 mod control_loop;
@@ -416,6 +418,9 @@ enum Msg {
     CursorLayerDone(Result<std::path::PathBuf, String>),
     /// The cursor layer reached another whole percent.
     CursorLayerProgress(u32),
+    /// The recordings folder's owed cursor layers, newest first (ADR-0247 decision
+    /// 9: found, not stored).
+    CursorLayersOwed(Vec<(String, std::path::PathBuf)>),
     /// A thumbnail worker finished one target.
     Thumbnail {
         generation: u64,
@@ -626,13 +631,13 @@ struct Host {
     swap_after_transition: bool,
     /// The media pause release the studio is started with (`pause_release_s`).
     media_pause_release: Duration,
-    /// The play states sent last ([`Update::Media`]); `None` sends them again.
-    media_sent: Option<Vec<MediaTick>>,
+    /// The play states sent last to the window and on `media.state`.
+    media_sent: media_events::MediaSent,
     /// Media ticks still sent after a slide show's Next, Previous or Restart, so a
     /// paused or manual one shows its new picture number once the picture moved.
     slides_follow: u8,
     /// The Show cues sent last ([`Update::Cues`]).
-    cues_sent: Vec<(ItemId, u32)>,
+    cues_sent: Vec<(ItemId, CueTime)>,
     /// The stream delays sent last ([`Update::StreamDelay`]).
     delay_sent: [Option<StreamDelayView>; 2],
     /// What the group topics last published (protocol 1.111).
@@ -1023,6 +1028,9 @@ impl Host {
     }
 
     fn apply(&mut self, notify: &dyn Fn(Update)) {
+        if self.edits.deferring_apply {
+            return;
+        }
         self.ensure_browser_engine();
         self.prune_monitor_solo();
         self.mark_scene_changes();
@@ -1094,6 +1102,7 @@ impl Host {
         self.publish_transitions();
         self.publish_scroll_finished();
         self.look_at_stinger();
+        self.media_sent.follow();
         self.publish(notify);
     }
 
@@ -1127,8 +1136,10 @@ impl Host {
     /// write behind it, never a wait here).
     fn publish(&mut self, notify: &dyn Fn(Update)) {
         // A cursor layer being made waits while an output is live (ADR-0247 d9).
-        if self.cursor_layers.progress().is_some() {
-            self.cursor_layers.set_live(self.outputs_live());
+        if self.cursor_layers.progress().is_some()
+            && let Some(waiting) = self.cursor_layers.set_live(self.outputs_live())
+        {
+            notify(Update::CursorLayer(CursorLayerUpdate::Waiting(waiting)));
         }
         if let Some(why) = self.recording.cursor_notice.take() {
             notify(Update::Error(why));
@@ -1286,6 +1297,8 @@ impl Host {
             }
             for group in &scene.groups {
                 group.name.hash(&mut hasher);
+                group.opacity.to_bits().hash(&mut hasher);
+                group.show_style.hash(&mut hasher);
             }
         }
         hasher.finish()
@@ -1368,6 +1381,7 @@ impl Host {
                         .and_then(|g| scene.groups.iter().find(|x| x.id == g))
                         .map(|g| g.name.clone())
                         .unwrap_or_default(),
+                    group_styled: self.collection.show_group(item.id).is_some(),
                     record_separately: s.record_separately,
                     name: s.name.clone(),
                     kind,

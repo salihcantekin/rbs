@@ -29,6 +29,7 @@ impl Picked {
             let Some(g) = group(&rows[i]) else {
                 d.grouped = false;
                 d.group_head = false;
+                d.group_styled = false;
                 continue;
             };
             let members = || rows.iter().filter(|r| group(r) == Some(g));
@@ -39,6 +40,7 @@ impl Picked {
             d.group_name = rows[i].group_name.as_str().into();
             d.group_hidden = members().all(|r| !r.visible);
             d.group_locked = members().all(|r| r.locked);
+            d.group_styled = rows[i].group_styled;
         }
     }
 }
@@ -66,9 +68,7 @@ impl StudioUi {
 
     /// The group a source is in, if any.
     pub(in crate::studio_ui) fn group_of(&self, source: i32) -> Option<i32> {
-        self.rows
-            .iter()
-            .find(|r| r.id.get() as i32 == source)
+        self.placement_row(source)
             .and_then(|r| r.group.map(|g| g.get() as i32))
     }
 
@@ -117,25 +117,40 @@ impl StudioUi {
         }
     }
 
+    /// The items of group `group`'s members: a group holds placements, so another
+    /// placement of a member's source is not in it (ADR-0189).
+    fn member_items(&self, group: i32, pictures_only: bool) -> Vec<u32> {
+        self.rows
+            .iter()
+            .filter(|r| r.group.map(|g| g.get() as i32) == Some(group))
+            .filter(|r| !pictures_only || r.layout.is_some())
+            .map(|r| r.item.get())
+            .collect()
+    }
+
     /// Shows or hides every member of a group: one undo step.
     pub fn set_group_visible(&mut self, group: i32, visible: bool) {
         let gesture = group_gesture();
-        for id in self.group_members(group) {
-            self.set_source_visible_in(id, visible, gesture);
+        self.deleted.clear();
+        for item in self.member_items(group, false) {
+            self.call(C::ItemSetVisible(rq::SetItemVisible {
+                item,
+                visible,
+                gesture,
+            }));
         }
     }
 
     /// Locks or unlocks every picture member of a group: one undo step.
     pub fn set_group_locked(&mut self, group: i32, locked: bool) {
         let gesture = group_gesture();
-        for id in self.group_members(group) {
-            if self
-                .rows
-                .iter()
-                .any(|r| r.id.get() as i32 == id && r.layout.is_some())
-            {
-                self.set_source_locked_in(id, locked, gesture);
-            }
+        self.deleted.clear();
+        for item in self.member_items(group, true) {
+            self.call(C::ItemSetLocked(rq::SetItemLocked {
+                item,
+                locked,
+                gesture,
+            }));
         }
     }
 
@@ -149,7 +164,7 @@ impl StudioUi {
         let items: Vec<u32> = self
             .rows
             .iter()
-            .filter(|r| members.contains(&(r.id.get() as i32)))
+            .filter(|r| r.group.map(|g| g.get() as i32) == Some(group))
             .filter(|r| {
                 !r.companion_of
                     .is_some_and(|p| members.contains(&(p.get() as i32)))
@@ -170,7 +185,7 @@ impl StudioUi {
         }
         let rows: Vec<&SourceRow> = ids
             .iter()
-            .filter_map(|id| self.rows.iter().find(|r| r.id.get() as i32 == *id))
+            .filter_map(|id| self.placement_row(*id))
             .collect();
         if rows.iter().any(|r| r.global) {
             return Err("Global sources cannot be grouped.");

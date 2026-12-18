@@ -14,14 +14,14 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     }
     on!(
         sources.on_set_source_visible,
-        |app, id: i32, visible: bool| {
-            app.studio.set_source_visible(id, visible);
+        |app, item: i32, visible: bool| {
+            app.studio.row_visible(item, visible);
         }
     );
     on!(
         sources.on_set_source_locked,
-        |app, id: i32, locked: bool| {
-            app.studio.set_source_locked(id, locked);
+        |app, item: i32, locked: bool| {
+            app.studio.row_locked(item, locked);
         }
     );
     on!(sources.on_set_show_hidden_sources, |app, show: bool| {
@@ -62,6 +62,15 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     });
     on!(outputs.on_set_cursor_render, |app, on: bool| {
         app.studio.set_cursor_render(on);
+    });
+    on!(outputs.on_set_cursor_size, |app, index: i32| {
+        app.studio.set_cursor_size(index);
+    });
+    on!(outputs.on_test_computer, |app| {
+        app.studio.test_computer();
+    });
+    on!(outputs.on_cancel_test, |app| {
+        app.studio.cancel_test();
     });
     on!(on_open_permission_settings, |app| {
         app.run_command("ui.settings.open?section=permissions");

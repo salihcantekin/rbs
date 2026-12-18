@@ -32,6 +32,7 @@ OutputFacts {
                     128,
                 ),
             },
+            audio_tracks: [],
         },
     ),
     stream: Some(
@@ -62,6 +63,7 @@ OutputFacts {
                     128,
                 ),
             },
+            audio_bus: None,
         },
     ),
     replay: Some(
@@ -76,6 +78,20 @@ OutputFacts {
             monitoring_device: None,
         },
     ),
+    tracks: TrackFacts {
+        recording: [
+            1,
+        ],
+        stream: 1,
+        names: [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+        ],
+    },
 }
 stream key true
 profile and hotkey report

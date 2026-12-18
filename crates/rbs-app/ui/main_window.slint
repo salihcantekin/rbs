@@ -5,6 +5,7 @@
 import { Theme, Tokens } from "tokens.slint";
 import { StatusLine, ListRow, Button, RingClip, PanelCard, GroundTint, CopyText, CountdownClose, SplitButton, IconButton, Icon, FocusRing, RingFocus, EmptyState, Select, NumberField, Toggle, SegmentedControl, ColorPicker, InfoHint, OverlayHost, PopoverLayer, PopoverCard, Checkbox, DialogActions, Slider, VSlider, PanelTab } from "components.slint";
 import { CommandMenu } from "context_menu.slint";
+import { SendLevelsCard } from "send_levels.slint";
 import { AppMenu, AppMenuButton, CommandPalette } from "app_menu.slint";
 import { ProgramPanel, ScenesPanel, SourcesPanel, PropertiesPanel, MixerPanel, LiveControlsPanel, TransitionPanel, OutputsPanel, LibraryPanel, StatsPanel } from "studio.slint";
 import { GuestsPanel } from "guests_panel.slint";
@@ -506,10 +507,13 @@ component RailPlace inherits HorizontalLayout {
 // (ADR-0140). Move's duration and easing are the collection glide (ADR-0100), also in
 // Settings › General; a source's own glide is in Properties. A stinger's duration is
 // its video's.
+// A kind that is not installed (ADR-0221) chooses no option: the Select says it plays
+// as a Cut, and choosing any kind, Cut included, replaces it.
 component TransitionChoice inherits Select {
     label: @tr("Transition type");
     options: Studio.transition-kind-options;
-    index: Studio.transition-kind;
+    index: Studio.transition-missing ? -1 : Studio.transition-kind;
+    placeholder: @tr("Not installed, plays as a Cut");
     selected(i) => { Studio.set-transition-kind(i); }
 }
 
@@ -535,7 +539,8 @@ component TransitionCaption inherits Text {
     property <int> ms: Studio.transition-kind == 1 ? Studio.fade-duration
         : Studio.transition-kind == 3 ? Studio.swipe-duration
         : Studio.transition-kind == 4 ? Studio.slide-duration : Studio.glide-duration;
-    text: Studio.transition-kind == 0 ? @tr("Cut")
+    text: Studio.transition-missing ? @tr("Not installed, plays as a Cut")
+        : Studio.transition-kind == 0 ? @tr("Cut")
         : Studio.transition-kind == 1 ? @tr("Fade") + "\n" + @tr("{} ms", root.ms)
         : Studio.transition-kind == 3 ? @tr("Swipe") + "\n" + @tr("{} ms", root.ms)
         : Studio.transition-kind == 4 ? @tr("Slide") + "\n" + @tr("{} ms", root.ms)
@@ -768,8 +773,8 @@ component LiveDestinations inherits PopoverLayer {
 }
 
 // A row of the "+N" popover: mark, name and value on one line, left aligned. The
-// hover fill and the tooltip show what a click does; a row that only informs shows
-// the whole words in its tooltip.
+// hover fill, the tooltip and a chevron at the end show what a click does; a row that
+// only informs shows the whole words in its tooltip and no chevron.
 component StatusMoreRow inherits Rectangle {
     in property <IconName> icon;
     in property <string> name;
@@ -798,20 +803,19 @@ component StatusMoreRow inherits Rectangle {
                 Overlays.tip-leave(root.tip-owner);
             }
         }
+        // A row that does something says so with a chevron at its end.
+        if root.actionable: VerticalLayout {
+            alignment: center;
+            Icon { name: IconName.chevron-right; ink: Theme.text-secondary; }
+        }
     }
 }
 
-// The status bar's "+N" popover (ADR-0254): the chips that did not fit, each as a row
-// with the words it would show; the three that are buttons keep their action. A click
-// outside or Escape closes it.
+// The status bar's "+N" popover (ADR-0254): the items that did not fit, each as a
+// row with its name and words; an actionable one keeps its action and shows a chevron.
+// A click outside or Escape closes it.
 component StatusMore inherits PopoverLayer {
     dismissed => { Overlays.more-open = false; }
-    function act(i: int) {
-        if i == 3 { Guests.open-guest-settings(); }
-        if i == 2 { Automation.show-panel(); }
-        if i == 5 { Outputs.add-marker(); }
-        Overlays.more-open = false;
-    }
     card := PopoverCard {
         width: Tokens.size-menu-md + Tokens.size-menu-sm;
         height: body.preferred-height;
@@ -832,24 +836,21 @@ component StatusMore inherits PopoverLayer {
         body := VerticalLayout {
             padding: Tokens.space-1;
             spacing: 0px;
-            for hidden[i] in Overlays.more-hidden: VerticalLayout {
-                if hidden: StatusMoreRow {
-                    icon: root.icons[i];
-                    name: root.names[i];
-                    value: root.values[i];
-                    tip: root.tips[i];
-                    actionable: i == 2 || i == 3 || i == 5;
-                    activated => { root.act(i); }
+            for it in Outputs.bar-items: VerticalLayout {
+                if !it.shown: StatusMoreRow {
+                    icon: Icons.named(it.icon != "" ? it.icon : "info");
+                    name: it.name;
+                    value: it.value != "" ? it.value : it.text;
+                    tip: it.tip != "" ? it.tip : it.text;
+                    actionable: it.actionable;
+                    activated => {
+                        Outputs.bar-activate(it.id);
+                        Overlays.more-open = false;
+                    }
                 }
             }
         }
     }
-    // One entry per chip of the bar, in the same order: its mark, its name, the short
-    // value, and what hovering shows (what a click does, or the whole words).
-    property <[IconName]> icons: [IconName.info, IconName.broadcast, IconName.pause, IconName.link, IconName.clock, IconName.flag, IconName.camera];
-    property <[string]> names: [@tr("Recording"), @tr("Stream"), @tr("Automation"), @tr("Guests"), @tr("Disk"), @tr("Markers"), @tr("Virtual camera")];
-    property <[string]> values: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Paused"), Overlays.more-texts[3], Overlays.more-texts[4], Outputs.rec-markers, Outputs.vcam-on ? @tr("On") : Overlays.more-texts[6]];
-    property <[string]> tips: [Overlays.more-texts[0], Overlays.more-texts[1], @tr("Resume the rules in the Automation panel"), @tr("Open the guest settings"), Overlays.more-texts[4], @tr("Add a marker to the recording"), Overlays.more-texts[6]];
 }
 
 // The transition options popover (ADR-0128): a layer of the main window over its
@@ -1129,6 +1130,7 @@ component SceneTransitionCard inherits PopoverLayer {
         : root.kind == 3 ? Studio.swipe-duration
         : root.kind == 4 ? Studio.slide-duration : 0;
     function put(kind: int, ms: int) {
+        Overlays.scene-transition-missing = false;
         Overlays.scene-transition-kind = kind;
         Overlays.scene-transition-ms = ms;
         Studio.set-scene-transition(Overlays.scene-transition-id, kind, ms);
@@ -1180,7 +1182,9 @@ component SceneTransitionCard inherits PopoverLayer {
                     horizontal-stretch: 1;
                     label: @tr("Type");
                     options: Studio.scene-transition-options;
-                    index: Overlays.scene-transition-kind + 1;
+                    // A kind that is not installed chooses no option (ADR-0221).
+                    index: Overlays.scene-transition-missing ? -1 : Overlays.scene-transition-kind + 1;
+                    placeholder: @tr("Not installed, plays as a Cut");
                     selected(i) => { root.put(i - 1, Overlays.scene-transition-ms); }
                 }
             }
@@ -2479,11 +2483,6 @@ component StatusBar inherits Rectangle {
         : Shell.live-state == 0 ? @tr("Virtual camera on · not live · not recording")
         : @tr("{} · virtual camera on", state-text);
     property <bool> on: Shell.live-state != 0 || Shell.live-camera;
-    // About how long the disk lasts for the recording at the measured rate, only while
-    // one runs and the rate is known (ADR-0226).
-    property <string> disk-left: Outputs.disk-left-min < 0 || (Shell.live-state != 2 && Shell.live-state != 3) ? ""
-        : Outputs.disk-left-min >= 120 ? @tr("≈ {} h left", Math.floor(Outputs.disk-left-min / 60))
-        : @tr("≈ {} min left", Outputs.disk-left-min);
     height: Tokens.size-control-sm + Tokens.space-1 + 2 * Tokens.size-border;
     // The window ground (ADR-0112 decision 1).
     background: transparent;
@@ -2492,71 +2491,16 @@ component StatusBar inherits Rectangle {
         height: Tokens.size-border;
         background: Theme.border-subtle;
     }
-    // What can be hidden under the "+N" pill (ADR-0254), in the order the pill hides
-    // them last to first: 1 recording note, 2 stream words, 3 Automation paused, 4 guest
-    // chip, 5 disk left, 6 markers, 7 virtual camera line. The live state stays.
+    // The items come from the app's one registry (ADR-0254), placed by the app from
+    // the widths they report: those that fit, in order, then the "+N" pill. The live
+    // state stays outside them. While the pointer is over them or the popover is open
+    // (`bar-hold`), or a chip has the keyboard focus (`bar-focus`), no transient item's
+    // clock runs.
     property <length> g: Tokens.space-3;
     // Room the "+N" pill takes (a fixed measure, so its own text cannot move the fit).
     property <length> pill-w: Tokens.size-control-md + Tokens.space-3;
-    property <length> avail: chips.width;
-    property <bool> p1: Outputs.bar-rec-note != "";
-    // The note names a saved file: a chip that shows it in its folder (owner,
-    // 2026-12-17). An error note stays red words.
-    property <bool> f1: p1 && Outputs.bar-rec-file != "" && !Outputs.bar-rec-note-bad;
-    property <string> t2: Outputs.st-state != 0 ? Outputs.st-text : Outputs.bar-st-note;
-    property <bool> p2: t2 != "";
-    property <bool> p3: Automation.paused && Studio.automation-on;
-    property <bool> p4: Guests.guest-chip != "";
-    property <bool> p5: disk-left != "";
-    property <bool> p6: Outputs.rec-markers-shown;
-    property <bool> p7: Outputs.vcam-shown && Outputs.vcam-text != "";
-    // Each chip's width and the gap after it, summed in priority order.
-    property <length> w1: p1 ? (f1 ? c1f.min-width : c1.preferred-width) + g : 0px;
-    property <length> w2: p2 ? c2.preferred-width + g : 0px;
-    property <length> w3: p3 ? c3.min-width + g : 0px;
-    property <length> w4: p4 ? c4.min-width + g : 0px;
-    property <length> w5: p5 ? c5.preferred-width + g : 0px;
-    property <length> w6: p6 ? c6.min-width + g : 0px;
-    property <length> w7: p7 ? c7.preferred-width + g : 0px;
-    property <length> cum2: w1 + w2;
-    property <length> cum3: cum2 + w3;
-    property <length> cum4: cum3 + w4;
-    property <length> cum5: cum4 + w5;
-    property <length> cum6: cum5 + w6;
-    property <length> cum7: cum6 + w7;
-    property <bool> fits-all: cum7 - g <= avail;
-    // A chip shows when everything fits or it fits with the pill beside it; the
-    // recording note always shows (cut short when alone).
-    property <bool> s1: p1;
-    property <bool> s2: p2 && (fits-all || cum2 + pill-w <= avail);
-    property <bool> s3: p3 && (fits-all || cum3 + pill-w <= avail);
-    property <bool> s4: p4 && (fits-all || cum4 + pill-w <= avail);
-    property <bool> s5: p5 && (fits-all || cum5 + pill-w <= avail);
-    property <bool> s6: p6 && (fits-all || cum6 + pill-w <= avail);
-    property <bool> s7: p7 && (fits-all || cum7 + pill-w <= avail);
-    property <int> hidden-count: (p2 && !s2 ? 1 : 0) + (p3 && !s3 ? 1 : 0) + (p4 && !s4 ? 1 : 0) + (p5 && !s5 ? 1 : 0) + (p6 && !s6 ? 1 : 0) + (p7 && !s7 ? 1 : 0);
-    // Where each shown chip starts, in the order the bar draws them.
-    property <length> e5: s5 ? w5 : 0px;
-    property <length> e6: s6 ? w6 : 0px;
-    property <length> e2: s2 ? w2 : 0px;
-    property <length> e1: p1 ? (f1 ? c1f.width : c1.width) + g : 0px;
-    property <length> e4: s4 ? w4 : 0px;
-    property <length> e3: s3 ? w3 : 0px;
-    property <length> e7: s7 ? w7 : 0px;
-    // The words and hidden flags the pill's popover reads.
-    property <[string]> chip-texts: [Outputs.bar-rec-note, t2, @tr("Automation paused"), Guests.guest-chip, disk-left, @tr("Markers: {}", Outputs.rec-markers), Outputs.vcam-text];
-    property <[bool]> chip-hidden: [false, p2 && !s2, p3 && !s3, p4 && !s4, p5 && !s5, p6 && !s6, p7 && !s7];
-    changed chip-texts => { Overlays.more-texts = self.chip-texts; }
-    changed chip-hidden => { Overlays.more-hidden = self.chip-hidden; Overlays.more-count = self.hidden-count; }
-    init => {
-        Overlays.more-texts = self.chip-texts;
-        Overlays.more-hidden = self.chip-hidden;
-        Overlays.more-count = self.hidden-count;
-    }
-    // Whether any note is under the pill, for the notes' expiry clock (ADR-0254
-    // decision 4): the stream words are the one note that can be hidden.
-    property <bool> crowded: hidden-count > 0;
-    property <bool> notes-hidden: p2 && !s2 && Outputs.st-state == 0;
+    property <bool> bar-held: chips.hovered || Overlays.more-open;
+    changed bar-held => { Outputs.bar-hold(self.bar-held); }
     HorizontalLayout {
         padding-left: Tokens.space-3;
         padding-right: Tokens.space-3;
@@ -2580,115 +2524,70 @@ component StatusBar inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        // The chips that can fold under "+N", placed by hand so a hidden one takes no
-        // room and no gap. Their order is the bar's old order.
+        // The items, each at the place the app gave it; one under "+N" takes no room.
         // A `RingClip`, so a hovered chip at its edge keeps its whole ring.
         chips := RingClip {
             horizontal-stretch: 1;
             preferred-width: 0px;
             min-width: 0px;
-            c5 := Text {
-                x: 0px;
-                width: p5 && s5 ? self.preferred-width : 0px;
-                height: parent.height;
-                visible: p5 && s5;
-                text: disk-left;
-                color: Outputs.disk-left-min < 30 ? Theme.state-warning : Theme.text-secondary;
-                font-size: Tokens.type-caption-size;
-                vertical-alignment: center;
-            }
-            // Markers (ADR-0089 decision 10): while a recording that writes an editor
-            // project runs, its manual markers; a click adds one.
-            c6 := StatusChip {
-                x: e5;
-                y: (parent.height - self.height) / 2;
-                width: p6 && s6 ? self.min-width : 0px;
-                visible: p6 && s6;
-                lead: IconName.flag;
-                text: Outputs.rec-markers;
-                accessible-name: @tr("Add marker. {} markers so far", Outputs.rec-markers);
-                clicked => { Outputs.add-marker(); }
-            }
-            // The stream's words while one runs; with none running its note comes from
-            // the status registry (ADR-0254), so a transient one can expire.
-            c2 := Text {
-                x: e5 + e6;
-                width: p2 && s2 ? self.preferred-width : 0px;
-                height: parent.height;
-                visible: p2 && s2;
-                text: t2;
-                color: Outputs.st-state != 0 ? (Outputs.st-bad ? Theme.state-error : Theme.text-secondary) : (Outputs.bar-st-note-bad ? Theme.state-error : Theme.text-secondary);
-                font-size: Tokens.type-caption-size;
-                vertical-alignment: center;
-            }
-            // What the Live controls panel said under its buttons (ADR-0073): the last
-            // recording's outcome ("Saved ..."), or why recording is not possible. Cut
-            // short when it is the only thing that fits.
-            c1 := Text {
-                x: e5 + e6 + e2;
-                width: p1 && !f1 ? min(self.preferred-width, max(avail - e5 - e6 - e2 - (hidden-count > 0 ? pill-w + g : 0px), 0px)) : 0px;
-                height: parent.height;
-                visible: p1 && !f1;
-                text: Outputs.bar-rec-note;
-                color: Outputs.bar-rec-note-bad ? Theme.state-error : Theme.text-secondary;
-                font-size: Tokens.type-caption-size;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            // The saved file's note: its name, cut short past `size.status.note-max`;
-            // the tooltip has the whole path and a click shows it in its folder.
-            c1f := StatusChip {
-                x: e5 + e6 + e2;
-                y: (parent.height - self.height) / 2;
-                width: p1 && f1 ? self.min-width : 0px;
-                visible: p1 && f1;
-                lead: IconName.folder;
-                text: Outputs.bar-rec-note;
-                text-max: Tokens.size-status-note-max;
-                tooltip: Outputs.bar-rec-file;
-                accessible-name: @tr("{}. Show it in its folder", Outputs.bar-rec-note);
-                clicked => { Outputs.show-rec-file(); }
-            }
-            c4 := StatusChip {
-                x: e5 + e6 + e2 + e1;
-                y: (parent.height - self.height) / 2;
-                width: p4 && s4 ? self.min-width : 0px;
-                visible: p4 && s4;
-                lead: IconName.link;
-                text: Guests.guest-chip;
-                accessible-name: @tr("{}. Open the guest settings", Guests.guest-chip);
-                clicked => { Guests.open-guest-settings(); }
-            }
-            // While automation is paused no rule runs (ADR-0200 phase 2); a click opens
-            // the Automation panel, where Resume is.
-            c3 := StatusChip {
-                x: e5 + e6 + e2 + e1 + e4;
-                y: (parent.height - self.height) / 2;
-                width: p3 && s3 ? self.min-width : 0px;
-                visible: p3 && s3;
-                lead: IconName.pause;
-                text: @tr("Automation paused");
-                accessible-name: @tr("Automation paused. Open the Automation panel");
-                clicked => { Automation.show-panel(); }
-            }
-            c7 := Text {
-                x: e5 + e6 + e2 + e1 + e4 + e3;
-                width: p7 && s7 ? self.preferred-width : 0px;
-                height: parent.height;
-                visible: p7 && s7;
-                text: Outputs.vcam-text;
-                color: Theme.text-secondary;
-                font-size: Tokens.type-caption-size;
-                vertical-alignment: center;
+            init => { Outputs.bar-room(self.width, root.g, root.pill-w); }
+            changed width => { Outputs.bar-room(self.width, root.g, root.pill-w); }
+            for it in Outputs.bar-items: Rectangle {
+                // The item's own width, whatever room it gets: words or a chip, and an
+                // error's Dismiss after its words.
+                property <length> natural: it.actionable ? chip.min-width
+                    : it.tone == 2 ? words.preferred-width + Tokens.space-1 + dismiss.width
+                    : words.preferred-width;
+                x: it.x;
+                width: it.shown ? it.width : 0px;
+                visible: it.shown;
+                init => { Outputs.bar-measured(it.id, self.natural); }
+                changed natural => { Outputs.bar-measured(it.id, self.natural); }
+                words := Text {
+                    x: 0px;
+                    width: !it.actionable && it.tone == 2 ? max(parent.width - Tokens.space-1 - dismiss.width, 0px) : parent.width;
+                    height: parent.height;
+                    visible: !it.actionable;
+                    text: it.text;
+                    color: it.tone == 2 ? Theme.state-error : it.tone == 1 ? Theme.state-warning : Theme.text-secondary;
+                    font-size: Tokens.type-caption-size;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: text;
+                    accessible-label: it.spoken != "" ? it.spoken : it.text;
+                }
+                // An error stays until the next Record or Go live, or until dismissed.
+                dismiss := IconButton {
+                    x: parent.width - self.width;
+                    y: (parent.height - self.height) / 2;
+                    visible: !it.actionable && it.tone == 2;
+                    small: true;
+                    icon: IconName.close;
+                    name: @tr("Dismiss");
+                    clicked => { Outputs.bar-dismiss(it.id); }
+                    changed focused => { Outputs.bar-focus(it.id, self.focused); }
+                }
+                chip := StatusChip {
+                    y: (parent.height - self.height) / 2;
+                    width: it.actionable ? parent.width : 0px;
+                    visible: it.actionable;
+                    lead: Icons.named(it.icon);
+                    text: it.text;
+                    text-max: Tokens.size-status-note-max;
+                    tooltip: it.tip;
+                    accessible-name: it.spoken != "" ? it.spoken : it.text;
+                    clicked => { Outputs.bar-activate(it.id); }
+                    changed focused => { Outputs.bar-focus(it.id, self.focused); }
+                }
             }
             // The "+N" pill: what does not fit, in a popover (ADR-0254).
             pill := StatusChip {
-                x: e5 + e6 + e2 + e1 + e4 + e3 + e7;
+                x: Outputs.bar-pill-x;
                 y: (parent.height - self.height) / 2;
                 width: self.min-width;
-                visible: hidden-count > 0;
-                text: @tr("+{}", hidden-count);
-                accessible-name: @tr("{} more status items. Show them", hidden-count);
+                visible: Outputs.bar-hidden > 0;
+                text: @tr("+{}", Outputs.bar-hidden);
+                accessible-name: @tr("{} more status items. Show them", Outputs.bar-hidden);
                 clicked => {
                     Overlays.more-x = self.absolute-position.x;
                     Overlays.more-y = self.absolute-position.y;
@@ -2696,6 +2595,7 @@ component StatusBar inherits Rectangle {
                     Overlays.more-h = self.height;
                     Overlays.more-open = !Overlays.more-open;
                 }
+                changed focused => { Outputs.bar-focus("+", self.focused); }
             }
         }
         profile-button := StatusPicker {
@@ -2730,14 +2630,12 @@ component StatusBar inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    // The expiry step of the transient notes (ADR-0254): runs only while one exists.
-    // A note expires only while the pill hides something (`crowded`); the stream's
-    // words are the one note the pill can hide (`notes-hidden`).
+    // The expiry step of the transient items (ADR-0254): runs only while one exists.
     Timer {
         interval: Tokens.delay-toast-tick;
         running: Outputs.bar-timer;
         triggered => {
-            Outputs.bar-tick(round(Tokens.delay-toast-tick / 1ms), round(Tokens.delay-status-item / 1ms), root.crowded, root.notes-hidden, false);
+            Outputs.bar-tick(round(Tokens.delay-toast-tick / 1ms), round(Tokens.delay-status-item / 1ms));
         }
     }
     // The Output profile and Scene collection menus (ADR-0094 rule B1); each opens
@@ -3396,6 +3294,8 @@ export component MainWindow inherits Window {
     if Overlays.transition-open: TransitionOptions { width: parent.width; height: parent.height; }
     // A scene's transition card (ADR-0135), under the hint and tooltip layer.
     if Overlays.scene-transition-open: SceneTransitionCard { width: parent.width; height: parent.height; }
+    // A source's Send levels card (ADR-0170 decision 9), closed once it has no rows.
+    if Overlays.send-levels-open && Mixer.send-levels.length > 0: SendLevelsCard { width: parent.width; height: parent.height; }
     if Overlays.filter-open != 0: ListFilterCard { width: parent.width; height: parent.height; }
     // The info hint and tooltip layer, drawn last (ADR-0094).
     OverlayHost { width: parent.width; height: parent.height; }
@@ -3668,6 +3568,8 @@ export component FloatWindow inherits Window {
     }
     // A scene's transition card (ADR-0135) when the Scenes panel floats here.
     if Overlays.scene-transition-open: SceneTransitionCard { width: parent.width; height: parent.height; }
+    // A source's Send levels card (ADR-0170 decision 9) when the Mixer floats here.
+    if Overlays.send-levels-open && Mixer.send-levels.length > 0: SendLevelsCard { width: parent.width; height: parent.height; }
     if Overlays.filter-open != 0: ListFilterCard { width: parent.width; height: parent.height; }
     // The info hint and tooltip layer, drawn last (ADR-0094).
     OverlayHost { width: parent.width; height: parent.height; }

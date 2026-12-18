@@ -21,6 +21,41 @@ impl Host {
             .ok_or_else(gone)
     }
 
+    /// The placement of `id` a request names (ADR-0189), and its index in its scene.
+    /// `None` is [`Host::item_of`]: the first item in the edited scene, else the
+    /// global one. A named item must exist (`not_found`), place `id` and be in the
+    /// edited scene or the canvas's global scene (`invalid_params`); there is never a
+    /// fallback to another placement.
+    pub(super) fn placement(
+        &self,
+        id: SourceId,
+        item: Option<ItemId>,
+    ) -> Result<(usize, &SceneItem), Refusal> {
+        let Some(item) = item else {
+            return self.item_of(id);
+        };
+        let (scene, found) = self
+            .collection
+            .item(item)
+            .ok_or_else(|| Refusal::NotFound(Message::attribute_there_item(item.get())))?;
+        if found.content != ItemContent::Source(id) {
+            return Err(Refusal::Invalid(Message::item_not_placing_source(
+                item.get(),
+            )));
+        }
+        if scene != self.edited() && Some(scene) != self.globals() {
+            return Err(Refusal::Invalid(Message::item_not_in_edited_scene(
+                item.get(),
+            )));
+        }
+        let index = self
+            .collection
+            .scene(scene)
+            .and_then(|s| s.items.iter().position(|i| i.id == item))
+            .ok_or_else(|| Refusal::NotFound(Message::attribute_there_item(item.get())))?;
+        Ok((index, found))
+    }
+
     /// True when the item shows a picture (a source that is not sound only).
     pub(super) fn has_picture(&self, item: &SceneItem) -> bool {
         match item.content {
@@ -147,11 +182,12 @@ impl Host {
             .collection
             .item(item)
             .ok_or_else(|| Refusal::NotFound(Message::attribute_there_item(item.get())))?;
+        // The group's style when it has one (ADR-0272 decision 4).
         Ok(self.studio.show_cue_styled(
             item,
             found.visible,
             found.show_for_ms,
-            found.show_style.as_ref(),
+            self.collection.effective_show_style(item),
         ))
     }
 
@@ -255,7 +291,11 @@ impl Host {
 
     /// Places the source's item with the stored chrome fill (ADR-0104). The region
     /// and the capture node stay.
-    pub(super) fn fit_display_chrome(&mut self, id: SourceId) -> Result<bool, Refusal> {
+    pub(super) fn fit_display_chrome(
+        &mut self,
+        id: SourceId,
+        item: Option<ItemId>,
+    ) -> Result<bool, Refusal> {
         let source = self
             .collection
             .source(id)
@@ -269,7 +309,7 @@ impl Host {
             .get(&id)
             .copied()
             .ok_or_else(|| Refusal::Invalid(Message::item_source_has_picture_yet_so()))?;
-        let item = self.item_of(id)?.1.id;
+        let item = self.placement(id, item)?.1.id;
         let (_, old, own) = self.crop_target(item).map_err(|e| match e {
             CropRefusal::NotFound(t) => Refusal::NotFound(t),
             CropRefusal::Invalid(t) => Refusal::Invalid(t),
@@ -361,6 +401,7 @@ impl Host {
     pub(super) fn set_source_box(
         &mut self,
         id: SourceId,
+        item: Option<ItemId>,
         position: [f32; 2],
         size: [f32; 2],
         gesture: u64,
@@ -372,7 +413,7 @@ impl Host {
                 Message::item_position_size_must_numbers_size(),
             ));
         }
-        let (_, item) = self.item_of(id)?;
+        let (_, item) = self.placement(id, item)?;
         // The layout the canvas shows: its own if the item has one, else the default.
         let mut layout = self.shown_layout(item);
         let own = item

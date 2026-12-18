@@ -113,7 +113,7 @@
 # User data as versioned documents; output profiles and scene collections as libraries of named files
 "0051" = "done"
 # AI agents control RBS through an MCP server that is a plain control API client
-"0052" = "partial: `scene_build`, MCP prompts and resources, `rbs-cli token create --agent` and packaging `rbs-mcp` beside `rbs` are not built"
+"0052" = "partial: MCP prompts and resources, `rbs-cli token create --agent` and packaging `rbs-mcp` beside `rbs` are not built"
 # Item shape, border and shadow drawn by the compositor; video filters as a per-source chain of GPU nodes
 "0053" = "done"
 # The preview picture never disappears behind popups
@@ -177,17 +177,17 @@
 # Record sources separately (ISO recording) next to the master recording
 "0086" = "partial: separate audio and video files and stills as PNG built; normalised sizes, Exclude filters, off-air sources, the `t0` keyframe protocol, the cost warning and parts of the UI open (status.md)"
 # Show the cost of outputs before they start, and the limits of this hardware
-"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the previous-tick time (E) and the UI are not built"
+"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the Test this computer card and the left-out note built (F, smaller, owner 2026-12-18); the previous-tick time (E), the cost meter and sentence and the start confirmation are parked; device check owed (owner-checks.md)"
 # Replay buffer: keep the last minutes in memory, save a clip, or turn the buffer into a recording
 "0088" = "partial: host and control API built; decision 2 (shared encoders) built 2026-12-04 except with holdable streams; decision 5 not built; check the desktop UI against the replay spec"
 # Recording markers and an editor project (FCPXML) written from the recording manifest
 "0089" = "partial: markers, FCPXML and FCP7 export, automatic markers and Matroska chapters built; chapters in MP4/MOV are a later step"
 # Recording protection: early warnings for disk and encoder trouble, ordered load shedding, and adaptive bitrate
-"0090" = "partial: phase one (warnings, reserve stop, `protection.*`) built; the visible parts are ADR-0237 (decision 7 phase two replaced); settings and load shedding are later phases"
+"0090" = "partial: phase one (warnings, reserve stop, `protection.*`) built; the visible parts are ADR-0237 (decision 7 phase two replaced); decision 5 built for streams only (one switch in the stream settings, protocol 1.159, owner 2026-12-18); recording ABR, its settings card and load shedding are later phases"
 # Per-scene audio levels: a scene can remember its own volumes and mutes
 "0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
 # Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
-"0092" = "partial: stage 1 metering and its UI built; per-recording measurement (stage 2) and the leveler (stage 3) not built"
+"0092" = "partial: stage 1 metering and its UI built; the master chain (decision 2, as Canvas::master_filters, scene format 38) built; the leveler (stage 3) built under ADR-0271; per-recording measurement (stage 2) not built"
 # A vertical (9:16) second canvas running at the same time as the main one
 "0093" = "partial: vertical canvas built; per-canvas visibility and order are not built (items and order are shared per scene)"
 # UI interaction patterns (info hints, feature sections, one menu system) and the Tabler icon set
@@ -197,7 +197,7 @@
 # "Capture audio too" companions and the camera's own microphone
 "0096" = "done"
 # Audio monitoring and buses
-"0097" = "partial: monitoring built; per-output mixes beyond the bus choice are not built (see ADR-0170)"
+"0097" = "partial: monitoring and bus filter chains (decision 6) built; per-output mixes beyond the bus choice are not built (see ADR-0170)"
 # Transition keeps the preview scene; swapping is a setting, off by default
 "0098" = "done"
 # Run the studio in its own process
@@ -220,7 +220,7 @@
 # Temporal sources sleep unless a shown scene draws them
 "0107" = "partial: async image load and the `activity` state in `source.list` pending"
 # A local media-file source for video and animated pictures
-"0108" = "partial: async probe and open, the reaper, the range on the scrubber, typing a range time and system NV12/P010 upload not built; FFmpeg not linked"
+"0108" = "partial: async probe and open and the reaper built (instant test adapter still inline); re-probe on Unsupported at a wake, lingering surfaces in the source budget, the range on the scrubber, typing a range time and system NV12/P010 upload not built; FFmpeg not linked"
 # A browser source is CEF in a helper process, one process per Active source
 "0109" = "partial: macOS and Windows real-engine checks and the sandbox open; `cargo deny` not run on the runner lock file; no status channel back, no JS binding"
 # Canvas layout space
@@ -282,7 +282,7 @@
 # Stinger transition: a media file played over the program change, cut point found from its alpha
 "0140" = "done"
 # OS permissions: ask when used, show them in Settings, explain a blocked source
-"0141" = "partial: control API methods (decision 13) not built"
+"0141" = "done"
 # A companion sound leaves a scene with its picture
 "0142" = "done"
 # Performance rules for every change
@@ -340,7 +340,7 @@
 # The audio branch rests while nothing reads it
 "0169" = "done"
 # Multi-track recording and six buses
-"0170" = "partial: buses, sends and multi-track recording built; track filters, the send slider and OBS bus import open"
+"0170" = "partial: buses, sends, multi-track recording and bus filter chains (engine, scene format 38, protocol 1.166) and the Filters window for tracks and the master built; OBS import maps track flags, RecTracks and TrackIndex to buses, sends, audio_tracks and audio_bus (14e); the send levels card open"
 # Image slide show source
 "0171" = "done"
 # The Panels menu toggles, and a closed panel reopens where it was
@@ -378,7 +378,7 @@
 # Scenes cannot contain scenes
 "0188" = "done"
 # Address source placements independently
-"0189" = "not started"
+"0189" = "done"
 # Simple group Show and group Scroll resources
 "0193" = "partial: built; the before/after measurements, hot-path review and human approval are still to do"
 # A member row in the Sources list selects that member
@@ -394,7 +394,7 @@
 # Background removal keeps the camera until its first mask, then cross-fades
 "0199" = "done"
 # Automation rules and the automatic scene switcher
-"0200" = "partial: phases 1 and 2 built; media-ended and idle-input triggers, plugin types and rule export not built"
+"0200" = "partial: phases 1 and 2 and the media-ended trigger (protocol 1.163) built; idle-input trigger, plugin types and rule export not built"
 # A guest share of several scenes
 "0201" = "partial: one picture (the program) only. Not built: several pictures, fixed-scene pictures, the per-share compositor role Role::Share(n) (decision 3), GuestShare.pictures (corrected 2026-12-09, ADR-0233 review)"
 # Pointer zoom, a filter that zooms in and follows the pointer
@@ -402,7 +402,7 @@
 # Short guest pairing codes
 "0203" = "done"
 # One visible area for the source region and the item crop
-"0204" = "partial: one geometry type, resolver and API built; decision 4 superseded in part by ADR-0242 (a Zoom row in Properties); the shared `AreaEditor` (step 3) is not built"
+"0204" = "partial: one geometry type, resolver and API built; the Source settings Region editor has the Applies to switch (Everywhere / This scene), Preset size, Crop to window (ADR-0210) and the Everywhere Zoom row (ADR-0242); decision 4 superseded in part by ADR-0242 (a Zoom row in Properties); a shared `AreaEditor` component for both editors is parked (owner, 2026-12-18)"
 # A guest share follows its canvas, up to 4K
 "0205" = "done"
 # A return feed to the guest: the host's sound without the guest's own, and optionally a picture
@@ -414,7 +414,7 @@
 # The guest feature is off unless it is turned on
 "0209" = "done"
 # Crop a display to the area of a window
-"0210" = "partial: capture side built; the `AreaEditor` draft it writes into (ADR-0204 step 3) is not built"
+"0210" = "partial: built (port method, capability, Windows and macOS adapters, Crop to window row in the Source settings Region editor); missing the device check on two displays (docs/ui/owner-checks.md)"
 # B-frames in hardware encoder sessions (NVENC first)
 "0211" = "partial: NVENC and AMF H.264 use B-frames; QSV and VideoToolbox still declare reorder depth 0 (VideoToolbox tried, no gain on Apple silicon, not used)"
 # An Application source on macOS, and windows on other Spaces in the window list
@@ -446,7 +446,7 @@
 # The tinted default look
 "0225" = "partial: decision 10 performance gate (release, Mac + Windows) not measured yet"
 # Source type registry, type ids in the control API, and transitions that survive a missing plugin
-"0221" = "partial: the window does not yet show a missing source or transition, and its transition picker does not send kind_id (decision 12); kind_missing on transition.state left out (Review note). Built: source type registry, protocol 1.137 type ids and missing flags, missing transition kinds kept as Cut"
+"0221" = "partial: kind_missing on transition.state left out (implementation note). Built: source type registry, protocol 1.137 type ids and missing flags, missing transition kinds kept as Cut, the window showing a missing source (Sources panel status) and a missing transition (rail, scene card, Scene menu), and its transition pickers sending kind_id (decision 12)"
 # Small view touches: projector window sizes, preview view guides, clearer status bar
 "0226" = "done"
 # Sample scene collections and output profiles in the package
@@ -480,7 +480,7 @@
 # Keep inlined Slint components small instead of splitting window crates further
 "0241" = "done"
 # Zoom is a control of the Visible area
-"0242" = "partial: pure zoom functions, area.set zoom and area.get source_zoom/scene_zoom (protocol 1.145) and the Properties > Crop Zoom row are built; the Zoom slider in the Source settings Region editor is not built"
+"0242" = "partial: pure zoom functions, area.set zoom and area.get source_zoom/scene_zoom (protocol 1.145) and the Properties > Crop Zoom row are built; the Zoom row in the Source settings Region editor is built for Everywhere only (owner, 2026-12-18: This scene zooms in Properties); dragging the frame moves the centre"
 # Guest connection robustness: optional relay, Responsive guest threads, automatic jitter target, faster clock jump
 "0243" = "partial: built decisions 1 (TURN relay client, code version 3, guest.status 1.146; the Settings > Guests > Relay server card is built but hidden by the owner on 2026-12-12, so no relay is used), 2, 3 and 4. Not built: the Automatic/Fixed jitter row on the guest source card; decision 5 is a later ADR. Open: device checks with a real TURN server"
 # The host sets a guest's picture limit, the guest says what it sends, and both sides show a connection line
@@ -490,7 +490,7 @@
 # Device sends: play a bus, minus chosen sources, on a playback device
 "0246" = "partial: everything built and checked on SC-PC (VB-Cable) and the Mac (BlackHole) 2026-12-14; the Mixer menu entry is not built (owner: not now); the bus-filter instance on the tap is later (decision 3)"
 # Record the cursor as a separate track
-"0247" = "partial: cursor file format (rbs-cursor), input port cursor shape call with Windows and macOS adapters (device check owed), writer thread, placement snapshot from flatten, Studio start/stop with the mapping switch predicate, host start/stop with the main take, manifest cursor key, CodecId::Png with the MOV `png ` sample entry, renderer rbs-cursor-render (layer job, style without smoothing or custom image, PNG-in-MOV writing, manifest cursor-layer entry with `of`, owed search) and the rbs-project cursor-layer lane, the Settings card and settings.set field (ADR-0249), the render at stop on a worker that waits while an output is live, adds the manifest entry and then writes the editor project, its start and done notices, and a quit that stops it (layer owed) built; not built: background thread priority, status bar progress, owed-render offer, render_cursor API method, layer style in the card; built since: [[skipped]] role cursor without a source and its notice; the quit card's Wait / Quit anyway question while a layer is made, with its progress (owner approved the dark shot 2026-12-14)"
+"0247" = "partial: cursor file format (rbs-cursor), input port cursor shape call with Windows and macOS adapters (device check owed), writer thread, placement snapshot from flatten, Studio start/stop with the mapping switch predicate, host start/stop with the main take, manifest cursor key, CodecId::Png with the MOV `png ` sample entry, renderer rbs-cursor-render (layer job, style without smoothing or custom image, PNG-in-MOV writing, manifest cursor-layer entry with `of`, owed search) and the rbs-project cursor-layer lane, the Settings card and settings.set field (ADR-0249), the render at stop on a worker that waits while an output is live, adds the manifest entry and then writes the editor project, its start and done notices, and a quit that stops it (layer owed) built; not built: background thread priority, status bar progress, owed-render offer, render_cursor API method, layer style in the card; built since: [[skipped]] role cursor without a source and its notice; the quit card's Wait / Quit anyway question while a layer is made, with its progress (owner approved the dark shot 2026-12-14); 2026-12-18 (owner: build smaller, no opacity, no click ring): the background thread class (rbs-core ThreadClass::Background), a queue of layers instead of leaving a second one owed, status bar progress and waiting, the owed search at turn-on with the status bar offer, recording.render_cursor (protocol 1.168) and the Cursor size row (profile section format 2, settings.set layer_size); not built: the other style fields (opacity, click rings, smoothing, custom image; owner: not needed), render time numbers, NLE import check"
 # Both sides of a virtual cable pair on Windows
 "0248" = "done"
 # Hide the cursor while the cursor track is on
@@ -498,10 +498,11 @@
 # Scenes panel grid view with scene thumbnails
 "0251" = "partial: grid view, layout sketch, tile size, double-click switch, program-scene and studio-mode preview-scene remembered pictures built; floating-window cover tracking owed"
 # Timed show and the eye with enter and exit motion
-"0252" = "partial: format 37, item.set_show_style, cue phases, studio motions, eye hook, Properties Appear/Disappear rows (moved to Show and hide by ADR-0261); not yet the take_list delay rule, the Leaving label, hot-path numbers"
+"0252" = "partial: Appear/Disappear on held program copies and during transitions (recording/studio.md 3c)"
 # Stream delay with a safe cut
 "0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) control API 1.152, the live safe scene target, Restore delay, the automation hold and the UI (Settings › Stream › Stream delay card, Live controls safe button, live indicator and status bar delay and countdowns, Output › Stream delay commands) the mixer's apply time for the scene cut's audio join, the hold scene as the still, the Go live refusal of a keyframe-less encoder, the vertical canvas check and joins that keep sound and picture together after a loop without sound are built"
-"0254" = "not started"
+# Status bar items from one registry, "+N" popover, timeouts
+"0254" = "done"
 "0255" = "done"
 # Blur decodes its input once and works at quarter size for a large radius
 "0256" = "done"
@@ -521,3 +522,13 @@
 "0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built and the owner checked an unplug and replug on SC-PC (2026-12-17; the Mac has no removable camera and counts as passed); displays are a later decision"
 # Camera frames are chosen by timestamp on the render tick
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
+# Pressed shortcuts are a kind of the text source
+"0266" = "partial: built on Windows and macOS (keys kind, adapters, API refusal, protocol 1.167); owner screenshot approval, SC-PC and Mac device checks and P15 numbers owed"
+# `edit.apply` runs existing edit requests as one undo step
+"0268" = "done"
+# Quit does not ask about a recording that is already stopping
+"0269" = "done"
+"0270" = "done"
+"0271" = "partial: the Leveler filter, its gain in `loudness.status` (protocol 1.166) and the master chain it sits in are built; a by-ear device check (music and voice through Leveler + Limiter on Master) is owed on the Mac and SC-PC"
+# Groups get opacity, rotation and their own Show and hide motion
+"0272" = "done"

@@ -126,7 +126,6 @@ messages! {
     #[doc = "OBS and RBS sharpen slightly differently."]
     import_obs_rbs_sharpen_slightly_differently = "import.obs-rbs-sharpen-slightly-differently": "OBS and RBS sharpen slightly differently.";
     #[doc = "OBS recorded several audio tracks; RBS records the mix on one track."]
-    import_obs_recorded_several_audio_tracks = "import.obs-recorded-several-audio-tracks": "OBS recorded several audio tracks; RBS records the mix on one track.";
     #[doc = "OBS's custom FFmpeg output is not in RBS, so the standard recording settings are used."]
     import_obs_s_custom_ffmpeg_output = "import.obs-s-custom-ffmpeg-output": "OBS's custom FFmpeg output is not in RBS, so the standard recording settings are used.";
     #[doc = "OBS's fragmented or hybrid file became a plain file of that container."]
@@ -222,7 +221,6 @@ messages! {
     #[doc = "Scenes cannot be placed inside other scenes."]
     import_scenes_placed_inside_other_scenes = "import.scenes-placed-inside-other-scenes": "Scenes cannot be placed inside other scenes.";
     #[doc = "Separate audio tracks are not in RBS yet; the source is in the one mix."]
-    import_separate_audio_tracks_rbs_yet = "import.separate-audio-tracks-rbs-yet": "Separate audio tracks are not in RBS yet; the source is in the one mix.";
     #[doc = "The server address is not one RBS can use."]
     import_server_address_one_rbs_use = "import.server-address-one-rbs-use": "The server address is not one RBS can use.";
     #[doc = "The {scheme}:// server address is not one RBS can use yet, or it carries options that may hold a secret."]

@@ -17,6 +17,21 @@
             }
           ]
         },
+        "GlideEasing": {
+          "description": "How a slide maps unit time (protocol 1.35, ADR-0100). Fade-ins stay linear.",
+          "oneOf": [
+            {
+              "const": "linear",
+              "description": "Straight lerp.",
+              "type": "string"
+            },
+            {
+              "const": "ease-in-out",
+              "description": "Smoothstep ease in and out.",
+              "type": "string"
+            }
+          ]
+        },
         "GroupOperation": {
           "description": "One all-or-none group operation.",
           "oneOf": [
@@ -222,6 +237,72 @@
             },
             {
               "additionalProperties": false,
+              "description": "Set the group's opacity, multiplied into every member (protocol 1.169,\nADR-0272).",
+              "properties": {
+                "opacity": {
+                  "description": "`0.0` (invisible) to `1.0` (opaque).",
+                  "format": "float",
+                  "type": "number"
+                },
+                "type": {
+                  "const": "set_opacity",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "opacity"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Turn every member clockwise about the group's rotated picture union on the\nselected canvas, adding to each member's rotation (protocol 1.169, ADR-0272).",
+              "properties": {
+                "degrees": {
+                  "description": "Degrees, finite, in `-360..=360`.",
+                  "format": "float",
+                  "type": "number"
+                },
+                "type": {
+                  "const": "rotate",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "degrees"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Set or clear the group's Show and hide style, used instead of the members'\nown (protocol 1.169, ADR-0272). Refused while the group has Scroll.",
+              "properties": {
+                "show_style": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ShowStyle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The motions, or null to use the members' own styles again."
+                },
+                "type": {
+                  "const": "set_show_style",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "show_style"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
               "description": "Pause the group's live Scroll run.",
               "properties": {
                 "type": {
@@ -394,6 +475,82 @@
             {
               "const": "outside",
               "description": "Entering from the edge the motion comes from.",
+              "type": "string"
+            }
+          ]
+        },
+        "ShowMotion": {
+          "additionalProperties": false,
+          "description": "One motion (protocol 1.151, ADR-0252 decision 1).",
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/SwipeDirection",
+              "default": "left",
+              "description": "For `\"slide\"`: an enter moves towards this edge from beyond the opposite one,\nan exit leaves past it (default `left`). Other kinds ignore it."
+            },
+            "duration_ms": {
+              "description": "Milliseconds in `0..=5000`; `0` cuts.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "easing": {
+              "$ref": "#/$defs/GlideEasing",
+              "default": "ease-in-out",
+              "description": "How it maps unit time (default `ease-in-out`)."
+            },
+            "kind": {
+              "description": "The motion's type id: `\"cut\"`, `\"fade\"`, `\"slide\"` or `\"zoom\"`. Another id is\nstored as given and drawn as a cut by a server that does not know it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "duration_ms"
+          ],
+          "type": "object"
+        },
+        "ShowStyle": {
+          "additionalProperties": false,
+          "description": "An item's Appear and Disappear (protocol 1.151, ADR-0252).",
+          "properties": {
+            "enter": {
+              "$ref": "#/$defs/ShowMotion",
+              "description": "Played when the item starts to be drawn: Show, or the eye turned on."
+            },
+            "exit": {
+              "$ref": "#/$defs/ShowMotion",
+              "description": "Played when it stops: the end of a timed show, a second Show, or the eye\nturned off."
+            }
+          },
+          "required": [
+            "enter",
+            "exit"
+          ],
+          "type": "object"
+        },
+        "SwipeDirection": {
+          "description": "Which way a Swipe or Slide moves (protocol 1.81, ADR-0128).",
+          "oneOf": [
+            {
+              "const": "left",
+              "description": "Towards the left edge.",
+              "type": "string"
+            },
+            {
+              "const": "right",
+              "description": "Towards the right edge.",
+              "type": "string"
+            },
+            {
+              "const": "up",
+              "description": "Towards the top edge.",
+              "type": "string"
+            },
+            {
+              "const": "down",
+              "description": "Towards the bottom edge.",
               "type": "string"
             }
           ]
@@ -572,6 +729,21 @@
     },
     "output_schema": {
       "$defs": {
+        "GlideEasing": {
+          "description": "How a slide maps unit time (protocol 1.35, ADR-0100). Fade-ins stay linear.",
+          "oneOf": [
+            {
+              "const": "linear",
+              "description": "Straight lerp.",
+              "type": "string"
+            },
+            {
+              "const": "ease-in-out",
+              "description": "Smoothstep ease in and out.",
+              "type": "string"
+            }
+          ]
+        },
         "GroupBounds": {
           "description": "A group box in canvas pixels.",
           "properties": {
@@ -885,6 +1057,84 @@
               "type": "string"
             }
           ]
+        },
+        "ShowMotion": {
+          "additionalProperties": false,
+          "description": "One motion (protocol 1.151, ADR-0252 decision 1).",
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/SwipeDirection",
+              "default": "left",
+              "description": "For `\"slide\"`: an enter moves towards this edge from beyond the opposite one,\nan exit leaves past it (default `left`). Other kinds ignore it."
+            },
+            "duration_ms": {
+              "description": "Milliseconds in `0..=5000`; `0` cuts.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "easing": {
+              "$ref": "#/$defs/GlideEasing",
+              "default": "ease-in-out",
+              "description": "How it maps unit time (default `ease-in-out`)."
+            },
+            "kind": {
+              "description": "The motion's type id: `\"cut\"`, `\"fade\"`, `\"slide\"` or `\"zoom\"`. Another id is\nstored as given and drawn as a cut by a server that does not know it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "duration_ms",
+            "easing",
+            "direction"
+          ],
+          "type": "object"
+        },
+        "ShowStyle": {
+          "additionalProperties": false,
+          "description": "An item's Appear and Disappear (protocol 1.151, ADR-0252).",
+          "properties": {
+            "enter": {
+              "$ref": "#/$defs/ShowMotion",
+              "description": "Played when the item starts to be drawn: Show, or the eye turned on."
+            },
+            "exit": {
+              "$ref": "#/$defs/ShowMotion",
+              "description": "Played when it stops: the end of a timed show, a second Show, or the eye\nturned off."
+            }
+          },
+          "required": [
+            "enter",
+            "exit"
+          ],
+          "type": "object"
+        },
+        "SwipeDirection": {
+          "description": "Which way a Swipe or Slide moves (protocol 1.81, ADR-0128).",
+          "oneOf": [
+            {
+              "const": "left",
+              "description": "Towards the left edge.",
+              "type": "string"
+            },
+            {
+              "const": "right",
+              "description": "Towards the right edge.",
+              "type": "string"
+            },
+            {
+              "const": "up",
+              "description": "Towards the top edge.",
+              "type": "string"
+            },
+            {
+              "const": "down",
+              "description": "Towards the bottom edge.",
+              "type": "string"
+            }
+          ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -933,6 +1183,12 @@
           "description": "Display name.",
           "type": "string"
         },
+        "opacity": {
+          "default": 1.0,
+          "description": "The group's opacity, multiplied into every member (protocol 1.169).",
+          "format": "float",
+          "type": "number"
+        },
         "render_failures": {
           "description": "Currently failing rendered occurrences.",
           "items": {
@@ -979,6 +1235,18 @@
             }
           ],
           "description": "Rotated picture union for the Scroll window."
+        },
+        "show_style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShowStyle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The group's Show and hide style, if set (protocol 1.169)."
         }
       },
       "required": [
@@ -992,7 +1260,9 @@
         "scroll_bounds",
         "scroll",
         "run",
-        "render_failures"
+        "render_failures",
+        "opacity",
+        "show_style"
       ],
       "title": "GroupState",
       "type": "object"

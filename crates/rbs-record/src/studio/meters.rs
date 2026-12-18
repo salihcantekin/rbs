@@ -98,16 +98,20 @@ impl Studio {
         let Some(mixer) = &self.mixer else {
             return Ok(false);
         };
-        let (node, mut sinks) = (mixer.node, mixer.sinks.buses);
+        let mut sinks = mixer.sinks.buses;
+        let outs: Vec<Option<NodeId>> = (0..sinks.len())
+            .map(|slot| mixer.outs.node(bus_chains::out_of(Some(slot))))
+            .collect();
         let want = self.buses.metered();
         let partition = self.settings.partitions.audio;
         let mut changed = false;
         for (slot, wanted) in want.into_iter().enumerate() {
             match (sinks[slot], wanted) {
                 (None, true) => {
+                    let out = outs[slot].ok_or(RecordError::NotBound("bus out"))?;
                     let sink = MeterSinkNode::new();
                     let id = add_active(&mut self.graph, Node::<()>::descriptor(&sink), partition)?;
-                    self.graph.connect(node, buses::pin(Some(slot)), id, "in")?;
+                    self.graph.connect(out, "out", id, "in")?;
                     self.engine.adopt::<()>(partition, id, Box::new(sink))?;
                     sinks[slot] = Some(id);
                     changed = true;
@@ -142,6 +146,7 @@ impl Studio {
         leaving: &mut Vec<Added>,
     ) -> Result<(), RecordError> {
         self.sync_bus_sinks()?;
+        self.sync_bus_chains()?;
         self.sync_taps(report)?;
         self.sync_voice_check()?;
         if let Some(report) = report {
@@ -163,7 +168,10 @@ impl Studio {
     /// a sink that came or went is applied at once. Control path; a failure is only
     /// logged, as the meter is not essential.
     pub(super) fn apply_bus_sinks(&mut self) {
-        let result = match self.sync_bus_sinks() {
+        let synced = self
+            .sync_bus_sinks()
+            .and_then(|sinks| Ok(self.sync_bus_chains()? || sinks));
+        let result = match synced {
             Ok(true) => self
                 .send_graph(None, false)
                 .map(drop)
@@ -319,16 +327,17 @@ pub(super) fn send_to(
     }
 }
 
-/// Adds the meter sink on the mixer's `main` (ADR-0041 decision 2) and adopts it.
+/// Adds the meter sink on `main`'s bus out (ADR-0041 decision 2; the out follows the
+/// mixer's `main` pin, after the master chain) and adopts it.
 pub(super) fn add_sink(
     engine: &mut Engine,
     graph: &mut GraphDescription,
-    mixer: NodeId,
+    main_out: NodeId,
     partition: PartitionId,
 ) -> Result<NodeId, RecordError> {
     let sink = MeterSinkNode::new();
     let id = add_active(graph, Node::<()>::descriptor(&sink), partition)?;
-    graph.connect(mixer, "main", id, "in")?;
+    graph.connect(main_out, "out", id, "in")?;
     engine.adopt::<()>(partition, id, Box::new(sink))?;
     Ok(id)
 }

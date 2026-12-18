@@ -360,6 +360,12 @@ export global Sections {
 // `hint-cover` and `tip-cover` (ADR-0054), like the toasts.
 export struct OverlayCover { x: length, y: length, width: length, height: length }
 
+// One item of the status bar (ADR-0254), in display order, from the app's registry:
+// its id, words, popover name and value, tooltip, accessible name, icon name, tone
+// (0 quiet, 1 warning, 2 error), whether a click does something (a chip), and where
+// the bar draws it (`shown` false: under the "+N" pill).
+export struct StatusBarItem { id: string, text: string, name: string, value: string, tip: string, spoken: string, icon: string, tone: int, actionable: bool, shown: bool, x: length, width: length }
+
 // A row of the picker: `index` is its place in the listing the app made it from, so a
 // filter never changes what choosing it means.
 // One row of the searchable picker. `note` is the detail line under the name; `icon`
@@ -651,6 +657,8 @@ export global Overlays {
     in-out property <int> scene-transition-id: -1;
     in-out property <string> scene-transition-name;
     in-out property <int> scene-transition-kind: -1;
+    // The scene's own kind is not installed (ADR-0221); it plays as a Cut.
+    in-out property <bool> scene-transition-missing;
     in-out property <int> scene-transition-ms: -1;
     in-out property <length> scene-transition-x;
     in-out property <length> scene-transition-y;
@@ -667,17 +675,27 @@ export global Overlays {
     in-out property <length> live-h;
     in-out property <OverlayCover> live-cover;
 
-    // The status bar's "+N" popover (ADR-0254): the chips that did not fit, as words,
-    // drawn under the pill that opened it and reported as a cover like the hint.
-    // `more-texts` and `more-hidden` are written by the bar, one entry per chip.
+    // A source's Send levels card (ADR-0170 decision 9): drawn by the window whose
+    // Mixer holds the source's strip, under the strip (its window position and size),
+    // reported as a cover like the hint. The rows are `Mixer.send-levels`.
+    in-out property <bool> send-levels-open;
+    in-out property <int> send-levels-source: -1;
+    in-out property <string> send-levels-name;
+    in-out property <length> send-levels-x;
+    in-out property <length> send-levels-y;
+    in-out property <length> send-levels-w;
+    in-out property <length> send-levels-h;
+    in-out property <OverlayCover> send-levels-cover;
+
+    // The status bar's "+N" popover (ADR-0254): the items that did not fit
+    // (`Outputs.bar-items` whose `shown` is false), drawn under the pill that opened it
+    // and reported as a cover like the hint. `more-count` is how many there are.
     in-out property <bool> more-open;
     in-out property <length> more-x;
     in-out property <length> more-y;
     in-out property <length> more-w;
     in-out property <length> more-h;
     in-out property <int> more-count;
-    in-out property <[string]> more-texts;
-    in-out property <[bool]> more-hidden;
     in-out property <OverlayCover> more-cover;
 
     // The "Add vertical output" dialog (ADR-0093 decision 8): a small form over the
@@ -1457,14 +1475,16 @@ export struct FilterData { id: int, name: string, enabled: bool, known: bool, ga
 // selected source it was read for, `rev` changes with every read. Reasons, 0 none:
 // `box-why` 1 a member is locked, 2 no picture; `show-why` 1 every member is shown,
 // 2 a hidden member has no duration; `scroll-why` 1 a member has no picture, 2 no
-// valid picture area. Scroll fields use the codes of `SourceData`'s.
-export struct GroupPropsData { anchor: int, rev: int, name: string, can-vertical: bool, vertical: bool, x: float, y: float, w: float, h: float, box-why: int, show-for-ms: int, show-mixed: bool, show-why: int, scroll-on: bool, scroll-dir: int, scroll-speed: float, scroll-gap: float, scroll-repeat: int, scroll-start: int, scroll-fade: float, scroll-why: int, run-paused: bool, run-speed: float }
+// valid picture area, 3 the group has a Show and hide; `style-why` 1 the group scrolls.
+// Scroll and Show and hide fields use the codes of `SourceData`'s. `group` is its id,
+// `hidden` and `locked` say every member is, `opacity` is the group's own (ADR-0272).
+export struct GroupPropsData { anchor: int, rev: int, group: int, name: string, hidden: bool, locked: bool, opacity: float, style-why: int, show-in-kind: int, show-in-ms: int, show-in-dir: int, show-in-ease: int, show-out-kind: int, show-out-ms: int, show-out-dir: int, show-out-ease: int, can-vertical: bool, vertical: bool, x: float, y: float, w: float, h: float, box-why: int, show-for-ms: int, show-mixed: bool, show-why: int, scroll-on: bool, scroll-dir: int, scroll-speed: float, scroll-gap: float, scroll-repeat: int, scroll-start: int, scroll-fade: float, scroll-why: int, run-paused: bool, run-speed: float }
 
 // The colours of a border (ADR-0214): the colour text and swatch, and the gradient's end colour, text,
 // swatch and angle in degrees; `gradient` false is a solid border and the end fields are then unused.
 export struct BorderLook { color: string, swatch: color, gradient: bool, color2: string, swatch2: color, angle: float, motion: int, speed: float }
 
-export struct SourceData { id: int, name: string, kind: string, browser: bool, icon: string, status: string, ok: bool, picture: bool, visible: bool, x: float, y: float, w: float, h: float, can-up: bool, can-down: bool, shape: int, radius: float, scroll-on: bool, scroll-dir: int, scroll-speed: float, scroll-gap: float, scroll-repeat: int, scroll-start: int, scroll-return: int, scroll-fade: float, scroll-paused: bool, border: bool, border-width: float, border-look: BorderLook, crop-l: int, crop-t: int, crop-r: int, crop-b: int, pic-w: int, pic-h: int, zoom: float, zoom-cx: float, zoom-cy: float, locked: bool, flip-h: bool, flip-v: bool, rotation: float, opacity: float, audio: bool, muted: bool, volume: float, volume-text: string, filters: [FilterData], selected-filter: int, sync-offset: int, global: bool, also-in: string, in-globals: bool, places: int, kind-code: int, companion: bool, custom-glide: bool, glide-duration: int, glide-easing: int, solid: bool, fill: string, fill-swatch: color, filled: bool, item-id: int, cap-has: bool, cap-l: int, cap-t: int, cap-r: int, cap-b: int, chrome-on: bool, chrome-t: int, chrome-r: int, chrome-b: int, chrome-l: int, chrome-fill: int, has-work-rect: bool, show-for-ms: int, cue-remaining-ms: int, show-in-kind: int, show-in-ms: int, show-in-dir: int, show-in-ease: int, show-out-kind: int, show-out-ms: int, show-out-dir: int, show-out-ease: int, record-separately: bool, record-choice: int, record-form: int, media: bool, media-path: string, media-loop: bool, act-on: bool, act-run: int, act-return: int, act-linger: int, act-warm-up: string, media-start-ms: int, media-end-ms: int, media-state: int, media-pos-ms: int, media-len-ms: int, scene-level: bool, scene-entry: bool, own-volume-text: string, device-peers: string, peer-count: int, perm-kind: int, perm-action: int, slides: bool, slides-folder: string, slides-note: string, slides-position: string, slides-paused: bool, slides-fields: [FilterFieldData], nested: bool, parent: int, parent-name: string, expandable: bool, open: bool, arrow-room: bool, sound-muted: bool, picked: bool, grouped: bool, group-id: int, group-head: bool, group-open: bool, group-name: string, group-hidden: bool, group-locked: bool, filtered-out: bool, guest-loose: bool, guest: bool }
+export struct SourceData { id: int, name: string, kind: string, browser: bool, icon: string, status: string, ok: bool, picture: bool, visible: bool, x: float, y: float, w: float, h: float, can-up: bool, can-down: bool, shape: int, radius: float, scroll-on: bool, scroll-dir: int, scroll-speed: float, scroll-gap: float, scroll-repeat: int, scroll-start: int, scroll-return: int, scroll-fade: float, scroll-paused: bool, border: bool, border-width: float, border-look: BorderLook, crop-l: int, crop-t: int, crop-r: int, crop-b: int, pic-w: int, pic-h: int, zoom: float, zoom-cx: float, zoom-cy: float, locked: bool, flip-h: bool, flip-v: bool, rotation: float, opacity: float, audio: bool, muted: bool, volume: float, volume-text: string, filters: [FilterData], selected-filter: int, sync-offset: int, global: bool, also-in: string, in-globals: bool, places: int, kind-code: int, companion: bool, custom-glide: bool, glide-duration: int, glide-easing: int, solid: bool, fill: string, fill-swatch: color, filled: bool, item-id: int, cap-has: bool, cap-l: int, cap-t: int, cap-r: int, cap-b: int, chrome-on: bool, chrome-t: int, chrome-r: int, chrome-b: int, chrome-l: int, chrome-fill: int, has-work-rect: bool, show-for-ms: int, cue-remaining-ms: int, cue-leaving: bool, show-in-kind: int, show-in-ms: int, show-in-dir: int, show-in-ease: int, show-out-kind: int, show-out-ms: int, show-out-dir: int, show-out-ease: int, record-separately: bool, record-choice: int, record-form: int, media: bool, media-path: string, media-loop: bool, act-on: bool, act-run: int, act-return: int, act-linger: int, act-warm-up: string, media-start-ms: int, media-end-ms: int, media-state: int, media-pos-ms: int, media-len-ms: int, scene-level: bool, scene-entry: bool, own-volume-text: string, device-peers: string, peer-count: int, perm-kind: int, perm-action: int, slides: bool, slides-folder: string, slides-note: string, slides-position: string, slides-paused: bool, slides-fields: [FilterFieldData], nested: bool, parent: int, parent-name: string, expandable: bool, open: bool, arrow-room: bool, sound-muted: bool, picked: bool, grouped: bool, group-id: int, group-head: bool, group-open: bool, group-name: string, group-hidden: bool, group-locked: bool, group-styled: bool, filtered-out: bool, guest-loose: bool, guest: bool }
 
 // `global`: a global source's row (ADR-0065). `also-in`: the other scenes that place it,
 // by name; `in-globals`: it is a global source too; `places`: how many items place it.
@@ -1472,13 +1492,14 @@ export struct SourceData { id: int, name: string, kind: string, browser: bool, i
 // `live`: the scene on air; `preview`: the preview scene in studio mode (ADR-0061).
 // `own-levels`: the scene keeps its own volumes and mutes (Own levels, ADR-0091).
 // `transition-kind`: the scene's own transition into it (ADR-0135), -1 the collection's,
-// else the rail's index; `transition-ms` its own duration, -1 the kind's.
+// else the rail's index; `transition-missing`: that kind is not installed and plays as
+// its Cut stand-in (ADR-0221); `transition-ms` its own duration, -1 the kind's.
 // `sketch`: its layout sketch for the Scenes grid (ADR-0251), each visible picture
 // item's box as fractions of the canvas, bottom first, with the Sources row's icon name.
 // `picture`: its remembered picture when `has-picture` (the last time it was shown).
 export struct SceneSketchBox { x: float, y: float, w: float, h: float, icon: string }
 
-export struct SceneData { id: int, name: string, live: bool, preview: bool, number: int, own-levels: bool, active: bool, transition-kind: int, transition-ms: int, sketch: [SceneSketchBox], has-picture: bool, picture: image }
+export struct SceneData { id: int, name: string, live: bool, preview: bool, number: int, own-levels: bool, active: bool, transition-kind: int, transition-missing: bool, transition-ms: int, sketch: [SceneSketchBox], has-picture: bool, picture: image }
 
 // A source of the collection for Add source's "Existing source" list.
 // A look in the Library (ADR-0075): `group` 0 colour, 1 effect, 2 shape. A sample
@@ -1525,7 +1546,7 @@ export struct AttributesData { paste: bool, name: string, picture: [AttributeGro
 // time, 5 stream time. `align`: 0 left, 1 centre, 2 right. A countdown counts to
 // `target` when `until`, else for `minutes` and `seconds`. `format-default` is the
 // pattern used while `format` is empty. Colours are `#rrggbb[aa]` with their swatch.
-export struct TextData { on: bool, id: int, kind: int, text: string, file: string, file-name: string, file-lines: int, fields: bool, font: string, size: float, bold: bool, italic: bool, color: string, swatch: color, align: int, format: string, format-default: string, until: bool, target: string, minutes: int, seconds: int, end-text: string, outline: bool, outline-width: float, outline-color: string, outline-swatch: color, shadow: bool, shadow-color: string, shadow-swatch: color, shadow-x: float, shadow-y: float, shadow-blur: float, background: bool, background-color: string, background-swatch: color, padding: float, single-line: bool }
+export struct TextData { on: bool, id: int, kind: int, text: string, file: string, file-name: string, file-lines: int, fields: bool, font: string, size: float, bold: bool, italic: bool, color: string, swatch: color, align: int, format: string, format-default: string, until: bool, target: string, minutes: int, seconds: int, end-text: string, keys-hold: float, keys-note: string, keys-action: int, outline: bool, outline-width: float, outline-color: string, outline-swatch: color, shadow: bool, shadow-color: string, shadow-swatch: color, shadow-x: float, shadow-y: float, shadow-blur: float, background: bool, background-color: string, background-swatch: color, padding: float, single-line: bool }
 
 // A browser source's Page tab (ADR-0109, ADR-0132, ADR-0149). `file` is true for a local
 // file (`url` is then its `file:` address and `file-name` its name). `state`: 0 the page
@@ -1543,6 +1564,15 @@ export struct SourceSettingsData { has-windows: bool, windows: [WindowAreaData],
 // `picture` is the target's thumbnail when `has-picture`; `wants-picture` is set for displays and windows, whose rows keep the kind's icon until the picture comes.
 // `note` is advice under the current target, empty otherwise (a window whose desktop is not shown, ADR-0212).
 export struct SourceTargetData { name: string, detail: string, badge: string, badge-icon: string, current: bool, index: int, heading: string, picture: image, has-picture: bool, wants-picture: bool, note: string }
+
+// One row of a source's Send levels card (ADR-0170 decision 9): Master (`bus` "main")
+// or a track, its send level from 0 to 1 and that level in words ("50 %").
+export struct SendLevelRow {
+    bus: string,
+    title: string,
+    level: float,
+    text: string,
+}
 
 // One meter's moving parts as fractions of the bar (rbs_ui::meter::MeterView::zones),
 // its peak-hold position and zone and the clip latch (U16). Its accessible value is in
@@ -1793,6 +1823,9 @@ export global Studio {
     // above; the others have their own. Fade may pass through an opaque colour; Swipe
     // and Slide have a direction (0 left, 1 right, 2 up, 3 down).
     in property <int> transition-kind: 2;
+    // The stored kind is not installed (ADR-0221): `transition-kind` is its Cut
+    // stand-in, and the rail's Select shows that no kind is chosen.
+    in property <bool> transition-missing;
     in property <int> fade-duration: 300;
     in property <int> fade-easing;
     in property <bool> fade-via;
@@ -2234,6 +2267,9 @@ export global Rule {
     in property <float> cooldown;
     in property <int> priority;
     in property <bool> not-while-live;
+    // A media-ended trigger's source loops, so it never ends (ADR-0200 decision 13).
+    in property <bool> loop-note;
+    callback turn-off-loop();
     // What to fix before it can be saved, or the host's refusal; empty when none.
     in property <string> error;
     callback set-name(string);

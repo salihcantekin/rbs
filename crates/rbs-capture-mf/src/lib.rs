@@ -76,18 +76,21 @@ pub mod bench {
 }
 /// Camera return watches (ADR-0264), the platform-neutral half.
 mod arrival;
+/// Camera to microphone pairing by container id (ADR-0096 decision 5).
+mod pairing;
 #[cfg(windows)]
 mod win;
 
 /// Adapter id.
 pub const ADAPTER_ID: &str = "org.rbs.capture.mf";
 
-/// Slots of the hand-off ring per session. The consumer may hold [`FRAMES_IN_FLIGHT`];
-/// one more waits as the latest frame and one is filled by the reader callback.
-pub const RING_SLOTS: usize = 5;
-
 /// Frames the consumer may hold at once without stopping delivery.
-pub const FRAMES_IN_FLIGHT: usize = RING_SLOTS - 2;
+pub const FRAMES_IN_FLIGHT: usize = 3;
+
+/// Slots of the hand-off ring per session: the consumer may hold [`FRAMES_IN_FLIGHT`],
+/// up to `PACED_PENDING_LIMIT` frames wait for their tick (ADR-0265) and one is filled
+/// by the reader callback.
+pub const RING_SLOTS: usize = rbs_capture::handoff::paced_ring_slots(FRAMES_IN_FLIGHT);
 
 /// The pixel formats this adapter delivers, in the order it lists them.
 pub const PIXEL_FORMATS: [PixelFormat; 4] = [
@@ -851,6 +854,35 @@ mod tests {
         assert!(shared.ring.is_idle());
         assert_eq!(shared.ring.dropped(), 1);
         assert_eq!(consumer.delivered(), 2);
+        assert_eq!(shared.ring.misuses(), 0);
+    }
+
+    #[test]
+    fn frames_wait_for_their_tick_while_the_consumer_holds_its_in_flight_frames() {
+        // SC-PC, BRIO on the D3D11 path (2026-12-18): the node and the GPU importer
+        // hold FRAMES_IN_FLIGHT frames and the reader fills one more. Two frames still
+        // wait for their tick: none is taken back, none is shown early.
+        let shared = Arc::new(Shared::new());
+        let mut consumer = consumer(&shared);
+        let src = vec![7u8; 128 * 32];
+        let mut held = Vec::new();
+        for sequence in 0..FRAMES_IN_FLIGHT as u64 {
+            assert!(publish(&shared, sequence, &src));
+            let tick = Timestamp::from_nanos(100 + sequence);
+            held.push(consumer.next_due(tick).expect("a due frame"));
+        }
+        // Stamped 110 and 111 ns: not due at a tick of 105 ns.
+        assert!(publish(&shared, 10, &src));
+        assert!(publish(&shared, 11, &src));
+        let filling = shared.ring.claim().expect("a slot for the reader");
+        assert!(consumer.next_due(Timestamp::from_nanos(105)).is_none());
+        assert_eq!(shared.ring.dropped(), 0);
+        shared.ring.abandon(filling);
+        let due = consumer.next_due(Timestamp::from_nanos(112));
+        assert_eq!(due.as_ref().map(VideoFrame::sequence), Some(11));
+        drop(due);
+        drop(held);
+        assert!(shared.ring.is_idle());
         assert_eq!(shared.ring.misuses(), 0);
     }
 

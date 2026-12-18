@@ -537,7 +537,8 @@ fn ty(name: &str) -> NodeTypeId {
 /// Two canvases, shared and canvas-scoped scenes, filters, every setting type,
 /// per-canvas layouts with crop, shape, border and shadow, a hidden and locked item,
 /// studio mode, a followed canvas, global sources, buses and sends, a group, a
-/// moving gradient border and a source left out of a device send: the newest format.
+/// moving gradient border, a source left out of a device send and a group with its own
+/// opacity and Show and hide: the newest format.
 fn show() -> SceneCollection {
     let mut col = SceneCollection::new();
     let (wide, _) = col
@@ -607,7 +608,24 @@ fn show() -> SceneCollection {
             None,
         )
         .unwrap();
-    col.group_items(talk, &[cam_item, mic_item], Some("Host"))
+    let (host, _) = col
+        .group_items(talk, &[cam_item, mic_item], Some("Host"))
+        .unwrap();
+    // The group's own opacity and Show and hide (format 39, ADR-0272).
+    col.set_group_opacity(talk, host, &[cam_item, mic_item], 0.8)
+        .unwrap();
+    let slide = ShowMotion {
+        direction: SwipeDirection::Up,
+        ..ShowMotion::new(rbs_scene::SHOW_MOTION_SLIDE, 400)
+    };
+    let group_style = ShowStyle {
+        enter: slide.clone(),
+        exit: ShowMotion {
+            direction: SwipeDirection::Down,
+            ..slide
+        },
+    };
+    col.set_group_show_style(talk, host, &[cam_item, mic_item], Some(group_style))
         .unwrap();
 
     let (game, _) = col.add_scene("Game", SceneScope::Canvas(wide)).unwrap();
@@ -649,6 +667,25 @@ fn show() -> SceneCollection {
     col.set_send(wide, screen, BusId::MAIN, 0.0).unwrap();
     col.set_left_out(wide, screen, LeftOut::of([1]).unwrap())
         .unwrap();
+    // A master chain (format 38) and a bus chain with a disabled filter.
+    let mut ceiling = Settings::new();
+    ceiling.insert("ceiling".to_owned(), SettingValue::Float(-2.0));
+    col.add_bus_filter(
+        wide,
+        BusId::MAIN,
+        NodeTypeId::new("org.rbs.audio-filter.limiter"),
+        ceiling,
+    )
+    .unwrap();
+    let (gain, _) = col
+        .add_bus_filter(
+            wide,
+            vod,
+            NodeTypeId::new("org.rbs.audio-filter.gain"),
+            Settings::new(),
+        )
+        .unwrap();
+    col.set_bus_filter_enabled(wide, vod, gain, false).unwrap();
     let (gone, _) = col.add_scene("Gone", SceneScope::Shared).unwrap();
     col.remove_scene(gone, &[]).unwrap();
     col

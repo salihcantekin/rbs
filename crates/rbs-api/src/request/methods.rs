@@ -233,7 +233,10 @@ impl Command {
     fn method_tail(&self) -> &'static str {
         match self {
             Command::SystemInfo => "system.info",
+            Command::EditApply(_) => "edit.apply",
+            Command::PermissionsStatus => "permissions.status",
             Command::ItemSetOpacity(_) => "item.set_opacity",
+            Command::RecordingRenderCursor(_) => "recording.render_cursor",
             Command::TokensList => "tokens.list",
             Command::TokensCreate(_) => "tokens.create",
             Command::TokensRevoke(_) => "tokens.revoke",
@@ -500,6 +503,7 @@ pub const METHODS: &[MethodInfo] = &[
     m("edit.undo", Some(Scope::Control), Effect::Edit),
     m("edit.redo", Some(Scope::Control), Effect::Edit),
     m("edit.undo_delete", Some(Scope::Control), Effect::Edit),
+    m("edit.apply", Some(Scope::Control), Effect::Edit),
     m("output.profiles", Some(Scope::Read), Effect::Read),
     m("record.start", Some(Scope::Control), Effect::Live),
     m("record.estimate", Some(Scope::Read), Effect::Read),
@@ -545,6 +549,8 @@ pub const METHODS: &[MethodInfo] = &[
     m("protection.status", Some(Scope::Read), Effect::Read),
     // ADR-0262 decision 3: `control`, so a `read` token never sees the device facts.
     m("system.info", Some(Scope::Control), Effect::Read),
+    // ADR-0141 decision 13: `read`, so a View-only agent can tell why a camera is black.
+    m("permissions.status", Some(Scope::Read), Effect::Read),
     m("calibration.run", Some(Scope::Admin), Effect::Live),
     m("calibration.cancel", Some(Scope::Admin), Effect::Live),
     m("calibration.status", Some(Scope::Read), Effect::Read),
@@ -599,6 +605,11 @@ pub const METHODS: &[MethodInfo] = &[
     m("marker.add", Some(Scope::Control), Effect::Edit),
     m("marker.remove", Some(Scope::Control), Effect::Destructive),
     m("project.export", Some(Scope::Control), Effect::Edit),
+    m(
+        "recording.render_cursor",
+        Some(Scope::Control),
+        Effect::Edit,
+    ),
     m("source.get_region", Some(Scope::Control), Effect::Read),
     m("source.set_chrome", Some(Scope::Control), Effect::Edit),
     m("source.get_chrome", Some(Scope::Control), Effect::Read),
@@ -698,6 +709,8 @@ pub const UI_METHODS: &[&str] = &[
     "ui.source.paste_attributes",
     "ui.source.reset",
     "ui.scene.transition",
+    "ui.mixer.bus_filters",
+    "ui.mixer.send_levels",
     "ui.transition.rehearse",
     "ui.properties.show",
     "ui.app_menu.open",

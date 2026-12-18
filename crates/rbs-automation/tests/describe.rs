@@ -9,7 +9,7 @@ use serde_json::json;
 #[test]
 fn every_builtin_type_is_described_with_its_settings() {
     let t = types(&AutomationRegistry::with_builtins());
-    assert_eq!(t.triggers.len(), 5);
+    assert_eq!(t.triggers.len(), 6);
     assert_eq!(t.conditions.len(), 3);
     let state = t
         .triggers
@@ -29,6 +29,16 @@ fn every_builtin_type_is_described_with_its_settings() {
     assert!(!on.optional);
     assert_eq!(on.default, Some(json!(-30.0)));
     assert_eq!(on.min, Some(-120.0));
+    let media = t
+        .triggers
+        .iter()
+        .find(|t| t.id == "org.rbs.trigger.media-ended")
+        .unwrap();
+    assert_eq!(media.name, "Media ended");
+    assert_eq!(media.fields.len(), 1);
+    assert_eq!(media.fields[0].key, "source");
+    assert_eq!(media.fields[0].kind, "source");
+    assert!(media.fields[0].required);
     let window = t
         .conditions
         .iter()

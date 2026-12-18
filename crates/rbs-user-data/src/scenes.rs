@@ -280,6 +280,9 @@ struct CanvasDoc {
     /// Device sends each source is left out of (format 36, ADR-0246).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     left_out: Vec<buses::LeftOutDoc>,
+    /// `main`'s filters, the master chain (format 38, ADR-0092 decision 6a).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    master_filters: Vec<FilterDoc>,
 }
 
 /// A follower's fallback: `"keep_last"` or `{ scene = id }`.
@@ -1205,9 +1208,17 @@ fn later(found: u32, keys: &'static str, since: u32) -> BodyError {
 
 impl Document for SceneCollection {
     const KIND: &'static str = "scene-collection";
-    const FORMAT: u32 = 37;
+    const FORMAT: u32 = 39;
 
     fn write_format(&self) -> u32 {
+        // An older build refuses a group's `opacity` and `show_style` (ADR-0272).
+        if groups::needs_39(self) {
+            return 39;
+        }
+        // An older build refuses a canvas's `master_filters` (ADR-0092 decision 6a).
+        if buses::needs_38(self) {
+            return 38;
+        }
         // An older build refuses an item's `show_style` (ADR-0252).
         if show_style::needs_37(self) {
             return 37;
@@ -1243,6 +1254,7 @@ impl Document for SceneCollection {
         if self
             .sources()
             .any(|s| s.filters.iter().any(|f| !f.live.is_empty()))
+            || buses::needs_33(self)
         {
             return 33;
         }
@@ -1393,6 +1405,8 @@ impl Document for SceneCollection {
         buses::refuse_before_29(from, body)?;
         buses::refuse_before_36(from, body)?;
         show_style::refuse_before_37(from, body)?;
+        groups::refuse_before_39(from, body)?;
+        buses::refuse_before_38(from, body)?;
         let inactive = body
             .get("scenes")
             .and_then(toml::Value::as_array)
@@ -1422,7 +1436,7 @@ impl Document for SceneCollection {
         if from < 35 && border_motion::has_border_key(body, &["anim", "anim_speed"]) {
             return Err(later(from, "border `anim`/`anim_speed`", 35));
         }
-        if (28..=36).contains(&from) {
+        if (28..=38).contains(&from) {
             return Ok(());
         }
         let direct = body
@@ -1535,6 +1549,7 @@ impl Document for SceneCollection {
                     buses: buses::bus_docs(c)?,
                     sends: buses::send_docs(c),
                     left_out: buses::left_out_docs(c),
+                    master_filters: buses::filter_docs(&c.master_filters)?,
                 })
             })
             .collect::<Result<_, BodyError>>()?;
@@ -1695,6 +1710,7 @@ impl Document for SceneCollection {
                 };
                 buses::read(&mut canvas, c.buses, c.sends)?;
                 buses::read_left_out(&mut canvas, c.left_out)?;
+                canvas.master_filters = buses::read_filters(c.master_filters);
                 Ok(canvas)
             })
             .collect::<Result<Vec<_>, BodyError>>()?;

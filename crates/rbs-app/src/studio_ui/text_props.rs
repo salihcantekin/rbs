@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use rbs_scene::model::{SettingValue, Settings};
+use rbs_sources::permissions::PermissionKind;
 // The Kind and Alignment lists come from the text schema (ADR-0213).
 use rbs_sources::text::{ALIGNS, KINDS, TextKind, read_text_lenient};
 use rbs_sources::types::keys;
@@ -75,10 +76,32 @@ fn file_name(path: &str) -> String {
         .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
 }
 
+/// The OS permissions as the Settings page read them, and the one whose question
+/// shows now.
+pub type Permissions = (
+    Vec<(PermissionKind, rbs_sources::permissions::PermissionInfo)>,
+    Option<PermissionKind>,
+);
+
+/// Why a `keys` text shows nothing, and its fix as in `permission_text::source_action`
+/// (ADR-0266 decision 7): no keys on this system, or Input monitoring not allowed.
+fn keys_note(seen: bool, permissions: &Permissions) -> (String, i32) {
+    if !seen {
+        return (
+            "This system does not let apps see the keys you press.".to_owned(),
+            0,
+        );
+    }
+    let (statuses, waiting) = permissions;
+    let kind = PermissionKind::InputMonitoring;
+    let info = statuses.iter().find(|(k, _)| *k == kind).map(|(_, i)| *i);
+    rbs_app::permission_text::keys_note(info, *waiting == Some(kind)).unwrap_or_default()
+}
+
 /// The Text tab's data for the text source `id` with `settings`. Values that are
 /// absent or out of range read as the source draws them; an effect that is off keeps
-/// showing its stored or starting values.
-pub fn text_data(id: i32, settings: &Settings) -> TextData {
+/// showing its stored or starting values. `permissions` give a `keys` text its note.
+pub fn text_data(id: i32, settings: &Settings, permissions: &Permissions) -> TextData {
     let (parsed, _) = read_text_lenient(settings);
     let b = &parsed.block;
     let color = hex(b.fill.color);
@@ -90,6 +113,11 @@ pub fn text_data(id: i32, settings: &Settings) -> TextData {
     let background_color = b.background.map_or_else(|| BACKGROUND.to_owned(), hex);
     let duration = parsed.duration_ms.unwrap_or(0) / 1000;
     let file = parsed.file.clone().unwrap_or_default();
+    let (keys_note, keys_action) = if parsed.kind == TextKind::Keys {
+        keys_note(rbs_platform::SEES_KEYS, permissions)
+    } else {
+        (String::new(), 0)
+    };
     TextData {
         on: true,
         id,
@@ -127,6 +155,9 @@ pub fn text_data(id: i32, settings: &Settings) -> TextData {
         minutes: (duration / 60).min(i32::MAX as u64) as i32,
         seconds: (duration % 60) as i32,
         end_text: parsed.end_text.clone().unwrap_or_default().into(),
+        keys_hold: parsed.keys_hold_ms as f32,
+        keys_note: keys_note.into(),
+        keys_action,
         outline: b.outline.is_some(),
         outline_width: b.outline.map_or(OUTLINE_WIDTH as f32, |o| o.width),
         outline_swatch: swatch(&outline_color),
@@ -294,7 +325,11 @@ mod tests {
 
     #[test]
     fn a_new_text_reads_as_the_source_draws_it() {
-        let d = text_data(3, &settings(&[("text", SettingValue::Text("Hi".into()))]));
+        let d = text_data(
+            3,
+            &settings(&[("text", SettingValue::Text("Hi".into()))]),
+            &Default::default(),
+        );
         assert_eq!(
             (d.id, d.kind, d.text.as_str(), d.font.as_str(), d.size),
             (3, 0, "Hi", "", 72.0)
@@ -313,12 +348,12 @@ mod tests {
         for i in 0..KINDS.len() as i32 {
             let s = applied(base.clone(), &kind_patch(&base, i).unwrap());
             rbs_sources::text::validate_text(&s).unwrap();
-            assert_eq!(text_data(1, &s).kind, i);
+            assert_eq!(text_data(1, &s, &Default::default()).kind, i);
         }
         let s = applied(base.clone(), &kind_patch(&base, 2).unwrap());
-        let d = text_data(1, &s);
+        let d = text_data(1, &s, &Default::default());
         assert_eq!((d.minutes, d.seconds, d.until), (5, 0, false));
-        assert!(kind_patch(&base, 6).is_none());
+        assert!(kind_patch(&base, KINDS.len() as i32).is_none());
     }
 
     #[test]
@@ -329,7 +364,7 @@ mod tests {
             s = applied(s.clone(), &effect_patch(&s, effect, true));
         }
         rbs_sources::text::validate_text(&s).unwrap();
-        let d = text_data(1, &s);
+        let d = text_data(1, &s, &Default::default());
         assert!(d.outline && d.shadow && d.background);
         assert_eq!(
             (d.outline_width, d.shadow_blur, d.padding),
@@ -339,7 +374,7 @@ mod tests {
             s = applied(s.clone(), &effect_patch(&s, effect, false));
         }
         rbs_sources::text::validate_text(&s).unwrap();
-        let d = text_data(1, &s);
+        let d = text_data(1, &s, &Default::default());
         assert!(!d.outline && !d.shadow && !d.background);
     }
 
@@ -348,10 +383,10 @@ mod tests {
         let base = settings(&[("kind", SettingValue::Text("countdown".into()))]);
         let s = applied(base.clone(), &countdown_patch(true, " 18:30 ", 0));
         rbs_sources::text::validate_text(&s).unwrap();
-        let d = text_data(1, &s);
+        let d = text_data(1, &s, &Default::default());
         assert_eq!((d.until, d.target.as_str()), (true, "18:30"));
         let s = applied(s, &countdown_patch(false, "18:30", 90));
-        let d = text_data(1, &s);
+        let d = text_data(1, &s, &Default::default());
         assert_eq!((d.until, d.minutes, d.seconds), (false, 1, 30));
     }
 
@@ -361,5 +396,27 @@ mod tests {
         assert_eq!(value_patch("text", "")["text"], Value::from(""));
         assert_eq!(number_patch("size", 48.0)["size"], Value::from(48));
         assert_eq!(number_patch("size", 48.5)["size"], Value::from(48.5));
+    }
+
+    /// ADR-0266: Keys pressed has its hold and, where keys cannot be seen, a note.
+    #[test]
+    fn a_keys_text_shows_its_hold_and_why_it_shows_nothing() {
+        let index = KINDS.iter().position(|(k, _)| *k == "keys").unwrap() as i32;
+        let s = applied(settings(&[]), &kind_patch(&settings(&[]), index).unwrap());
+        let d = text_data(1, &s, &Default::default());
+        assert_eq!(d.kind, index);
+        assert_eq!(d.keys_hold, 1500.0);
+        assert_eq!(keys_note(true, &Default::default()), (String::new(), 0));
+        let (note, action) = keys_note(false, &Default::default());
+        assert_eq!(
+            note,
+            "This system does not let apps see the keys you press."
+        );
+        assert_eq!(action, 0);
+        let s = applied(s, &number_patch(keys::KEYS_HOLD_MS, 3000.0));
+        assert_eq!(text_data(1, &s, &Default::default()).keys_hold, 3000.0);
+        // Another kind has no note.
+        let clock = applied(s, &kind_patch(&settings(&[]), 1).unwrap());
+        assert_eq!(text_data(1, &clock, &Default::default()).keys_note, "");
     }
 }

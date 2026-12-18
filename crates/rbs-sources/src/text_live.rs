@@ -314,6 +314,153 @@ pub struct LiveInputs {
     pub scene: String,
     /// The language of weekday names.
     pub language: Language,
+    /// The shortcut `keys` sources show (ADR-0266); `None` when none is shown.
+    pub keys: Option<PressedShortcut>,
+}
+
+/// Most time a shortcut stays shown after its key went down when no key-up comes (a
+/// release the OS never delivered; ADR-0266 decision 3).
+pub const KEYS_STUCK_AFTER: Duration = Duration::from_secs(10);
+
+/// The shortcut last pressed, formatted, with when its key went down and came up on
+/// the master clock (ADR-0266 decision 5). Its text is never logged: `Debug` leaves it
+/// out (decision 6).
+#[derive(Clone, PartialEq, Eq)]
+pub struct PressedShortcut {
+    /// The formatted shortcut ([`format_shortcut`]).
+    pub text: String,
+    /// When its key went down.
+    pub down_at: Timestamp,
+    /// When its key came up; `None` while held.
+    pub released_at: Option<Timestamp>,
+}
+
+impl std::fmt::Debug for PressedShortcut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PressedShortcut")
+            .field("down_at", &self.down_at)
+            .field("released_at", &self.released_at)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PressedShortcut {
+    /// Until when it shows: `hold` after its release, and at most
+    /// [`KEYS_STUCK_AFTER`] after its key-down.
+    pub fn until(&self, hold: Duration) -> Timestamp {
+        let stuck = self.down_at + KEYS_STUCK_AFTER;
+        match self.released_at {
+            Some(up) => (up + hold).min(stuck),
+            None => stuck,
+        }
+    }
+}
+
+/// How shortcuts are written: the host OS's convention, chosen by the composition
+/// root (ADR-0266 decision 5; engine code does not branch on the OS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShortcutStyle {
+    /// `Ctrl+Alt+Shift+Win+K`.
+    #[default]
+    Words,
+    /// `⌃⌥⇧⌘K`.
+    Symbols,
+}
+
+/// One shortcut in one line, in `style`: the modifiers in the platform's order, then
+/// the key by its name or the character the layout gives it, upper case.
+pub fn format_shortcut(
+    style: ShortcutStyle,
+    key: rbs_input::KeyCode,
+    mods: rbs_input::Modifiers,
+    base: Option<char>,
+) -> String {
+    use rbs_input::Modifiers as M;
+    let mut out = String::new();
+    let order: [(M, &str); 4] = match style {
+        ShortcutStyle::Words => [
+            (M::CTRL, "Ctrl+"),
+            (M::ALT, "Alt+"),
+            (M::SHIFT, "Shift+"),
+            (M::META, "Win+"),
+        ],
+        ShortcutStyle::Symbols => [
+            (M::CTRL, "\u{2303}"),
+            (M::ALT, "\u{2325}"),
+            (M::SHIFT, "\u{21E7}"),
+            (M::META, "\u{2318}"),
+        ],
+    };
+    for (m, text) in order {
+        if mods.any(m) {
+            out.push_str(text);
+        }
+    }
+    let symbols = style == ShortcutStyle::Symbols;
+    match key_name(key, symbols) {
+        Some(name) => out.push_str(name),
+        None => match base.filter(|c| rbs_input::is_printable(*c) && !c.is_whitespace()) {
+            Some(c) => out.extend(c.to_uppercase()),
+            None => push_fallback(&mut out, key),
+        },
+    }
+    out
+}
+
+/// The name of a key that has one, in words or symbols.
+fn key_name(key: rbs_input::KeyCode, symbols: bool) -> Option<&'static str> {
+    use rbs_input::KeyCode as K;
+    const F: [&str; 24] = [
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "F13", "F14",
+        "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
+    ];
+    if key.is_function() {
+        let i = if key.0 >= K::F13.0 {
+            12 + (key.0 - K::F13.0)
+        } else {
+            key.0 - K::F1.0
+        };
+        return F.get(usize::from(i)).copied();
+    }
+    let (words, sym) = match key {
+        K::ENTER | K::KEYPAD_ENTER => ("Enter", "\u{21A9}"),
+        K::ESCAPE => ("Esc", "\u{238B}"),
+        K::BACKSPACE => ("Backspace", "\u{232B}"),
+        K::TAB => ("Tab", "\u{21E5}"),
+        K::SPACE => ("Space", "Space"),
+        K::PRINT_SCREEN => ("PrtSc", "PrtSc"),
+        K::INSERT => ("Ins", "Help"),
+        K::HOME => ("Home", "\u{2196}"),
+        K::PAGE_UP => ("PgUp", "\u{21DE}"),
+        K::DELETE => ("Del", "\u{2326}"),
+        K::END => ("End", "\u{2198}"),
+        K::PAGE_DOWN => ("PgDn", "\u{21DF}"),
+        K::RIGHT => ("Right", "\u{2192}"),
+        K::LEFT => ("Left", "\u{2190}"),
+        K::DOWN => ("Down", "\u{2193}"),
+        K::UP => ("Up", "\u{2191}"),
+        _ => return None,
+    };
+    Some(if symbols { sym } else { words })
+}
+
+/// A key the layout gave no character: letters and digits by their US position,
+/// the keypad as `Num`, anything else by its code.
+fn push_fallback(out: &mut String, key: rbs_input::KeyCode) {
+    use rbs_input::KeyCode as K;
+    use std::fmt::Write;
+    let k = key.0;
+    let _ = if (K::A.0..=K::Z.0).contains(&k) {
+        write!(out, "{}", char::from(b'A' + (k - K::A.0)))
+    } else if (K::DIGIT_1.0..=K::DIGIT_0.0).contains(&k) {
+        write!(out, "{}", (k - K::DIGIT_1.0 + 1) % 10)
+    } else if (K::KEYPAD_1.0..=K::KEYPAD_1.0 + 9).contains(&k) {
+        write!(out, "Num {}", (k - K::KEYPAD_1.0 + 1) % 10)
+    } else if key.is_keypad() {
+        write!(out, "Num")
+    } else {
+        write!(out, "Key {k:02X}")
+    };
 }
 
 /// What a live text shows now and when that can change next.
@@ -449,6 +596,19 @@ pub fn shown(
             settings.end_text.as_deref().unwrap_or(""),
             clocks.now,
         ),
+        TextKind::Keys => {
+            let hold = Duration::from_millis(u64::from(settings.keys_hold_ms));
+            match &inputs.keys {
+                Some(pressed) if pressed.until(hold) > clocks.now => Shown {
+                    text: pressed.text.clone(),
+                    next: Some(pressed.until(hold).saturating_since(clocks.now)),
+                },
+                _ => Shown {
+                    text: String::new(),
+                    next: None,
+                },
+            }
+        }
     };
     Some(shown)
 }
@@ -794,5 +954,115 @@ mod tests {
             ("fields", SettingValue::Bool(true)),
         ]);
         assert_eq!(show(&scene_only, &inputs, 0, noon).next, None);
+    }
+
+    fn stamp(ms_: u64) -> Timestamp {
+        Timestamp::from_nanos(ms_ * 1_000_000)
+    }
+
+    /// ADR-0266: a shortcut shows while held, for `keys_hold_ms` after release, at
+    /// most 10 s after its key-down, and nothing before the first one.
+    #[test]
+    fn keys_kind_shows_the_shortcut_for_its_hold() {
+        let noon = at(2026, 12, 18, 12, 0, 0, 4, 0);
+        let t = text(&[kind("keys"), ("keys_hold_ms", SettingValue::Int(1000))]);
+        let mut inputs = LiveInputs::default();
+        assert_eq!(
+            show(&t, &inputs, 0, noon),
+            Shown {
+                text: String::new(),
+                next: None
+            }
+        );
+        inputs.keys = Some(PressedShortcut {
+            text: "Ctrl+K".into(),
+            down_at: stamp(100),
+            released_at: None,
+        });
+        // Held: shown, due at the stuck limit.
+        assert_eq!(
+            show(&t, &inputs, 200, noon),
+            Shown {
+                text: "Ctrl+K".into(),
+                next: Some(ms(9_900))
+            }
+        );
+        // Held past 10 s with no key-up: cleared.
+        assert_eq!(show(&t, &inputs, 10_100, noon).text, "");
+        // Released at 300 ms: gone at 1300 ms.
+        if let Some(p) = inputs.keys.as_mut() {
+            p.released_at = Some(stamp(300));
+        }
+        assert_eq!(
+            show(&t, &inputs, 800, noon),
+            Shown {
+                text: "Ctrl+K".into(),
+                next: Some(ms(500))
+            }
+        );
+        assert_eq!(show(&t, &inputs, 1300, noon).text, "");
+    }
+
+    #[test]
+    fn shortcut_formats_follow_the_platform_convention() {
+        use rbs_input::{KeyCode, Modifiers as M};
+        let k = KeyCode(0x0E);
+        let all = M::LEFT_CTRL | M::LEFT_ALT | M::RIGHT_SHIFT | M::LEFT_META;
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Symbols, k, all, Some('k')),
+            "\u{2303}\u{2325}\u{21E7}\u{2318}K"
+        );
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Words, k, all, Some('k')),
+            "Ctrl+Alt+Shift+Win+K"
+        );
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Symbols, k, M::LEFT_META, Some('k')),
+            "\u{2318}K"
+        );
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Words, KeyCode(0x3E), M::NONE, None),
+            "F5"
+        );
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Words, KeyCode::F24, M::SHIFT, None),
+            "Shift+F24"
+        );
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Symbols, KeyCode::LEFT, M::LEFT_META, None),
+            "\u{2318}\u{2190}"
+        );
+        assert_eq!(
+            format_shortcut(
+                ShortcutStyle::Words,
+                KeyCode::ENTER,
+                M::LEFT_CTRL,
+                Some('\r')
+            ),
+            "Ctrl+Enter"
+        );
+        // A Turkish layout's own letter, and no character at all.
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Words, KeyCode(0x2F), M::LEFT_CTRL, Some('ğ')),
+            "Ctrl+Ğ"
+        );
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Words, KeyCode(0x1E), M::LEFT_CTRL, None),
+            "Ctrl+1"
+        );
+        assert_eq!(
+            format_shortcut(ShortcutStyle::Words, KeyCode(0x62), M::LEFT_CTRL, None),
+            "Ctrl+Num 0"
+        );
+    }
+
+    #[test]
+    fn pressed_shortcut_debug_hides_its_text() {
+        let p = PressedShortcut {
+            text: "Ctrl+K".into(),
+            down_at: stamp(1),
+            released_at: None,
+        };
+        assert!(!format!("{p:?}").contains("Ctrl"));
     }
 }

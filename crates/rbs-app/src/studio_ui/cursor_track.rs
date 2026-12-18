@@ -20,6 +20,7 @@ pub(super) fn patch(track: &CursorTrack) -> rbs_api::request::SettingsPatch {
         cursor_track: Some(rbs_api::types::CursorTrackSettings {
             enabled: track.enabled,
             render_at_stop: track.render_at_stop,
+            layer_size: Some(track.layer_size),
         }),
         ..rbs_api::request::SettingsPatch::default()
     }
@@ -54,6 +55,18 @@ impl StudioUi {
         self.call(rbs_api::Command::SettingsSet(patch(&track)));
     }
 
+    /// Settings › Recording's Cursor size: the entry at `index` of the offered sizes.
+    pub fn set_cursor_size(&self, index: i32) {
+        let Some(size) = rbs_app::option_lists::CURSOR_SIZES.at(index) else {
+            return;
+        };
+        let track = CursorTrack {
+            layer_size: size,
+            ..self.cursor_track.clone()
+        };
+        self.call(rbs_api::Command::SettingsSet(patch(&track)));
+    }
+
     /// Saves what the studio accepted (a Mirror update, ADR-0163).
     pub(super) fn cursor_track_changed(&mut self, track: &CursorTrack) {
         self.cursor_track = track.clone();
@@ -80,8 +93,8 @@ mod tests {
         let t = p
             .cursor_track
             .as_ref()
-            .map(|t| (t.enabled, t.render_at_stop));
-        assert_eq!(t, Some((true, true)));
+            .map(|t| (t.enabled, t.render_at_stop, t.layer_size));
+        assert_eq!(t, Some((true, true, Some(100))));
         assert_eq!(
             rbs_api::request::SettingsPatch {
                 cursor_track: None,

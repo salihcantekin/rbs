@@ -61,10 +61,23 @@ pub struct SystemFacts {
     pub total_memory: Option<u64>,
 }
 
+/// The thread class policy the host's own cold workers use
+/// ([`super::HostConfig::thread_policy`]).
+#[derive(Clone)]
+pub struct ThreadPolicyHandle(pub Arc<dyn rbs_core::thread::ThreadPolicy>);
+
+impl std::fmt::Debug for ThreadPolicyHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ThreadPolicyHandle")
+    }
+}
+
 /// The host's copy of the seams in its [`super::HostConfig`].
 pub(super) struct HostSeams {
     /// [`super::HostConfig::chapters`].
     pub chapters: Option<Arc<dyn ChapterWriter>>,
+    /// [`super::HostConfig::thread_policy`].
+    pub thread_policy: Option<ThreadPolicyHandle>,
     /// [`super::HostConfig::os_version`], empty when unknown.
     pub os_version: String,
     /// [`super::HostConfig::system`].
@@ -73,12 +86,13 @@ pub(super) struct HostSeams {
 
 impl HostSeams {
     pub(super) fn new(
-        chapters: Option<Arc<dyn ChapterWriter>>,
+        (chapters, thread_policy): (Option<Arc<dyn ChapterWriter>>, Option<ThreadPolicyHandle>),
         os: Option<String>,
         system: SystemFacts,
     ) -> Self {
         Self {
             chapters,
+            thread_policy,
             os_version: os.unwrap_or_default(),
             system,
         }

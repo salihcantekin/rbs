@@ -201,3 +201,85 @@ fn a_stream_bus_follows_a_rename_and_an_undo_may_not_remove_a_used_bus() {
     c.event("bus.changed", |d| d["buses"][0]["name"] == "VOD");
     drop(host);
 }
+
+/// Protocol 1.166: a filter goes on a bus or the master chain by name, is edited
+/// through the shared filter methods by its id, shows in `bus.list` and publishes
+/// `bus.changed`; undo takes it back; a video filter, an unknown bus and a call naming
+/// both a source and a bus are refused.
+#[test]
+fn a_bus_and_the_master_take_audio_filters_edited_by_id() {
+    let Some((host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    ok(&c.call("events.subscribe", json!({"topics": ["bus.changed"]})));
+    ok(&c.call("bus.add", json!({"name": "Music"})));
+    let limiter = "org.rbs.audio-filter.limiter";
+    let gain = "org.rbs.audio-filter.gain";
+
+    // Refusals change nothing.
+    let video = c.call(
+        "filter.add",
+        json!({"bus": "Music", "type": "org.rbs.filter.blur"}),
+    );
+    assert_eq!(kind(&video), "invalid_params", "{video}");
+    let nope = c.call("filter.add", json!({"bus": "Nope", "type": gain}));
+    assert_eq!(kind(&nope), "not_found", "{nope}");
+    let mic = add(&mut c, "audio_input", "Mic");
+    let both = c.call(
+        "filter.add",
+        json!({"bus": "Music", "source": mic, "type": gain}),
+    );
+    assert_eq!(kind(&both), "invalid_params", "{both}");
+    let neither = c.call("filter.add", json!({"type": gain}));
+    assert_eq!(kind(&neither), "invalid_params", "{neither}");
+    let answer = c.call("bus.list", json!({}));
+    let list = ok(&answer);
+    assert!(list.get("main").is_none(), "{list}");
+    assert!(list["buses"][0].get("filters").is_none(), "{list}");
+
+    // On the master chain and on Music.
+    let master = ok(&c.call("filter.add", json!({"bus": "main", "type": limiter})))["filter"]
+        .as_u64()
+        .unwrap();
+    c.event("bus.changed", |d| d["main"]["filters"][0]["id"] == master);
+    let on_music = ok(&c.call(
+        "filter.add",
+        json!({"bus": " Music ", "type": gain, "settings": {"gain": -6.0}}),
+    ))["filter"]
+        .as_u64()
+        .unwrap();
+    c.event("bus.changed", |d| {
+        d["buses"][0]["filters"][0]["settings"]["gain"] == -6.0
+    });
+
+    // The shared methods find a bus filter by its id.
+    ok(&c.call(
+        "filter.set_settings",
+        json!({"filter": on_music, "settings": {"gain": -3.0}}),
+    ));
+    c.event("bus.changed", |d| {
+        d["buses"][0]["filters"][0]["settings"]["gain"] == -3.0
+    });
+    ok(&c.call(
+        "filter.set_enabled",
+        json!({"filter": master, "enabled": false}),
+    ));
+    c.event("bus.changed", |d| {
+        d["main"]["filters"][0]["enabled"] == false
+    });
+    // A source's filters never list a bus filter.
+    let row = sources(&mut c)
+        .into_iter()
+        .find(|s| s["id"] == mic)
+        .unwrap();
+    assert!(row.get("filters").is_none_or(|f| f == &json!([])), "{row}");
+
+    // Undo takes the edits back one by one; remove takes the filter off the bus.
+    ok(&c.call("edit.undo", json!({})));
+    c.event("bus.changed", |d| {
+        d["main"]["filters"][0]["enabled"] == true
+    });
+    ok(&c.call("filter.remove", json!({"filter": master})));
+    c.event("bus.changed", |d| d.get("main").is_none());
+    drop(host);
+}

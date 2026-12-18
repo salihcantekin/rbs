@@ -164,6 +164,7 @@ pub(super) fn family(command: &C) -> Family {
         | C::MarkerAdd(..)
         | C::MarkerRemove(..)
         | C::ProjectExport(..)
+        | C::RecordingRenderCursor(..)
         | C::RecordStatus(..)
         | C::StreamStart(..)
         | C::StreamStop(..)
@@ -212,12 +213,14 @@ pub(super) fn family(command: &C) -> Family {
         | C::SourceGetActivity(..)
         | C::SourceGetChrome(..)
         | C::SourceFitChrome(..) => Family::Collection,
-        C::SourceResetChrome(..) | C::EventsSubscribe(..) | C::SystemInfo => Family::Source3,
+        C::SourceResetChrome(..) | C::EventsSubscribe(..) => Family::Source3,
+        C::SystemInfo | C::PermissionsStatus => Family::Source3,
         C::TokensList | C::TokensCreate(..) | C::TokensRevoke(..) => Family::Source3,
         C::GroupCreate(..) | C::GroupRemove(..) | C::GroupRename(..) => Family::Group,
         C::GroupList(..) | C::GroupGet(..) | C::GroupApply(..) => Family::Group,
         C::Bus(..) | C::Guest(..) | C::Automation(..) => Family::Nested,
         C::SourceSchema(..) | C::VoiceCheck(..) | C::DeviceSend(..) => Family::Nested,
+        C::EditApply(..) => Family::Nested,
         C::StreamSafeCut(..) | C::StreamSafeReturn(..) => Family::Record,
         C::StreamRestoreDelay(..) | C::StreamEndNow(..) => Family::Record,
     }

@@ -21,6 +21,19 @@ pub(super) struct BusEvents {
     due: [bool; 4],
     /// The tracks last sent to the window.
     tracks: Vec<TrackView>,
+    /// The filter chains last published: `main`'s, then each bus's in order.
+    chains: Vec<Vec<rbs_scene::model::Filter>>,
+}
+
+/// One bus's filter chain as the window's Filters window shows it (protocol 1.166):
+/// `main` (the master chain) first, then each track in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BusChainView {
+    /// The bus's name; [`rbs_scene::model::MAIN_BUS_NAME`] is the master.
+    pub name: String,
+    /// Its filters in chain order. Rows carry no gate meter: the gate bar's native
+    /// layer belongs to the Source settings card (ADR-0035).
+    pub filters: Vec<super::filters::FilterRow>,
 }
 
 /// One track as the window shows it: a bus of the main canvas other than `main`.
@@ -79,9 +92,10 @@ fn scene_refusal(e: &rbs_scene::SceneError) -> ApiError {
 }
 
 impl Host {
-    /// The `bus.list` answer: the main canvas's buses other than `main`, in order.
+    /// The `bus.list` answer: the main canvas's buses other than `main`, in order, with
+    /// their chains and the master chain (protocol 1.166).
     pub(super) fn bus_list(&self) -> BusList {
-        BusList {
+        let mut list = BusList {
             buses: self
                 .collection
                 .buses(self.canvas)
@@ -91,9 +105,13 @@ impl Host {
                     name: b.name.clone(),
                     volume: b.level.volume,
                     muted: b.level.muted,
+                    chain: Default::default(),
                 })
                 .collect(),
-        }
+            main: None,
+        };
+        self.add_bus_chains(&mut list);
+        list
     }
 
     /// A source's stored send levels on the main canvas, by bus name.
@@ -484,12 +502,28 @@ impl Host {
     pub(super) fn publish_buses(&mut self, notify: &dyn Fn(Update)) {
         // Compared in place, so an unchanged round allocates nothing (F-10).
         let buses = self.collection.buses(self.canvas).unwrap_or(&[]);
-        let same = self.bus_events.sent.as_ref().is_some_and(|sent| {
-            sent.buses.len() == buses.len()
-                && sent.buses.iter().zip(buses).all(|(r, b)| {
-                    r.name == b.name && r.volume == b.level.volume && r.muted == b.level.muted
-                })
-        });
+        let master = self
+            .collection
+            .bus_filters(self.canvas, BusId::MAIN)
+            .unwrap_or(&[]);
+        let chains = &self.bus_events.chains;
+        let chains_same = chains.len() == buses.len() + 1
+            && chains[0] == master
+            && buses.iter().zip(&chains[1..]).all(|(b, c)| b.filters == *c);
+        let same = chains_same
+            && self.bus_events.sent.as_ref().is_some_and(|sent| {
+                sent.buses.len() == buses.len()
+                    && sent.buses.iter().zip(buses).all(|(r, b)| {
+                        r.name == b.name && r.volume == b.level.volume && r.muted == b.level.muted
+                    })
+            });
+        if !chains_same {
+            self.bus_events.chains = std::iter::once(master.to_vec())
+                .chain(buses.iter().map(|b| b.filters.clone()))
+                .collect();
+            notify(Update::BusChains(self.bus_chain_views()));
+        }
+        let buses = self.collection.buses(self.canvas).unwrap_or(&[]);
         if !same {
             let now = self.bus_list();
             self.bus_events.sent = Some(now.clone());

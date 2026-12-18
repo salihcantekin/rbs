@@ -104,10 +104,7 @@ impl Studio {
     /// starts a cue until `now + show_for_ms` with its Appear; a second press on a
     /// shown cue plays its Disappear now. Returns whether anything changed.
     pub fn show_cue(&mut self, item: ItemId, visible: bool, show_for_ms: Option<u32>) -> bool {
-        let style = self
-            .collection
-            .item(item)
-            .and_then(|(_, i)| i.show_style.clone());
+        let style = self.collection.effective_show_style(item).cloned();
         self.show_cue_styled(item, visible, show_for_ms, style.as_ref())
     }
 

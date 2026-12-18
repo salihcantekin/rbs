@@ -78,7 +78,8 @@ impl Studio {
     }
 
     /// The latency of one audio filter, in ns at the graph rate: 0 unless the plan
-    /// schedules it (a disabled filter is Standby) or for a video filter.
+    /// schedules it (a disabled filter is Standby) or for a video filter. A bus filter
+    /// counts while its node exists (recording spec, "Bus filter chains").
     pub fn audio_filter_latency_ns(&self, filter: FilterId) -> i64 {
         let frames = self
             .filters
@@ -90,6 +91,7 @@ impl Studio {
                 }
                 _ => None,
             })
+            .or_else(|| self.bus_filter_latency_frames(filter))
             .unwrap_or(0);
         if frames == 0 {
             return 0;

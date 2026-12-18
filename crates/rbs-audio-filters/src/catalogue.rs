@@ -17,6 +17,7 @@ use crate::echo::EchoCancel;
 use crate::equaliser::Equaliser;
 use crate::gain::Gain;
 use crate::gate::NoiseGate;
+use crate::leveler::Leveler;
 use crate::limiter::Limiter;
 use crate::noise::NoiseSuppression;
 use crate::{AudioFilterType, MAX_FIELDS};
@@ -83,7 +84,7 @@ impl AudioFilterRegistry {
     /// A registry holding the built-in types of this crate: the listed ones in the
     /// order the UI lists them, then echo cancellation, hidden.
     pub fn with_builtins() -> Self {
-        let listed: [Arc<dyn AudioFilterType>; 7] = [
+        let listed: [Arc<dyn AudioFilterType>; 8] = [
             Arc::new(Gain),
             Arc::new(NoiseGate),
             Arc::new(Ducker),
@@ -91,6 +92,7 @@ impl AudioFilterRegistry {
             Arc::new(Compressor),
             Arc::new(Limiter),
             Arc::new(Equaliser),
+            Arc::new(Leveler),
         ];
         let mut types: Vec<_> = listed.into_iter().map(|t| (t, Listing::Listed)).collect();
         types.push((Arc::new(EchoCancel), Listing::Hidden));

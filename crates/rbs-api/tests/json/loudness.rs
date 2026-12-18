@@ -21,8 +21,10 @@ fn loudness_values_have_their_wire_form() {
         short_term_max: Some(-20.0),
         target: Some(-14.0),
         true_peak_limit: Some(-1.0),
+        leveler_gain: Some(-3.5),
     };
     let v = serde_json::to_value(status).unwrap();
+    assert_eq!(v["leveler_gain"], json!(-3.5));
     assert_eq!(v["integrated"], json!(-23.5));
     assert_eq!(v["true_peak_max"], json!(-1.5));
     assert_eq!(v["target"], json!(-14.0));

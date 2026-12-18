@@ -236,6 +236,16 @@ pub fn source_action(info: Option<PermissionInfo>, waiting: bool) -> i32 {
 /// as in [`source_action`]. `None` when nothing stops the filter: Input monitoring is
 /// allowed or not needed, there is no input monitor, or the status was not read yet.
 pub fn pointer_note(info: Option<PermissionInfo>, waiting: bool) -> Option<(String, i32)> {
+    input_note(info, waiting, "clicks")
+}
+
+/// The same note for a text source that shows pressed keys (ADR-0266 decision 7).
+pub fn keys_note(info: Option<PermissionInfo>, waiting: bool) -> Option<(String, i32)> {
+    input_note(info, waiting, "keys")
+}
+
+/// The note of something that needs Input monitoring to see `what`.
+fn input_note(info: Option<PermissionInfo>, waiting: bool, what: &str) -> Option<(String, i32)> {
     use PermissionStatus as S;
     let i = info?;
     let restart = if i.restart {
@@ -246,12 +256,12 @@ pub fn pointer_note(info: Option<PermissionInfo>, waiting: bool) -> Option<(Stri
     let text = match i.status {
         S::Allowed | S::NotNeeded | S::AskedEachTime | S::Unavailable => return None,
         _ if waiting => "Waiting for your answer to the system's question.".to_owned(),
-        S::NotAsked => "RBS can't see clicks until Input monitoring is allowed.".to_owned(),
+        S::NotAsked => format!("RBS can't see {what} until Input monitoring is allowed."),
         S::Managed => {
-            "RBS can't see clicks: your organization manages Input monitoring.".to_owned()
+            format!("RBS can't see {what}: your organization manages Input monitoring.")
         }
         S::Blocked | S::Unknown => {
-            format!("RBS can't see clicks: Input monitoring is blocked.{restart}")
+            format!("RBS can't see {what}: Input monitoring is blocked.{restart}")
         }
     };
     let action = if i.status == S::Managed {
@@ -439,6 +449,18 @@ mod tests {
         let blocked = info(PermissionStatus::Blocked, false, false);
         assert_eq!(source_action(Some(blocked), false), 2);
         assert_eq!(source_action(None, false), 2);
+    }
+
+    #[test]
+    fn a_keys_text_says_why_it_cannot_see_keys() {
+        use PermissionStatus as S;
+        assert_eq!(keys_note(Some(info(S::Allowed, false, true)), false), None);
+        let (text, action) = keys_note(Some(info(S::NotAsked, true, true)), false).unwrap();
+        assert_eq!(action, 1, "Allow");
+        assert_eq!(
+            text,
+            "RBS can't see keys until Input monitoring is allowed."
+        );
     }
 
     #[test]

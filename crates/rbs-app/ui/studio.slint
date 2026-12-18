@@ -6,9 +6,10 @@ import { Theme, Tokens } from "tokens.slint";
 import { DialogActions, HScrollArea, ListBox, ScrollArea, Button, Checkbox, ColorPicker, GradientBar, FocusRing, RingFocus, HeaderBand, SectionHeader, Tabs, Icon, IconButton, MenuItem, MenuSurface, EmptyState, NumberField, Select, SegmentedControl, SizeNest, Slider, VSlider, LevelText, ValueReadout, TextField, TextArea, Toggle, InfoHint, FeatureSection, SettingRow, ListRow, PickerItem, StatusLine, ProblemStrip, HintText as Hint, CaptionField as Field, MenuArea, SurfaceCard } from "components.slint";
 import { SettingsCard, SettingBlock, SettingsStatus, SettingsNotice, SettingsCallout, RevealOnShow, Shown } from "settings.slint";
 import { CommandMenu } from "context_menu.slint";
+import { SendLevelsAnchor } from "send_levels.slint";
 import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
-import { SourceOptions, TimedShowOptions, ShowHideFields } from "source_options.slint";
+import { SourceOptions, TimedShowOptions, ShowHideFields, GroupShowHideFields } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
 import { ScenesGrid, TileSizePopover } from "scenes_grid.slint";
 import { FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
@@ -312,13 +313,13 @@ component SourceRowView inherits Rectangle {
     // Move up, Move down or Remove was confirmed: the list is made again, so
     // the row's focus is about to go.
     callback leaving();
-    property <bool> selected: Sources.selected-source == data.id || data.picked;
+    property <bool> selected: Sources.is-selected(data.id, data.item-id) || data.picked;
     // `delete-all`: the confirm removes the source from every scene (Delete source).
     property <bool> delete-all;
     property <int> confirm-asked: Sources.confirm-source-asked;
     changed confirm-asked => { root.take-confirm(); }
     function take-confirm() {
-        if Sources.confirming-source == data.id {
+        if Sources.confirming-source == data.item-id {
             root.delete-all = Sources.confirm-source-kind == 2;
             row.confirm = true;
             Sources.confirming-source = -1;
@@ -330,7 +331,7 @@ component SourceRowView inherits Rectangle {
     changed rename-asked => { root.take-rename(); }
     init => { root.take-confirm(); root.take-rename(); }
     function take-rename() {
-        if Sources.renaming-source == data.id { row.editing = true; Sources.renaming-source = -1; }
+        if Sources.renaming-source == data.item-id { row.editing = true; Sources.renaming-source = -1; }
     }
     height: row.height;
     menu := CommandMenu {
@@ -374,11 +375,11 @@ component SourceRowView inherits Rectangle {
         drag-data: Sources.source-data(data.id);
         drop-enabled: Sources.dragging-source >= 0;
         activated => {
-            if row.ctrl-held || row.shift-held { Sources.select-source-with(data.id, row.ctrl-held, row.shift-held); }
-            else { Sources.select-source(data.id); }
+            if row.ctrl-held || row.shift-held { Sources.select-source-with(data.item-id, row.ctrl-held, row.shift-held); }
+            else { Sources.select-source(data.item-id); }
         }
         double-clicked => {
-            Sources.select-source(data.id);
+            Sources.select-source(data.item-id);
             // Screens, windows, applications and cameras (kind-code 0–3) and browser pages have a
             // Source settings window; other kinds keep the selection only (Rename
             // stays on F2 / menu).
@@ -386,29 +387,29 @@ component SourceRowView inherits Rectangle {
         }
         // A right click on one of several selected rows keeps them all selected.
         menu-asked(at) => {
-            if !data.picked { Sources.select-source(data.id); }
+            if !data.picked { Sources.select-source(data.item-id); }
             menu.open(at);
         }
         renamed(t) => { Sources.rename-source(data.id, t); }
         delete-asked => { root.delete-all = false; self.confirm = true; }
         confirmed => {
             root.leaving();
-            if root.delete-all { Sources.delete-source(data.id); } else { Sources.remove-from-scene(data.id); }
+            if root.delete-all { Sources.delete-source(data.id); } else { Sources.remove-from-scene(data.item-id); }
         }
-        dragging(on) => { Sources.dragging-source = on ? data.id : -1; }
+        dragging(on) => { Sources.dragging-source = on ? data.item-id : -1; }
         // A drop on an open sound row counts as a drop on its picture (ADR-0173).
-        can-take(d) => { return !Studio.is-panel(d) && Sources.dragging-source >= 0 && (data.picture || data.nested) && Sources.dragging-source != (data.nested ? data.parent : data.id); }
+        can-take(d) => { return !Studio.is-panel(d) && Sources.dragging-source >= 0 && (data.picture || data.nested) && Sources.dragging-source != data.item-id; }
         took(d) => {
-            Sources.move-source-to(Sources.dragging-source, data.nested ? data.parent : data.id);
+            Sources.move-source-to(Sources.dragging-source, data.item-id);
             Sources.dragging-source = -1;
         }
         key(e) => {
             if e.text == Key.LeftArrow && data.nested { root.focus-asked(data.parent); return accept; }
             if e.modifiers.alt && e.text == Key.UpArrow && data.picture && data.can-up {
-                root.leaving(); Sources.move-source(data.id, true); return accept;
+                root.leaving(); Sources.move-source(data.item-id, true); return accept;
             }
             if e.modifiers.alt && e.text == Key.DownArrow && data.picture && data.can-down {
-                root.leaving(); Sources.move-source(data.id, false); return accept;
+                root.leaving(); Sources.move-source(data.item-id, false); return accept;
             }
             reject
         }
@@ -463,9 +464,9 @@ component SourceRowView inherits Rectangle {
                 }
             }
             // Eye = lasting hide/show (undoable). Hourglass = timed show (ADR-0105), its
-            // time left beside it.
-            if data.picture && data.show-for-ms > 0 && data.cue-remaining-ms > 0: Text {
-                text: Sources.cue-left-text(data.cue-remaining-ms);
+            // time left beside it, then "Leaving" while it disappears (ADR-0252).
+            if data.picture && (data.cue-leaving || (data.show-for-ms > 0 && data.cue-remaining-ms > 0)): Text {
+                text: data.cue-leaving ? @tr("Leaving") : Sources.cue-left-text(data.cue-remaining-ms);
                 color: Theme.text-secondary;
                 font-size: Tokens.type-caption-size;
                 vertical-alignment: center;
@@ -488,12 +489,12 @@ component SourceRowView inherits Rectangle {
                     clicked => {
                         if data.show-for-ms > 0 {
                             if data.visible {
-                                Sources.set-source-visible(data.id, false);
+                                Sources.set-source-visible(data.item-id, false);
                             } else {
                                 Sources.show-item(data.item-id);
                             }
                         } else {
-                            Sources.set-source-visible(data.id, !data.visible);
+                            Sources.set-source-visible(data.item-id, !data.visible);
                         }
                     }
                 }
@@ -505,7 +506,7 @@ component SourceRowView inherits Rectangle {
                     icon: data.locked ? IconName.lock : IconName.unlock;
                     name: data.locked ? @tr("Unlock {}", data.name) : @tr("Lock {}", data.name);
                     checked: data.locked;
-                    clicked => { Sources.set-source-locked(data.id, !data.locked); }
+                    clicked => { Sources.set-source-locked(data.item-id, !data.locked); }
                 }
             }
     }
@@ -516,7 +517,7 @@ component SourceRowView inherits Rectangle {
 // first member's row; Ungroup is in the row menu (Arrange).
 component GroupRowView inherits Rectangle {
     in property <SourceData> data;
-    property <bool> selected: Sources.selected-source == data.id || data.picked;
+    property <bool> selected: Sources.is-selected(data.id, data.item-id) || data.picked;
     height: row.height;
     // The menu asked for the name field or the remove confirm (Rename group, Remove from
     // scene): this row shows it and sets the id back to -1.
@@ -607,6 +608,7 @@ component SceneRowView inherits Rectangle {
             Overlays.scene-transition-id = data.id;
             Overlays.scene-transition-name = data.name;
             Overlays.scene-transition-kind = data.transition-kind;
+            Overlays.scene-transition-missing = data.transition-missing;
             Overlays.scene-transition-ms = data.transition-ms;
             Overlays.scene-transition-x = root.absolute-position.x;
             Overlays.scene-transition-y = root.absolute-position.y;
@@ -869,8 +871,8 @@ export component SourcesPanel inherits Rectangle {
     property <int> focus-serial;
     // Row `i` is a picture whose first or second sound row is selected.
     pure function holds-selected(i: int) -> bool {
-        (Sources.sources[i + 1].nested && Sources.sources[i + 1].parent == Sources.sources[i].id && Sources.sources[i + 1].id == Sources.selected-source)
-            || (Sources.sources[i + 2].nested && Sources.sources[i + 2].parent == Sources.sources[i].id && Sources.sources[i + 2].id == Sources.selected-source)
+        (Sources.sources[i + 1].nested && Sources.sources[i + 1].parent == Sources.sources[i].id && Sources.is-selected(Sources.sources[i + 1].id, Sources.sources[i + 1].item-id))
+            || (Sources.sources[i + 2].nested && Sources.sources[i + 2].parent == Sources.sources[i].id && Sources.is-selected(Sources.sources[i + 2].id, Sources.sources[i + 2].item-id))
     }
     // A right-click outside the rows: the panel's own menu (Add source).
     panel-menu := CommandMenu { context: "sources"; }
@@ -917,9 +919,9 @@ export component SourcesPanel inherits Rectangle {
                 // sound row under its picture while that is open or it is selected,
                 // and a selected sound shows its picture in a closed group (ADR-0173).
                 // The filter's choice; a selected row stays listed until the selection moves.
-                property <bool> hidden-by-filter: s.filtered-out && Sources.selected-source != s.id && !s.picked;
-                property <bool> shown: (!s.global || root.globals-open || Sources.selected-source == s.id || root.holds-selected(i))
-                    && (!s.nested || s.open || Sources.selected-source == s.id)
+                property <bool> hidden-by-filter: s.filtered-out && !Sources.is-selected(s.id, s.item-id) && !s.picked;
+                property <bool> shown: (!s.global || root.globals-open || Sources.is-selected(s.id, s.item-id) || root.holds-selected(i))
+                    && (!s.nested || s.open || Sources.is-selected(s.id, s.item-id))
                     && (!s.grouped || s.group-open) && !self.hidden-by-filter;
                 spacing: Tokens.space-1;
                 padding-left: s.nested ? Tokens.size-list-indent : 0;
@@ -1572,6 +1574,8 @@ component MeterView inherits Rectangle {
         target: root.master ? "" : root.is-track ? "track=" + root.track : data.scene-level ? "source=" + data.id + "&scene=" + Studio.program-scene : "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    // Send levels... opens its card under this strip (ADR-0170 decision 9).
+    SendLevelsAnchor { width: root.width; height: root.height; source: root.master || root.is-track ? -1 : data.id; title: root.title; }
     VerticalLayout {
         width: 100%;
         spacing: Tokens.space-1;
@@ -1651,6 +1655,7 @@ component HiddenStrip inherits Rectangle {
         target: "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    SendLevelsAnchor { width: root.width; height: root.height; source: data.id; title: data.name; }
     HorizontalLayout {
         x: root.pad;
         y: root.pad;
@@ -1687,6 +1692,7 @@ component HiddenRow inherits Rectangle {
         target: "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    SendLevelsAnchor { width: root.width; height: root.height; source: data.id; title: data.name; }
     HorizontalLayout {
         spacing: Tokens.space-2;
         VerticalLayout {
@@ -1768,6 +1774,8 @@ component MeterStrip inherits Rectangle {
         target: root.master ? "" : root.is-track ? "track=" + root.track : data.scene-level ? "source=" + data.id + "&scene=" + Studio.program-scene : "source=" + data.id;
     }
     MenuArea { menu-at(x, y) => { menu.open({ x: x, y: y }); } }
+    // Send levels... opens its card under this strip (ADR-0170 decision 9).
+    SendLevelsAnchor { width: root.width; height: root.height; source: root.master || root.is-track ? -1 : data.id; title: root.title; }
     HorizontalLayout {
         x: root.pad;
         y: root.pad;
@@ -4074,9 +4082,11 @@ component AddFilterButton inherits Rectangle {
         icon: IconName.chevron-down;
         clicked => { menu.open-from({ x: 0px, y: root.height }, root.width, root.height); }
     }
+    // A track's or the master's chain (the Filters window): its bus by name.
+    in property <string> bus;
     menu := CommandMenu {
         context: "add-filter";
-        target: "source=" + source.id + (root.audio ? "&audio=1" : "");
+        target: root.bus != "" ? "bus=" + root.bus + "&audio=1" : "source=" + source.id + (root.audio ? "&audio=1" : "");
     }
 }
 
@@ -4211,8 +4221,11 @@ component GateBar inherits VerticalLayout {
 }
 
 // The Filters tab: the chain in order, Add filter, and the selected filter's fields.
-component FiltersFields inherits VerticalLayout {
+export component FiltersFields inherits VerticalLayout {
     in property <SourceData> data;
+    // A track's or the master's chain in the Filters window: its bus by name (empty
+    // for a source's chain).
+    in property <string> bus;
     // The Filters section of the Audio tab (ADR-0082): audio filter types, and a note
     // about the short dip when the chain's tail changes.
     in property <bool> audio;
@@ -4226,7 +4239,7 @@ component FiltersFields inherits VerticalLayout {
         empty := EmptyState {
             width: parent.width;
             title: @tr("No filters");
-            message: audio ? @tr("Add filter to raise or lower the level of this source or to gate out its background noise.") : @tr("Add filter to change colours, key out a green screen, blur or sharpen this source.");
+            message: root.bus != "" ? @tr("Add filter to compress, limit or equalise everything this mix carries.") : audio ? @tr("Add filter to raise or lower the level of this source or to gate out its background noise.") : @tr("Add filter to change colours, key out a green screen, blur or sharpen this source.");
         }
     }
     for f[i] in data.filters: FilterRowView {
@@ -4237,10 +4250,14 @@ component FiltersFields inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: Tokens.space-1;
-        AddFilterButton { source: data; audio: audio; horizontal-stretch: 1; }
-        if audio: InfoHint {
+        AddFilterButton { source: data; audio: audio; bus: root.bus; horizontal-stretch: 1; }
+        if audio && root.bus == "": InfoHint {
             label: @tr("Changing filters");
             text: @tr("Adding, removing or reordering a filter can cause a brief dip (10 to 20 ms) in this source's sound. Changing a setting never does.");
+        }
+        if root.bus != "": InfoHint {
+            label: @tr("Changing filters");
+            text: @tr("Adding, removing or reordering a filter puts 10 ms of silence in this mix's recordings and streams. Changing a setting never does. A filter's delay is not made up for.");
         }
     }
     for f[i] in data.filters: VerticalLayout {
@@ -5027,8 +5044,9 @@ component TextFields inherits VerticalLayout {
             accepted(v) => { if v != t.target { Sources.set-text-countdown(t.id, true, v, t.minutes * 60 + t.seconds, 0); } }
         }
     }
-    if t.kind >= 1: TextFormatField { text: t; name: data.name; }
-    if t.kind == 2 || t.kind >= 4: Field {
+    // Kinds 1 to 5 are clock and timers; 6 is Keys pressed (ADR-0266), plain text.
+    if t.kind >= 1 && t.kind <= 5: TextFormatField { text: t; name: data.name; }
+    if t.kind == 2 || t.kind == 4 || t.kind == 5: Field {
         label: t.kind == 2 ? @tr("Text at zero") : @tr("Text while stopped");
         TextField {
             label: t.kind == 2 ? @tr("Text of {} at zero", data.name) : @tr("Text of {} while stopped", data.name);
@@ -5038,6 +5056,39 @@ component TextFields inherits VerticalLayout {
         }
     }
     if (t.kind == 2 && !t.until) || t.kind == 3: TimerButtons { text: t; name: data.name; }
+    // Keys pressed: how long a shortcut stays after its key is released, and why
+    // nothing shows where keys cannot be seen (ADR-0266 decisions 2 and 7).
+    if t.kind == 6: Field {
+        label: @tr("Shows for");
+        NumberField {
+            minimum: Sources.limit-min("text.keys_hold_ms");
+            maximum: Sources.limit-max("text.keys_hold_ms");
+            step: 100;
+            label: @tr("How long {} shows a shortcut after its key is released", data.name);
+            unit: @tr("ms");
+            value: t.keys-hold;
+            edited(v) => { Sources.set-text-number(t.id, "keys_hold_ms", round(v), self.gesture); }
+        }
+    }
+    if t.kind == 6 && t.keys-note != "": StatusLine {
+        tone: 2;
+        text: t.keys-note;
+        if t.keys-action == 1: Button {
+            text: @tr("Allow");
+            accessible-name: @tr("Allow Input monitoring for {}", data.name);
+            kind: "primary";
+            dense: true;
+            // 4: Input monitoring (`permission_text::kind_code`).
+            clicked => { Studio.permission-action(4, 1); }
+        }
+        if t.keys-action == 2: Button {
+            lead: IconName.lock;
+            text: @tr("Fix permission");
+            accessible-name: @tr("Fix permission for {}", data.name);
+            dense: true;
+            clicked => { Studio.open-permission-settings(); }
+        }
+    }
     // The font: the searchable picker of the installed families, the system font first.
     Field {
         label: @tr("Font");
@@ -5374,7 +5425,7 @@ component SourceProperties inherits VerticalLayout {
     in property <SourceData> data;
     // Delete source asks first (ADR-0065).
     property <bool> confirm;
-    changed data => { if confirm && Sources.selected-source != data.id { confirm = false; } }
+    changed data => { if confirm && !Sources.is-selected(data.id, data.item-id) { confirm = false; } }
     in property <int> live-state;
     // 0 Transform, 1 Filters, 2 Audio, 3 Source, 4 Text, 5 Page (a browser source). The Source tab is the last one shown;
     // the first tab opens, except while the source is not running, when the Source tab
@@ -5640,6 +5691,72 @@ component SourceProperties inherits VerticalLayout {
     SourceOptions { data: data; options-max: root.height / 3; }
 }
 
+// The group's own opacity (ADR-0272 decision 1), multiplied with each member's: drag
+// sets it, one drag is one undo step. As `OpacityField`, the dragged value stays shown
+// until the group is read back with it (at most `delay.drag-settle`).
+component GroupOpacityField inherits Field {
+    in property <GroupPropsData> data;
+    property <int> spin: 0;
+    property <float> shown: -1;
+    property <float> from: 1;
+    property <bool> settling;
+    property <float> value: root.shown >= 0 ? root.shown : data.opacity;
+    property <bool> reached: root.shown < 0 || abs(data.opacity - root.shown) < 0.005;
+    changed reached => { if root.settling && root.reached { root.settled(); } }
+    function settled() { root.settling = false; root.shown = -1; }
+    property <int> opacity-of: data.group;
+    changed opacity-of => { root.settled(); }
+    Timer {
+        interval: Tokens.delay-drag-settle;
+        running: root.settling;
+        triggered => { root.settled(); }
+    }
+    label: @tr("Opacity");
+    HorizontalLayout {
+        spacing: Tokens.size-field-gap;
+        Slider {
+            horizontal-stretch: 1;
+            label: @tr("Opacity of {}", data.name);
+            value: root.value;
+            value-text: round(root.value * 100) + "%";
+            step: 0.01;
+            moved(v) => {
+                if root.spin == 0 {
+                    root.from = root.value;
+                    Studio.gesture-serial += 1;
+                    root.spin = Studio.gesture-serial;
+                }
+                root.settling = false;
+                root.shown = v;
+                Sources.group-set-opacity(v, root.spin);
+            }
+            released => {
+                root.spin = 0;
+                if root.reached { root.settled(); } else { root.settling = true; }
+            }
+            cancelled => {
+                if root.spin != 0 { Sources.group-set-opacity(root.from, root.spin); }
+                root.settled();
+                root.spin = 0;
+            }
+            reset => {
+                Studio.gesture-serial += 1;
+                Sources.group-set-opacity(1, Studio.gesture-serial);
+            }
+        }
+        Text {
+            horizontal-stretch: 0;
+            min-width: Tokens.size-control-lg;
+            text: round(root.value * 100) + "%";
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
 // The Scroll of a whole group (ADR-0185): the group's picture moves as one. The same
 // fields as an item's Scroll, without When it comes back.
 component GroupScrollFields inherits FeatureSection {
@@ -5657,6 +5774,7 @@ component GroupScrollFields inherits FeatureSection {
     }
     if data.scroll-why == 1: Hint { text: @tr("A member has no picture, so the group cannot scroll."); }
     if data.scroll-why == 2: Hint { text: @tr("The group has no picture area to scroll."); }
+    if data.scroll-why == 3: Hint { text: @tr("The group has a Show and hide. Set both to Cut to let it scroll."); }
     Field {
         label: @tr("Direction");
         SegmentedControl {
@@ -5791,7 +5909,11 @@ component GroupScrollFields inherits FeatureSection {
 // with each member: Ctrl or Cmd+click a member to edit it alone.
 component GroupProperties inherits VerticalLayout {
     in property <GroupPropsData> data;
-    init => { Sources.properties-folds = "properties.position,properties.timed-show,properties.scroll"; }
+    // Remove from scene asks first, here.
+    property <bool> removing;
+    changed data => { if data.group != root.shown-group { root.removing = false; root.shown-group = data.group; } }
+    property <int> shown-group: -1;
+    init => { Sources.properties-folds = Experience.advanced ? "properties.position,properties.timed-show,properties.show-hide,properties.scroll" : "properties.position,properties.timed-show,properties.scroll"; }
     spacing: Tokens.size-section-gap;
     alignment: start;
     VerticalLayout {
@@ -5816,6 +5938,67 @@ component GroupProperties inherits VerticalLayout {
                 color: Theme.text-secondary;
                 font-size: Tokens.type-caption-size;
                 vertical-alignment: center;
+            }
+            // The Sources row's eye and lock, and Remove from scene (ADR-0272).
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: data.hidden ? IconName.eye-off : IconName.eye;
+                    name: data.hidden ? @tr("Show group {}", data.name) : @tr("Hide group {}", data.name);
+                    checked: data.hidden;
+                    clicked => { Sources.set-group-visible(data.group, data.hidden); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: data.locked ? IconName.lock : IconName.unlock;
+                    name: data.locked ? @tr("Unlock group {}", data.name) : @tr("Lock group {}", data.name);
+                    checked: data.locked;
+                    clicked => { Sources.set-group-locked(data.group, !data.locked); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: IconName.trash;
+                    name: @tr("Remove group {} from this scene", data.name);
+                    clicked => { root.removing = true; }
+                }
+            }
+        }
+        if root.removing: Rectangle {
+            background: Theme.surface-sunken;
+            border-radius: Tokens.radius-md;
+            border-width: Tokens.size-border;
+            border-color: Theme.border-subtle;
+            VerticalLayout {
+                padding: Tokens.space-2;
+                spacing: Tokens.size-field-gap;
+                Text {
+                    text: @tr("Remove all of {} from this scene?", data.name);
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: Tokens.size-field-gap;
+                    alignment: end;
+                    Button {
+                        text: @tr("Cancel");
+                        dense: true;
+                        clicked => { root.removing = false; }
+                    }
+                    Button {
+                        text: @tr("Remove");
+                        kind: "danger";
+                        dense: true;
+                        clicked => {
+                            root.removing = false;
+                            Sources.remove-group(data.group);
+                        }
+                    }
+                }
             }
         }
         Hint { text: @tr("Changes here apply to every member. Ctrl or Cmd+click a member to edit it alone."); }
@@ -5883,6 +6066,48 @@ component GroupProperties inherits VerticalLayout {
                 edited(v) => { Sources.group-set-box(data.x, data.y, data.w, v, self.gesture); }
             }
         }
+        Field {
+            label: @tr("Flip and rotate");
+            HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    background: Theme.surface-sunken;
+                    border-radius: Tokens.radius-md;
+                    border-width: Tokens.size-border;
+                    border-color: Theme.border-subtle;
+                    HorizontalLayout {
+                        padding: Tokens.space-1 / 2;
+                        spacing: Tokens.space-1;
+                        alignment: start;
+                        IconButton {
+                            icon: IconName.flip-h;
+                            name: @tr("Flip {} horizontally", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-flip(true); }
+                        }
+                        IconButton {
+                            icon: IconName.flip-v;
+                            name: @tr("Flip {} vertically", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-flip(false); }
+                        }
+                        IconButton {
+                            icon: IconName.rotate-ccw;
+                            name: @tr("Rotate {} 90 degrees counter-clockwise", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-rotate(-90); }
+                        }
+                        IconButton {
+                            icon: IconName.rotate-cw;
+                            name: @tr("Rotate {} 90 degrees clockwise", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-rotate(90); }
+                        }
+                    }
+                }
+            }
+        }
+        GroupOpacityField { data: data; }
     }
     Section {
         title: @tr("Timed show");
@@ -5922,6 +6147,7 @@ component GroupProperties inherits VerticalLayout {
         if data.show-why == 1: Hint { text: @tr("Every member is shown already."); }
         if data.show-why == 2: Hint { text: @tr("A hidden member has no show duration. Set one first."); }
     }
+    if Experience.advanced: GroupShowHideFields { data: data; }
     GroupScrollFields { data: data; }
 }
 
@@ -5983,7 +6209,7 @@ export component PropertiesPanel inherits Rectangle {
             for s in Sources.sources: Rectangle {
                 width: parent.width;
                 height: parent.height;
-                if s.id == Sources.properties-source: SourceProperties {
+                if Sources.is-shown(s.id, s.item-id): SourceProperties {
                     width: parent.width;
                     height: parent.height;
                     data: s;
@@ -6354,7 +6580,7 @@ export component LibraryPanel inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 0px;
                         alignment: start;
-                        if s.id == Sources.selected-source: VerticalLayout {
+                        if Sources.is-selected(s.id, s.item-id): VerticalLayout {
                             width: 100%;
                             horizontal-stretch: 1;
                             spacing: Tokens.size-section-gap;

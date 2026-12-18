@@ -17,7 +17,7 @@ use rbs_ui::projector::{ProjectorCanvas, ProjectorSize};
 use rbs_ui::workspace::{MixerOrientation, Side, Workspace};
 
 use crate::studio_host::{OutputCanvas, TransformOp};
-use crate::studio_ui::filters::filter_types_for;
+use crate::studio_ui::filters::{bus_filter_types, filter_types_for};
 use crate::studio_ui::multi_select::ArrangeOp;
 use crate::studio_ui::{SourceFacts, StudioUi, rec_state, st_state};
 use crate::title_bar::WindowCommand;
@@ -468,8 +468,8 @@ impl CommandState for Shown<'_> {
             "profile.select" => self.studio.library_choices(false),
             "collection.select" => self.studio.library_choices(true),
             "collection.direct_transition" => {
-                let (t, glide_ms) = self.studio.direct_transition();
-                direct_choices(t, glide_ms)
+                let (t, missing, glide_ms) = self.studio.direct_transition();
+                direct_choices(t, missing, glide_ms)
             }
             "ui.theme.select" => self.themes.clone(),
             "ui.experience.select" => {
@@ -552,6 +552,10 @@ impl CommandState for Shown<'_> {
                 ("Center horizontally".into(), "horizontal".into(), false),
                 ("Center vertically".into(), "vertical".into(), false),
             ],
+            "filter.add" if id.param("bus").is_some() => bus_filter_types()
+                .into_iter()
+                .map(|(name, type_id)| (name, type_id, false))
+                .collect(),
             "filter.add" => filter_types_for(
                 id.param("audio") == Some("1"),
                 self.source(id)

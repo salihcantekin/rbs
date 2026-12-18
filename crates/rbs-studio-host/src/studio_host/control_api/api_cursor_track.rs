@@ -36,9 +36,20 @@ impl Host {
                 return Err(ApiError::new(ErrorKind::Conflict, why));
             }
         }
+        let layer_size = match a.layer_size {
+            None => self.recording.cursor_layer_size,
+            Some(s) if crate::record_profile::CURSOR_LAYER_SIZE_RANGE.contains(&s) => s,
+            Some(_) => {
+                return Err(ApiError::new(
+                    ErrorKind::InvalidParams,
+                    "layer_size is a percent from 25 to 400",
+                ));
+            }
+        };
         Ok(Some(CursorTrack {
             enabled: a.enabled,
             render_at_stop: a.render_at_stop,
+            layer_size,
             ..CursorTrack::default()
         }))
     }
@@ -55,11 +66,21 @@ impl Host {
             return false;
         };
         let r = &self.recording;
-        if track.enabled == r.cursor_track && track.render_at_stop == r.cursor_render_at_stop {
+        if track.enabled == r.cursor_track
+            && track.render_at_stop == r.cursor_render_at_stop
+            && track.layer_size == r.cursor_layer_size
+        {
             return false;
         }
         self.recording.cursor_track = track.enabled;
         self.recording.cursor_render_at_stop = track.render_at_stop;
+        self.recording.cursor_layer_size = track.layer_size;
+        // Owed layers are looked for once the feature is on (ADR-0247 decision 9).
+        if track.enabled {
+            self.search_owed_cursor_layers();
+        } else {
+            self.forget_owed_cursor_layers(notify);
+        }
         if self
             .studio
             .set_cursor_override(track.enabled.then_some(false))
@@ -110,6 +131,7 @@ impl Host {
         api::CursorTrackSettings {
             enabled: self.recording.cursor_track,
             render_at_stop: self.recording.cursor_render_at_stop,
+            layer_size: Some(self.recording.cursor_layer_size),
         }
     }
 }

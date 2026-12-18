@@ -278,6 +278,8 @@ pub enum Response {
     AddOnList(crate::types::AddOnList),
     /// `item.set_box` (protocol 1.34).
     BoxPlaced(BoxPlaced),
+    /// `edit.apply` (protocol 1.164).
+    EditApplied(super::EditApplied),
     /// `canvas.auto_layout` (protocol 1.44).
     AutoLayoutDone(AutoLayoutDone),
     /// `collection.set_transition` (protocol 1.89): empty, or a stinger warning.
@@ -308,6 +310,8 @@ pub enum Response {
     FieldOptions(FieldOptionList),
     /// `project.export` (protocol 1.58).
     ProjectExported(ProjectExported),
+    /// `recording.render_cursor` (protocol 1.168).
+    CursorRenderQueued(CursorRenderQueued),
     /// `item.remove`, `global.remove` (protocol 1.10).
     ItemRemoved(ItemRemoved),
     /// `scene.remove` (protocol 1.153).
@@ -342,6 +346,8 @@ pub enum Response {
     ProtectionStatus(Snapshot<ProtectionStatus>),
     /// `system.info` (protocol 1.154, ADR-0262).
     SystemInfo(crate::types::SystemInfo),
+    /// `permissions.status` (protocol 1.158, ADR-0141 decision 13).
+    PermissionsStatus(crate::types::PermissionsStatus),
     /// `calibration.status` (protocol 1.55).
     CalibrationStatus(Snapshot<CalibrationState>),
     /// `sync.measure_start` (protocol 1.66).

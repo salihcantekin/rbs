@@ -344,7 +344,12 @@ impl SceneCollection {
         };
         for item in s.items.iter().filter(|i| item_drawn(i, cued)) {
             let layout = item.layout_on(canvas).placed_in(space, current);
-            let alpha = opacity * layout.opacity;
+            // A member's alpha includes its group's opacity (ADR-0272 decision 1).
+            let group = item
+                .group
+                .and_then(|g| s.groups.iter().find(|x| x.id == g))
+                .map_or(1.0, |g| g.opacity);
+            let alpha = opacity * layout.opacity * group;
             if alpha <= 0.0 && !keep_clear {
                 continue;
             }

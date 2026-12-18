@@ -123,6 +123,7 @@ impl Studio {
                 size,
                 share,
                 owners,
+                bitrate,
             },
             Some((e, v)),
         ) = (video_plan, new_video)
@@ -158,6 +159,7 @@ impl Studio {
                 filtered_users: 0,
                 owners,
                 exclusive: own,
+                bitrate,
             });
         }
         let mut audio_chain = None;
@@ -513,12 +515,12 @@ impl Studio {
             nodes.extend([e, v]);
         }
 
-        let mixer = self.mixer.as_ref().map(|m| m.node);
+        let outs = self.mixer.as_ref().map(|m| &m.outs);
         let first_pin = usize::from(video_slot.is_some());
         let pending_audio = |i| pending.contains(&parts.audio_encoder_of(i));
         let (audio_slot, new_audio) = p.audio.add_to(
             &mut graph,
-            mixer,
+            outs,
             &self.encoders.chains,
             &parts,
             pending_audio,
@@ -630,7 +632,12 @@ impl Studio {
             hold: hold::Holds::joined(p.holdable, held, now),
             filtered_share,
             delay: p.delay,
+            adaptive: p.adaptive,
         });
+        // A joining output never takes a stream's lowered bitrate (ADR-0090 decision 5).
+        if video_shared && let Some(i) = video_slot {
+            self.restore_shared_bitrate(i);
+        }
         Ok((id, nodes))
     }
 

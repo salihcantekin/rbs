@@ -115,10 +115,12 @@ const SHARDS: &[(&str, &str)] = &[
     ("media", include_str!("../schemas/media.json")),
     ("monitor", include_str!("../schemas/monitor.json")),
     ("output", include_str!("../schemas/output.json")),
+    ("permissions", include_str!("../schemas/permissions.json")),
     ("profile", include_str!("../schemas/profile.json")),
     ("project", include_str!("../schemas/project.json")),
     ("protection", include_str!("../schemas/protection.json")),
     ("record", include_str!("../schemas/record.json")),
+    ("recording", include_str!("../schemas/recording.json")),
     ("replay", include_str!("../schemas/replay.json")),
     ("scene", include_str!("../schemas/scene.json")),
     ("screenshot", include_str!("../schemas/screenshot.json")),
@@ -585,6 +587,10 @@ fn first_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             "edit.undo_delete".into(),
             pair::<Empty, Empty>(WireRequest::EditUndoDelete)?,
         ),
+        (
+            "edit.apply".into(),
+            pair::<EditApply, EditApplied>(WireRequest::EditApply)?,
+        ),
     ])
 }
 
@@ -749,7 +755,7 @@ fn second_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
         ),
         (
             "source.fit_chrome".into(),
-            pair::<SourceRef, Empty>(WireRequest::SourceFitChrome)?,
+            pair::<FitChrome, Empty>(WireRequest::SourceFitChrome)?,
         ),
         (
             "source.reset_chrome".into(),
@@ -1187,6 +1193,10 @@ fn extra_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             "project.export".into(),
             pair::<ProjectExport, ProjectExported>(WireRequest::ProjectExport)?,
         ),
+        (
+            "recording.render_cursor".into(),
+            pair::<RenderCursor, CursorRenderQueued>(WireRequest::RecordingRenderCursor)?,
+        ),
     ])
 }
 
@@ -1291,6 +1301,10 @@ fn list_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
         (
             "system.info".into(),
             pair::<Empty, crate::types::SystemInfo>(WireRequest::SystemInfo)?,
+        ),
+        (
+            "permissions.status".into(),
+            pair::<Empty, crate::types::PermissionsStatus>(WireRequest::PermissionsStatus)?,
         ),
         (
             "addon.list".into(),

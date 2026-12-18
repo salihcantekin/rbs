@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// What Settings › Recording › Test this computer shows (ADR-0087 decision 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalibrationView {
+    /// The run's state, as `calibration.status` answers it.
+    pub state: rbs_api::types::CalibrationState,
+    /// When `calibration.toml` was last written by a run, in seconds since the Unix
+    /// epoch; `None` when this computer was never measured.
+    pub measured_at: Option<u64>,
+}
+
 /// What happened to the recording.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RecordingUpdate {
@@ -16,6 +26,9 @@ pub enum RecordingUpdate {
         /// The names of the sources written as files of their own (ADR-0086), in
         /// track order; empty for a recording of one file.
         separate: Vec<String>,
+        /// Video files of marked sources left out because this computer could not
+        /// take them all at once (`skipped`, reason `limit`, ADR-0087 decision 6).
+        left_out: usize,
     },
     /// It could not start, in words; nothing records.
     NotStarted(Message),
@@ -85,10 +98,11 @@ pub enum Update {
     OpenAddOn(String),
     /// The play state of every media source the studio runs (ADR-0108 decision 10).
     Media(Vec<MediaTick>),
-    /// The milliseconds left on each running Show cue (ADR-0105), by item, in the
-    /// scenes the rows show; empty when none runs. Sent when it changes, apart from
-    /// the rows, so a running cue does not rebuild the source list (F-10).
-    Cues(Vec<(ItemId, u32)>),
+    /// The milliseconds left on each running Show cue (ADR-0105), or that it is
+    /// leaving (ADR-0252 decision 4), by item, in the scenes the rows show; empty when
+    /// none runs. Sent when it changes, apart from the rows, so a running cue does not
+    /// rebuild the source list (F-10).
+    Cues(Vec<(ItemId, CueTime)>),
     /// New audio for the sources whose volume, mute or monitor alone changed, to
     /// write into the rows of the last [`Update::Sources`] and [`Update::Heard`]
     /// (F-10: a fader step does not resend every row).
@@ -115,6 +129,8 @@ pub enum Update {
     /// order, with their meters; sent when one is added, removed, renamed or set, and
     /// when their meters are made again.
     Tracks(Vec<TrackView>),
+    /// The filter chains of `main` and of each track (protocol 1.166), when one changes.
+    BusChains(Vec<super::buses::BusChainView>),
     /// The loudness meter for the Mixer (ADR-0092 decision 7): whether it is shown,
     /// the running meter's values (`None` while off or without audio), the target and
     /// the true-peak limit. Sent once at the start and when any of them changes.
@@ -226,6 +242,10 @@ pub enum Update {
     VoiceCheck(rbs_api::request::VoiceCheckChanged),
     /// The device sends changed (ADR-0246): the same state as `device_send.changed`.
     DeviceSends(rbs_api::request::DeviceSendChanged),
+    /// *Test this computer* changed (ADR-0087 decision 4): the same state as
+    /// `calibration.state`, and when this computer was last measured. Sent once at the
+    /// start and after each change, for the Settings › Recording card.
+    Calibration(CalibrationView),
     /// What the attribute clipboard holds (ADR-0133); `None` while it is empty.
     AttributesClipboard(Option<rbs_api::types::AttributesClipboard>),
     /// What the Reset source or Paste attributes dialog shows (ADR-0133).

@@ -24,6 +24,7 @@ fn the_default_list_is_small_and_has_no_per_method_tools() {
         tools,
         [
             "studio_summary",
+            "scene_build",
             "api_index",
             "api_schema",
             "api_read",

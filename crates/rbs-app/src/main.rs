@@ -7,7 +7,7 @@
 //! controls and Outputs panels run the studio in this process on its own control thread
 //! (ADR-0041 decision 7); the other panels show placeholders until they are connected.
 //!
-//! Options: `--demo-live` shows a made-up live and recording state, to check
+//! Options (`rbs --help` lists them, `cli`): `--demo-live` shows a made-up live and recording state, to check
 //! the live indicator without an engine. `--reset-appearance` moves
 //! `appearance.toml` aside and starts with the default look (themes spec).
 //! `RBS_THEME=dark|light`
@@ -74,6 +74,7 @@ mod shortcuts_page;
 mod single;
 mod source_list_calls;
 mod startup;
+mod status_items;
 mod studio_calls;
 mod studio_start;
 mod studio_ui;
@@ -2250,6 +2251,7 @@ impl Ctx {
             s.push(&w.globals(), states, panel);
         }
         voice_window::push(s);
+        status_items::sync(self, app);
         if let Some(w) = &app.source_settings {
             s.push_source_settings(&w.globals());
         }
@@ -2560,12 +2562,6 @@ impl Ctx {
         advanced_page::push(app);
     }
 
-    /// The pages that sync themselves each window sync: the guest's and Automation.
-    fn sync_shell_pages(&self, app: &mut App) {
-        guest_page::sync(self, app);
-        automation_page::sync(self, app);
-    }
-
     fn drain_pending_windows(&self, app: &mut App) {
         if std::mem::take(&mut app.reload_themes) {
             appearance_page::reload(self, app);
@@ -2582,7 +2578,8 @@ impl Ctx {
             let s = app.main.global::<Shell>();
             s.set_app_menu_asked(s.get_app_menu_asked().wrapping_add(1));
         }
-        self.sync_shell_pages(app);
+        guest_page::sync(self, app); // The pages that sync themselves.
+        automation_page::sync(self, app);
         if std::mem::take(&mut app.open_obs_import) {
             self.show_all(app);
             obs_import_page::open(self, app);
@@ -2617,7 +2614,7 @@ impl Ctx {
             self.show_all(app);
             open_source_settings(self, app, id);
         }
-        fit_source_settings(self, app);
+        fit_tool_windows(self, app);
         if let Some((id, paste)) = app.open_attributes.take() {
             self.show_all(app);
             open_attributes(self, app, id, paste);
@@ -3428,7 +3425,7 @@ fn install_studio(g: &Globals<'_>, ctx: &Ctx) {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The name macOS shows for the app is "RBS", not the executable's file name.
     let _ = rbs_app::shell::current().set_app_name("RBS");
-    let second_copy = std::env::args().any(|a| a == "--second-copy");
+    let second_copy = rbs_app::cli::second_copy_or_answer();
     let custom_config = std::env::var_os("RBS_CONFIG_DIR").is_some();
     let config = config::resolve_config_dir(second_copy);
     let lock_note = single::claim_or_exit(&config);

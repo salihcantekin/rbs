@@ -28,6 +28,7 @@ mod browser;
 mod buses;
 mod canvas;
 mod device_send;
+mod edit_apply;
 mod events;
 mod groups;
 mod guest;
@@ -62,6 +63,7 @@ pub use browser::*;
 pub use buses::*;
 pub use canvas::*;
 pub use device_send::*;
+pub use edit_apply::*;
 pub use events::{Subscribe, Unsubscribe};
 pub use groups::*;
 pub use guest::*;
@@ -331,6 +333,34 @@ pub struct ProjectExport {
     pub format: crate::types::ProjectFormat,
 }
 
+/// `recording.render_cursor` (protocol 1.168, ADR-0247 decision 11): makes the
+/// cursor layer of a finished recording whose cursor data is still there, in the
+/// background, after any layer already being made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct RenderCursor {
+    /// The recording's folder name, or a plain recording's manifest or file name,
+    /// inside the profile's recordings folder: one path segment (as for
+    /// `project.export`).
+    pub recording: String,
+    /// The cursor's size in the layer in percent, 25 to 400; absent: the saved
+    /// `settings.cursor_track.layer_size`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
+}
+
+/// `recording.render_cursor`'s answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CursorRenderQueued {
+    /// The layer file that will be written, next to the master (never an absolute
+    /// path).
+    pub layer: String,
+    /// Layers to be made before this one: 0 when it started now.
+    pub ahead: u32,
+}
+
 /// `project.export`'s answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -379,6 +409,20 @@ pub struct SourceChromeInfo {
 pub struct SourceRef {
     /// The source's id.
     pub source: u32,
+}
+
+/// `source.fit_chrome` (protocol 1.165, ADR-0189): places an item with the source's
+/// stored display chrome fill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct FitChrome {
+    /// The source's id.
+    pub source: u32,
+    /// The placement whose box is fitted: an item placing `source` in the scene being
+    /// edited or the canvas's global scene. Absent: the source's first item there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
 }
 
 /// `item.set_style` (protocol 1.3, ADR-0053): replaces the whole style of the item's
@@ -466,6 +510,11 @@ pub struct DuplicateScene {
 pub struct SourceInScene {
     /// The source's id.
     pub source: u32,
+    /// The placement to act on (protocol 1.165, ADR-0189): an item placing `source`,
+    /// in `scene` when given, else in the scene being edited or the canvas's global
+    /// scene. Absent: the source's first item there, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
     /// The scene; absent for the scene being edited. Not allowed for a global source.
     #[serde(default)]
     pub scene: Option<u32>,
@@ -481,6 +530,11 @@ pub struct SourceInScene {
 pub struct ResetSource {
     /// The source's id.
     pub source: u32,
+    /// The placement to act on (protocol 1.165, ADR-0189): an item placing `source`,
+    /// in `scene` when given, else in the scene being edited or the canvas's global
+    /// scene. Absent: the source's first item there, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
     /// The scene; absent for the scene being edited.
     #[serde(default)]
     pub scene: Option<u32>,
@@ -684,13 +738,19 @@ pub struct FilterTypesParams {
     pub domain: FilterDomains,
 }
 
-/// `filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain.
+/// `filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain, or
+/// (protocol 1.166) of a bus's chain. Exactly one of `source` and `bus`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AddFilter {
     /// The source's id.
-    pub source: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<u32>,
+    /// A bus of the main canvas, by name; `main` is the master chain (protocol 1.166).
+    /// Only audio filter types go on a bus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<String>,
     /// The filter type, `org.rbs.filter.<name>` (see `filter.types`).
     #[serde(rename = "type")]
     pub type_id: String,
@@ -904,6 +964,11 @@ pub struct ApplyLook {
     pub source: u32,
     /// The look's id (`look.list`).
     pub look: String,
+    /// The placement whose style the look sets (protocol 1.165, ADR-0189): an item
+    /// placing `source` in the scene being edited or the canvas's global scene. Absent:
+    /// the source's first item there, as before. The filters go to the source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
 }
 
 /// `source.add_sample` (protocol 1.34, ADR-0075): a built-in sample picture.
@@ -922,6 +987,11 @@ pub struct AddSample {
 pub struct SetItemBox {
     /// The source's id. The box is the one on the scene being edited.
     pub source: u32,
+    /// The placement whose box changes (protocol 1.165, ADR-0189): an item placing
+    /// `source` in the scene being edited or the canvas's global scene. Absent: the
+    /// source's first item there, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
     /// Top-left corner, in canvas pixels.
     pub position: [f32; 2],
     /// Width and height, in canvas pixels. Zero, or a value that is not finite, is
@@ -939,6 +1009,10 @@ pub struct SetItemBox {
     /// vertical canvas's own layout (protocol 1.44, ADR-0093 decision 4).
     #[serde(default, skip_serializing_if = "is_main")]
     pub canvas: OutputCanvas,
+    /// The scene whose item of `source` is placed (protocol 1.164); absent: the scene
+    /// being edited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene: Option<u32>,
 }
 
 /// `item.set_box`'s answer: the request's `seq`, and that the box is the source's now.
@@ -1484,6 +1558,9 @@ pub enum Command {
     EditRedo,
     /// `edit.undo_delete` (protocol 1.100).
     EditUndoDelete,
+    /// `edit.apply` (protocol 1.164, ADR-0052 decision 7): several scene edits as one
+    /// undo step.
+    EditApply(EditApply),
     /// `output.profiles`.
     OutputProfiles,
     /// `record.start`.
@@ -1540,6 +1617,8 @@ pub enum Command {
     ProtectionStatus,
     /// `system.info` (protocol 1.154, ADR-0262): a short description of this computer.
     SystemInfo,
+    /// `permissions.status` (protocol 1.158, ADR-0141 decision 13): the OS permissions.
+    PermissionsStatus,
     /// `calibration.run` (protocol 1.55, ADR-0087 decision 4): *Test this computer*.
     CalibrationRun(CalibrationRun),
     /// `calibration.cancel` (protocol 1.55).
@@ -1616,6 +1695,8 @@ pub enum Command {
     MarkerRemove(MarkerRemove),
     /// `project.export` (protocol 1.58, ADR-0089).
     ProjectExport(ProjectExport),
+    /// `recording.render_cursor` (protocol 1.168, ADR-0247).
+    RecordingRenderCursor(RenderCursor),
     /// `source.get_region` (protocol 1.41).
     SourceGetRegion(SourceRef),
     /// `source.set_chrome` (protocol 1.41, ADR-0104).
@@ -1623,7 +1704,7 @@ pub enum Command {
     /// `source.get_chrome` (protocol 1.41).
     SourceGetChrome(SourceRef),
     /// `source.fit_chrome` (protocol 1.41): places the item with the stored fill.
-    SourceFitChrome(SourceRef),
+    SourceFitChrome(FitChrome),
     /// `source.reset_chrome` (protocol 1.41): copies insets from `work_rect`.
     /// A no-op when the adapter did not report one.
     SourceResetChrome(SourceRef),

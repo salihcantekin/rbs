@@ -33,6 +33,9 @@ pub struct SourceRow {
     pub group: Option<rbs_scene::GroupId>,
     /// The name of that group; empty when the item is in none.
     pub group_name: String,
+    /// That group has a Show and hide style, which this item uses instead of its own
+    /// (ADR-0272 decision 6: its own section is shown disabled).
+    pub group_styled: bool,
     /// Width and height in pixels of its picture, as last seen while it ran (video
     /// sources, ADR-0058); `None` before it ran.
     pub picture: Option<(u32, u32)>,
@@ -205,6 +208,15 @@ impl MediaSettings {
     }
 }
 
+/// Where a running Show cue is for the Sources row (ADR-0252 decision 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CueTime {
+    /// Shown, with the milliseconds left before it ends (more than 0).
+    Left(u32),
+    /// Playing its Disappear: drawn, no time counted.
+    Leaving,
+}
+
 /// The play state of one media source for the UI (ADR-0108 decision 10): sent while
 /// any plays, and when one changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,6 +253,7 @@ impl PartialEq for SourceRow {
             && self.companion_of == other.companion_of
             && self.group == other.group
             && self.group_name == other.group_name
+            && self.group_styled == other.group_styled
             && self.record_separately == other.record_separately
             && self.device_peers == other.device_peers
             && self.latency == other.latency

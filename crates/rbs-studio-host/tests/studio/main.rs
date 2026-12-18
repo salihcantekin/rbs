@@ -12,14 +12,17 @@ mod chapters;
 mod command_path;
 mod cursor_track;
 mod device_send;
+mod edit_apply;
 mod faults;
 mod filters;
 mod guest_e2e;
 mod guests;
 mod host;
 mod loudness;
+mod media_ended;
 mod monitor;
 mod owner_setup;
+mod permissions_status;
 mod projector;
 mod record;
 mod region_preview;
@@ -272,11 +275,13 @@ fn set_box(b: SetBox) -> rbs_studio_host::studio_host::Command {
     rbs_studio_host::studio_host::Command::Api {
         call: Box::new(rbs_api::Command::ItemSetBox(rbs_api::request::SetItemBox {
             source: b.id.get(),
+            item: None,
             position: b.position,
             size: b.size,
             gesture: b.gesture,
             seq: b.seq,
             canvas: b.canvas,
+            scene: None,
         })),
         reply: rbs_studio_host::studio_host::ApiReply::Ticket(b.seq),
     }

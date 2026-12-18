@@ -143,6 +143,10 @@ pub struct Canvas {
     /// Each source's send levels on this canvas; a source without an entry has the
     /// default sends (`main` at 1.0, every other bus at 0).
     pub sends: BTreeMap<SourceId, Sends>,
+    /// `main`'s audio filters, the master chain (ADR-0092 decisions 2 and 6a, scene
+    /// format 38): run after [`Self::master`]'s volume and mute, before every reader of
+    /// `main`. Edits of the canvas itself keep them, as they keep the buses.
+    pub master_filters: Vec<Filter>,
 }
 
 /// What a following canvas shows when the followed canvas's program scene is scoped to
@@ -225,6 +229,7 @@ impl Canvas {
             audio_from: AudioFrom::default(),
             order: Vec::new(),
             buses: Vec::new(),
+            master_filters: Vec::new(),
             sends: BTreeMap::new(),
         }
     }
@@ -1136,6 +1141,12 @@ pub struct Group {
     pub name: String,
     /// Saved group Scroll settings for each canvas.
     pub scrolls: BTreeMap<CanvasId, GroupScroll>,
+    /// Multiplied into every member's layer alpha, `0.0..=1.0`, the same on every
+    /// canvas (ADR-0272 decision 1).
+    pub opacity: f32,
+    /// How the members appear and disappear while set, instead of their own styles,
+    /// moved by the group's box (ADR-0272 decision 4).
+    pub show_style: Option<ShowStyle>,
 }
 
 impl Group {
@@ -1145,7 +1156,14 @@ impl Group {
             id,
             name: name.to_owned(),
             scrolls: BTreeMap::new(),
+            opacity: 1.0,
+            show_style: None,
         }
+    }
+
+    /// True when `opacity` is a finite value in `0.0..=1.0`.
+    pub fn opacity_is_valid(opacity: f32) -> bool {
+        (0.0..=1.0).contains(&opacity)
     }
 }
 

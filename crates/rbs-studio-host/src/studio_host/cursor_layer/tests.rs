@@ -78,6 +78,7 @@ fn take(name: &str, extra: Option<&str>) -> (LayerOrder, rbs_cursor_render::Laye
         manifest: m,
         project: None,
         pause_markers: false,
+        size: 1.0,
     };
     (order, job)
 }

@@ -187,6 +187,7 @@ impl Studio {
             on_air_levels: BTreeSet::new(),
             glide: None,
             motions: std::collections::BTreeMap::new(),
+            exit_lists: std::collections::BTreeMap::new(),
             same_picture: false,
             transitions: BTreeMap::new(),
             transition_done: false,
@@ -250,6 +251,7 @@ impl Studio {
             text_entering: Vec::new(),
             text_wait: None,
             text_late: 0,
+            keys: keys::KeysFeed::default(),
         };
         studio.finish_start(sources, report, strictness, recording)
     }

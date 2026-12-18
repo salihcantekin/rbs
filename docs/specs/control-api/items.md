@@ -30,7 +30,7 @@ Part of the [control API spec](../control-api.md): `item.*`, `area.*`, `group.*`
 | `item.move {item, direction?, to_item?}` | `control` | Move that item among sources with a picture; sound-only items are skipped. One undo step. `direction` is `up` or `down` (one step; protocol 1.32), or `front` / `back` to an end (protocol 1.36, ADR-0084 Arrange). `to_item` (protocol 1.100) is a picture layer in the same scene whose place the item takes; the ones between shift by one toward its old place. Exactly one of `direction` and `to_item`, else `invalid_params`. Doing nothing (already at that end or place, or the item is not a source) answers `{}` |
 | `look.list` | `read` | The built-in looks: `{looks: [{id, name, group}]}` in Library order. `group` is `color`, `effect` or `shape`. No user-saved looks (protocol 1.34, ADR-0075) |
 | `look.apply {source, look}` | `control` | Copy a built-in look onto a source and its item on the studio's canvas, one undo step. A filter of the same type is replaced and enabled; the rest are added at the end. A style is set when the look has one. Nothing is written if a filter type or setting is refused, and a later refusal rolls the step back. The same look again answers `{}` and changes nothing. `not_found` for an unknown source or look; `invalid_params` for a source with no picture. A 1.33 server answers `method_not_found` (protocol 1.34) |
-| `item.set_box {source, position, size, gesture?, seq?}` | `control` | The source's picture box on the layout the canvas shows: top-left `position` and `size` in the current canvas's pixels (as every layout a read returns, ADR-0110 decision 6) (ADR-0110: the document stores the box in the canvas layout space, and a size change does not rewrite it). Rotation, crop and opacity stay. `gesture` other than 0 joins the previous box of that gesture into one undo step (one drag); 0, the default, is a step of its own. The same box changes nothing. Answers `{seq, ok}` with `ok` true (`seq` is the request's, 0 when omitted). `invalid_params` for a size of zero or a value that is not finite; `not_found` for an unknown source. A 1.33 server answers `method_not_found` (protocol 1.34) |
+| `item.set_box {source, position, size, gesture?, seq?, scene?}` | `control` | The source's picture box on the layout the canvas shows, in `scene` (protocol 1.164; absent: the scene being edited): top-left `position` and `size` in the current canvas's pixels (as every layout a read returns, ADR-0110 decision 6) (ADR-0110: the document stores the box in the canvas layout space, and a size change does not rewrite it). Rotation, crop and opacity stay. `gesture` other than 0 joins the previous box of that gesture into one undo step (one drag); 0, the default, is a step of its own. The same box changes nothing. Answers `{seq, ok}` with `ok` true (`seq` is the request's, 0 when omitted). `invalid_params` for a size of zero or a value that is not finite; `not_found` for an unknown source or scene, or a `scene` without an item of the source. A 1.33 server answers `method_not_found` (protocol 1.34) |
 | `global.list` | `read` | Global sources of the studio's canvas, as `source.list` rows (protocol 1.10) |
 | `global.add {source}`, `global.remove {source, keep?}` | `control` | Make a source global (it leaves the canvas's scenes), or take it out of the global sources (removed, or with `keep` moved into the program scene); one undo step each (protocol 1.10) |
 
@@ -95,139 +95,18 @@ Source rows carry `kind` `image` and `color` for those picture sources. A client
 - **On air.** `scope: "scene"` is checked by its item like `item.set_crop`; a call that writes the region (`scope: "source"` or a `source_part`) is also refused while the item's source is on air without the irreversible-actions permission, like `source.set_region`.
 - `source.set_region`, `source.get_region`, `item.set_crop` and `item.set_shown_region` stay and answer as before. A 1.125 server answers `method_not_found` for the two new methods.
 
-### Planned protocol 1.115: address source placements (ADR-0189)
+### Protocol 1.165: address source placements (ADR-0189)
 
-**Proposed; not implemented.** ADR-0189 remains Proposed. The owner has
-approved independent placement selection and the `global.add` conflict below,
-but not the full contract. On 2026-11-25, the owner decided that a shared
-capture-region change re-aspects only the selected placement while source
-pixels and region remain shared. 1.115 is the next minor after 1.114 in
-this tree; recheck it before implementation. Do not advertise 1.115 until its
-contract is implemented.
+Implemented (ADR-0189, accepted 2026-12-18). Covered by `crates/rbs-api/tests/protocol_1_165.rs` and `crates/rbs-studio-host/tests/studio/scenes/placements.rs`.
 
-- **Placement selector.** The following requests gain optional `item` (an
-  `ItemId`) while retaining their existing required fields, other optional
-  fields, response shapes and effects:
-
-  | Method | 1.111 request shape |
-  | --- | --- |
-  | `item.set_box` | `{source, item?, position, size, gesture?, seq?, canvas?}` |
-  | `source.duplicate` | `{source, scene?, item?}` |
-  | `source.copy_attributes` | `{source, scene?, canvas?, item?}` |
-  | `source.reset` | `{source, scene?, canvas?, groups?, item?}` |
-  | `look.apply` | `{source, look, item?}` |
-  | `source.set_region` | `{source, region, item?}` |
-  | `source.fit_chrome` | `{source, item?}` |
-
-  `source.set_chrome`, `source.reset_chrome`, `source.get_region` and
-  `source.get_chrome` remain source-only: they do not choose or change an item
-  layout. No other request shape changes.
-
-- **Resolution.** With `item`, the server targets exactly that placement, and
-  it must place the named `source`. When `scene` is supplied, it must be the
-  item's scene; a global-scene item uses `item` with `scene` absent. The
-  applicable scene is otherwise the item's owning scene. `canvas` continues to
-  select only the canvas already supported by that method. No `item` preserves
-  each method's old contract. For legacy `Host::item_of` lookup, this means the
-  first matching item in the edited scene (preview in studio mode, otherwise
-  program), falling back to the canvas's global scene only if the edited scene
-  has no match. If both contain the source, the edited-scene item wins.
-  Explicit `scene` handling remains method-specific; for example, existing
-  methods that reject `scene` for a global source keep doing so.
-  `source.reset` can still apply source-only groups without an item.
-  There is no source-id fallback after an explicit `item`.
-
-- **Per-method effects.** Source settings, filters, audio, playback, capture
-  region and display chrome remain shared source state. Item layout and style
-  remain placement state.
-  - `item.set_box` changes the selected item's layout on the requested canvas.
-    Its `position`, `size`, `gesture`, `seq` and `canvas` semantics and
-    `{seq, ok}` answer are unchanged.
-  - `source.duplicate` copies the named source and creates its new item
-    directly above the selected item. Existing companion, standby, undo and
-    answer rules remain. `source.copy_attributes` snapshots source groups from
-    the source and item groups from the selected item; its clipboard and answer
-    are unchanged. `source.reset` applies source groups to the source and item
-    groups to the selected item on `canvas`, preserving its existing
-    `{targets: [...]}` answer and one-step undo.
-  - `look.apply` applies its optional style to the selected item and its
-    filters to the shared source, as before; all validation precedes mutation,
-    a change is one undo step, and no change answers `{}`.
-  - `source.set_region` changes the shared region; its placement-layout
-    adjustment applies only to the addressed item, following ADR-0178. A known
-    picture size keeps that item's centre, area, rotation and flips and takes
-    the visible aspect after region and item crop. An unknown picture size
-    stores the region without changing the box. The region and item layout are
-    one undo step. `source.reset` of the `region` group follows the same rule.
-    This selected-placement behavior records the owner's decision of
-    2026-11-25; source pixels and region remain shared.
-  - `source.paste_attributes` is not given the single-item selector: its
-    existing `items` list names a multi-target set. Under ADR-0133, item groups
-    apply to every listed item and each source group applies once per source.
-    Pasting the `region` group changes the shared region without re-aspecting
-    item boxes. Requests without a new opt-in retain this behavior. Owner input
-    is needed on whether to keep all paste requests unchanged, add an opt-in to
-    re-aspect every listed placement of each affected source, or add an opt-in
-    naming one item from the list per affected source and re-aspect only that
-    item. The opt-in request shape is unresolved.
-  - `source.fit_chrome` fits only the selected item's box with the source's
-    stored chrome fill (`cover` fills the canvas, `fit` letterboxes) and
-    existing region-size rule. It is a separate undo step and does not change
-    the shared region or chrome. `source.set_chrome` continues to write shared
-    chrome and region without moving any item.
-  - `item.fit_text_box` remains source-wide: every placement keeps its centre
-    and scale. `item.set_filled` keeps its shared source fill and selected-item
-    border behavior.
-
-- **`item.move`.** `item.move {item, direction?, to_item?}` already names an
-  item. The `direction` form must move that exact item within its scene, not
-  resolve its source and move another placement. The `to_item` form and window
-  callers also preserve the requested item id. No request or answer shape
-  changes.
-
-- **Authorization, locks and atomicity.** Scope and effect classifications do
-  not change (`source.reset` remains `destructive`). For an edit, the on-air
-  check must include the complete effects: source-owned changes check the
-  shared source, placement changes check the selected item, and mixed changes
-  check both; `global.add` checks the source and every placement it removes.
-  Existing item-lock semantics remain: locking blocks pointer selection, move,
-  resize and crop on the preview panel, not Properties, control API, undo or
-  layer-order edits.
-  Existing group move/resize lock rules remain specific to group operations.
-  Validate the selector and affected state again on the serialized control
-  thread immediately before mutation. A refused operation changes no scene,
-  clipboard, history, gesture state or event. Existing undo granularity is
-  preserved: `source.set_region` is one region-plus-layout step; `look.apply`,
-  `source.reset` and `source.duplicate` are one step; `source.copy_attributes`
-  only updates the shared attribute clipboard; `item.set_box` retains its
-  gesture and sequence semantics. Live writes remain outside undo.
-
-- **Errors and precedence.** Malformed request shapes, unknown fields and
-  invalid field encodings remain `invalid_params` at decode time. For a
-  well-formed request, existing scope and irreversible/on-air authorization
-  gates run before method-level selector lookup. Then an unknown source or item
-  is `not_found`; an existing item with the wrong source, or an explicit scene
-  that does not own it, is `invalid_params`; then existing method-specific
-  type/range validation runs with its existing error kind. The server must
-  never substitute another placement after an explicit selector. Refusals
-  leave the entire operation unchanged.
-
-- **Global conversion.** `global.add {source}` keeps its request and response
-  shape. If the operation would remove more than one placement of that source
-  from any one showable scene on the canvas, it answers `conflict` before any
-  mutation, undo record or event, explaining that the extra placements in
-  that scene must first be removed. One placement in each of multiple scenes
-  retains ADR-0065 behavior. The refusal applies to clients of every version,
-  as the owner's explicit exception to the major-version compatibility rule.
-
-- **Older servers.** A server before 1.111 does not support these selectors.
-  A client checks `api.describe` before sending them. If unsupported, the UI
-  disables or refuses the placement-scoped action with a clear reason and
-  never retries it without `item`; it may continue to use an older request only
-  for a genuinely source-scoped action. Existing clients that omit `item` keep
-  their prior behavior, except for the approved `global.add` refusal.
-  `method_not_found` remains the response to a new method not known by a
-  server, but 1.111 adds no methods.
+- **Optional `item`** on six requests whose placement part the studio window uses: `item.set_box {source, item?, position, size, gesture?, seq?, canvas?}`, `look.apply {source, look, item?}`, `source.duplicate {source, item?, scene?}`, `source.copy_attributes {source, item?, scene?, canvas?}`, `source.reset {source, item?, scene?, canvas?, groups?}` and `source.fit_chrome {source, item?}`. Answers do not change.
+- **Effect.** With `item`, the placement part acts on exactly that item: the box, the look's style (its filters still go to the shared source), the item groups copied or reset (source groups still act on the source), where the copy is placed (directly above the named item), the box fitted to the chrome. Without `item`, each method resolves its item as before: the first item of the source in the edited scene (or in `scene` when given), else its global item.
+- **Which item.** It must place `source`; with `scene` it must be in that scene, without `scene` in the edited scene or the canvas's global scene. `item.set_box` on the vertical canvas keeps its refusals (`not_found` without a vertical canvas, `conflict` when it shows another scene or for a global item).
+- **Refusals, in order.** Unknown field `invalid_params`; on-air `not_permitted` (classes unchanged; the target check of `item.set_box`, `source.duplicate` and `source.fit_chrome` reads `item` too); unknown source or item `not_found`; mismatched source/item, item outside the allowed scenes or `scene` for a global source `invalid_params`; then the method's own refusals. Nothing changes on a refusal and there is no fallback to another placement.
+- **`item.move {item, direction}`** moves the named item within its own scene, not the first placement of its source in the edited scene. No shape change; a client that names an item outside the edited scene now moves that item.
+- **Unchanged.** `source.set_region` (the window sends a region set or clear as `area.set {item, source_part, ...}`, which already re-fits only that item; it uses `source.set_region`, which re-fits the edited scene's first item, only when it has no item), `source.paste_attributes`, `item.fit_text_box`, `item.set_filled`, `global.add`.
+- **Types.** `source.fit_chrome` gets its own request type that refuses unknown fields; `SourceRef` does not change. `source.duplicate` still ignores `canvas`.
+- **Older servers.** A server before 1.165 refuses `item` as an unknown field on five of the methods but ignores it on `source.fit_chrome` (`SourceRef` accepts unknown fields), so a client sends `item` only after `session.hello` reports 1.165 or later.
 
 > The group Properties and nested-scene removal work was drafted as protocol 1.108 and 1.109 (the numbers the ADRs use). It shipped together as **1.111**, because 1.108 to 1.110 went to the typed catalog (ADR-0196).
 
@@ -256,7 +135,7 @@ a `seq` map. A countdown alone (`remaining_ms`) publishes nothing; a cue start,
 restart or end does.
 
 - **Read.** `group.get {scene, group, canvas?}` needs `read` and answers
-  `{scene, group, name, items, members, canvas, bounds, scroll_bounds, scroll, run, render_failures}`. `items` is the
+  `{scene, group, name, items, members, canvas, bounds, scroll_bounds, scroll, run, render_failures, opacity, show_style}`. `items` is the
   current member item ids, top first as in `group.list`; `canvas` is `"main"` or
   `"vertical"`, default `"main"`. `members` is in the same order and has one
   `{item, visible, locked, show_for_ms, cued, remaining_ms, has_picture}` for each source
@@ -293,6 +172,10 @@ restart or end does.
   the old mappings, runs and ids. The
   number is distinct from a scene, group or canvas id and is not saved. This is
   the edited scene's state, never a held program copy.
+  `opacity` (protocol 1.169, ADR-0272) is the group's own opacity `0..=1`,
+  multiplied with each member's at compose time; `show_style` is the group's own
+  Show and hide, an `item.set_show_style` style object, or `null` when the
+  members use their own.
   An unknown scene or group is `not_found`; the existing canvas editing rules
   apply. The window derives mixed values from `members`, never an arbitrary
   primary member.
@@ -336,6 +219,19 @@ restart or end does.
     `ramp_ms` with `item.set_scroll`'s ranges and defaults. Group runs end when
     no rendered snapshot uses them (ADR-0185 decision 3), so `on_return` is not
     a group Scroll field. Unknown fields, including `on_return`, are refused.
+  - Protocol 1.169 ([ADR-0272](../../adr/0272-group-opacity-rotation-and-show-motion.md)):
+    `{type: "set_opacity", opacity}` stores the group's opacity, `0..=1`, which
+    multiplies every member's own on both canvases; a locked member does not
+    refuse it. `{type: "rotate", degrees}` turns every picture member clockwise
+    by `degrees` (`-360..=360`), adding to its own angle and moving its centre
+    about the centre of `scroll_bounds`; members without a picture stay put and a
+    locked member refuses it, as for move. `{type: "set_show_style", show_style:
+    S|null}` sets or clears the group's Show and hide (the field is required;
+    `null` clears). While set, the members enter and leave as one about the
+    group's Scroll window and their own styles are not used; cues stay per
+    member. It is refused with `conflict` while the group has a Scroll on any
+    canvas, and `set_scroll` with a Scroll is refused while it has a style. Like
+    `item.set_show_style`, it is allowed while the scene is on air.
   - `{type: "scroll_pause"}`, `{type: "scroll_resume"}`,
     `{type: "scroll_restart"}` and `{type: "scroll_speed", speed}` change only
     the selected group's live run; `speed` is 1 to 4000, as for

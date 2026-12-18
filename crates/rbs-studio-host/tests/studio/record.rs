@@ -275,17 +275,20 @@ fn spawn_host_hw(
         (broken_hardware, matroska),
         capture,
         None,
+        None,
     )
 }
 
-/// [`spawn_host_hw`] with the process's input monitor (the cursor track, ADR-0247).
-fn spawn_host_input(
+/// [`spawn_host_hw`] with the process's input monitor (the cursor track, ADR-0247) and
+/// a media adapter.
+pub(crate) fn spawn_host_input(
     gpu: Arc<GpuContext>,
     clock: &TestClock,
     mut config: HostConfig,
     (broken_hardware, matroska): (bool, bool),
     capture: Arc<TestCaptureFactory>,
     input: Option<rbs_input::InputMonitor>,
+    media: Option<Arc<rbs_media_decode_test::ScriptFactory>>,
 ) -> (StudioHost, Receiver<Update>) {
     let (tx, rx) = mpsc::channel();
     let clock = clock.clone();
@@ -333,6 +336,9 @@ fn spawn_host_input(
                 .unwrap();
             if let Some(m) = input {
                 a.sources.set_input(m);
+            }
+            if let Some(m) = media {
+                a.sources.register_media(m).unwrap();
             }
             (a, Vec::new())
         },
@@ -490,8 +496,10 @@ fn recordings_start_with_the_picked_encoder_and_stop_into_a_closed_file() {
             video_encoder,
             audio_encoder,
             separate,
+            left_out,
         } => {
             assert!(separate.is_empty());
+            assert_eq!(left_out, 0);
             assert_eq!(path, first);
             assert_eq!(video_encoder, WORKING);
             assert!(audio_encoder.is_some());

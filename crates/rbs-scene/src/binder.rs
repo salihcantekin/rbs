@@ -754,6 +754,19 @@ impl SceneBinder {
         self.state.listened = sources;
     }
 
+    /// The motion box of a group with a Show and hide style on `canvas` (ADR-0272
+    /// decision 3): the rotated union of its picture members, hidden ones included,
+    /// `[min_x, min_y, max_x, max_y]` in canvas pixels. `None` without one.
+    pub fn group_box(
+        &self,
+        collection: &SceneCollection,
+        scene: SceneId,
+        group: crate::model::GroupId,
+        canvas: CanvasId,
+    ) -> Option<[f32; 4]> {
+        group_spans::group_box(collection, &self.state, scene, group, canvas)
+    }
+
     /// Sets the cued items that are drawn but not heard (ADR-0252 decision 15): an
     /// item whose eye closed keeps its picture for the exit motion, while its sound
     /// stops at once. Takes effect at the next sync.
@@ -773,6 +786,12 @@ impl SceneBinder {
         }
         self.state.resting_types = types;
         true
+    }
+
+    /// The filter types that rest now ([`SceneBinder::set_resting_filter_types`]); a
+    /// bus chain leaves them out too (recording spec, "Bus filter chains").
+    pub fn resting_filter_types(&self) -> &BTreeSet<NodeTypeId> {
+        &self.state.resting_types
     }
 
     /// When the soonest linger ends; `None` while no source lingers, so the host arms

@@ -80,6 +80,8 @@ use crate::select::{self, Chosen};
 use audio_chain::{AudioChain, AudioPlan};
 use buses::{MixBuses, master_of, mixer_params};
 
+mod adaptive;
+pub use adaptive::{AdaptState, AdaptUnavailable};
 mod adopt;
 mod audio_chain;
 mod bootstrap;
@@ -109,12 +111,14 @@ use adopt::{adopt_slideshow, adopt_with_sound, render_instance, text_worker};
 pub use estimate_plan::{PlannedOutput, StartPlanRequest};
 use vcam::{CameraDownload, CameraRun, download_share};
 pub use vcam::{VirtualCameraSettings, VirtualCameraState};
+mod bus_chains;
 mod device_send;
 mod glide;
 mod guest;
 mod hold;
 mod iso_audio;
 mod iso_video;
+mod keys;
 mod latency;
 mod linger;
 mod loudness;
@@ -419,6 +423,8 @@ enum VideoPlan {
         /// The lease owners of a native export (ADR-0147 decision 8); `None` for the
         /// readback.
         owners: Option<Arc<LeaseOwners>>,
+        /// The bitrate channel of a stream that adapts (ADR-0090 decision 5).
+        bitrate: Option<adaptive::ChainBitrate>,
     },
     Shared(usize),
 }
@@ -532,6 +538,8 @@ pub(crate) struct Prepared {
     filtered_share: bool,
     /// The output owns its chain: no later output shares it.
     own: bool,
+    /// What its start planned for following the network (ADR-0090 decision 5).
+    adaptive: adaptive::Adaptive,
 }
 
 impl Prepared {
@@ -561,6 +569,7 @@ impl Prepared {
             streams,
             feedback,
             pause,
+            adaptive,
         } = ChainPlans::choose(
             adapters,
             out,
@@ -624,6 +633,7 @@ impl Prepared {
                 Some(ContainerId::Mp4Fragmented | ContainerId::Mov | ContainerId::Matroska)
             ),
             own: out.own_chain.is_some(),
+            adaptive,
         })
     }
 }
@@ -705,6 +715,8 @@ struct VideoChain {
     owners: Option<Arc<LeaseOwners>>,
     /// Owned by one output (ADR-0139 decision 9): never shared.
     exclusive: bool,
+    /// The bitrate channel of a stream that adapts (ADR-0090 decision 5).
+    bitrate: Option<adaptive::ChainBitrate>,
 }
 
 /// The encoder chains running, by slot (the slot picks their partitions).
@@ -800,6 +812,9 @@ struct Attached {
     filtered_share: bool,
     /// Its delay stage, for a delayed stream (ADR-0250).
     delay: Option<Arc<DelayHandle>>,
+    /// Whether it asked to follow the network, and what its start gave it (ADR-0090
+    /// decision 5).
+    adaptive: adaptive::Adaptive,
 }
 
 /// The cross-partition queues feeding an output's encoders.
@@ -812,6 +827,8 @@ struct Queues {
 /// The mixer of the canvas and what the studio keeps of it.
 struct Mixer {
     node: NodeId,
+    /// The bus out of every mix and the bus filter chains before them.
+    outs: bus_chains::Outs,
     /// The meter sinks on `main` and the buses, left out of the engine's graph while resting.
     sinks: meters::Sinks,
     /// Counts what it sends, so a cut to the safe scene knows when its mix is heard
@@ -900,6 +917,8 @@ pub struct Studio {
     glide: Option<Glide>,
     /// Running Appear and Disappear motions (ADR-0252). Empty while nothing moves.
     motions: show_motion::ShowMotions,
+    /// Disappears whose layer list may not be taken yet (ADR-0252 decision 7).
+    exit_lists: show_motion::ExitLists,
     /// The update now running shows the same picture under another program scene id
     /// ([`Studio::update_same_picture`]): no program change is noted.
     same_picture: bool,
@@ -1031,6 +1050,8 @@ pub struct Studio {
     text_wait: Option<u64>,
     /// Scene changes that went ahead with a text not yet uploaded (`text_late`).
     text_late: u64,
+    /// Pressed shortcuts for `keys` text sources (ADR-0266).
+    keys: keys::KeysFeed,
 }
 
 /// Whether a scene change a host holds back for its texts may go ahead
@@ -1342,6 +1363,7 @@ impl Studio {
         self.retire_show_motions(now);
         let program = self.bound.clone();
         let main_size = self.motion_canvas(self.settings.canvas);
+        let main_groups = self.motion_group_boxes(self.settings.canvas);
         let main = match self.transition_layers(self.settings.canvas, plan, &program) {
             Some(layers) => layers,
             None => with_show_motions(
@@ -1354,7 +1376,7 @@ impl Studio {
                     (&self.scroll_runs, &self.group_runs),
                 ),
                 &self.bound,
-                &self.motions,
+                (&self.motions, &main_groups),
                 main_size,
                 now,
             ),
@@ -1367,6 +1389,7 @@ impl Studio {
             .collect();
         let mut extras = Vec::with_capacity(views.len());
         for (canvas, bound) in views {
+            let groups = self.motion_group_boxes(canvas);
             let layers = match self.transition_layers(canvas, plan, &bound) {
                 Some(layers) => layers,
                 None => with_show_motions(
@@ -1379,7 +1402,7 @@ impl Studio {
                         (&self.scroll_runs, &self.group_runs),
                     ),
                     &bound,
-                    &self.motions,
+                    (&self.motions, &groups),
                     self.motion_canvas(canvas),
                     now,
                 ),
@@ -1388,7 +1411,7 @@ impl Studio {
         }
         self.layers.send_list(main, &self.gpu);
         let runs = (&self.scroll_runs, &self.group_runs);
-        let motions = &self.motions;
+        let motions = (&self.motions, &main_groups);
         let list = |b: &BoundCompositor| {
             let list = group_scroll::node_list(b, plan, runs.0, runs.1);
             with_show_motions(list, b, motions, main_size, now)
@@ -1631,6 +1654,8 @@ impl Studio {
             &self.solo,
             self.meters_on,
         ));
+        let meters = self.buses.out_meters(&mixer.master, self.meters_on);
+        mixer.outs.send_meters(meters);
         true
     }
 
@@ -1696,7 +1721,7 @@ impl Studio {
                 instance.sender().send(values);
                 true
             }
-            None => false,
+            None => self.preview_bus_filter(filter, values),
         }
     }
 
@@ -1841,7 +1866,9 @@ impl Studio {
     /// The live meter of a running audio filter that has one (a noise gate's input
     /// level and gain reduction, ADR-0082); read it only while an editor shows it.
     pub fn audio_filter_meter(&self, filter: FilterId) -> Option<&Arc<FilterMeter>> {
-        let f = self.filters.iter().find(|f| f.filter == filter)?;
+        let Some(f) = self.filters.iter().find(|f| f.filter == filter) else {
+            return self.bus_filter_meter(filter);
+        };
         match f.instance.as_ref()? {
             FilterInstance::Audio { meter, .. } => meter.as_ref(),
             FilterInstance::Video(..) => None,
@@ -1856,7 +1883,9 @@ impl Studio {
 
     /// Blocks an audio filter dropped because they were not in the graph's format.
     pub fn audio_filter_invalid_inputs(&self, filter: FilterId) -> Option<u64> {
-        let f = self.filters.iter().find(|f| f.filter == filter)?;
+        let Some(f) = self.filters.iter().find(|f| f.filter == filter) else {
+            return self.bus_filter_invalid_inputs(filter);
+        };
         match f.instance.as_ref()? {
             FilterInstance::Audio { stats, .. } => Some(stats.invalid_inputs()),
             FilterInstance::Video(..) => None,

@@ -1,6 +1,6 @@
 [package]
 name = "rbs-input-mac"
-description = "macOS adapter for the RBS input port: mouse events from a listen-only CGEventTap on its own run-loop thread."
+description = "macOS adapter for the RBS input port: mouse and shortcut key events from a listen-only CGEventTap on its own run-loop thread."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

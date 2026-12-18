@@ -6,9 +6,8 @@
 use rbs_browser_ipc::control::Control;
 use rbs_core::log::Area;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
+use std::{rc::Rc, sync::Arc};
 
 use ai::unix_now;
 use rbs_api::types::{OutputKind, OutputTarget};
@@ -49,8 +48,8 @@ use rbs_remote_settings::ai_tools::{self as ai_settings, AiToolsSettings};
 use rbs_remote_settings::{self as remote_profile, Access, RemoteProfile};
 use rbs_scene::activity::OnReturn;
 use rbs_scene::model::{
-    Border, ItemStyle, Layout, SceneId, Scroll, ScrollDirection, ScrollRepeat, ScrollStart, Shape,
-    SourceId, VideoAs,
+    Border, ItemId, ItemStyle, Layout, SceneId, Scroll, ScrollDirection, ScrollRepeat, ScrollStart,
+    Shape, SourceId, VideoAs,
 };
 use rbs_sources::permissions::PermissionKind;
 use rbs_transport::Secret;
@@ -61,11 +60,10 @@ use rbs_user_data::EntryId;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::preview_edit::{Effect, Placed, PreviewEdit};
-use crate::ui::AttributesData;
 use crate::ui::{
-    EncoderData, EntryRow, Globals, KindData, LookData, MarkData, MeterRow, Outputs, SampleData,
-    ScaleMark, SceneData, SizeBand, SourceData, SourceSettingsData, SourceTargetData, StackData,
-    StatRow, SyncMeasureData, TokenRow, WindowAreaData,
+    AttributesData, EncoderData, EntryRow, Globals, KindData, LookData, MarkData, MeterRow,
+    Outputs, SampleData, ScaleMark, SceneData, SizeBand, SourceData, SourceSettingsData,
+    SourceTargetData, StackData, StatRow, SyncMeasureData, TokenRow, WindowAreaData,
 };
 
 pub use meter_pace::METER_PERIOD;
@@ -131,8 +129,10 @@ pub(crate) mod loudness;
 mod meter_pace;
 mod meter_values;
 mod output_push;
-mod status_notes;
+mod recording_update;
+pub(crate) mod status_notes;
 pub mod stream_delay;
+mod test_computer;
 mod tracks;
 mod updates;
 pub use tracks::MAX_TRACKS;
@@ -348,7 +348,7 @@ pub struct StudioUi {
     scenes: Rc<VecModel<SceneData>>,
     /// The Scenes grid's remembered pictures (ADR-0251).
     scene_pictures: scene_pictures::ScenePictures,
-    /// The sources of other scenes the scene on air does not have (Add source).
+    /// What Add source's "Existing source" offers (`picker_calls::existing_choices`).
     existing: Vec<(SourceId, String, Option<SourceKind>)>,
     /// The open Add source picker (ADR-0094 B1) and whether the dialog must be redrawn.
     pub(super) add_picker: Option<add_picker::AddPicker>,
@@ -425,9 +425,11 @@ pub struct StudioUi {
     /// the list shows them; dropped when it is listed again (ADR-0077).
     source_pictures: std::collections::HashMap<(String, String), slint::Image>,
     /// The Source settings window's content (ADR-0077): empty until the host answers,
-    /// then one entry; and what its choices mean.
+    /// then one entry.
     source_settings: Rc<VecModel<SourceSettingsData>>,
-    source_settings_view: Option<SettingsChoices>,
+    /// What its choices mean, then the placement and canvas it edits, kept from when it
+    /// opened (ADR-0189 decision 5): a later click elsewhere does not move its Apply.
+    source_settings_view: (Option<SettingsChoices>, Option<(u32, OutputCanvas)>),
     /// The Measure sync offset window's content (ADR-0126 step 6): one row while open.
     sync_measure: Rc<VecModel<SyncMeasureData>>,
     /// The Paste attributes or Reset source window's content (ADR-0133).
@@ -812,7 +814,7 @@ impl StudioUi {
         g.set_glide_default_easing(EASING.index(glide_default.easing));
         let t = self.transition;
         g.set_transition_kind(TRANSITION_KINDS.index(t.kind));
-        g.set_scene_transition_options(option_choices::scene_transition_options(t.kind));
+        option_choices::push_transition_kinds(g, t.kind, self.transition_missing());
         g.set_fade_duration(t.fade.duration_ms as i32);
         g.set_fade_easing(EASING.index(t.fade.easing));
         g.set_fade_via(t.fade.via.is_some());
@@ -837,6 +839,7 @@ impl StudioUi {
         g.set_scene_preview_state(states.scene);
         g.set_vertical_preview_state(states.vertical);
         g.sources.set_selected_source(self.selected);
+        g.sources.set_selected_item(self.selected_item());
         let (props_vertical, props_can_vertical) = self.props_vertical();
         g.sources.set_props_vertical(props_vertical);
         g.sources.set_props_can_vertical(props_can_vertical);
@@ -848,10 +851,12 @@ impl StudioUi {
         g.set_looks_ready(looks);
         let shown = self.remember_properties();
         g.sources.set_properties_source(shown);
+        g.sources
+            .set_properties_item(self.placement_item(shown).map_or(-1, |i| i as i32));
         g.sources.set_text_props(
             self.text_settings
                 .get(&shown)
-                .map(|s| text_props::text_data(shown, s))
+                .map(|s| text_props::text_data(shown, s, &self.permissions))
                 .unwrap_or_default(),
         );
         g.sources.set_browser_props(self.browser_data(shown));
@@ -1056,8 +1061,7 @@ impl StudioUi {
         self.kind_list.get(code as usize).copied()
     }
 
-    /// Whether another scene has a source the scene on air does not (Add source's
-    /// "Existing source").
+    /// Whether "Existing source" has anything to offer (Add source).
     pub fn has_existing_sources(&self) -> bool {
         !self.existing.is_empty()
     }
@@ -1188,36 +1192,6 @@ impl StudioUi {
         }
     }
 
-    /// The Source settings window opens for a source: what it shows is asked for.
-    pub fn request_source_settings(&mut self, id: i32) {
-        self.source_settings.set_vec(Vec::new());
-        self.source_settings_view = None;
-        self.send(Command::OpenSourceSettings(
-            SourceId::from_raw(id as u32),
-            false,
-        ));
-    }
-
-    /// The Source settings window asks for the windows on a display source's screen.
-    pub fn list_windows(&mut self, id: i32) {
-        self.send(Command::ListWindowAreas(SourceId::from_raw(id as u32)));
-    }
-
-    /// The Measure sync offset window opens for a source (ADR-0126 step 6).
-    pub fn open_sync_measure(&mut self, id: i32) {
-        self.send(Command::OpenSyncMeasure(SourceId::from_raw(id as u32)));
-    }
-
-    /// Ask what the Paste attributes (`paste`) or Reset source window shows.
-    pub fn open_attributes(&mut self, id: i32, paste: bool) {
-        self.attributes_dialog = None;
-        self.attributes.set_vec(Vec::new());
-        self.send(Command::OpenAttributes {
-            source: SourceId::from_raw(id as u32),
-            paste,
-        });
-    }
-
     /// A check in that window changed.
     pub fn attributes_edit(&mut self, edit: impl FnOnce(&mut attributes::Dialog)) {
         if let Some(d) = &mut self.attributes_dialog {
@@ -1262,7 +1236,7 @@ impl StudioUi {
     /// The Source settings window was closed: its content is dropped.
     pub fn source_settings_closed(&mut self) {
         self.source_settings.set_vec(Vec::new());
-        self.source_settings_view = None;
+        self.source_settings_view = (None, None);
         self.send(Command::CloseSourceSettings);
     }
 
@@ -1277,7 +1251,7 @@ impl StudioUi {
         cursor: bool,
         (matrix, range, bar, shadows): (i32, i32, bool, bool),
     ) {
-        let Some(choices) = &self.source_settings_view else {
+        let Some(choices) = &self.source_settings_view.0 else {
             return;
         };
         let patch = choices.patch(mode, rate, cursor, (matrix, range), (bar, shadows));
@@ -1563,25 +1537,6 @@ impl StudioUi {
         });
     }
 
-    /// The transition kind from the rail (ADR-0128): `0` Cut, `1` Fade, `2` Move,
-    /// `3` Swipe, `4` Slide, `5` Stinger (ADR-0140).
-    pub fn set_transition_kind(&mut self, index: i32) {
-        let mut t = self.transition;
-        t.kind = TRANSITION_KINDS.at_or(index, rbs_scene::TransitionKind::Move);
-        if t != self.transition {
-            self.send_transition(t);
-        }
-    }
-
-    /// The kind a scene switch uses outside studio mode (Scene menu, ADR-0153).
-    pub fn set_direct_transition(&mut self, kind: rbs_scene::TransitionKind) {
-        let mut t = self.transition;
-        t.direct = kind;
-        if t != self.transition {
-            self.send_transition(t);
-        }
-    }
-
     /// The duration of the rail's kind: Fade's, Swipe's and Slide's own, Move's is
     /// the collection glide. Cut has none.
     pub fn set_transition_duration(&mut self, duration_ms: i32) {
@@ -1655,12 +1610,7 @@ impl StudioUi {
         let Some(list) = &self.scene_list else {
             return;
         };
-        self.existing = list
-            .sources
-            .iter()
-            .filter(|s| s.placed && !s.global && !self.rows.iter().any(|r| r.id == s.id))
-            .map(|s| (s.id, s.name.clone(), s.kind))
-            .collect();
+        self.existing = picker_calls::existing_choices(&list.sources, &self.rows);
     }
 
     /// A video source's box on the canvas, in canvas pixels (the Properties fields;
@@ -1688,7 +1638,7 @@ impl StudioUi {
         let canvas = self.props_target(id);
         self.send_crop(
             0,
-            id,
+            self.placement_item(id),
             crop.map(|v| v.max(0) as u32),
             ui_gesture(gesture),
             canvas,
@@ -1738,9 +1688,7 @@ impl StudioUi {
     }
 
     fn rows_scroll(&self, id: i32) -> Option<Scroll> {
-        self.rows
-            .iter()
-            .find(|r| r.id.get() as i32 == id)
+        self.placement_row(id)
             .and_then(|r| self.props_layout(r).and_then(|l| l.scroll))
     }
 
@@ -1764,9 +1712,7 @@ impl StudioUi {
 
     /// The canvas Properties edits for source `id`.
     pub(super) fn props_target(&self, id: i32) -> OutputCanvas {
-        self.rows
-            .iter()
-            .find(|r| r.id.get() as i32 == id)
+        self.placement_row(id)
             .map_or(OutputCanvas::Main, |r| self.props_canvas(r))
     }
 
@@ -1784,7 +1730,8 @@ impl StudioUi {
     /// shows its marks, so a handle never answers where it is not drawn.
     fn marked_selection(&self, on: OutputCanvas) -> i32 {
         if self.marks_on() == on {
-            self.selected
+            // The picture panel keys its pictures by item (ADR-0189).
+            self.selected_item()
         } else {
             -1
         }
@@ -1815,29 +1762,24 @@ impl StudioUi {
     /// Whether Properties edits the vertical canvas for the selected source, and
     /// whether it could.
     pub fn props_vertical(&self) -> (bool, bool) {
-        let row = self
-            .rows
-            .iter()
-            .find(|r| r.id.get() as i32 == self.selected);
+        let row = self.placement_row(self.selected);
         let can = row.is_some_and(|r| r.vertical_layout.is_some());
         (can && self.props_on == OutputCanvas::Vertical, can)
     }
 
     fn rows_style(&self, id: i32) -> Option<ItemStyle> {
-        self.rows
-            .iter()
-            .find(|r| r.id.get() as i32 == id)
+        self.placement_row(id)
             .and_then(|r| self.props_layout(r).map(|l| l.style))
     }
 
-    fn send_box(&mut self, seq: u64, id: i32, b: SourceBox, gesture: u64, canvas: OutputCanvas) {
+    /// Sends the box of placement `item` (the picture panel's key, ADR-0189).
+    fn send_box(&mut self, seq: u64, item: i32, b: SourceBox, gesture: u64, canvas: OutputCanvas) {
         if self.host.is_none() {
             // Nothing will answer: forget what the picture panel has on its way.
             self.edit.reset();
             self.vedit.reset();
             return;
         }
-        let (position, size) = (b.position, b.size);
         // The two pictures count requests and drags from 1 each: the vertical one's
         // are marked, so answers find it and its drags never join a main one's undo
         // step (gesture 0, a step of its own, stays 0).
@@ -1846,13 +1788,21 @@ impl StudioUi {
             OutputCanvas::Vertical if gesture == 0 => (seq | VERTICAL_SEQ, 0),
             OutputCanvas::Vertical => (seq | VERTICAL_SEQ, gesture | VERTICAL_SEQ),
         };
+        let source = self.source_of_item(item);
+        let (Ok(source), Ok(item)) = (u32::try_from(source), u32::try_from(item)) else {
+            // The row went: nothing to place.
+            self.crop_placed_seq(seq);
+            return;
+        };
         let call = rbs_api::request::SetItemBox {
-            source: id as u32,
-            position,
-            size,
+            source,
+            item: Some(item),
+            position: b.position,
+            size: b.size,
             gesture,
             seq,
             canvas,
+            scene: None,
         };
         self.call_box(call);
     }
@@ -1872,7 +1822,9 @@ impl StudioUi {
         self.select_on_picture(hit.unwrap_or(-1));
         self.pick_props(OutputCanvas::Main);
         self.refresh_marks();
-        hit
+        // The picture panel's key is the item; callers name the source.
+        hit.map(|item| self.source_of_item(item))
+            .filter(|s| *s >= 0)
     }
 
     fn placed_where(&self, keep: impl Fn(&SourceData) -> bool) -> Vec<Placed> {
@@ -1882,7 +1834,9 @@ impl StudioUi {
             // Locked sources are not picked or moved on the picture panel (ADR-0059).
             .filter(|d| d.picture && keep(d))
             .map(|d| Placed {
-                id: d.id,
+                // Keyed by placement, so two placements of one source are told apart
+                // (ADR-0189).
+                id: d.item_id,
                 at: SourceBox::new([d.x, d.y], [d.w, d.h]).with_rotation(d.rotation),
                 crop: [d.crop_l, d.crop_t, d.crop_r, d.crop_b].map(|v| v.max(0) as u32),
                 region: if d.cap_has {
@@ -1914,7 +1868,8 @@ impl StudioUi {
                 if self.host.is_none() {
                     self.edit.reset();
                 } else {
-                    self.send_crop(seq, id, crop, gesture, OutputCanvas::Main);
+                    let item = u32::try_from(id).ok();
+                    self.send_crop(seq, item, crop, gesture, OutputCanvas::Main);
                 }
             }
         }
@@ -1942,7 +1897,7 @@ impl StudioUi {
                     };
                     self.send_crop(
                         seq | VERTICAL_SEQ,
-                        id,
+                        u32::try_from(id).ok(),
                         crop,
                         gesture,
                         OutputCanvas::Vertical,
@@ -1969,7 +1924,7 @@ impl StudioUi {
             .filter_map(|r| {
                 let l = r.vertical_layout?;
                 Some(Placed {
-                    id: r.id.get() as i32,
+                    id: r.item.get() as i32,
                     at: SourceBox::new(l.position, l.size).with_rotation(l.rotation),
                     crop: [l.crop.left, l.crop.top, l.crop.right, l.crop.bottom],
                     region: if r.cap_has {
@@ -2021,7 +1976,8 @@ impl StudioUi {
         self.select_on_picture(hit.unwrap_or(-1));
         self.pick_props(OutputCanvas::Vertical);
         self.refresh_marks();
-        hit
+        hit.map(|item| self.source_of_item(item))
+            .filter(|s| *s >= 0)
     }
 
     pub fn vertical_drag(&mut self, at: [f32; 2]) {
@@ -2039,7 +1995,7 @@ impl StudioUi {
 
     pub fn vertical_nudge(&mut self, dx: f32, dy: f32) {
         let placed = self.placed_vertical(false);
-        let e = self.vedit.nudge(&placed, self.selected, dx, dy);
+        let e = self.vedit.nudge(&placed, self.selected_item(), dx, dy);
         self.run_vertical(e);
     }
 
@@ -2136,9 +2092,14 @@ impl StudioUi {
             let placed = self.placed();
             self.marks_edit(&placed, &mut buf);
             // A web page with no address draws nothing: outline where it sits (ADR-0149).
-            let empty = |id: i32| self.draws_nothing(id);
-            self.edit
-                .placeholders(self.canvas_px(), &placed, empty, self.selected, &mut buf);
+            let empty = |item: i32| self.draws_nothing(self.source_of_item(item));
+            self.edit.placeholders(
+                self.canvas_px(),
+                &placed,
+                empty,
+                self.selected_item(),
+                &mut buf,
+            );
             // The view guides, only while one is on (nothing is built otherwise).
             self.guide_marks(&mut buf);
         } else {
@@ -2154,10 +2115,11 @@ impl StudioUi {
         {
             Some(canvas) => {
                 let placed = self.placed_vertical(false);
-                self.vedit.marks(canvas, &placed, self.selected, &mut buf);
-                let empty = |id: i32| self.draws_nothing(id);
+                let selected = self.selected_item();
+                self.vedit.marks(canvas, &placed, selected, &mut buf);
+                let empty = |item: i32| self.draws_nothing(self.source_of_item(item));
                 self.vedit
-                    .placeholders(canvas, &placed, empty, self.selected, &mut buf);
+                    .placeholders(canvas, &placed, empty, selected, &mut buf);
             }
             None => buf.clear(),
         }
@@ -3810,6 +3772,7 @@ impl StudioUi {
         self.deleted.clear();
         self.send(Command::ApplyLook {
             source: SourceId::from_raw(self.selected as u32),
+            item: self.placement_item(self.selected).map(ItemId::from_raw),
             look: look.to_owned(),
         });
     }
@@ -4135,12 +4098,6 @@ impl StudioUi {
             .set_vec(rows(collections, &self.user.collection_id));
     }
 
-    /// The collection's transition and the glide's duration in ms (Move's), for the
-    /// Scene menu's choice outside studio mode (ADR-0153).
-    pub fn direct_transition(&self) -> (rbs_scene::CollectionTransition, u32) {
-        (self.transition, self.glide.duration_ms)
-    }
-
     /// The output profiles (`collection` false) or scene collections as last read,
     /// for the File menu's pickers: `(name, id, in use)`, by name.
     pub fn library_choices(&self, collection: bool) -> Vec<(String, String, bool)> {
@@ -4197,7 +4154,8 @@ impl StudioUi {
         let layers: Vec<(u32, bool, bool)> = self
             .rows
             .iter()
-            .map(|r| (r.id.get(), r.global, r.layout.is_some()))
+            // By item: a source placed twice has a place per placement (ADR-0189).
+            .map(|r| (r.item.get(), r.global, r.layout.is_some()))
             .collect();
         let room = |id: u32| -> (bool, bool) {
             let Some(index) = layers.iter().position(|r| r.0 == id) else {
@@ -4222,7 +4180,8 @@ impl StudioUi {
         let row = match (source, item) {
             (Some(text), _) => {
                 let raw: u32 = text.parse().ok()?;
-                match self.rows.iter().find(|r| r.id.get() == raw) {
+                // The selected placement when it places that source (ADR-0189).
+                match self.placement_row(raw as i32) {
                     Some(row) => row,
                     // Not in the scene being edited, but heard in the Mixer (studio
                     // mode, global sources): only its sound can be asked about.
@@ -4254,12 +4213,9 @@ impl StudioUi {
                 let raw: u32 = text.parse().ok()?;
                 self.rows.iter().find(|r| r.item.get() == raw)?
             }
-            (None, None) => self
-                .rows
-                .iter()
-                .find(|r| r.id.get() as i32 == self.selected)?,
+            (None, None) => self.placement_row(self.selected)?,
         };
-        let (can_up, can_down) = room(row.id.get());
+        let (can_up, can_down) = room(row.item.get());
         Some(SourceFacts {
             id: row.id.get() as i32,
             item: row.item.get(),
@@ -4526,7 +4482,7 @@ impl StudioUi {
         self.slots.clear();
         self.strips.clear();
         self.scene_list = None;
-        self.source_settings_view = None;
+        self.source_settings_view.0 = None;
         self.sources.set_vec(Vec::new());
         self.scenes.set_vec(Vec::new());
         self.scene_pictures.clear();
@@ -4714,6 +4670,7 @@ impl StudioUi {
             Update::Vertical(v) => self.vertical_changed(v, &mut out),
             Update::MasterMeter(level) => self.set_master_meter(level),
             Update::Tracks(tracks) => self.set_tracks(tracks),
+            Update::BusChains(chains) => self.set_bus_chains(chains),
             Update::Scenes(list) => self.scenes_changed(list, &mut out),
             Update::AttributesClipboard(view) => self.attributes_clipboard = view,
             Update::Attributes(view) => {
@@ -4813,66 +4770,9 @@ impl StudioUi {
             Update::Stats(stats) => self.show_stats(stats),
             Update::ScenePicture { scene, frame } => scene_pictures::arrived(scene.get(), frame),
             Update::Problems(problems) => self.problems.list = problems,
+            Update::Calibration(view) => test_computer::keep(view),
         }
         out
-    }
-
-    fn recording(&mut self, r: RecordingUpdate, out: &mut Applied) {
-        match r {
-            RecordingUpdate::Started {
-                path,
-                video_encoder,
-                audio_encoder,
-                separate,
-            } => {
-                rbs_core::info!(
-                    Area::Record,
-                    "recording to {} (video: {video_encoder}, audio: {})",
-                    path.display(),
-                    audio_encoder.as_deref().unwrap_or("none")
-                );
-                self.rec_state = rec_state::RECORDING;
-                self.rec_file = Some((path, Instant::now()));
-                self.rec_separate = separate;
-                self.rec_file_audio = self.profile.format.is_audio_only();
-                self.rec_markers = 0;
-                self.rec_markers_shown = self.profile.editor_project.is_some();
-                self.rec_pause[0] = None;
-                if !self.rec_file_audio {
-                    self.set_note(format!("Video encoder: {video_encoder}"), false);
-                }
-                self.silent_start(0, out);
-            }
-            // A recording started with the stream (or by a control API client) runs
-            // while Record was on its way: the recording that runs is shown already.
-            RecordingUpdate::NotStarted(why) if self.rec_state != rec_state::STARTING => {
-                rbs_core::warn!(Area::Record, "record refused: {why}");
-            }
-            RecordingUpdate::NotStarted(why) => {
-                rbs_core::error!(Area::Record, "the recording did not start: {why}");
-                self.silence_checked[0] = false;
-                self.rec_state = rec_state::OFF;
-                self.rec_file = None;
-                self.rec_file_audio = false;
-                self.rec_separate.clear();
-                self.set_note(format!("The recording did not start: {why}"), true);
-            }
-            RecordingUpdate::Stopped {
-                path,
-                failure,
-                frames,
-                dropped,
-                flush_lost,
-            } => {
-                self.rec_pause[0] = None;
-                self.rec_state = rec_state::OFF;
-                self.rec_file = None;
-                self.rec_file_audio = false;
-                self.rec_separate.clear();
-                destinations::log_rec_stopped(frames, dropped, flush_lost, failure.as_ref());
-                out.error = self.note_stopped(path, failure, frames, dropped);
-            }
-        }
     }
 
     /// Shows the rows again (a selection inside them changed).
@@ -4949,11 +4849,14 @@ impl StudioUi {
             })
             .collect();
         // A source just added is selected, as the add-source flow ends (ui-design-system
-        // spec, "Add source"); a selected source that is gone is not.
-        let old: Vec<i32> = self.sources.iter().map(|d| d.id).collect();
-        let mut new = data.iter().filter(|d| !old.contains(&d.id));
+        // spec, "Add source"); a selected source that is gone is not. Rows are told
+        // apart by placement, so a second placement of a source already in the scene
+        // is the one selected (ADR-0189).
+        let old: Vec<i32> = self.sources.iter().map(|d| d.item_id).collect();
+        let mut new = data.iter().filter(|d| !old.contains(&d.item_id));
         if let (true, Some(added), None) = (self.adding, new.next(), new.next()) {
             self.selected = added.id;
+            self.picked.set_item(added.item_id);
             self.adding = false;
             if self.reveal_shape {
                 self.focus_shape = Some(added.id);
@@ -4987,8 +4890,9 @@ impl StudioUi {
             .collect();
         self.browser_rows = browser_props::rows(&rows);
         self.rows = rows;
-        // The Source tab marks the source's own target: it may have changed.
+        // The Source tab's own target and the open Send levels card may have changed.
         self.refresh_source_targets();
+        self.refresh_send_levels();
     }
 
     /// A source refused access: its permission kind's page number and its fix action

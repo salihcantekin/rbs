@@ -246,7 +246,7 @@ impl Host {
             };
             self.events
                 .changed(state_key(Topic::GroupChanged, object), || {
-                    EventPayload::GroupChanged(GroupChanged::State(state))
+                    EventPayload::GroupChanged(GroupChanged::State(Box::new(state)))
                 });
         }
         let gone: Vec<Key> = self

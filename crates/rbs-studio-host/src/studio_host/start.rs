@@ -76,9 +76,8 @@ pub(super) fn start(
     let (run_size, run_fps) = collection
         .canvas(canvas)
         .map_or((config.size, config.fps), |c| (c.size, c.frame_rate));
-    // The runner ships with the app; the engine it loads is an add-on, resolved now
-    // only when the collection has a browser source (ADR-0145 decision 6).
-    // Signed-in profiles sit beside the add-ons, in the local data directory.
+    // The runner ships with the app; its engine is an add-on, resolved only for a
+    // browser source (ADR-0145 d6). Signed-in profiles sit beside the add-ons.
     let profiles = profiles_dir(config.browser_profiles_dir.clone(), config.add_ons.as_ref());
     let add_ons = add_ons::AddOnsHost::new(config.add_ons);
     add_ons.finish_updates();
@@ -127,6 +126,7 @@ pub(super) fn start(
         took.gpu.as_millis()
     );
     let display = seams::probe_display(config.main_display, &adapters.sources);
+    let root = (config.chapters, config.thread_policy);
     let (kinds, installed) = installed_kinds(&adapters.sources);
     // Video and audio encoders are probed on first use (ADR-0154's neighbour, F-08):
     // output settings about to open, or a recording or stream about to start.
@@ -216,7 +216,7 @@ pub(super) fn start(
             .map(|r| rbs_record::estimate::DiskProbe::new(r.0)),
         swap_after_transition: config.swap_after_transition,
         media_pause_release: config.media_pause_release,
-        media_sent: None,
+        media_sent: media_events::MediaSent::default(),
         slides_follow: 0,
         pickers: pickers::Pickers::default(),
         // A collection that had to be completed is saved at the first publish.
@@ -235,7 +235,7 @@ pub(super) fn start(
         switch_pending: None,
         switch_seq: 0,
         inbox: Weak::new(),
-        seams: seams::HostSeams::new(config.chapters, config.os_version, config.system),
+        seams: seams::HostSeams::new(root, config.os_version, config.system),
         stinger: stinger::StingerFile::default(),
         add_ons,
         levels,

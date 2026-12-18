@@ -235,7 +235,8 @@ fn window_only_views_and_previews_change_no_studio_state() {
     let screen = s.add_screen();
     s.host.send(Command::Api {
         call: Box::new(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen.get(),
+            source: Some(screen.get()),
+            bus: None,
             type_id: "org.rbs.filter.sharpen".into(),
             settings: None,
         })),
@@ -261,6 +262,7 @@ fn window_only_views_and_previews_change_no_studio_state() {
         Command::ListWindowAreas(screen),
         Command::OpenAttributes {
             source: screen,
+            item: None,
             paste: false,
         },
         Command::OpenSyncMeasure(screen),
@@ -385,6 +387,7 @@ fn translating_commands_run_only_their_declared_methods() {
         },
         Command::ApplyLook {
             source: screen,
+            item: None,
             look: "builtin:none".into(),
         },
         Command::AddSample {

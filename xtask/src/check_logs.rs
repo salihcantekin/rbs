@@ -64,7 +64,8 @@ pub const HOT: &[&str] = &[
 
 /// Crates and files (under `crates/`) that may write to standard output or error:
 /// the CLI front ends answering their user, the macros' own crate, the log writer's
-/// echo, the app's note when no log could start, the UI measure mode's results
+/// echo, the app's note when no log could start, its answer to `--help` and
+/// `--version`, the UI measure mode's results
 /// (read by scripts, ADR-0120 decision 13), small standalone tools, the test
 /// helper binary, the CEF helper, whose standard error the studio logs
 /// (`rbs_browser_runner`, `Area::Browser`), and test support, which reports a skipped
@@ -75,6 +76,7 @@ pub const OUTPUT_ALLOWED: &[&str] = &[
     "rbs-crash/",
     "rbs-log/",
     "rbs-app/src/diag_log.rs",
+    "rbs-app/src/cli.rs",
     "rbs-app/src/measure_ui.rs",
     "rbs-browser-runner/src/main.rs",
     "rbs-browser-cef/",

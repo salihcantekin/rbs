@@ -47,4 +47,10 @@ messages! {
     filter_sound_only_video_filter = "filter.sound-only-video-filter": "{name} has only sound; {filter} is a video filter.", name: Name, filter: Name;
     /// An audio filter added to a source with a picture.
     filter_picture_audio_filter = "filter.picture-audio-filter": "{name} has a picture; {filter} is an audio filter.", name: Name, filter: Name;
+    /// A video filter added to a bus (protocol 1.166).
+    filter_bus_video_filter = "filter.bus-video-filter": "A bus carries sound; {filter} is a video filter.", filter: Name;
+    /// `filter.add` with both or neither of `source` and `bus`.
+    filter_source_or_bus = "filter.source-or-bus": "Name a source or a bus for the filter, not both.";
+    /// `filter.add` on a bus the main canvas does not have.
+    filter_there_bus = "filter.there-bus": "There is no bus {bus}.", bus: Detail;
 }

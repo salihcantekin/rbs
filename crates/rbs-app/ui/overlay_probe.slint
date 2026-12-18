@@ -6,7 +6,9 @@ import { CommandMenu } from "context_menu.slint";
 import { SettingsCard } from "settings.slint";
 import { PropertiesPanel, SourcesPanel, MixerPanel, ProgramPanel } from "studio.slint";
 import { ReplayControls } from "replay.slint";
-import { IconName, Experience } from "base/types.slint";
+import { SendLevelsCard } from "send_levels.slint";
+import { Mixer } from "base/mixer.slint";
+import { IconName, Experience, Overlays } from "base/types.slint";
 
 export component OverlayProbe inherits Window {
     // literal-begin: a test window; its size and the places of its two controls are test data
@@ -403,6 +405,8 @@ export component MixerProbe inherits Window {
         width: parent.width;
         height: parent.height;
     }
+    // A source's Send levels card, as the main window draws it.
+    if Overlays.send-levels-open && Mixer.send-levels.length > 0: SendLevelsCard { width: parent.width; height: parent.height; }
     OverlayHost { width: parent.width; height: parent.height; }
 }
 

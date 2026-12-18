@@ -55,6 +55,15 @@ fn registered(options: rbs_platform::Options) -> (RecordAdapters, Vec<String>) {
         .register_ndi(std::sync::Arc::new(crate::ndi_tree::RunnerNdiTree::new(
             crate::ndi_tree::resolve_runner(),
         )));
+    // A person mask backend this computer can run (ADR-0179 decision 7): served to
+    // filters, so Add filter and `filter.types` both offer Background removal. The
+    // backends are installed first (`segment::install`); before that none is served.
+    if rbs_filters_segment::available() {
+        registered
+            .adapters
+            .sources
+            .add_serves(rbs_filters::Needs::PERSON_MASK);
+    }
     (registered.adapters, registered.errors)
 }
 
@@ -67,6 +76,8 @@ pub fn host_seams(config: &mut crate::studio_host::HostConfig) {
     config.os_version = crate::system_probe::os_version();
     config.system = crate::system_probe::system_facts();
     config.chapters = Some(std::sync::Arc::new(crate::chapters::MatroskaChapters));
+    // The cursor layer's worker in the background class (ADR-0247 decision 9).
+    config.thread_policy = Some(crate::studio_host::ThreadPolicyHandle(thread_policy()));
     config.main_display = Some(main_display);
     config.browser = Some(std::sync::Arc::new(
         crate::browser_tree::RunnerTrees::resolved(),

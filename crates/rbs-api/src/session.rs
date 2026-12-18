@@ -220,7 +220,24 @@ use ui_routing::PendingUi;
 /// answers `deleted_sources` (ADR-0260).
 /// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
 /// 1.155 adds `item.set_opacity`.
-pub const PROTOCOL_VERSION: &str = "1.155";
+/// 1.158 adds `permissions.status` (ADR-0141 decision 13): the OS permissions, read only.
+/// 1.159 adds the stream's `adaptive_bitrate` setting and a stream's `bitrate` in
+/// `protection.status` (ADR-0090 decision 5).
+/// 1.163 adds the `media.state` topic (ADR-0200 decision 13, the media-ended trigger).
+/// 1.164 adds `edit.apply` (ADR-0052 decision 7) and `scene` in `item.set_box`.
+/// 1.165: optional `item` on `item.set_box`, `look.apply`, `source.duplicate`,
+/// `source.copy_attributes`, `source.reset` and `source.fit_chrome`, and `item.move`
+/// moves the named item (ADR-0189).
+/// 1.166 adds bus filter chains and the master chain: `filter.add` with `bus`, and
+/// `filters` and `latency_ms` on `bus.list` rows and its `main` (ADR-0097 decision 6,
+/// ADR-0092 decision 2), and `leveler_gain` in `loudness.status` (ADR-0271).
+/// 1.167: `source.set_settings` and `edit.apply` refuse a text source's `kind: "keys"`
+/// (ADR-0266).
+/// 1.168 adds `recording.render_cursor` and `settings.cursor_track.layer_size`
+/// (ADR-0247 decisions 9 and 11).
+/// 1.169 adds the `group.apply` operations `set_opacity`, `rotate` and
+/// `set_show_style`, and `opacity` and `show_style` in `group.get` (ADR-0272).
+pub const PROTOCOL_VERSION: &str = "1.169";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

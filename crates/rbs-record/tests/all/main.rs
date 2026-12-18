@@ -5,7 +5,9 @@
 
 mod support;
 
+mod adaptive_bitrate;
 mod background_removal;
+mod bus_chains;
 mod buses;
 mod calibration;
 mod calibration_export;
@@ -20,7 +22,9 @@ mod group_scroll;
 mod hold;
 mod iso_audio;
 mod iso_video;
+mod keys_source;
 mod loudness;
+mod media_open;
 mod meters;
 mod monitor;
 mod node_pictures;

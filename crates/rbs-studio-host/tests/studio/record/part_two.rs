@@ -439,8 +439,12 @@ pub(super) fn the_start_gate_refuses_or_skips_video_files_past_the_encoder_cap()
         profile_in(&host, &rx, folder.clone());
         let started = api.call("record.start", params);
         assert!(started.get("error").is_none(), "{name}: {started}");
-        // The UI is told as if its own button started it.
-        assert!(matches!(recording(&rx), RecordingUpdate::Started { .. }));
+        // The UI is told as if its own button started it, with the file left out
+        // for its note (ADR-0087 decision 6).
+        match recording(&rx) {
+            RecordingUpdate::Started { left_out, .. } => assert_eq!(left_out, 1, "{name}"),
+            other => panic!("{name}: {other:?}"),
+        }
         assert_eq!(
             started["result"]["skipped"],
             serde_json::json!([{"source": ids[3], "role": "video", "reason": "limit"}]),
@@ -937,6 +941,37 @@ pub(super) fn test_this_computer_measures_saves_and_the_estimate_uses_it() {
     assert!(text.contains(WORKING), "{text}");
     let status = api.call("calibration.status", serde_json::json!({}));
     assert_eq!(status["result"]["data"], done, "{status}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Settings card learns the test from the window's updates (ADR-0087 decision 4,
+/// spec `output-estimate.md` "In the desktop app"): a run the window starts ends with
+/// `Update::Calibration` holding the finished state and the time it was measured.
+#[test]
+pub(super) fn the_window_is_told_how_the_test_ended_and_when_it_measured() {
+    let Some(gpu) = gpu() else { return };
+    let clock = TestClock::new();
+    let cal = TestClock::new();
+    let (host, rx, dir) = calibration_host(gpu, &clock, &cal, None, "window");
+    host.send(crate::window_call(rbs_api::Command::CalibrationRun(
+        rbs_api::request::CalibrationRun {
+            profile: "default".into(),
+            canvas: None,
+        },
+    )));
+    let view = next(&rx, |u| match u {
+        Update::Calibration(v)
+            if matches!(v.state, rbs_api::types::CalibrationState::Done { .. }) =>
+        {
+            Some(v)
+        }
+        _ => None,
+    });
+    assert_eq!(view.measured_at, Some(1_000_000), "{view:?}");
+    let rbs_api::types::CalibrationState::Done { saved, .. } = view.state else {
+        unreachable!()
+    };
+    assert!(saved);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1604,6 +1639,7 @@ fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
         (false, false),
         Arc::new(TestCaptureFactory::new()),
         Some(crate::cursor_track::monitor(rbs_input::Permission::Granted)),
+        None,
     );
     next(&rx, |u| match u {
         Update::Started { .. } => Some(()),

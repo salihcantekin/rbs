@@ -14,7 +14,7 @@ use rbs_core::time::Timestamp;
 use rbs_gpu::math::Affine2;
 use rbs_gpu::node::{Fade, NodeLayer, Slide};
 use rbs_scene::binder::BoundLayer;
-use rbs_scene::model::ItemId;
+use rbs_scene::model::{GroupId, ItemId, SceneId};
 use rbs_scene::{
     SHOW_MOTION_FADE, SHOW_MOTION_SLIDE, SHOW_MOTION_ZOOM, SHOW_ZOOM_FROM, ShowMotion,
     SwipeDirection,
@@ -35,7 +35,14 @@ pub struct ShowMotionRun {
     pub motion: ShowMotion,
     /// The canvas edge the hidden box sits beyond, for `"slide"`.
     pub hidden_edge: SwipeDirection,
+    /// The group whose box the motion moves by (ADR-0272 decision 4), `None` for the
+    /// item's own box.
+    pub group: Option<(SceneId, GroupId)>,
 }
+
+/// Each group's motion box per run group, `[min_x, min_y, max_x, max_y]` in canvas
+/// pixels (ADR-0272 decision 3). Empty while no run moves by a group.
+pub type GroupBoxes = BTreeMap<(SceneId, GroupId), [f32; 4]>;
 
 impl ShowMotionRun {
     /// An enter from `p_from`. `previous` is the run it replaces; when that is a slide
@@ -48,6 +55,7 @@ impl ShowMotionRun {
             p_to: 1.0,
             hidden_edge: moving_slide_edge(previous, start).unwrap_or(opposite(motion.direction)),
             motion: motion.clone(),
+            group: None,
         }
     }
 
@@ -60,7 +68,13 @@ impl ShowMotionRun {
             p_to: 0.0,
             hidden_edge: moving_slide_edge(previous, start).unwrap_or(motion.direction),
             motion: motion.clone(),
+            group: None,
         }
+    }
+
+    /// The same run moving by `group`'s box.
+    pub fn in_group(self, group: Option<(SceneId, GroupId)>) -> Self {
+        Self { group, ..self }
     }
 
     /// True for an Appear.
@@ -238,10 +252,12 @@ fn scene_affine(t: Affine2) -> rbs_scene::Affine2 {
     rbs_scene::Affine2::new(t.a, t.b, t.c, t.d, t.tx, t.ty)
 }
 
-/// Each run item's canvas box: the union over every layer (path, transform) on its path.
+/// Each run item's canvas box: the union over every layer (path, transform) on its
+/// path, or its group's box when the run moves by a group that has one.
 fn item_boxes<'a>(
     layers: impl Iterator<Item = (&'a [ItemId], &'a rbs_scene::Affine2)>,
     runs: &BTreeMap<ItemId, ShowMotionRun>,
+    groups: &GroupBoxes,
 ) -> BTreeMap<ItemId, [f32; 4]> {
     let mut boxes = BTreeMap::new();
     for (path, transform) in layers {
@@ -251,6 +267,13 @@ fn item_boxes<'a>(
                 .entry(item)
                 .and_modify(|old| *old = union(*old, b))
                 .or_insert(b);
+        }
+    }
+    if !groups.is_empty() {
+        for (item, run) in runs {
+            if let Some(b) = run.group.and_then(|g| groups.get(&g)) {
+                boxes.insert(*item, *b);
+            }
         }
     }
     boxes
@@ -332,6 +355,7 @@ pub fn show_motion_layers(
     mut layers: Vec<NodeLayer>,
     current: &[BoundLayer],
     runs: &BTreeMap<ItemId, ShowMotionRun>,
+    groups: &GroupBoxes,
     canvas: [f32; 2],
     now: Timestamp,
 ) -> Vec<NodeLayer> {
@@ -341,6 +365,7 @@ pub fn show_motion_layers(
     let boxes = item_boxes(
         current.iter().map(|l| (l.path.as_slice(), &l.transform)),
         runs,
+        groups,
     );
     for out in &mut layers {
         if let Some(layer) = current.iter().find(|l| l.producer == out.producer) {
@@ -356,6 +381,7 @@ pub fn show_motion_layers(
 pub fn freeze_show_motions(
     layers: &mut [BoundLayer],
     runs: &BTreeMap<ItemId, ShowMotionRun>,
+    groups: &GroupBoxes,
     canvas: [f32; 2],
     now: Timestamp,
 ) {
@@ -365,6 +391,7 @@ pub fn freeze_show_motions(
     let boxes = item_boxes(
         layers.iter().map(|l| (l.path.as_slice(), &l.transform)),
         runs,
+        groups,
     );
     for layer in layers.iter_mut() {
         freeze_one(

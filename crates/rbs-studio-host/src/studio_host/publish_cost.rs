@@ -264,7 +264,7 @@ fn a_running_show_cue_sends_its_time_and_not_the_rows() {
     assert!(updates.iter().any(|u| u == "Cues"), "{updates:?}");
     assert_eq!(host.cues_sent.len(), 1);
     assert_eq!(host.cues_sent[0].0, item);
-    assert!(host.cues_sent[0].1 > 0 && host.cues_sent[0].1 <= 5_000);
+    assert!(matches!(host.cues_sent[0].1, CueTime::Left(1..=5_000)));
     // The engine's clock does not move here: the next round has nothing new.
     assert_eq!(sent(&mut host), Vec::<String>::new());
 }

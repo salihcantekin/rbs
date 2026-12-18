@@ -8,7 +8,7 @@ use crate::studio_ui::{StudioUi, properties_target::whole_group, tests::ui};
 const GROUP: u32 = 7;
 
 /// A colour source at `x` (100 px square on both canvases), in `group` if any.
-fn row(id: u32, group: Option<u32>, x: f32) -> SourceRow {
+pub(in crate::studio_ui) fn row(id: u32, group: Option<u32>, x: f32) -> SourceRow {
     let at = Layout::new([x, 0.0], [100.0, 100.0]);
     SourceRow {
         type_id: rbs_graph::node::NodeTypeId::new_static("org.rbs.source.display"),
@@ -28,6 +28,7 @@ fn row(id: u32, group: Option<u32>, x: f32) -> SourceRow {
         } else {
             String::new()
         },
+        group_styled: false,
         picture: None,
         region: None,
         visible: true,

@@ -46,5 +46,9 @@ name = "level_tap"
 harness = false
 
 [[bench]]
+name = "bus_out"
+harness = false
+
+[[bench]]
 name = "voice_check_probe"
 harness = false
