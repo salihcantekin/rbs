@@ -18,6 +18,7 @@ mod guest_e2e;
 mod guests;
 mod host;
 mod loudness;
+mod media_ended;
 mod monitor;
 mod owner_setup;
 mod projector;

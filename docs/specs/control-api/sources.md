@@ -62,7 +62,7 @@ The `filter.*` methods work on sources that have only sound: `filter.add` takes 
 - **Why.** The automation media-ended trigger (`org.rbs.trigger.media-ended`, [automation spec](../automation.md)) reads it; a Stream Deck or another client can follow a film without polling `media.state`.
 - **Cost.** No media file or slide show, no work (P13). With no subscriber a change moves only the key's `seq`; the payload is not built. The automation thread subscribes while it runs (an enabled rule other than a manual one).
 - **Older clients and servers.** A 1.156 server refuses `events.subscribe` with `media.state` in `topics` as an unknown topic. An older client never asks for it and sees nothing new.
-- **Rust crate.** `Topic::MediaState`, `EventPayload::MediaState(MediaStateInfo)`. Host: `rbs-studio-host` `studio_host/media_events.rs`. Tests: `rbs-api/tests/json/media.rs` (`a_media_state_event_has_one_key_per_source`), `rbs-studio-host/tests/studio/scenes/media_ended.rs`.
+- **Rust crate.** `Topic::MediaState`, `EventPayload::MediaState(MediaStateInfo)`. Host: `rbs-studio-host` `studio_host/media_events.rs`. Tests: `rbs-api/tests/json/media.rs` (`a_media_state_event_has_one_key_per_source`), `rbs-studio-host/tests/studio/media_ended.rs`.
 
 ### Protocol 1.149: device sends (ADR-0246)
 
