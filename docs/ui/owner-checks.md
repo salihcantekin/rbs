@@ -16,8 +16,6 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 
 | Check | Machine | Steps | From |
 | --- | --- | --- | --- |
-| Preview zoom on Windows | SC-PC | Right-click the Program picture > Zoom > 200 %: the picture is clipped to the panel, selection marks and guides follow it, a floating window and a menu over it still cut it. Ctrl+wheel zooms around the pointer and lands on 100 % or Fit when it rests near one; a middle-button drag and the wheel move the picture until a quarter of the panel is left; "% · Back to Fit" returns to Fit | ADR-0228 |
-| Preview zoom phase 2 on the Mac | Mac | Cmd+wheel and a trackpad pinch zoom around the pointer and land on 100 % or Fit near them; a middle-button drag pans; moving the window to a display with another scale keeps 100 % at one canvas pixel per screen pixel; switching collection returns to Fit | ADR-0228 |
 | First-run sample switch | Mac, SC-PC | Start with an empty settings folder: the first-run page shows "Add sample scenes" on; Start adds the sample collections and profiles (dark look of the row) | ADR-0227 |
 | Toolbar room | Mac, SC-PC | Area toggles after Workspace; gear last before minimize, Settings › General › Toolbar hides it; Record then hover Stop for its tooltip; Ctrl+, on SC-PC opens Settings | toolbar room PR (owner, 2026-12-16) |
 | Off-air audio rule | Mac | A window-audio automation rule fires while its scene is off air | ADR-0231 |
