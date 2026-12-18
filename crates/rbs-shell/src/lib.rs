@@ -179,7 +179,8 @@ pub trait PlatformShell {
     /// started from, for the answer to `--help` and `--version` (platform-shell spec,
     /// "Command line"). Windows: a window app has no console of its own, so it attaches
     /// to its parent's; elsewhere standard output already goes there. Before any
-    /// toolkit; main thread. `false` when there is no console to reach.
+    /// toolkit; main thread. `false` when standard output goes nowhere (Windows,
+    /// started from Explorer); the default answers `true` and leaves it to the system.
     fn attach_parent_console(&self) -> bool {
         true
     }

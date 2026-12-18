@@ -107,11 +107,17 @@ impl PlatformShell for WinShell {
         Ok(())
     }
     fn attach_parent_console(&self) -> bool {
-        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
-        // SAFETY: no pointers; fails harmlessly when the parent has no console or this
-        // process already has one (a console build), which then already writes there.
-        let attached = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) != 0 };
-        attached || std::io::IsTerminal::is_terminal(&std::io::stdout())
+        use windows_sys::Win32::System::Console::{
+            ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE,
+        };
+        // SAFETY: FFI calls with constant arguments; they take no pointers and no
+        // ownership and are sound from any thread. AttachConsole fails harmlessly when
+        // the parent has no console or this process already has one; it never replaces
+        // an inherited (redirected) standard handle.
+        unsafe {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+            !GetStdHandle(STD_OUTPUT_HANDLE).is_null()
+        }
     }
     fn signal_running(&self, folder: &str) -> Result<bool, ShellError> {
         Ok(show_event::signal_running(folder))
