@@ -433,8 +433,10 @@ const ENTRIES_MAIN: &[Entry] = &[
             method: "filter.add",
             param: "type",
         },
+        // `bus` instead of `source`: a track's or the master's chain (protocol 1.162).
         params: &[
             target("source"),
+            target("bus"),
             target("audio"),
             COLLECTION,
             choice("type"),
@@ -1396,6 +1398,19 @@ const ENTRIES_MAIN: &[Entry] = &[
         kind: action("bus.set"),
         // `track` is the track's place in the Mixer; without `rename` the UI asks.
         params: &[target("track"), target("rename")],
+        checkable: false,
+        fixed: &[],
+    },
+    Entry {
+        id: "ui.mixer.bus_filters",
+        title: "Filters…",
+        tooltip: "Compressor, limiter, EQ and other audio filters on this mix; Master's change everything that hears the main mix",
+        icon: Some("filter"),
+        shortcut: None,
+        menu: Menu::Source,
+        // Opens the Filters window of track `track`; without `track`, of the master.
+        kind: action("ui.mixer.bus_filters"),
+        params: &[target("track")],
         checkable: false,
         fixed: &[],
     },

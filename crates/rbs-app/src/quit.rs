@@ -282,6 +282,7 @@ impl Ctx {
         projector::close_all();
         interact::close_all();
         crate::voice_window::close(app);
+        crate::tool_windows::bus_window::close(app);
         // No tray icon while closing (ADR-0156 decision 7); the single-instance event
         // went with `single::closing` above.
         #[cfg(windows)]

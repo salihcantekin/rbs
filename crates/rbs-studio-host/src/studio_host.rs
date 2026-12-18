@@ -152,7 +152,7 @@ pub use picture_rest::PICTURE_REST_AFTER;
 mod arrange;
 mod bus_filters;
 mod buses;
-pub use buses::TrackView;
+pub use buses::{BusChainView, TrackView};
 mod command;
 mod command_path;
 mod control_loop;

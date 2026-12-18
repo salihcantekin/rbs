@@ -241,6 +241,9 @@ format = 4
 # The Voice check window (ADR-0236): its first size.
 "size.voice-check.w" = 600
 "size.voice-check.h" = 640
+# The Filters window of a track or the master (bus filter chains): its first size.
+"size.bus-filters.w" = 520
+"size.bus-filters.h" = 600
 "step.nudge" = 8
 "step.nudge-large" = 128
 # Letter spacing of uppercase section titles.

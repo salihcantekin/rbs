@@ -61,11 +61,10 @@ use rbs_user_data::EntryId;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::preview_edit::{Effect, Placed, PreviewEdit};
-use crate::ui::AttributesData;
 use crate::ui::{
-    EncoderData, EntryRow, Globals, KindData, LookData, MarkData, MeterRow, Outputs, SampleData,
-    ScaleMark, SceneData, SizeBand, SourceData, SourceSettingsData, SourceTargetData, StackData,
-    StatRow, SyncMeasureData, TokenRow, WindowAreaData,
+    AttributesData, EncoderData, EntryRow, Globals, KindData, LookData, MarkData, MeterRow,
+    Outputs, SampleData, ScaleMark, SceneData, SizeBand, SourceData, SourceSettingsData,
+    SourceTargetData, StackData, StatRow, SyncMeasureData, TokenRow, WindowAreaData,
 };
 
 pub use meter_pace::METER_PERIOD;
@@ -4714,6 +4713,7 @@ impl StudioUi {
             Update::Vertical(v) => self.vertical_changed(v, &mut out),
             Update::MasterMeter(level) => self.set_master_meter(level),
             Update::Tracks(tracks) => self.set_tracks(tracks),
+            Update::BusChains(chains) => self.set_bus_chains(chains),
             Update::Scenes(list) => self.scenes_changed(list, &mut out),
             Update::AttributesClipboard(view) => self.attributes_clipboard = view,
             Update::Attributes(view) => {

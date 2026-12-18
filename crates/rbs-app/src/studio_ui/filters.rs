@@ -37,6 +37,42 @@ pub struct FilterUi {
     slides: Models<FilterFieldData>,
     /// A slide show's slider drag: source, field and position, until it is released.
     pub(super) slides_drag: Option<(i32, i32, f32)>,
+    /// The chains of `main` and of each track (protocol 1.162), from the host.
+    pub(super) bus_chains: Vec<rbs_app::studio_host::BusChainView>,
+    /// The chain a Filters window should open on (0 the master, `i + 1` track `i`),
+    /// until the window takes it.
+    pub(super) bus_wanted: Option<usize>,
+}
+
+/// The key of chain `i` of [`FilterUi::bus_chains`] where a source id would be (the
+/// selection, the kept models): below every source id.
+pub fn bus_key(i: usize) -> i32 {
+    -1000 - i as i32
+}
+
+/// One chain's facts the rows need: a source's, or a bus's (no source, no cursor, no
+/// compensation, no pointer filters).
+struct ChainOf<'a> {
+    key: i32,
+    own: SourceId,
+    filters: &'a [FilterRow],
+    uncompensated_ns: i64,
+    /// False for a bus: its chain's delay is never made up for.
+    compensated: bool,
+    cursor: Option<bool>,
+    sharp: Option<String>,
+}
+
+/// The editor's line for a bus filter that adds `latency_ns` (recording spec, "Bus
+/// filter chains": a bus chain's delay is not made up for); empty when it adds none.
+pub fn bus_latency_line(latency_ns: i64) -> String {
+    if latency_ns <= 0 {
+        return String::new();
+    }
+    format!(
+        "Adds {}; this mix is that much later than the picture.",
+        ms_text(latency_ns)
+    )
 }
 
 /// List models kept by id (`VecModel` has no `Debug`, so this shows only the ids).
@@ -386,6 +422,28 @@ impl FilterUi {
             Option<PermissionKind>,
         ),
     ) -> (ModelRc<FilterData>, i32) {
+        let chain = ChainOf {
+            key: row.id.get() as i32,
+            own: row.id,
+            filters: &row.filters,
+            uncompensated_ns: row.latency.map_or(0, |l| l.uncompensated_ns),
+            compensated: true,
+            cursor: row.cursor,
+            sharp: sharp_note(row),
+        };
+        self.chain(&chain, sounds, permissions)
+    }
+
+    /// The rows of one chain and its selected filter (-1 none).
+    fn chain(
+        &mut self,
+        c: &ChainOf<'_>,
+        sounds: &[(u32, String)],
+        permissions: &(
+            Vec<(PermissionKind, rbs_sources::permissions::PermissionInfo)>,
+            Option<PermissionKind>,
+        ),
+    ) -> (ModelRc<FilterData>, i32) {
         // Why pointer filters cannot see clicks, if they cannot (ADR-0165 decision 7).
         let pointer_note = {
             let (statuses, waiting) = permissions;
@@ -394,8 +452,8 @@ impl FilterUi {
             rbs_app::permission_text::pointer_note(info, *waiting == Some(kind))
         };
         let pointer_note = pointer_note.as_ref();
-        let source = row.id.get() as i32;
-        let ids: Vec<i32> = row.filters.iter().map(|f| f.id.get() as i32).collect();
+        let source = c.key;
+        let ids: Vec<i32> = c.filters.iter().map(|f| f.id.get() as i32).collect();
         // A filter that was not there before was just added: select it.
         if let Some(old) = self.known.get(&source)
             && let Some(new) = ids.iter().rev().find(|id| !old.contains(id))
@@ -406,7 +464,7 @@ impl FilterUi {
         let selected = shown_filter(self.selected.get(&source).copied(), &ids);
         // Pointer filters stay before the others (ADR-0165 decision 3), so Move up
         // and Move down stop at that line, from the declared need, never a type id.
-        let pointer: Vec<bool> = row
+        let pointer: Vec<bool> = c
             .filters
             .iter()
             .map(|f| {
@@ -417,7 +475,7 @@ impl FilterUi {
             .collect();
         // The chain's three parts (ADR-0202 decision 4c): drawing pointer filters,
         // the one that moves pixels, the rest; Move up and Move down stay inside one.
-        let parts: Vec<u8> = row
+        let parts: Vec<u8> = c
             .filters
             .iter()
             .zip(&pointer)
@@ -429,19 +487,19 @@ impl FilterUi {
                 },
             )
             .collect();
-        let data: Vec<FilterData> = row
+        let data: Vec<FilterData> = c
             .filters
             .iter()
             .enumerate()
             .map(|(i, f)| {
                 let mut fields = match (f.any(), &f.values) {
-                    (Some(ty), Some(values)) => field_data(ty.fields(), values, row.id, sounds),
+                    (Some(ty), Some(values)) => field_data(ty.fields(), values, c.own, sounds),
                     _ => Vec::new(),
                 };
                 // Pointer zoom: how far the zoom stays sharp here (ADR-0202 decision 6),
                 // worked out when the panel is built, never per frame.
                 if f.type_id == rbs_filters::POINTER_ZOOM
-                    && let Some(note) = sharp_note(row)
+                    && let Some(note) = c.sharp.clone()
                     && let Some(zoom) = fields.iter_mut().find(|d| d.kind == 0)
                 {
                     zoom.note = note.into();
@@ -471,8 +529,11 @@ impl FilterUi {
                     ),
                     _ => (0.0, 0.0, ""),
                 };
-                let (latency_text, latency_warn) =
-                    latency_line(f.latency_ns, row.latency.map_or(0, |l| l.uncompensated_ns));
+                let (latency_text, latency_warn) = if c.compensated {
+                    latency_line(f.latency_ns, c.uncompensated_ns)
+                } else {
+                    (bus_latency_line(f.latency_ns), false)
+                };
                 let (curve, curve_text) = match (&f.values, f.type_id.as_str()) {
                     (Some(v), rbs_audio_filters::equaliser::EQUALISER) => eq_curve(v),
                     _ => (String::new(), String::new()),
@@ -502,7 +563,7 @@ impl FilterUi {
                     },
                     // Pointer halo shows the capture's own cursor setting (owner
                     // 2026-11-22): 1 off, 2 on, 0 no row.
-                    cursor: match row.cursor {
+                    cursor: match c.cursor {
                         Some(on) if f.type_id == rbs_filters::POINTER_HALO => 1 + i32::from(on),
                         _ => 0,
                     },
@@ -544,13 +605,16 @@ impl FilterUi {
     /// Forgets the selection and the chains of sources that are gone.
     pub fn retain(&mut self, rows: &[SourceRow]) {
         let ids: Vec<i32> = rows.iter().map(|r| r.id.get() as i32).collect();
-        self.selected.retain(|s, _| ids.contains(s));
-        self.known.retain(|s, _| ids.contains(s));
-        self.chains.0.retain(|s, _| ids.contains(s));
+        // Bus chains (negative keys) are kept: their filters are not source rows.
+        self.selected.retain(|s, _| *s < 0 || ids.contains(s));
+        self.known.retain(|s, _| *s < 0 || ids.contains(s));
+        self.chains.0.retain(|s, _| *s < 0 || ids.contains(s));
         self.slides.0.retain(|s, _| ids.contains(s));
         let filters: Vec<i32> = rows
             .iter()
-            .flat_map(|r| r.filters.iter().map(|f| f.id.get() as i32))
+            .flat_map(|r| r.filters.iter())
+            .chain(self.bus_chains.iter().flat_map(|c| c.filters.iter()))
+            .map(|f| f.id.get() as i32)
             .collect();
         self.fields.0.retain(|f, _| filters.contains(f));
     }
@@ -561,6 +625,12 @@ impl StudioUi {
         self.rows
             .iter()
             .flat_map(|r| r.filters.iter())
+            .chain(
+                self.filter_ui
+                    .bus_chains
+                    .iter()
+                    .flat_map(|c| c.filters.iter()),
+            )
             .find(|f| f.id.get() as i32 == filter)
     }
 
@@ -973,9 +1043,129 @@ pub fn filter_types_for(audio: bool, pointer: bool) -> Vec<(String, String)> {
     }
 }
 
+/// What the Filters window of a track or the master shows (protocol 1.162).
+pub struct BusFiltersView {
+    /// The chain as a source's Audio tab takes it.
+    pub data: crate::ui::SourceData,
+    /// The bus by its control API name (`main` for the master).
+    pub bus: String,
+    /// The name the Mixer shows.
+    pub label: String,
+    /// The master's chain.
+    pub master: bool,
+    /// The chain's whole delay, or empty.
+    pub latency: String,
+}
+
+impl StudioUi {
+    /// The chains of `main` and the tracks the host sent (`Update::BusChains`).
+    pub fn set_bus_chains(&mut self, chains: Vec<rbs_app::studio_host::BusChainView>) {
+        self.filter_ui.bus_chains = chains;
+    }
+
+    /// Filters… of the master (`None`) or of track `i`: the next update opens or
+    /// raises the Filters window on it.
+    pub fn want_bus_filters(&mut self, track: Option<usize>) {
+        self.filter_ui.bus_wanted = Some(track.map_or(0, |i| i + 1));
+    }
+
+    /// The chain a Filters window was asked for, once.
+    pub fn take_bus_wanted(&mut self) -> Option<usize> {
+        self.filter_ui.bus_wanted.take()
+    }
+
+    /// Add filter in the Filters window: the audio filter type `type_id` on the bus
+    /// called `bus` (`main`: the master). The voice chain is a source's only.
+    pub fn add_bus_filter_type(&mut self, bus: &str, type_id: &str) {
+        if !bus_filter_types().iter().any(|(_, id)| id == type_id) {
+            return;
+        }
+        self.deleted.clear();
+        self.call(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
+            source: None,
+            bus: Some(bus.to_owned()),
+            type_id: type_id.to_owned(),
+            settings: None,
+        }));
+    }
+
+    /// The Filters window's contents for chain `index` (0 the master, `i + 1` track
+    /// `i`); `None` once that track is gone.
+    pub fn bus_filters_view(&mut self, index: usize) -> Option<BusFiltersView> {
+        let (bus, label) = match index.checked_sub(1) {
+            None => ("main".to_owned(), "Master".to_owned()),
+            Some(i) => {
+                let name = self.tracks().name(i)?.to_owned();
+                (name.clone(), name)
+            }
+        };
+        let filters: Vec<FilterRow> = self
+            .filter_ui
+            .bus_chains
+            .get(index)
+            .map(|c| c.filters.clone())
+            .unwrap_or_default();
+        let sounds = sound_sources(&self.rows);
+        let chain = ChainOf {
+            key: bus_key(index),
+            own: SourceId::from_raw(0),
+            filters: &filters,
+            uncompensated_ns: 0,
+            compensated: false,
+            cursor: None,
+            sharp: None,
+        };
+        let (rows, selected) = self.filter_ui.chain(&chain, &sounds, &(Vec::new(), None));
+        let total: i64 = filters.iter().map(|f| f.latency_ns).sum();
+        let latency = if total > 0 {
+            format!(
+                "This mix is {} later than the picture: its filters' delay is not made up for.",
+                ms_text(total)
+            )
+        } else {
+            String::new()
+        };
+        Some(BusFiltersView {
+            data: crate::ui::SourceData {
+                id: bus_key(index),
+                name: label.as_str().into(),
+                audio: true,
+                filters: rows,
+                selected_filter: selected,
+                ..Default::default()
+            },
+            bus,
+            label,
+            master: index == 0,
+            latency,
+        })
+    }
+}
+
+/// The audio filter types a bus takes: every listed one, without the voice chain.
+pub fn bus_filter_types() -> Vec<(String, String)> {
+    filter_types(true)
+        .into_iter()
+        .filter(|(_, id)| id != VOICE_CHAIN)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bus_takes_every_audio_type_but_the_voice_chain_and_keys_below_sources() {
+        let bus = bus_filter_types();
+        assert!(bus.iter().all(|(_, id)| id != VOICE_CHAIN));
+        assert_eq!(bus.len() + 1, filter_types(true).len());
+        assert!(bus_key(0) < 0 && bus_key(5) < bus_key(0));
+        assert_eq!(bus_latency_line(0), "");
+        assert_eq!(
+            bus_latency_line(2_000_000),
+            "Adds 2 ms; this mix is that much later than the picture."
+        );
+    }
 
     #[test]
     fn settings_closed_by_turning_a_filter_off_stay_closed() {

@@ -244,6 +244,8 @@ pub const NOT_IN_MENU: &[&str] = &[
     "mixer.track.add",
     "mixer.track.rename",
     "mixer.track.remove",
+    // A track's or the master's Filters window: their strip's menu.
+    "ui.mixer.bus_filters",
     "source.sends",
     // A scene's transition into it (ADR-0135): a card under the scene's row, so it
     // runs from the Scene row's menu, not from a menu bar menu.

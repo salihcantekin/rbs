@@ -18,13 +18,21 @@ pub enum TrackOp {
     Remove(usize),
     /// Turn the source's send to the bus (`main` or a track's name) on or off.
     Send(i32, String),
+    /// Open the Filters window of track `i`, or of the master (`None`).
+    Filters(Option<usize>),
+    /// Add filter type (its id) to the bus called this (`main`: the master).
+    AddFilter(String, String),
 }
 
 /// Whether `base` is a track entry.
 pub(super) fn is_track(base: &str) -> bool {
     matches!(
         base,
-        "mixer.track.add" | "mixer.track.rename" | "mixer.track.remove" | "source.sends"
+        "mixer.track.add"
+            | "mixer.track.rename"
+            | "mixer.track.remove"
+            | "source.sends"
+            | "ui.mixer.bus_filters"
     )
 }
 
@@ -42,6 +50,8 @@ impl Shown<'_> {
                 Err("There are five tracks with Master, the most a canvas has.".into())
             }
             "mixer.track.add" => Ok(()),
+            // Without `track`: the master's.
+            "ui.mixer.bus_filters" if id.param("track").is_none() => Ok(()),
             "source.sends" if self.source(id)?.audio => Ok(()),
             "source.sends" => Err("The source has no sound in the Mixer.".into()),
             _ => match track_of(id).and_then(|i| tracks.name(i)) {
@@ -73,6 +83,10 @@ pub(super) fn run(id: &CommandId, state: &Shown<'_>, bus: Option<&str>) -> Optio
         "mixer.track.add" => TrackOp::Add(name("name")),
         "mixer.track.rename" => TrackOp::Rename(track_of(id)?, name("rename")),
         "mixer.track.remove" => TrackOp::Remove(track_of(id)?),
+        "ui.mixer.bus_filters" => match id.param("track") {
+            None => TrackOp::Filters(None),
+            Some(_) => TrackOp::Filters(Some(track_of(id)?)),
+        },
         "source.sends" => TrackOp::Send(state.source(id).ok()?.id, bus?.to_owned()),
         _ => return None,
     }))

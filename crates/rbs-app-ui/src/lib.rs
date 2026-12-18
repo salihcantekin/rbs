@@ -16,7 +16,7 @@ macro_rules! reexport {
             AttributesWindow, GuestWindow, InteractWindow, ObsImportWindow, ProjectorWindow,
             RuleWindow, SourceSettingsWindow, SyncMeasureWindow, VoiceCheckWindow,
         };
-        pub use $main::{FloatWindow, MainWindow};
+        pub use $main::{BusFiltersWindow, FloatWindow, MainWindow};
         pub use $settings::SettingsWindow;
         pub use $types::{
             AddOnRowData, AiActionRow, AppMenuPicker, AppMenuRow, AppMenus, Appearance,

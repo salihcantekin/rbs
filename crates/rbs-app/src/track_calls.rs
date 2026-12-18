@@ -69,6 +69,10 @@ impl App {
             TrackOp::Rename(i, Some(name)) => self.answer(Some(i), &name),
             TrackOp::Remove(i) => self.studio.remove_track(i),
             TrackOp::Send(source, bus) => self.studio.toggle_send(source, &bus),
+            // The window needs someone at it: not from a control surface.
+            TrackOp::Filters(_) if !confirm => {}
+            TrackOp::Filters(track) => self.studio.want_bus_filters(track),
+            TrackOp::AddFilter(bus, type_id) => self.studio.add_bus_filter_type(&bus, &type_id),
         }
     }
 

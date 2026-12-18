@@ -73,4 +73,5 @@ globals_of!(
     GuestWindow: [none, none],
     RuleWindow: [none, none],
     VoiceCheckWindow: [some, none],
+    BusFiltersWindow: [some, some],
 );

@@ -1,6 +1,16 @@
-//! Secondary tool windows: Source settings, Measure sync offset, and Attributes.
+//! Secondary tool windows: Source settings, Measure sync offset, Attributes, and the
+//! Filters window of a track or the master.
 
 use super::*;
+
+pub(crate) mod bus_window;
+
+/// After each update: the Source settings window follows its content, and the Filters
+/// window of a track or the master opens or shows its chain.
+pub(crate) fn fit_tool_windows(ctx: &Ctx, app: &mut App) {
+    fit_source_settings(ctx, app);
+    bus_window::sync(ctx, app);
+}
 
 /// How the Source settings window follows its content (design system, "Source
 /// settings window size").
@@ -301,10 +311,11 @@ pub(crate) fn exclude_module_windows(exclude: bool) -> bool {
     automation_rule::each_window(|w| one(w.window()));
     interact::each_window(|w| one(w.window()));
     voice_window::each_window(|w| one(w.window()));
+    bus_window::each_window(|w| one(w.window()));
     ok.get()
 }
 
 /// How many windows their own modules keep open (Rule, Interact, Voice check).
 pub(crate) fn module_window_count() -> usize {
-    automation_rule::count() + interact::count() + voice_window::count()
+    automation_rule::count() + interact::count() + voice_window::count() + bus_window::count()
 }

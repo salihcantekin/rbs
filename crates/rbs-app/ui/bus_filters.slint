@@ -1,0 +1,89 @@
+// The Filters window of a track or of the master (recording spec, "Bus filter chains";
+// protocol 1.162): opened from a track strip's menu (Filters…) or the master strip's
+// menu. It shows the bus's chain with the same rows, Add filter menu and settings as a
+// source's Audio tab; every edit goes through the control API's `filter.*` methods, so
+// undo works as for a source's filters. Escape or Close closes it; nothing runs for it
+// while it is closed.
+import { Theme, Tokens } from "tokens.slint";
+import { DialogActions, OverlayHost, ScrollArea } from "components.slint";
+import { FiltersFields } from "studio.slint";
+import { SourceData } from "base/types.slint";
+
+export component BusFiltersWindow inherits Window {
+    default-font-family: Theme.font-family;
+    default-font-size: Tokens.type-body-size;
+    title: root.master ? @tr("Master filters") : @tr("Filters of {}", root.bus-label);
+    icon: @image-url("../assets/brand/icon-win-256.png");
+    min-width: Tokens.size-menu-md;
+    background: Theme.surface-base;
+    // The chain: `id` is the window's key for it, `filters` its rows.
+    in property <SourceData> data;
+    // The bus by its control API name (`main` for the master) and as the Mixer shows it.
+    in property <string> bus;
+    in property <string> bus-label;
+    in property <bool> master;
+    // The chain's delay, not made up for ("Adds 2 ms"), or empty.
+    in property <string> latency-text;
+    callback dismiss();
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            area := ScrollArea {
+                vertical-stretch: 1;
+                content-height: body.preferred-height;
+                drag-pan: false;
+                body := VerticalLayout {
+                    padding: Tokens.space-4;
+                    padding-right: max(0px, Tokens.space-4 - area.bar-room);
+                    spacing: Tokens.space-3;
+                    VerticalLayout {
+                        spacing: Tokens.space-1;
+                        Text {
+                            text: root.master ? @tr("Master") : root.bus-label;
+                            color: Theme.text-primary;
+                            font-size: Tokens.type-heading-size;
+                            font-weight: Tokens.type-heading-weight;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.master ? @tr("These filters change everything that hears the main mix: the stream, the recording's first track, the loudness meter and device sends of Master.") : @tr("These filters change only this track, in every recording and stream that uses it.");
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-body-size;
+                            wrap: word-wrap;
+                        }
+                        if root.latency-text != "": Text {
+                            text: root.latency-text;
+                            color: Theme.text-secondary;
+                            font-size: Tokens.type-caption-size;
+                            wrap: word-wrap;
+                        }
+                    }
+                    FiltersFields {
+                        data: root.data;
+                        audio: true;
+                        bus: root.bus;
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding: Tokens.space-4;
+                padding-top: 0px;
+                DialogActions {
+                    cancel-text: @tr("Close");
+                    confirm-text: "";
+                    cancelled => { root.dismiss(); }
+                }
+            }
+        }
+    }
+    // The info hint and tooltip layer, drawn last (ADR-0094).
+    OverlayHost { width: parent.width; height: parent.height; }
+}

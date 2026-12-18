@@ -184,6 +184,30 @@ impl Host {
         }
     }
 
+    /// Every chain as the window shows it: `main` first, then each track (renames show
+    /// at once: a rename changes no chain but is sent with the tracks).
+    pub(super) fn bus_chain_views(&self) -> Vec<super::buses::BusChainView> {
+        let latency = |f| self.studio.audio_filter_latency_ns(f);
+        let main = rbs_scene::model::MAIN_BUS_NAME;
+        std::iter::once((BusId::MAIN, main))
+            .chain(
+                self.collection
+                    .buses(self.canvas)
+                    .unwrap_or(&[])
+                    .iter()
+                    .map(|b| (b.id, b.name.as_str())),
+            )
+            .map(|(id, name)| super::buses::BusChainView {
+                name: name.to_owned(),
+                filters: filters::rows_of(
+                    self.collection.bus_filters(self.canvas, id).unwrap_or(&[]),
+                    |_| None,
+                    latency,
+                ),
+            })
+            .collect()
+    }
+
     /// Adds every bus's chain, and `main`'s, to `list` (protocol 1.162).
     pub(super) fn add_bus_chains(&self, list: &mut BusList) {
         let buses = self.collection.buses(self.canvas).unwrap_or(&[]);
