@@ -7,8 +7,6 @@
 /// Source activity (ADR-0152) in the running studio.
 mod activity;
 mod held_cues;
-/// Media files opened in the background (ADR-0108 decisions 3 and 7).
-mod media_open;
 mod stinger;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
