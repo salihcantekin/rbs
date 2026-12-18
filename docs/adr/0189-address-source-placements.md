@@ -70,9 +70,17 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    `look.apply {item}`) and `OpenAttributes` (its `AttributesView` is built
    for that item and the Reset source dialog sends `source.reset {item}`).
    They keep their `command_path.rs` classes; no command variant is added.
-   The Source settings window keeps the item it was opened for: that item's
-   crop fills its crop fields, and Apply (region plus crop, including a Crop
-   to window choice) sends `area.set` for that item.
+   The Source settings window keeps the item it was opened for. The item is
+   held in the app (`StudioUi`) when the window opens;
+   `Command::OpenSourceSettings` and the host's source settings view stay
+   keyed by source. That item's crop fills the crop fields, its canvas is the
+   one Properties targets, and Apply (region plus crop, including a Crop to
+   window choice) sends `area.set` for that item. An opener that names only a
+   source (Help on a source problem, the preview's source settings) uses the
+   selected item if it places that source, else the source's first item in
+   the edited scene, else no item. Without an item, or once the kept item is
+   removed while the window is open, the window shows no crop fields and
+   Apply writes only the region with `source.set_region`, re-fitting no box.
 
 3. **Optional `item` on six requests (protocol 1.160).** These requests gain
    an optional `item` (the item's numeric id). Every other field and every
@@ -119,9 +127,8 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
 
    The window's region edits already name the item: Source settings' Apply
    sends `area.set {item, source_part, scene_part}`, which re-fits only that
-   item's box (ADR-0178, ADR-0204). It falls back to `source.set_region`
-   only when the source has no item in the edited scene, where no box is
-   re-fitted. `source.set_region`, `source.paste_attributes`,
+   item's box (ADR-0178, ADR-0204). It sends `source.set_region` only when
+   the window has no item (decision 2), and then no box is re-fitted. `source.set_region`, `source.paste_attributes`,
    `item.fit_text_box` and `item.set_filled` do not change.
 
 4. **`item.move` moves the named item.** `item.move {item, direction}` must
@@ -169,7 +176,10 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
   `studio_ui.rs` (selection, added-source selection, `apply_look`),
   `studio_ui/item_calls.rs`, `source_calls.rs`, `crop_calls.rs`,
   `attributes.rs`, `multi_select.rs`, `properties_target.rs`,
-  `studio_ui/updates.rs` (Source settings crop fields), `studio_calls/items.rs`
+  `studio_ui/updates.rs` (Source settings crop fields), `tool_windows.rs`,
+  `ui/source_settings.slint` and `ui/base/sources.slint`'s
+  `open-source-settings` and `set-source-area` callbacks,
+  `studio_calls/source_settings.rs`, `problem_ui.rs`, `settings_choices.rs`, `studio_calls/items.rs`
   and the other `studio_calls` taking a source `id`,
   `preview_edit.rs`, `main.rs` (Show properties in every window),
   `menu_bar.rs` (`Run::OpenSourceSettings`, `Run::OpenAttributes`), and in the host
@@ -186,7 +196,8 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
   item in a scene that is not edited, unknown item, vertical canvas,
   `source.fit_chrome` refusing an unknown field); `item.move` of the second
   placement and of an item in a non-edited scene; Reset source dialog and
-  Source settings Apply (region plus crop) for the second placement; an
+  Source settings Apply (region plus crop) for the second placement and after
+  its kept item is removed; an
   unknown item with `scene` on a global source answering `not_found`; and `rbs-app` tests that
   selecting the second row or picture and editing Position, Crop and Opacity
   changes only that item, and that Add existing source into the same scene
@@ -235,3 +246,9 @@ region paste open. This 2026-12-18 rewrite replaces it after the need check.
   it was opened for; `ListWindowAreas` dropped. Non-blocking, all taken:
   "a server before 1.160" wording, `scene` named in the without-`item` rule,
   the error-order reorder named in Tests, `Run::OpenAttributes` listed.
+- Independent AI session, 2026-12-18, round 3: changes requested. Blocking:
+  where the Source settings window keeps its item was not said; resolved:
+  held in `StudioUi` at open, host command and view stay keyed by source,
+  missing files listed. Non-blocking, all taken: rule for openers that name
+  only a source, behaviour when the kept item is removed, fallback wording,
+  canvas taken from the kept item.

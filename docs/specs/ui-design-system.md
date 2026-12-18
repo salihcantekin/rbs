@@ -194,7 +194,10 @@ item only; Source settings, filters, audio, region and chrome edit the shared
 source and so every placement. The Source settings window keeps the item it was
 opened for: its crop fields show that item's crop and Apply sends `area.set`
 for it, so only the selected placement's box keeps its place and takes the
-new aspect. Reset source and
+new aspect. An opener that names only a source uses the selected item if it
+places that source, else the first one in the edited scene; without an item,
+or after it is removed, the window shows no crop fields and Apply writes only
+the region. Reset source and
 Apply look act on the selected placement's item groups and style. No new token, component or layout; the selected row and picture use
 the existing treatments.
 
