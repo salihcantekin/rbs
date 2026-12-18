@@ -191,15 +191,18 @@ placements of one source are selected and highlighted on their own.
 Properties' placement controls (Position and size, Crop, Rotation, Opacity,
 Shape and border, Scroll, Timed show, lock, eye, order) edit the selected
 item only; Source settings, filters, audio, region and chrome edit the shared
-source and so every placement. The Source settings window keeps the item and the
-canvas it was opened for: its crop fields show that item's crop there, and
-Apply sends `area.set` (or `item.set_crop` for a crop-only change) for them
-whatever is selected meanwhile, so only the selected placement's box keeps its place and takes the
-new aspect. An opener that names only a source uses the selected item if it
-places that source, else the first one in the edited scene; without an item,
-or after it is removed, the window shows no crop fields and Apply writes only
-the region. Reset source and
-Apply look act on the selected placement's item groups and style. No new token, component or layout; the selected row and picture use
+source and so every placement.
+
+The Source settings window keeps the item and the canvas it was opened for:
+its crop fields show that item's crop there, and whatever is selected
+meanwhile, Apply sends `area.set` for a manual region (only that box keeps its
+place and takes the new aspect) and `item.set_crop` for any other crop write.
+A region clear and the display chrome stay source-wide and re-fit no box. An
+opener that names only a source uses the selected item if it places that
+source, else the first one in the edited scene. Without an item, or after it
+is removed, the window shows no crop fields and Apply writes only the region.
+Reset source and Apply look act on the selected placement's item groups and
+style. No new token, component or layout; the selected row and picture use
 the existing treatments.
 
 ### Group Properties (ADR-0184, ADR-0185)

@@ -75,10 +75,13 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    `Command::OpenSourceSettings` and the host's source settings view stay
    keyed by source. That item's crop on that canvas fills the crop fields,
    and every write of the window names them, whatever is selected meanwhile:
-   Apply with a region (including a Crop to window choice) sends `area.set`
-   for that item and canvas, and a crop-only Apply sends `item.set_crop` for
-   them (its own path, not Properties' `set-source-crop`, which follows the
-   selection). The "Show it and take a picture" button keeps them. An opener
+   Apply with a manual region (including a Crop to window choice) sends
+   `area.set` for that item and canvas, and any other crop write of the
+   window (alone, or after a chrome write or a region clear) sends
+   `item.set_crop` for them (its own path, not Properties' `set-source-crop`,
+   which follows the selection). Clearing the region and the display chrome
+   stay source-wide (`source.set_region`, `source.set_chrome`) and re-fit no
+   box, as today. The "Show it and take a picture" button keeps them. An opener
    that names only a source (`Run::OpenSourceSettings` from the menu, the
    command palette or a control surface, and Help on a source problem) uses
    the selected item if it places that source, else the source's first item
@@ -131,9 +134,10 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    (`conflict`, `failed`, ...). A refusal changes nothing.
 
    The window's region edits already name the item: Source settings' Apply
-   sends `area.set {item, source_part, scene_part}`, which re-fits only that
-   item's box (ADR-0178, ADR-0204). It sends `source.set_region` only when
-   the window has no item (decision 2), and then no box is re-fitted. `source.set_region`, `source.paste_attributes`,
+   sends `area.set {item, source_part, scene_part}` for a manual region, which
+   re-fits only that item's box (ADR-0178, ADR-0204). A region clear, and any
+   region write while the window has no item (decision 2), stay
+   `source.set_region` and re-fit no box. `source.set_region`, `source.paste_attributes`,
    `item.fit_text_box` and `item.set_filled` do not change.
 
 4. **`item.move` moves the named item.** `item.move {item, direction}` must
@@ -181,13 +185,15 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
   `studio_ui.rs` (selection, added-source selection, `apply_look`),
   `studio_ui/item_calls.rs`, `source_calls.rs`, `crop_calls.rs`,
   `attributes.rs`, `multi_select.rs`, `properties_target.rs`,
-  `studio_ui/updates.rs` (Source settings crop fields), `tool_windows.rs`,
+  `studio_ui/updates.rs` (`source_settings_changed` reads the kept item and
+  canvas on every view, also a re-sent one), `tool_windows.rs`,
   `ui/source_settings.slint` and `ui/base/sources.slint`'s
   `open-source-settings` and `set-source-area` callbacks,
   `set-source-crop` (Source settings' own crop path),
   `studio_calls/source_settings.rs`, `problem_ui.rs`, `menu_bar/dispatch.rs`, `studio_calls/items.rs`
   and the other `studio_calls` taking a source `id`,
-  `preview_edit.rs`, `main.rs` (Show properties in every window),
+  `preview_edit.rs`, `main.rs` (Show properties in every window, and the `Run::OpenSourceSettings`
+  arm that sets the selection to a source id),
   `menu_bar.rs` (`Run::OpenSourceSettings`, `Run::OpenAttributes`), and in the host
   `studio_host/command.rs` (`ApplyLook`, `OpenAttributes`),
   `attributes.rs`, `items.rs`,
@@ -268,3 +274,9 @@ region paste open. This 2026-12-18 rewrite replaces it after the need check.
   (`Run::OpenSourceSettings`, Help on a problem; "Show it and take a picture"
   keeps the item), the row refresh drops a removed item, the window keeps
   its canvas too.
+- Independent AI session, 2026-12-18, round 5: changes requested. Blocking:
+  the window's region clear and chrome writes do not go through `area.set`;
+  resolved: they stay source-wide and re-fit no box, only a manual region is
+  `area.set`. Non-blocking, all taken: every other crop write of the window
+  is `item.set_crop` for the kept item; `main.rs`'s menu opener and
+  `source_settings_changed` named.
