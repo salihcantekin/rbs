@@ -76,6 +76,7 @@ pub mod scene;
 pub mod scene_error;
 pub mod screenshot;
 pub mod session;
+pub mod setting;
 pub mod setting_error;
 pub mod source;
 pub mod source_error;
@@ -123,6 +124,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     scene_error::ENTRIES,
     screenshot::ENTRIES,
     session::ENTRIES,
+    setting::ENTRIES,
     setting_error::ENTRIES,
     source::ENTRIES,
     source_error::ENTRIES,
@@ -159,6 +161,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     scene_error::ENTRIES,
     screenshot::ENTRIES,
     session::ENTRIES,
+    setting::ENTRIES,
     setting_error::ENTRIES,
     source::ENTRIES,
     source_error::ENTRIES,
