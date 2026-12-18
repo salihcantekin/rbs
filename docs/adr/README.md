@@ -181,7 +181,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0162](0162-extension-ready-registries-and-plugin-order.md) | Extension-ready registries, and the order the plugin tiers arrive in | Accepted |
 | [0163](0163-one-command-path-for-the-window-and-the-api.md) | One command path for the window and the control API | Accepted |
 | [0164](0164-protocol-minor-for-the-window-commands-left.md) | One protocol minor for the window commands that are left | Accepted |
-| [0165](0165-show-mouse-and-keyboard-input.md) | Show mouse and keyboard input on the picture | Accepted |
+| [0165](0165-show-mouse-and-keyboard-input.md) | Show mouse and keyboard input on the picture | Accepted; amended or superseded in part by ADR-0266 |
 | [0166](0166-item-set-rotation.md) | `item.set_rotation`, a free angle for an item | Accepted |
 | [0167](0167-browser-gpu-pages-on-macos.md) | Browser pages on macOS paint into studio-owned IOSurfaces | Accepted |
 | [0168](0168-the-last-pending-window-commands.md) | The last fifteen Pending window commands | Accepted |
@@ -281,4 +281,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0263](0263-keep-the-computer-awake-while-an-output-runs.md) | Keep the computer awake while an output runs | Accepted |
 | [0264](0264-a-replugged-camera-comes-back-by-an-arrival-event.md) | A replugged camera comes back by an arrival event | Accepted |
 | [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
-| [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Proposed |
+| [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Accepted |

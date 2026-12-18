@@ -1,6 +1,6 @@
 # ADR-0266: Pressed shortcuts are a kind of the text source
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: Salih (owner)
 - Supersedes: ADR-0165 decision 4 (keys as a separate source `org.rbs.input.keys`), and the parts of ADR-0165 decisions 6 and 7 that describe that source
@@ -129,3 +129,5 @@ Concerns:
 3. Nit: hex Alt codes continue with letter keys -> nothing more is pushed for the rest of that Alt hold once a numpad key was dropped.
 4. Nit: the agreement rule covers every modifier -> stated.
 Round-4 resolutions applied by the author; not yet seen by a reviewer. The owner's approval is still needed before the status changes.
+
+Owner approval: Salih, 2026-12-18, approved the decision and accepted the remaining risk named in Consequences (a `control` client can bring a user-made `keys` source on air and capture it).
