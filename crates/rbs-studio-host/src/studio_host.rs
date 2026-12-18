@@ -70,6 +70,7 @@ use rbs_sources::{SourceError, SourceTarget};
 use rbs_transport::{ReconnectPolicy, Secret, TransportInput};
 use rbs_vcam::{InstallState, VcamStats, VirtualCameraFactory};
 
+mod add_on_languages;
 mod add_ons;
 mod attributes;
 mod automation;

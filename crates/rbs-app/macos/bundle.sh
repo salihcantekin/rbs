@@ -23,6 +23,10 @@ cp "$here/../assets/brand/rbs.icns" "$app/Contents/Resources/rbs.icns"
 # Sample scene collections and output profiles (ADR-0227); inside the bundle so the
 # signature covers them. The app finds them at ../Resources/samples.
 cp -R "$here/../../../samples" "$app/Contents/Resources/samples"
+# Shipped UI languages (ADR-0273 decision 5): the newest version of each shipped
+# language as <tag>.po, stamped with its version. Inside the bundle for the signature.
+app_abs=$(cd "$app" && pwd)
+(cd "$root" && cargo xtask pack-translations "$app_abs/Contents/Resources/translations" >/dev/null)
 sed "s/@VERSION@/${version:-0.0.0}/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 SIGN_LIB_DIR=$here
 . "$here/sign-lib.sh"

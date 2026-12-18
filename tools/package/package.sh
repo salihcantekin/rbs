@@ -83,6 +83,10 @@ else
     if [ -e "$bin/rbs-browser-cef" ]; then cp "$bin/rbs-browser-cef" "$stage/"; fi
     # Sample scene collections and output profiles, next to the program (ADR-0227).
     cp -R "$root/samples" "$stage/samples"
+    # Shipped UI languages next to the program (ADR-0273 decision 5); the macOS
+    # bundle already has them in Contents/Resources/translations (bundle.sh).
+    stage_abs=$(cd "$stage" && pwd)
+    (cd "$root" && cargo xtask pack-translations "$stage_abs/translations")
 fi
 
 cp "$root/LICENSE" "$root/NOTICE" "$stage/"

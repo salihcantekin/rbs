@@ -23,6 +23,20 @@
       "type": "object"
     }
   },
+  "addon.check": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Parameters of a method that takes none. Unknown fields are ignored.",
+      "title": "Empty",
+      "type": "object"
+    }
+  },
   "addon.clean": {
     "input_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -137,7 +151,7 @@
               "type": "string"
             },
             "kind": {
-              "description": "What it is: `runtime` (a native library a built-in feature loads).",
+              "description": "What it is: `runtime` (a native library a built-in feature loads) or, from\nprotocol 1.170, `language` (a UI language pack, ADR-0273).",
               "type": "string"
             },
             "name": {
@@ -173,7 +187,7 @@
               ]
             },
             "version": {
-              "description": "The catalog's version.",
+              "description": "The catalog's version; for a language, the listed version, else the installed\none.",
               "type": "string"
             }
           },
@@ -334,10 +348,93 @@
               "type": "object"
             }
           ]
+        },
+        "LanguageListState": {
+          "description": "The repository's language list as this run knows it (protocol 1.170, ADR-0273\ndecision 10; `addon.list`, `addon.checked`).",
+          "oneOf": [
+            {
+              "description": "Not fetched in this run.",
+              "properties": {
+                "state": {
+                  "const": "not_fetched",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "`addon.check` is fetching it.",
+              "properties": {
+                "state": {
+                  "const": "fetching",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Fetched; its languages are in `addon.list`.",
+              "properties": {
+                "languages": {
+                  "description": "How many languages it lists.",
+                  "format": "uint32",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "state": {
+                  "const": "fetched",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state",
+                "languages"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The last fetch failed; a list fetched before it in this run is kept.",
+              "properties": {
+                "reason": {
+                  "$ref": "#/$defs/AddOnFailReason",
+                  "description": "Why."
+                },
+                "state": {
+                  "const": "failed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state",
+                "reason"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "A state this client does not know.",
+              "properties": {
+                "state": {
+                  "const": "other",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            }
+          ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "`addon.list` (protocol 1.90, ADR-0145): every add-on of the built-in catalog, in\ncatalog order.",
+      "description": "`addon.list` (protocol 1.90, ADR-0145): every add-on of the built-in catalog, in\ncatalog order, then (protocol 1.170, ADR-0273 decision 10) every language pack that\nis installed, shipped or in the language list fetched in this run, sorted by id.",
       "properties": {
         "add_ons": {
           "description": "The add-ons.",
@@ -345,10 +442,18 @@
             "$ref": "#/$defs/AddOnInfo"
           },
           "type": "array"
+        },
+        "language_list": {
+          "$ref": "#/$defs/LanguageListState",
+          "default": {
+            "state": "not_fetched"
+          },
+          "description": "Where the language list is in this run (protocol 1.170). `addon.list` never\nfetches it: `addon.check` does."
         }
       },
       "required": [
-        "add_ons"
+        "add_ons",
+        "language_list"
       ],
       "title": "AddOnList",
       "type": "object"

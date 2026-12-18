@@ -124,6 +124,9 @@ else
     # Sample scene collections and output profiles next to the program (ADR-0227).
     rm -rf "$out/samples"
     cp -R "$root/samples" "$out/samples"
+    # Shipped UI languages next to the program (ADR-0273 decision 5).
+    out_abs=$(cd "$out" && pwd)
+    (cd "$root" && cargo xtask pack-translations "$out_abs/translations")
     printf '\nReady: %s\n' "$out/rbs"
 fi
 if [ "$browser" = 0 ] && [ "$app" = 1 ]; then

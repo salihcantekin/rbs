@@ -146,6 +146,7 @@ impl ApiTarget<'_> {
                 .addon_install(&r.id, notify)
                 .map(|()| Response::Done(Empty {})),
             C::AddonCancel(r) => host.addon_cancel(&r.id).map(|()| Response::Done(Empty {})),
+            C::AddonCheck => host.addon_check().map(|()| Response::Done(Empty {})),
             C::AddonClean(r) => host
                 .addon_clean(&r.id, notify)
                 .map(|()| Response::Done(Empty {})),

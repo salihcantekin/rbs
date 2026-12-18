@@ -34,6 +34,9 @@
 //! `cargo xtask make-stinger` draws the sample Stinger animation (`make_stinger`,
 //! ADR-0238).
 //!
+//! `cargo xtask pack-translations` copies the shipped languages into a package
+//! (`pack_translations`, ADR-0273).
+//!
 //! `cargo xtask verify` runs all of the above that a push needs, in one command
 //! (`verify`, owner decision D3 of 2026-11-20).
 
@@ -54,6 +57,7 @@ mod device_check;
 mod i18n_export;
 mod make_stinger;
 mod next;
+mod pack_translations;
 mod perf_snapshot;
 mod ui_dev;
 mod ui_split;
@@ -252,6 +256,16 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("pack-translations") => {
+            let rest: Vec<String> = args.collect();
+            match pack_translations::run(&workspace_root(), &rest) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("pack-translations: {error}");
+                    ExitCode::from(2)
+                }
+            }
+        }
         Some("ui-dev") => {
             let rest: Vec<String> = args.collect();
             match ui_dev::run(&workspace_root(), &rest) {
@@ -264,7 +278,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask check-layers\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "usage: cargo xtask check-layers\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 verify::USAGE,
                 check_docs::USAGE,
                 check_code::USAGE,
@@ -277,7 +291,8 @@ fn main() -> ExitCode {
                 check_size::USAGE,
                 affected::USAGE,
                 ui_dev::USAGE,
-                make_stinger::USAGE
+                make_stinger::USAGE,
+                pack_translations::USAGE
             );
             ExitCode::from(2)
         }

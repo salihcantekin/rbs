@@ -60,6 +60,9 @@ pub fn push(app: &App) {
         .studio
         .add_ons
         .iter()
+        // Language packs get their own rows once the owner approved them (rule 16,
+        // ADR-0273 decision 10); until then the page shows the catalog only.
+        .filter(|info| info.kind != "language")
         .map(|info| {
             let r = add_on_text::row(info);
             AddOnRowData {

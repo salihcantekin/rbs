@@ -475,7 +475,8 @@ fn tools_follow_the_scopes_and_the_permission() {
                 "addon_update",
                 "addon_cancel",
                 "addon_clean",
-                "addon_remove"
+                "addon_remove",
+                "addon_check"
             ]
             .contains(&t.as_str()),
             "{t}"
@@ -683,6 +684,7 @@ fn parameter_dependent_actions_have_conservative_annotations() {
         "stream.destination.start",
         "addon.install",
         "addon.update",
+        "addon.check",
         "record.start_to_file",
         "collection.set_stinger_file",
         "settings.set",

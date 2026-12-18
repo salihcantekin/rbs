@@ -110,11 +110,14 @@ pub enum Topic {
     /// protocol 1.163).
     #[serde(rename = "media.state")]
     MediaState,
+    /// The language list's state (state, one key, protocol 1.170, ADR-0273).
+    #[serde(rename = "addon.checked")]
+    AddonChecked,
 }
 
 impl Topic {
     /// Every topic.
-    pub const ALL: [Topic; 28] = [
+    pub const ALL: [Topic; 29] = [
         Topic::SourceChanged,
         Topic::RecordState,
         Topic::CanvasChanged,
@@ -143,6 +146,7 @@ impl Topic {
         Topic::VoiceCheckChanged,
         Topic::DeviceSendChanged,
         Topic::MediaState,
+        Topic::AddonChecked,
     ];
 
     /// Its name on the wire.
@@ -176,6 +180,7 @@ impl Topic {
             Topic::VoiceCheckChanged => "voice_check.changed",
             Topic::DeviceSendChanged => "device_send.changed",
             Topic::MediaState => "media.state",
+            Topic::AddonChecked => "addon.checked",
         }
     }
 
@@ -384,6 +389,9 @@ pub enum EventPayload {
     /// One media source's play state (protocol 1.163).
     #[serde(rename = "media.state")]
     MediaState(crate::request::MediaStateInfo),
+    /// The language list's state (protocol 1.170).
+    #[serde(rename = "addon.checked")]
+    AddonChecked(crate::types::AddOnChecked),
 }
 
 impl EventPayload {
@@ -418,6 +426,7 @@ impl EventPayload {
             EventPayload::VoiceCheckChanged(_) => Topic::VoiceCheckChanged,
             EventPayload::DeviceSendChanged(_) => Topic::DeviceSendChanged,
             EventPayload::MediaState(_) => Topic::MediaState,
+            EventPayload::AddonChecked(_) => Topic::AddonChecked,
         }
     }
 }

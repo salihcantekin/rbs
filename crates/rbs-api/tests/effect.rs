@@ -81,6 +81,8 @@ fn every_method_has_an_effect_and_read_scope_methods_only_read() {
     ] {
         assert_eq!(method_effect(edit), Some(Effect::Edit), "{edit}");
     }
+    // Fetching the language list changes nothing on disk (protocol 1.170).
+    assert_eq!(method_effect("addon.check"), Some(Effect::Read));
     assert_eq!(method_effect("no.such"), None);
 }
 
@@ -444,6 +446,12 @@ fn an_add_on_install_reaches_the_network_and_is_refused_without_the_permission()
         "addon.install",
         json!({"id": "org.rbs.browser-engine"}),
     );
+    let answer = h.one(conn);
+    assert_eq!(error_kind(&answer), "not_permitted");
+    assert_eq!(answer["error"]["data"]["reason"], "network");
+    assert!(h.forwarded.is_empty());
+    // The language list is fetched over the network too (protocol 1.170).
+    h.call(conn, "addon.check", json!({}));
     let answer = h.one(conn);
     assert_eq!(error_kind(&answer), "not_permitted");
     assert_eq!(answer["error"]["data"]["reason"], "network");

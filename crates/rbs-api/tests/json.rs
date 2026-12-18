@@ -159,8 +159,7 @@ mod protection;
 mod requests;
 #[path = "json/stream_state.rs"]
 mod stream_state;
-use protection::protection_status;
-use requests::every_request;
+use {protection::protection_status, requests::every_request};
 
 #[path = "json/area.rs"]
 mod area;
@@ -2042,6 +2041,7 @@ fn add_on_calls_and_statuses_have_a_stable_wire_form() {
                 total: 20,
             },
         }],
+        language_list: LanguageListState::NotFetched,
     };
     round_trip(&list);
     assert_eq!(

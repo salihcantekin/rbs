@@ -13,6 +13,7 @@ use rbs_api::types as api;
 use rbs_api::{ApiError, ErrorKind};
 
 use super::EngineRuntime;
+use super::add_on_languages::Languages;
 use super::{Host, Msg, Update};
 use crate::add_ons::{AddOnsSetup, BROWSER_ENGINE};
 
@@ -23,25 +24,32 @@ pub(super) enum AddOnMsg {
     Progress(Status),
     /// The install ended.
     Done(Result<Installed, InstallError>),
+    /// A language pack's install ended (ADR-0273 decision 10).
+    LanguageDone(Result<(), InstallError>),
+    /// `addon.check` ended: the language list, or why not.
+    Checked(Result<rbs_add_ons::LanguageIndex, InstallError>),
 }
 
 /// One running install.
-struct Run {
-    cancel: Arc<AtomicBool>,
-    shown: Status,
+pub(super) struct Run {
+    pub(super) cancel: Arc<AtomicBool>,
+    pub(super) shown: Status,
     /// Update: clean older versions once the install succeeded (add-ons spec,
     /// "Clean").
-    clean_after: bool,
+    pub(super) clean_after: bool,
 }
 
 /// The add-ons the studio knows and what runs.
 pub(super) struct AddOnsHost {
-    catalog: Vec<Entry>,
+    pub(super) catalog: Vec<Entry>,
     /// `None`: this computer has no place for add-ons (no home folder), or the app
     /// gave none (tests that do not use them); installs are refused.
-    setup: Option<AddOnsSetup>,
-    runs: Vec<Option<Run>>,
-    failed: Vec<Option<FailReason>>,
+    pub(super) setup: Option<AddOnsSetup>,
+    /// By place: the catalog's entries, then the languages of `languages.ids`.
+    pub(super) runs: Vec<Option<Run>>,
+    pub(super) failed: Vec<Option<FailReason>>,
+    /// Language packs (ADR-0273 decision 10).
+    pub(super) languages: Languages,
 }
 
 impl AddOnsHost {
@@ -57,6 +65,7 @@ impl AddOnsHost {
             setup,
             runs: (0..n).map(|_| None).collect(),
             failed: vec![None; n],
+            languages: Languages::default(),
         }
     }
 
@@ -64,6 +73,7 @@ impl AddOnsHost {
     /// "Update"): one check of the disk per entry at start, and a thread only for an
     /// entry that has one to run.
     pub(super) fn finish_updates(&self) {
+        self.finish_language_updates();
         let Some(store) = self.store() else {
             return;
         };
@@ -138,6 +148,7 @@ impl AddOnsHost {
             id: e.id.as_str().to_owned(),
             kind: match e.kind {
                 rbs_add_ons::Kind::Runtime => "runtime".into(),
+                rbs_add_ons::Kind::Language => "language".into(),
             },
             name: e.name.clone(),
             summary: e.summary.clone(),
@@ -151,7 +162,7 @@ impl AddOnsHost {
 }
 
 /// The wire form of a status.
-pub(super) fn api_status(s: &Status) -> api::AddOnStatus {
+pub(crate) fn api_status(s: &Status) -> api::AddOnStatus {
     match s {
         Status::NotInstalled => api::AddOnStatus::NotInstalled,
         Status::Downloading { bytes, total } => api::AddOnStatus::Downloading {
@@ -184,11 +195,11 @@ pub(super) fn api_status(s: &Status) -> api::AddOnStatus {
     }
 }
 
-fn busy(what: &str) -> ApiError {
+pub(super) fn busy(what: &str) -> ApiError {
     ApiError::new(ErrorKind::Busy, what.to_owned())
 }
 
-fn refused(e: &InstallError) -> ApiError {
+pub(super) fn refused(e: &InstallError) -> ApiError {
     match e {
         InstallError::Busy => busy("another install or removal of this add-on is running"),
         other => ApiError::new(ErrorKind::Failed, other.to_string()),
@@ -196,13 +207,30 @@ fn refused(e: &InstallError) -> ApiError {
 }
 
 impl Host {
-    /// `addon.list`.
-    pub(super) fn addon_list(&self) -> api::AddOnList {
+    /// `addon.list`: the catalog in order, then the languages by id (reads the disk).
+    pub(super) fn addon_list(&mut self) -> api::AddOnList {
+        let mut add_ons: Vec<api::AddOnInfo> = (0..self.add_ons.catalog.len())
+            .map(|i| self.add_ons.info(i))
+            .collect();
+        add_ons.extend(self.language_infos());
         api::AddOnList {
-            add_ons: (0..self.add_ons.catalog.len())
-                .map(|i| self.add_ons.info(i))
-                .collect(),
+            add_ons,
+            language_list: self.add_ons.language_list_state(),
         }
+    }
+
+    /// The place of a language id (`org.rbs.language.*`), giving new ones a place;
+    /// `None` for any other id.
+    fn language_place_of(&mut self, id: &str) -> Option<Result<usize, ApiError>> {
+        if !id.starts_with(rbs_add_ons::language::LANGUAGE_PREFIX) {
+            return None;
+        }
+        self.add_ons.refresh_language_places();
+        Some(
+            self.add_ons
+                .language_index(id)
+                .ok_or_else(|| ApiError::new(ErrorKind::NotFound, format!("no add-on `{id}`"))),
+        )
     }
 
     fn publish_addon(&mut self, index: usize, notify: &dyn Fn(Update)) {
@@ -225,6 +253,9 @@ impl Host {
         id: &str,
         notify: &dyn Fn(Update),
     ) -> Result<(), ApiError> {
+        if let Some(place) = self.language_place_of(id) {
+            return self.language_install(place?, false, notify);
+        }
         let index = self.add_ons.index(id)?;
         let entry = self.add_ons.catalog[index].clone();
         let Some(total) = entry.artifact.as_ref().map(|a| a.size) else {
@@ -285,7 +316,10 @@ impl Host {
     /// `addon.cancel`: no-op when nothing runs. The status returns to what it was when
     /// the install thread ends.
     pub(super) fn addon_cancel(&mut self, id: &str) -> Result<(), ApiError> {
-        let index = self.add_ons.index(id)?;
+        let index = match self.language_place_of(id) {
+            Some(place) => place?,
+            None => self.add_ons.index(id)?,
+        };
         if let Some(run) = &self.add_ons.runs[index] {
             run.cancel.store(true, Ordering::Release);
         }
@@ -298,6 +332,9 @@ impl Host {
         id: &str,
         notify: &dyn Fn(Update),
     ) -> Result<(), ApiError> {
+        if let Some(place) = self.language_place_of(id) {
+            return self.language_clean(place?, notify);
+        }
         let index = self.add_ons.index(id)?;
         if self.add_ons.runs[index].is_some() {
             return Err(busy("this add-on is being installed"));
@@ -318,6 +355,9 @@ impl Host {
         id: &str,
         notify: &dyn Fn(Update),
     ) -> Result<(), ApiError> {
+        if let Some(place) = self.language_place_of(id) {
+            return self.language_remove(place?, notify);
+        }
         let index = self.add_ons.index(id)?;
         if self.add_ons.runs[index].is_some() {
             return Err(busy("this add-on is being installed"));
@@ -340,10 +380,24 @@ impl Host {
 
     /// A report of the install thread of entry `index`.
     pub(super) fn addon_msg(&mut self, index: usize, msg: AddOnMsg, notify: &dyn Fn(Update)) {
+        let msg = match msg {
+            AddOnMsg::Checked(result) => return self.addon_checked(result, notify),
+            AddOnMsg::LanguageDone(result) => return self.language_done(index, result, notify),
+            AddOnMsg::Progress(status) if index >= self.add_ons.catalog.len() => {
+                if let Some(run) = self.add_ons.runs.get_mut(index).and_then(Option::as_mut) {
+                    run.shown = status;
+                    let shipped = Vec::new();
+                    self.publish_language(index, &shipped, notify);
+                }
+                return;
+            }
+            other => other,
+        };
         let Some(run) = self.add_ons.runs.get_mut(index).and_then(Option::as_mut) else {
             return;
         };
         match msg {
+            AddOnMsg::LanguageDone(_) | AddOnMsg::Checked(_) => {}
             AddOnMsg::Progress(status) => run.shown = status,
             AddOnMsg::Done(result) => {
                 let clean_after = run.clean_after;
@@ -392,6 +446,9 @@ impl Host {
         id: &str,
         notify: &dyn Fn(Update),
     ) -> Result<(), ApiError> {
+        if let Some(place) = self.language_place_of(id) {
+            return self.language_install(place?, true, notify);
+        }
         self.addon_install(id, notify)?;
         if let Ok(index) = self.add_ons.index(id)
             && let Some(run) = self.add_ons.runs[index].as_mut()

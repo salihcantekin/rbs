@@ -539,6 +539,8 @@ pub(crate) enum WireRequest {
     AddonClean(AddOnRef),
     #[serde(rename = "addon.remove")]
     AddonRemove(AddOnRef),
+    #[serde(rename = "addon.check")]
+    AddonCheck(Empty),
 }
 
 /// `From<WireRequest> for Request` and back: the arms that differ, then the methods
@@ -624,6 +626,7 @@ wire_conversions! {
         WireRequest::TokensList(_) => Request::Command(C::TokensList),
         WireRequest::ImportObsScan(_) => Request::Command(C::ImportObsScan),
         WireRequest::AddonList(_) => Request::Command(C::AddonList),
+        WireRequest::AddonCheck(_) => Request::Command(C::AddonCheck),
         WireRequest::BusList(_) => Request::Command(C::Bus(BusCommand::List)),
         WireRequest::BusAdd(p) => Request::Command(C::Bus(BusCommand::Add(p))),
         WireRequest::BusRemove(p) => Request::Command(C::Bus(BusCommand::Remove(p))),
@@ -712,6 +715,7 @@ wire_conversions! {
         C::TokensList => WireRequest::TokensList(Empty {}),
         C::ImportObsScan => WireRequest::ImportObsScan(Empty {}),
         C::AddonList => WireRequest::AddonList(Empty {}),
+        C::AddonCheck => WireRequest::AddonCheck(Empty {}),
         C::Bus(BusCommand::List) => WireRequest::BusList(Empty {}),
         C::Bus(BusCommand::Add(p)) => WireRequest::BusAdd(p),
         C::Bus(BusCommand::Remove(p)) => WireRequest::BusRemove(p),

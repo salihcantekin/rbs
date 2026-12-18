@@ -24,6 +24,9 @@ const MAX_STRIP: u8 = 8;
 pub enum Kind {
     /// An archive unpacked into a versioned directory that one consumer loads.
     Runtime,
+    /// One `.po` file for a UI language, from the repository's language list, never
+    /// from the compiled-in catalog (ADR-0273 decision 10, [`crate::language`]).
+    Language,
 }
 
 /// The artifact of an entry for one platform.
@@ -199,7 +202,7 @@ fn parse_artifact(raw: &RawArtifact, hosts: &[String]) -> Result<Artifact, Strin
     })
 }
 
-fn parse_sha256(hex: &str) -> Result<[u8; 32], String> {
+pub(crate) fn parse_sha256(hex: &str) -> Result<[u8; 32], String> {
     let bytes = hex.as_bytes();
     if bytes.len() != 64
         || !bytes
