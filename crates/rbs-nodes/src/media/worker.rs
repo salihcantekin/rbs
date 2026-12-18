@@ -25,8 +25,8 @@ use rbs_core::media::{
 use rbs_core::time::{Clock, Timestamp};
 use rbs_gpu::yuv_decode::check_color;
 use rbs_media_decode::{
-    DecodeError, MAX_FRAME_BYTES, MediaDecoder, MediaDecoderFactory, PictureData, PictureLayout,
-    PictureSample, SampleColor, refuse_picture,
+    DecodeError, DecodeTarget, MAX_FRAME_BYTES, MediaDecoder, MediaDecoderFactory, PictureData,
+    PictureLayout, PictureSample, SampleColor, refuse_picture,
 };
 
 use super::control::Record;
@@ -91,6 +91,11 @@ impl Drop for NativeSlot {
 pub(crate) struct Ready {
     pub(crate) pictures: rtrb::Consumer<Pending>,
     pub(crate) returns: rtrb::Producer<Pending>,
+    /// Which of [`Job::factories`] opened the file, when the run probed without
+    /// `keep_alpha` (ADR-0108 decision 3). A probe under `keep_alpha` (an armed
+    /// stinger) may pick an adapter only for its alpha, so it chooses nothing for the
+    /// source.
+    pub(crate) chosen: Option<usize>,
 }
 
 /// Counters the picture node reads.
@@ -108,9 +113,19 @@ pub(crate) struct Progress {
 
 /// Everything one worker run needs.
 pub(crate) struct Job {
-    pub(crate) factory: Arc<dyn MediaDecoderFactory>,
-    pub(crate) path: std::path::PathBuf,
+    /// The source's adapter, or, while the run probes, every candidate in the host's
+    /// order (ADR-0108 decision 3).
+    pub(crate) factories: Vec<Arc<dyn MediaDecoderFactory>>,
+    /// The adapter is not known yet: the first candidate that yields a picture wins.
+    pub(crate) probing: bool,
+    /// Where the run starts, read on the control path when it started. A previous
+    /// worker that is still stopping may write the shared cursor until it returns, so
+    /// the run never reads that.
     pub(crate) cursor: Duration,
+    /// The newest command when the run started. A command written while the file
+    /// opens is newer, and the run applies it like any other (ADR-0108 decision 10).
+    pub(crate) command: Record,
+    pub(crate) path: std::path::PathBuf,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) config: AudioGraphConfig,
     pub(crate) loop_flag: Arc<AtomicBool>,
@@ -153,57 +168,31 @@ pub(crate) fn run(job: Job) {
     }
     let _clear_thread = ClearThread(Arc::clone(&job.shared));
     let target = job.shared.decode_target();
-    // The probe's decoder, when it was opened for this target and is still fresh,
-    // saves an open (ADR-0218 decision 3); a stale or other-target one is dropped
-    // here, on the worker.
-    let spare = job.shared.spare().take();
-    let mut opened = match spare {
-        Some(spare)
-            if target == rbs_media_decode::DecodeTarget::none() && spare.fresh(job.clock.now()) =>
-        {
-            match spare.into_decoder() {
-                Some(decoder) => Ok(decoder),
-                None => job.factory.open_for(&job.path, &target),
-            }
-        }
-        _ => job.factory.open_for(&job.path, &target),
-    };
-    // An adapter that cannot keep alpha passes the file to the next one that can
-    // (ADR-0140 decision 2).
-    if matches!(opened, Err(DecodeError::AlphaUnsupported)) {
-        for factory in job.shared.alternates() {
-            opened = factory.open_for(&job.path, &target);
-            if !matches!(opened, Err(DecodeError::AlphaUnsupported)) {
-                break;
-            }
-        }
-    }
-    let decoder = match opened {
-        Ok(decoder) => decoder,
+    // The command this run follows: a run started paused shows its first picture and
+    // stops (ADR-0108 decision 10).
+    let command = job.command;
+    let opened = match open_first(&job, &target) {
+        Ok(opened) => opened,
         Err(error) => {
-            let _ = job
-                .ready
-                .send(Err(MediaNodeError::Failed(error.to_string())));
+            let _ = job.ready.send(Err(error));
             return;
         }
     };
-    // Declared after the decoder is bound below so the flag clears only once the
+    // Declared before the decoder is bound below so the flag clears only once the
     // decoder has been dropped (callers wait on the flag for the file to be closed).
     job.progress.decoder_held.store(true, Ordering::Release);
     let _released = Released(&job.progress.decoder_held);
-    let mut decoder = decoder;
-    // While `wake` is still blocked on `ready`. A test clock does not move here;
-    // a wall clock does. The loop uses this so a test never sleeps out a frame delay.
+    let Opened {
+        mut decoder,
+        cursor,
+        pictures,
+        first,
+        chosen,
+    } = opened;
+    // While the control path may still wait on `ready`. A test clock does not move
+    // here; a wall clock does. The loop uses this so a test never sleeps out a frame
+    // delay.
     let wall_clock = clock_tracks_wall(job.clock.as_ref());
-    // The cursor inside the play range, and a range start past the end of the file
-    // clamped to its last picture (ADR-0108 decision 11).
-    let cursor = clamp_into(job.shared.in_range(job.cursor), decoder.duration());
-    if let Err(error) = decoder.seek(cursor) {
-        let _ = job
-            .ready
-            .send(Err(MediaNodeError::Failed(error.to_string())));
-        return;
-    }
     let has_audio = decoder.has_audio();
     job.shared.has_audio.store(has_audio, Ordering::Release);
     if let Some(duration) = decoder.duration() {
@@ -214,17 +203,6 @@ pub(crate) fn run(job: Job) {
             Ordering::Release,
         );
     }
-    // The command this run follows: a run started paused shows its first picture and
-    // stops (ADR-0108 decision 10).
-    let command = job.shared.controls.newest();
-    let mut pictures = PictureStream::new(cursor);
-    let first = match pictures.first(&mut *decoder, job.shared.range_end()) {
-        Ok(first) => first,
-        Err(error) => {
-            let _ = job.ready.send(Err(error));
-            return;
-        }
-    };
     // With the sound node prepared, the first sound chunk is decoded before the anchor
     // too, so its decode time does not make the first blocks late.
     let primed_sound = if has_audio && job.shared.sound_attached.load(Ordering::Acquire) {
@@ -288,6 +266,7 @@ pub(crate) fn run(job: Job) {
         .send(Ok(Ready {
             pictures: pictures_rx,
             returns: returns_tx,
+            chosen: (!target.keep_alpha).then_some(chosen),
         }))
         .is_err()
     {
@@ -298,6 +277,112 @@ pub(crate) fn run(job: Job) {
     if let Some(inlet) = run.sound.inlet.take() {
         job.shared.return_inlet(inlet);
     }
+}
+
+/// A decoder sought to the cursor, with its first picture: what the open hands the
+/// run.
+struct Opened {
+    decoder: Box<dyn MediaDecoder>,
+    cursor: Duration,
+    pictures: PictureStream,
+    first: PictureSample,
+    /// Index into [`Job::factories`].
+    chosen: usize,
+}
+
+/// A refused open: a rank (lower is more specific: a refused setting, then a missing
+/// codec or alpha, then any other failure) and the error.
+type Refusal = (u8, MediaNodeError);
+
+/// Opens the file at the cursor and reads its first picture, on the worker thread.
+/// While the run probes (ADR-0108 decision 3), each candidate is tried in order and
+/// the first that yields a picture wins; when every one refuses, the most specific
+/// error is reported. Otherwise only the source's adapter is opened, then, when it
+/// cannot keep alpha, the alternates (ADR-0140 decision 2).
+fn open_first(job: &Job, target: &DecodeTarget) -> Result<Opened, MediaNodeError> {
+    let mut refusal: Option<Refusal> = None;
+    for (chosen, factory) in job.factories.iter().enumerate() {
+        if job.shutdown.load(Ordering::Acquire) {
+            break;
+        }
+        match open_one(job, factory.as_ref(), target) {
+            Ok(opened) => return Ok(Opened { chosen, ..opened }),
+            Err((rank, error)) => {
+                if refusal.as_ref().is_none_or(|(best, _)| rank < *best) {
+                    refusal = Some((rank, error));
+                }
+            }
+        }
+    }
+    Err(refusal.map_or_else(
+        || MediaNodeError::Failed("no media decoder opened the file".into()),
+        |(_, error)| error,
+    ))
+}
+
+/// One candidate: open, seek to the cursor, and read the first picture. `chosen` is
+/// left for the caller.
+fn open_one(
+    job: &Job,
+    factory: &dyn MediaDecoderFactory,
+    target: &DecodeTarget,
+) -> Result<Opened, Refusal> {
+    let refused = |error: DecodeError| {
+        let rank = match error {
+            DecodeError::Unsupported(_) | DecodeError::AlphaUnsupported => 1,
+            _ => 2,
+        };
+        (rank, MediaNodeError::Failed(error.to_string()))
+    };
+    // The probe's decoder, when it was opened for this target and is still fresh,
+    // saves an open (ADR-0218 decision 3); a stale or other-target one is dropped
+    // here, on the worker. A run that probes has no such decoder.
+    let spare = if job.probing {
+        None
+    } else {
+        job.shared.spare().take()
+    };
+    let mut opened = match spare {
+        Some(spare) if *target == DecodeTarget::none() && spare.fresh(job.clock.now()) => {
+            match spare.into_decoder() {
+                Some(decoder) => Ok(decoder),
+                None => factory.open_for(&job.path, target),
+            }
+        }
+        _ => factory.open_for(&job.path, target),
+    };
+    // An adapter that cannot keep alpha passes the file to the next one that can
+    // (ADR-0140 decision 2). While probing, the next candidate is tried instead.
+    if !job.probing && matches!(opened, Err(DecodeError::AlphaUnsupported)) {
+        for alternate in job.shared.alternates() {
+            opened = alternate.open_for(&job.path, target);
+            if !matches!(opened, Err(DecodeError::AlphaUnsupported)) {
+                break;
+            }
+        }
+    }
+    let mut decoder = opened.map_err(refused)?;
+    // The cursor inside the play range, and a range start past the end of the file
+    // clamped to its last picture (ADR-0108 decision 11).
+    let cursor = clamp_into(job.shared.in_range(job.cursor), decoder.duration());
+    decoder.seek(cursor).map_err(refused)?;
+    let mut pictures = PictureStream::new(cursor);
+    let first = pictures
+        .first(&mut *decoder, job.shared.range_end())
+        .map_err(|error| {
+            let rank = match error {
+                MediaNodeError::Invalid(_) => 0,
+                MediaNodeError::Failed(_) => 2,
+            };
+            (rank, error)
+        })?;
+    Ok(Opened {
+        decoder,
+        cursor,
+        pictures,
+        first,
+        chosen: 0,
+    })
 }
 
 struct Run<'a> {

@@ -312,6 +312,8 @@ impl MediaPictureNode {
     pub fn service(&mut self) {
         let shared = Arc::clone(&self.shared);
         let mut player = shared.player();
+        // A background open that finished offers its rings here.
+        player.settle(&shared);
         if self.rings.is_none() {
             self.take_rings(&player);
         }
