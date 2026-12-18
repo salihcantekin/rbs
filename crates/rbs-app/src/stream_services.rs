@@ -7,7 +7,13 @@
 
 use std::sync::OnceLock;
 
+use rbs_ui::text::Message as Msg;
 use serde::Deserialize;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 use crate::record_profile::Encoding;
 
@@ -96,18 +102,20 @@ pub fn warnings(service: &Service, encoding: &Encoding) -> Vec<String> {
     if let Some(max) = l.max_video_kbps
         && encoding.video_kbps > max
     {
-        out.push(format!(
-            "{}: {} kbit/s is above the {max} kbit/s {} accepts.",
-            service.name, encoding.video_kbps, service.name
-        ));
+        out.push(t(&Msg::app_sm_warn_kbps(
+            service.name.as_str(),
+            encoding.video_kbps,
+            max,
+        )));
     }
     if let Some(max) = l.max_keyframe_seconds
         && encoding.keyframe_seconds > max
     {
-        out.push(format!(
-            "{}: a keyframe every {} s is longer than the {max} s {} accepts.",
-            service.name, encoding.keyframe_seconds, service.name
-        ));
+        out.push(t(&Msg::app_sm_warn_keyframe(
+            service.name.as_str(),
+            encoding.keyframe_seconds,
+            max,
+        )));
     }
     out
 }

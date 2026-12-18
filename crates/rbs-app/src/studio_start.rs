@@ -11,8 +11,15 @@
 //! started. Nothing here runs while the studio runs (P13): the stop thread, the budget
 //! timer and the wait timer exist only after a failure.
 
+use rbs_ui::text::Message as Msg;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -423,7 +430,7 @@ fn read(app: &mut App, collection: Result<SceneCollection, String>) {
         Ok(collection) => collection,
         Err(e) => {
             app.studio.state = 2;
-            app.studio.failure = format!("the scenes could not be read: {e}");
+            app.studio.failure = t(&Msg::app_sm_scenes_unread(e.to_string()));
             failed(app);
             return;
         }

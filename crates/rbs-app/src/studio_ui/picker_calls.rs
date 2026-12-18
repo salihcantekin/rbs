@@ -4,6 +4,12 @@
 
 use rbs_app::studio_host::{Command, SourceEntry, SourceKind, SourceRow};
 use rbs_scene::model::SourceId;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::{StudioUi, THUMB_REQUEST, THUMBS_PER_LIST, add_picker};
 
@@ -138,9 +144,9 @@ impl StudioUi {
         let (icon, hint) = p.header();
         Some(PickerView {
             title: if p.is_fonts() {
-                "Choose a font".to_owned()
+                t(&Msg::app_sm_choose_font())
             } else {
-                format!("Add {what}")
+                t(&Msg::app_sm_add_what(what))
             },
             icon,
             hint,
