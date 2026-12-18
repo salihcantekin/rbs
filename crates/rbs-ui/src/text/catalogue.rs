@@ -79,6 +79,7 @@ pub mod session;
 pub mod setting_error;
 pub mod source;
 pub mod source_error;
+pub mod status;
 pub mod stream;
 pub mod studio;
 pub mod sync;
@@ -125,6 +126,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     setting_error::ENTRIES,
     source::ENTRIES,
     source_error::ENTRIES,
+    status::ENTRIES,
     stream::ENTRIES,
     studio::ENTRIES,
     sync::ENTRIES,
@@ -160,6 +162,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     setting_error::ENTRIES,
     source::ENTRIES,
     source_error::ENTRIES,
+    status::ENTRIES,
     stream::ENTRIES,
     studio::ENTRIES,
     sync::ENTRIES,

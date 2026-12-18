@@ -360,6 +360,12 @@ export global Sections {
 // `hint-cover` and `tip-cover` (ADR-0054), like the toasts.
 export struct OverlayCover { x: length, y: length, width: length, height: length }
 
+// One item of the status bar (ADR-0254), in display order, from the app's registry:
+// its id, words, popover name and value, tooltip, accessible name, icon name, tone
+// (0 quiet, 1 warning, 2 error), whether a click does something (a chip), and where
+// the bar draws it (`shown` false: under the "+N" pill).
+export struct StatusBarItem { id: string, text: string, name: string, value: string, tip: string, spoken: string, icon: string, tone: int, actionable: bool, shown: bool, x: length, width: length }
+
 // A row of the picker: `index` is its place in the listing the app made it from, so a
 // filter never changes what choosing it means.
 // One row of the searchable picker. `note` is the detail line under the name; `icon`
@@ -669,17 +675,15 @@ export global Overlays {
     in-out property <length> live-h;
     in-out property <OverlayCover> live-cover;
 
-    // The status bar's "+N" popover (ADR-0254): the chips that did not fit, as words,
-    // drawn under the pill that opened it and reported as a cover like the hint.
-    // `more-texts` and `more-hidden` are written by the bar, one entry per chip.
+    // The status bar's "+N" popover (ADR-0254): the items that did not fit
+    // (`Outputs.bar-items` whose `shown` is false), drawn under the pill that opened it
+    // and reported as a cover like the hint. `more-count` is how many there are.
     in-out property <bool> more-open;
     in-out property <length> more-x;
     in-out property <length> more-y;
     in-out property <length> more-w;
     in-out property <length> more-h;
     in-out property <int> more-count;
-    in-out property <[string]> more-texts;
-    in-out property <[bool]> more-hidden;
     in-out property <OverlayCover> more-cover;
 
     // The "Add vertical output" dialog (ADR-0093 decision 8): a small form over the

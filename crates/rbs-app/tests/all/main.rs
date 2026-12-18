@@ -24,6 +24,7 @@ mod properties_search;
 mod remote_control;
 mod settings_index;
 mod source_settings_area;
+mod status_bar_items;
 mod status_chips;
 mod theme_tokens_render;
 mod toasts;

@@ -132,7 +132,7 @@ mod meter_pace;
 mod meter_values;
 mod output_push;
 mod recording_update;
-mod status_notes;
+pub(crate) mod status_notes;
 pub mod stream_delay;
 mod test_computer;
 mod tracks;
