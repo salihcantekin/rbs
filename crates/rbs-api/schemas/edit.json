@@ -1,4 +1,70 @@
 {
+  "edit.apply": {
+    "input_schema": {
+      "$defs": {
+        "EditOperation": {
+          "additionalProperties": false,
+          "description": "One operation of an `edit.apply`: a request in its wire form.",
+          "properties": {
+            "method": {
+              "description": "One of `scene.add`, `scene.rename`, `source.add`, `source.rename`,\n`source.set_settings`, `item.add`, `item.set_box`, `item.set_visible`.",
+              "type": "string"
+            },
+            "params": {
+              "additionalProperties": true,
+              "description": "Its parameters. `scene`, `source` or `item` given as `{\"$from\": n, \"field\":\n\"name\"}` is the number at `field` of the answer of the earlier operation `n`.",
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`edit.apply` (protocol 1.156).",
+      "properties": {
+        "label": {
+          "description": "The undo step's name: 1 to 100 characters, not only spaces.",
+          "type": "string"
+        },
+        "operations": {
+          "description": "1 to 64 requests, applied in order.",
+          "items": {
+            "$ref": "#/$defs/EditOperation"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "operations"
+      ],
+      "title": "EditApply",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`edit.apply`'s answer.",
+      "properties": {
+        "results": {
+          "description": "Each operation's own answer, in order.",
+          "items": true,
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "title": "EditApplied",
+      "type": "object"
+    }
+  },
   "edit.redo": {
     "input_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

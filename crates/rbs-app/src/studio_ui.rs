@@ -1837,7 +1837,6 @@ impl StudioUi {
             self.vedit.reset();
             return;
         }
-        let (position, size) = (b.position, b.size);
         // The two pictures count requests and drags from 1 each: the vertical one's
         // are marked, so answers find it and its drags never join a main one's undo
         // step (gesture 0, a step of its own, stays 0).
@@ -1848,11 +1847,12 @@ impl StudioUi {
         };
         let call = rbs_api::request::SetItemBox {
             source: id as u32,
-            position,
-            size,
+            position: b.position,
+            size: b.size,
             gesture,
             seq,
             canvas,
+            scene: None,
         };
         self.call_box(call);
     }

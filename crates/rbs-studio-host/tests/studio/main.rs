@@ -12,6 +12,7 @@ mod chapters;
 mod command_path;
 mod cursor_track;
 mod device_send;
+mod edit_apply;
 mod faults;
 mod filters;
 mod guest_e2e;
@@ -277,6 +278,7 @@ fn set_box(b: SetBox) -> rbs_studio_host::studio_host::Command {
             gesture: b.gesture,
             seq: b.seq,
             canvas: b.canvas,
+            scene: None,
         })),
         reply: rbs_studio_host::studio_host::ApiReply::Ticket(b.seq),
     }

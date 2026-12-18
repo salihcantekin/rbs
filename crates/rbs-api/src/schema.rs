@@ -585,6 +585,10 @@ fn first_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             "edit.undo_delete".into(),
             pair::<Empty, Empty>(WireRequest::EditUndoDelete)?,
         ),
+        (
+            "edit.apply".into(),
+            pair::<EditApply, EditApplied>(WireRequest::EditApply)?,
+        ),
     ])
 }
 

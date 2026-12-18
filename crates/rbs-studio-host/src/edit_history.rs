@@ -108,6 +108,9 @@ pub enum EditKind {
     /// A source's region and an item's crop changed in one call (ADR-0204; the name is
     /// the source's).
     VisibleArea,
+    /// Several edits of one `edit.apply` (protocol 1.156, ADR-0052 decision 7; the name
+    /// is the call's label).
+    Apply,
 }
 
 /// The step the next undo or redo applies: its kind and the name of the source or
@@ -146,6 +149,8 @@ pub enum HistoryError<E> {
 pub struct History<R> {
     undo: VecDeque<Step<R>>,
     redo: Vec<Step<R>>,
+    /// Steps kept on the undo side: [`MAX_STEPS`], or none dropped ([`History::unbounded`]).
+    limit: usize,
 }
 
 impl<R> Default for History<R> {
@@ -153,6 +158,7 @@ impl<R> Default for History<R> {
         Self {
             undo: VecDeque::new(),
             redo: Vec::new(),
+            limit: MAX_STEPS,
         }
     }
 }
@@ -162,12 +168,22 @@ impl<R: Clone> History<R> {
         Self {
             undo: self.undo.clone(),
             redo: self.redo.clone(),
+            limit: self.limit,
         }
     }
 
     /// An empty history.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty history that drops no step, for gathering the records of one
+    /// `edit.apply` before they join one step ([`History::into_records`]).
+    pub fn unbounded() -> Self {
+        Self {
+            limit: usize::MAX,
+            ..Self::default()
+        }
     }
 
     /// Records an edit made of `records` (in the order they were applied). With a
@@ -186,7 +202,7 @@ impl<R: Clone> History<R> {
             top.records.extend(records);
             return;
         }
-        if self.undo.len() == MAX_STEPS {
+        if self.undo.len() >= self.limit {
             self.undo.pop_front();
         }
         self.undo.push_back(Step {
@@ -212,6 +228,13 @@ impl<R: Clone> History<R> {
             }
             None => self.record(kind, name, 0, records),
         }
+    }
+
+    /// Every record of the undo side, oldest step first, in the order they were
+    /// applied; the redo side is dropped. `edit.apply` gathers its operations' records
+    /// into one step this way.
+    pub fn into_records(self) -> Vec<R> {
+        self.undo.into_iter().flat_map(|s| s.records).collect()
     }
 
     /// Undoes the newest step with `apply` (which applies one record and returns the
@@ -377,6 +400,37 @@ mod tests {
         assert_eq!(h.redo(|r| doc.apply(r)), Err(HistoryError::Empty));
         h.undo(|r| doc.apply(r)).unwrap();
         assert_eq!(doc.0, [1, 0]);
+    }
+
+    #[test]
+    fn records_of_several_steps_join_one_step_in_order() {
+        let mut doc = Doc(vec![0, 0]);
+        let mut batch = History::new();
+        let r = doc.edit(0, 1);
+        batch.record(EditKind::AddScene, "S", 0, vec![r]);
+        let r = doc.edit(1, 2);
+        batch.record(EditKind::Add, "A", 0, vec![r]);
+        let r = doc.edit(0, 3);
+        batch.record(EditKind::Place, "A", 0, vec![r]);
+        let mut h = History::new();
+        h.record(EditKind::Apply, "Build", 0, batch.into_records());
+        assert_eq!(h.next_undo().map(|s| s.kind), Some(EditKind::Apply));
+        h.undo(|r| doc.apply(r)).unwrap();
+        assert_eq!(doc.0, [0, 0], "one undo reverses every edit");
+        assert!(h.next_undo().is_none());
+        h.redo(|r| doc.apply(r)).unwrap();
+        assert_eq!(doc.0, [3, 2]);
+    }
+
+    #[test]
+    fn an_unbounded_history_keeps_every_record() {
+        let mut doc = Doc(vec![0]);
+        let mut batch = History::unbounded();
+        for v in 1..=(MAX_STEPS as i32 + 10) {
+            let r = doc.edit(0, v);
+            batch.record(EditKind::Add, "A", 0, vec![r]);
+        }
+        assert_eq!(batch.into_records().len(), MAX_STEPS + 10);
     }
 
     #[test]

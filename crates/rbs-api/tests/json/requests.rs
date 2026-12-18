@@ -193,6 +193,7 @@ pub fn every_request() -> Vec<Request> {
     all.extend(requests_part_1());
     all.extend(requests_part_2());
     all.extend(requests_part_3());
+    all.extend(edit_apply_requests());
     all.extend(show_style_requests());
     all.extend(super::transforms::requests());
     all.extend(super::media::requests());
@@ -232,6 +233,7 @@ fn requests_part_1() -> Vec<Request> {
             gesture: 5,
             seq: 2,
             canvas: OutputCanvas::Vertical,
+            scene: Some(4),
         })),
         c(Command::GlobalList),
         c(Command::GlobalAdd(AddGlobal { source: 3 })),
@@ -637,4 +639,33 @@ fn show_style_requests() -> Vec<Request> {
             show_style: None,
         })),
     ]
+}
+
+/// `edit.apply` (protocol 1.156): operations in wire form, a reference to an answer.
+fn edit_apply_requests() -> Vec<Request> {
+    let c = Request::Command;
+    vec![c(Command::EditApply(EditApply {
+        label: "Interview".into(),
+        operations: vec![
+            EditOperation {
+                method: "scene.add".into(),
+                params: serde_json::json!({"name": "Interview"})
+                    .as_object()
+                    .cloned(),
+            },
+            EditOperation {
+                method: "source.add".into(),
+                params: serde_json::json!({
+                    "kind": "text",
+                    "scene": {"$from": 0, "field": "scene"},
+                })
+                .as_object()
+                .cloned(),
+            },
+            EditOperation {
+                method: "item.set_visible".into(),
+                params: None,
+            },
+        ],
+    }))]
 }
