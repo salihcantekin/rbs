@@ -10,7 +10,9 @@
 //! `RBS_PACING_SECS` sets the seconds per mode (default 30) and `RBS_PACING_FPS` the
 //! render rate (default 30). `RBS_CAMERA_FPS` asks the camera for that frame rate
 //! (default: the mode Windows picks, which on a Cam Link is 60 fps even with a 50p
-//! input, converted by the device). It sleeps between ticks like the render loop does: a
+//! input, converted by the device). `RBS_PACING_HOLD` keeps that many shown frames
+//! referenced, as the capture node and the GPU importer's hand-back do in the app
+//! (default 1, at most `FRAMES_IN_FLIGHT`). It sleeps between ticks like the render loop does: a
 //! device measurement, not a timing test (ADR-0032 covers the deterministic ones in
 //! `rbs-capture/tests/pacing_simulation.rs`).
 
@@ -35,6 +37,8 @@ fn hardware_camera_pacing_counts_repeated_ticks() {
     let secs: u64 = env_number("RBS_PACING_SECS", 30);
     let fps: u64 = env_number("RBS_PACING_FPS", 30);
     let camera_fps: u64 = env_number("RBS_CAMERA_FPS", 0);
+    let hold =
+        env_number("RBS_PACING_HOLD", 1).min(rbs_capture_mf::FRAMES_IN_FLIGHT as u64) as usize;
 
     let factory = MfCaptureFactory::new();
     let cameras = factory
@@ -66,6 +70,7 @@ fn hardware_camera_pacing_counts_repeated_ticks() {
         let mut last_ts: Option<Timestamp> = None;
         // Gaps between shown frames, in whole milliseconds.
         let mut gaps = std::collections::BTreeMap::<u64, u64>::new();
+        let mut held = std::collections::VecDeque::new();
         let origin = clock.now();
         for n in 1..=ticks {
             let tick = Timestamp::from_nanos(origin.as_nanos() + n * period.as_nanos() as u64);
@@ -89,13 +94,22 @@ fn hardware_camera_pacing_counts_repeated_ticks() {
                         *gaps.entry(ms).or_default() += 1;
                     }
                     last_ts = Some(ts);
+                    held.push_back(frame);
+                    if held.len() > hold {
+                        held.pop_front();
+                    }
                 }
                 None if started => repeated += 1,
                 None => {}
             }
         }
+        drop(held);
         let stats = session.stats();
-        eprintln!("  camera frame rate asked: {camera_fps} (0 = default)");
+        eprintln!(
+            "  camera frame rate asked: {camera_fps} (0 = default), frames held: {hold}, ring \
+             slots: {}",
+            rbs_capture_mf::RING_SLOTS
+        );
         session.stop();
         let mode = if paced {
             "paced (frame_for_tick)"
