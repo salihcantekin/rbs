@@ -220,7 +220,7 @@
 # Temporal sources sleep unless a shown scene draws them
 "0107" = "partial: async image load and the `activity` state in `source.list` pending"
 # A local media-file source for video and animated pictures
-"0108" = "partial: async probe and open, the reaper, the range on the scrubber, typing a range time and system NV12/P010 upload not built; FFmpeg not linked"
+"0108" = "partial: async probe and open and the reaper built (instant test adapter still inline); re-probe on Unsupported at a wake, lingering surfaces in the source budget, the range on the scrubber, typing a range time and system NV12/P010 upload not built; FFmpeg not linked"
 # A browser source is CEF in a helper process, one process per Active source
 "0109" = "partial: macOS and Windows real-engine checks and the sandbox open; `cargo deny` not run on the runner lock file; no status channel back, no JS binding"
 # Canvas layout space
