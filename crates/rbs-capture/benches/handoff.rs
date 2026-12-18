@@ -6,7 +6,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use rbs_capture::handoff::{FrameMeta, FramePacing, PACED_PENDING_LIMIT, Ring};
+use rbs_capture::handoff::{FrameMeta, FramePacing, PACED_PENDING_LIMIT, Ring, paced_ring_slots};
 use rbs_core::time::Timestamp;
 
 fn handoff(c: &mut Criterion) {
@@ -25,8 +25,10 @@ fn handoff(c: &mut Criterion) {
     });
     c.bench_function("handoff/take_none", |b| b.iter(|| black_box(ring.take())));
 
-    // The paced read (ADR-0265) on a camera ring: one frame per tick, 30 fps time line.
-    let paced = Ring::new(&[1, 2, 3, 4, 5]).with_pending_limit(PACED_PENDING_LIMIT);
+    // The paced read (ADR-0265) on a camera ring (three in flight, three waiting, one
+    // filling): one frame per tick, 30 fps time line.
+    let ids: Vec<u64> = (1..=paced_ring_slots(3) as u64).collect();
+    let paced = Ring::new(&ids).with_pending_limit(PACED_PENDING_LIMIT);
     let mut pacing = FramePacing::new();
     let mut seq = 0u64;
     c.bench_function("handoff/publish+take_due+release", |b| {

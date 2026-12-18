@@ -10,6 +10,8 @@ mod ring;
 mod surface;
 
 pub use graveyard::{Grave, Graveyard};
-pub use pacing::{DELAY_MARGIN_NS, FramePacing, MAX_DELAY_NS, MAX_WAITING, PACED_PENDING_LIMIT};
+pub use pacing::{
+    DELAY_MARGIN_NS, FramePacing, MAX_DELAY_NS, MAX_WAITING, PACED_PENDING_LIMIT, paced_ring_slots,
+};
 pub use ring::{FrameMeta, Ring};
 pub use surface::SurfaceConsumer;
