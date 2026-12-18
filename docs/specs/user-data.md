@@ -152,6 +152,10 @@ An item may carry `show_style = { enter = {...}, exit = {...} }`, how it appears
 
 A canvas may carry `[[canvases.master_filters]]`, `main`'s audio filters, written exactly like a bus's `filters` (format 29) and run after the master volume and mute. A document writes format 38 only while some canvas has a master filter, so one without keeps format 37 or lower; a document older than 38 that carries `master_filters` is refused (an older build never overwrites such a file). Filter ids stay unique across sources, buses and master chains. Fixture `crates/rbs-user-data/tests/fixtures/documents/scene-collection/f38-show.toml`.
 
+### Scene format 39: a group's opacity and Show and hide (ADR-0272)
+
+A group in `[[scenes.groups]]` may carry `opacity` (0 to 1, default and omitted 1), multiplied with each member's own opacity when the scene is drawn, and `show_style`, an item `show_style` table (format 37) used by every member instead of its own while it is set. A value out of range, an invalid style, or a group with both a `show_style` and `scrolls` refuses the document. A document writes format 39 only while some group has an opacity below 1 or a `show_style`, so one without keeps format 38 or lower; a document older than 39 that carries either key is refused (an older build never overwrites such a file). Fixture `crates/rbs-user-data/tests/fixtures/documents/scene-collection/f39-show.toml`.
+
 ### View state (`kind = "view-state"`, format 1, ADR-0195)
 
 The Scenes and Sources list filters of one scene collection, in `view-state/<collection-id>.toml`, outside the collection so that sharing a collection never carries them. Keys: `show_inactive_scenes` (default true), `show_hidden_sources` (default true) and `hidden_source_categories` (category ids, lowercase `[a-z_]`, at most 32 bytes each and 64 entries). The file is at most 16 KiB. A missing or damaged file gives the defaults. Deleting the collection deletes it.

@@ -1363,6 +1363,7 @@ impl Studio {
         self.retire_show_motions(now);
         let program = self.bound.clone();
         let main_size = self.motion_canvas(self.settings.canvas);
+        let main_groups = self.motion_group_boxes(self.settings.canvas);
         let main = match self.transition_layers(self.settings.canvas, plan, &program) {
             Some(layers) => layers,
             None => with_show_motions(
@@ -1375,7 +1376,7 @@ impl Studio {
                     (&self.scroll_runs, &self.group_runs),
                 ),
                 &self.bound,
-                &self.motions,
+                (&self.motions, &main_groups),
                 main_size,
                 now,
             ),
@@ -1388,6 +1389,7 @@ impl Studio {
             .collect();
         let mut extras = Vec::with_capacity(views.len());
         for (canvas, bound) in views {
+            let groups = self.motion_group_boxes(canvas);
             let layers = match self.transition_layers(canvas, plan, &bound) {
                 Some(layers) => layers,
                 None => with_show_motions(
@@ -1400,7 +1402,7 @@ impl Studio {
                         (&self.scroll_runs, &self.group_runs),
                     ),
                     &bound,
-                    &self.motions,
+                    (&self.motions, &groups),
                     self.motion_canvas(canvas),
                     now,
                 ),
@@ -1409,7 +1411,7 @@ impl Studio {
         }
         self.layers.send_list(main, &self.gpu);
         let runs = (&self.scroll_runs, &self.group_runs);
-        let motions = &self.motions;
+        let motions = (&self.motions, &main_groups);
         let list = |b: &BoundCompositor| {
             let list = group_scroll::node_list(b, plan, runs.0, runs.1);
             with_show_motions(list, b, motions, main_size, now)

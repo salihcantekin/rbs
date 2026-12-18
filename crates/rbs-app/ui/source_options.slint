@@ -4,8 +4,8 @@
 // decides what it lists: Simple only the scene switch, Standard adds recording and
 // the timed show, Pro adds the custom glide (ADR-0113).
 import { Theme, Tokens } from "tokens.slint";
-import { Button, HeaderBand, SectionHeader, IconButton, NumberField, ScrollArea, InfoHint, SegmentedControl, Select, Toggle, CaptionField as Field } from "components.slint";
-import { SourceData, Studio, Sections, Experience, IconName } from "base/types.slint";
+import { Button, HeaderBand, SectionHeader, IconButton, NumberField, ScrollArea, InfoHint, SegmentedControl, Select, Toggle, HintText as Hint, CaptionField as Field } from "components.slint";
+import { SourceData, GroupPropsData, Studio, Sections, Experience, IconName } from "base/types.slint";
 import { Section } from "browser_fields.slint";
 import { Sources } from "base/sources.slint";
 import { Outputs } from "base/outputs.slint";
@@ -283,100 +283,149 @@ export component TimedShowOptions inherits OptionsSection {
 // is turned on or off and when a timed show starts or ends. Cut, 0 ms, until the user
 // picks another. A Properties section of the Transform tab, since it belongs to this
 // item in this scene, like its crop and shape.
-export component ShowHideFields inherits Section {
-    in property <SourceData> data;
+// The Appear and Disappear rows of a Show and hide section, for an item or a group:
+// `fields` holds the codes of `SourceData`'s `show-in-*` and `show-out-*`, in order;
+// `set` gets all eight with one motion changed.
+component ShowHideRows inherits VerticalLayout {
+    in property <string> name;
+    in property <[int]> fields;
+    in property <bool> can: true;
+    callback set(int, int, int, int, int, int, int, int);
+    property <int> in-kind: fields[0];
+    property <int> in-ms: fields[1];
+    property <int> in-dir: fields[2];
+    property <int> in-ease: fields[3];
+    property <int> out-kind: fields[4];
+    property <int> out-ms: fields[5];
+    property <int> out-dir: fields[6];
+    property <int> out-ease: fields[7];
     // One motion changed, the other kept.
     function set-appear(kind: int, ms: int, dir: int, ease: int) {
-        Sources.set-item-show-style(data.item-id, kind, ms, dir, ease, data.show-out-kind, data.show-out-ms, data.show-out-dir, data.show-out-ease);
+        root.set(kind, ms, dir, ease, root.out-kind, root.out-ms, root.out-dir, root.out-ease);
     }
     function set-disappear(kind: int, ms: int, dir: int, ease: int) {
-        Sources.set-item-show-style(data.item-id, data.show-in-kind, data.show-in-ms, data.show-in-dir, data.show-in-ease, kind, ms, dir, ease);
+        root.set(root.in-kind, root.in-ms, root.in-dir, root.in-ease, kind, ms, dir, ease);
     }
+    spacing: Tokens.size-field-gap;
+    Field {
+        label: @tr("Appear");
+        HorizontalLayout {
+            spacing: Tokens.size-field-gap;
+            Select {
+                horizontal-stretch: 1;
+                label: @tr("How {} appears", root.name);
+                options: Studio.show-motion-options;
+                index: root.in-kind;
+                enabled: root.can;
+                selected(i) => { root.set-appear(i, root.in-ms, root.in-dir, root.in-ease); }
+            }
+            NumberField {
+                horizontal-stretch: 1;
+                minimum: Sources.limit-min("duration-ms");
+                maximum: Sources.limit-max("duration-ms");
+                live: false;
+                enabled: root.can && root.in-kind > 0;
+                label: @tr("Appear duration of {} in milliseconds", root.name);
+                unit: @tr("ms");
+                value: root.in-ms;
+                edited(v) => { root.set-appear(root.in-kind, round(v), root.in-dir, root.in-ease); }
+            }
+        }
+    }
+    if root.in-kind == Studio.show-motion-slide: Field {
+        label: @tr("Moves towards");
+        SegmentedControl {
+            label: @tr("Direction {} moves in", root.name);
+            options: Studio.swipe-direction-options;
+            index: root.in-dir;
+            enabled: root.can;
+            selected(i) => { root.set-appear(root.in-kind, root.in-ms, i, root.in-ease); }
+        }
+    }
+    if Experience.expert && root.in-kind > 0: Field {
+        label: @tr("Appear easing");
+        SegmentedControl {
+            label: @tr("Appear easing of {}", root.name);
+            options: Studio.easing-options;
+            index: root.in-ease;
+            enabled: root.can;
+            selected(i) => { root.set-appear(root.in-kind, root.in-ms, root.in-dir, i); }
+        }
+    }
+    Field {
+        label: @tr("Disappear");
+        HorizontalLayout {
+            spacing: Tokens.size-field-gap;
+            Select {
+                horizontal-stretch: 1;
+                label: @tr("How {} disappears", root.name);
+                options: Studio.show-motion-options;
+                index: root.out-kind;
+                enabled: root.can;
+                selected(i) => { root.set-disappear(i, root.out-ms, root.out-dir, root.out-ease); }
+            }
+            NumberField {
+                horizontal-stretch: 1;
+                minimum: Sources.limit-min("duration-ms");
+                maximum: Sources.limit-max("duration-ms");
+                live: false;
+                enabled: root.can && root.out-kind > 0;
+                label: @tr("Disappear duration of {} in milliseconds", root.name);
+                unit: @tr("ms");
+                value: root.out-ms;
+                edited(v) => { root.set-disappear(root.out-kind, round(v), root.out-dir, root.out-ease); }
+            }
+        }
+    }
+    if root.out-kind == Studio.show-motion-slide: Field {
+        label: @tr("Leaves towards");
+        SegmentedControl {
+            label: @tr("Direction {} leaves in", root.name);
+            options: Studio.swipe-direction-options;
+            index: root.out-dir;
+            enabled: root.can;
+            selected(i) => { root.set-disappear(root.out-kind, root.out-ms, i, root.out-ease); }
+        }
+    }
+    if Experience.expert && root.out-kind > 0: Field {
+        label: @tr("Disappear easing");
+        SegmentedControl {
+            label: @tr("Disappear easing of {}", root.name);
+            options: Studio.easing-options;
+            index: root.out-ease;
+            enabled: root.can;
+            selected(i) => { root.set-disappear(root.out-kind, root.out-ms, root.out-dir, i); }
+        }
+    }
+}
+
+export component ShowHideFields inherits Section {
+    in property <SourceData> data;
     title: @tr("Show and hide");
     id: "properties.show-hide";
     hint: @tr("How the source comes in and goes out when you turn its eye on or off in Sources, and when a timed show starts or ends. Cut is at once. It belongs to the item, so it applies on every canvas.");
-        Field {
-            label: @tr("Appear");
-            HorizontalLayout {
-                spacing: Tokens.size-field-gap;
-                Select {
-                    horizontal-stretch: 1;
-                    label: @tr("How {} appears", data.name);
-                    options: Studio.show-motion-options;
-                    index: data.show-in-kind;
-                    selected(i) => { root.set-appear(i, data.show-in-ms, data.show-in-dir, data.show-in-ease); }
-                }
-                NumberField {
-                    horizontal-stretch: 1;
-                    minimum: Sources.limit-min("duration-ms");
-                    maximum: Sources.limit-max("duration-ms");
-                    live: false;
-                    enabled: data.show-in-kind > 0;
-                    label: @tr("Appear duration of {} in milliseconds", data.name);
-                    unit: @tr("ms");
-                    value: data.show-in-ms;
-                    edited(v) => { root.set-appear(data.show-in-kind, round(v), data.show-in-dir, data.show-in-ease); }
-                }
-            }
-        }
-        if data.show-in-kind == Studio.show-motion-slide: Field {
-            label: @tr("Moves towards");
-            SegmentedControl {
-                label: @tr("Direction {} moves in", data.name);
-                options: Studio.swipe-direction-options;
-                index: data.show-in-dir;
-                selected(i) => { root.set-appear(data.show-in-kind, data.show-in-ms, i, data.show-in-ease); }
-            }
-        }
-        if Experience.expert && data.show-in-kind > 0: Field {
-            label: @tr("Appear easing");
-            SegmentedControl {
-                label: @tr("Appear easing of {}", data.name);
-                options: Studio.easing-options;
-                index: data.show-in-ease;
-                selected(i) => { root.set-appear(data.show-in-kind, data.show-in-ms, data.show-in-dir, i); }
-            }
-        }
-        Field {
-            label: @tr("Disappear");
-            HorizontalLayout {
-                spacing: Tokens.size-field-gap;
-                Select {
-                    horizontal-stretch: 1;
-                    label: @tr("How {} disappears", data.name);
-                    options: Studio.show-motion-options;
-                    index: data.show-out-kind;
-                    selected(i) => { root.set-disappear(i, data.show-out-ms, data.show-out-dir, data.show-out-ease); }
-                }
-                NumberField {
-                    horizontal-stretch: 1;
-                    minimum: Sources.limit-min("duration-ms");
-                    maximum: Sources.limit-max("duration-ms");
-                    live: false;
-                    enabled: data.show-out-kind > 0;
-                    label: @tr("Disappear duration of {} in milliseconds", data.name);
-                    unit: @tr("ms");
-                    value: data.show-out-ms;
-                    edited(v) => { root.set-disappear(data.show-out-kind, round(v), data.show-out-dir, data.show-out-ease); }
-                }
-            }
-        }
-        if data.show-out-kind == Studio.show-motion-slide: Field {
-            label: @tr("Leaves towards");
-            SegmentedControl {
-                label: @tr("Direction {} leaves in", data.name);
-                options: Studio.swipe-direction-options;
-                index: data.show-out-dir;
-                selected(i) => { root.set-disappear(data.show-out-kind, data.show-out-ms, i, data.show-out-ease); }
-            }
-        }
-        if Experience.expert && data.show-out-kind > 0: Field {
-            label: @tr("Disappear easing");
-            SegmentedControl {
-                label: @tr("Disappear easing of {}", data.name);
-                options: Studio.easing-options;
-                index: data.show-out-ease;
-                selected(i) => { root.set-disappear(data.show-out-kind, data.show-out-ms, data.show-out-dir, i); }
-            }
-        }
+    // Its group's own Show and hide is used instead (ADR-0272 decision 6).
+    if data.group-styled: Hint { text: @tr("Its group's Show and hide applies. Change it on the group, or clear it there to use this one."); }
+    ShowHideRows {
+        name: data.name;
+        fields: [data.show-in-kind, data.show-in-ms, data.show-in-dir, data.show-in-ease, data.show-out-kind, data.show-out-ms, data.show-out-dir, data.show-out-ease];
+        can: !data.group-styled;
+        set(ik, ims, idir, iease, ok, oms, odir, oease) => { Sources.set-item-show-style(data.item-id, ik, ims, idir, iease, ok, oms, odir, oease); }
+    }
+}
+
+// A whole group's Show and hide (ADR-0272 decision 4): the members come in and go out
+// as one, about the group's box. It replaces each member's own while it is set.
+export component GroupShowHideFields inherits Section {
+    in property <GroupPropsData> data;
+    title: @tr("Show and hide");
+    id: "properties.show-hide";
+    hint: @tr("How the whole group comes in and goes out when you turn its eye on or off, and when a timed show starts or ends. The members move as one. Cut is at once.");
+    if data.style-why == 1: Hint { text: @tr("The group scrolls. Turn its Scroll off to give it a Show and hide."); }
+    ShowHideRows {
+        name: data.name;
+        fields: [data.show-in-kind, data.show-in-ms, data.show-in-dir, data.show-in-ease, data.show-out-kind, data.show-out-ms, data.show-out-dir, data.show-out-ease];
+        can: data.style-why == 0;
+        set(ik, ims, idir, iease, ok, oms, odir, oease) => { Sources.group-set-show-style(ik, ims, idir, iease, ok, oms, odir, oease); }
+    }
 }

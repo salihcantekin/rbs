@@ -40,7 +40,12 @@ Out of scope, later changes:
 
 `Canvas::new`, `Source::new`, `Filter::new`, `Scene::new` and `SceneItem::new` build model values for documents (edits issue ids themselves).
 
-`Scene.groups` stores its ordered group records (`GroupId`, name); each
+`Scene.groups` stores its ordered group records (`GroupId`, name, per-canvas
+`scrolls`, and since ADR-0272 `opacity` 0..=1 (default 1, multiplied into every
+member's alpha in `flatten`) and `show_style: Option<ShowStyle>` (used by every
+member instead of its own: `SceneCollection::effective_show_style`,
+`show_group`; a group with a style may not have Scroll, and the other way round)),
+edited with `set_group_opacity` and `set_group_show_style`, one undo step each; each
 `SceneItem.group` is an optional id of a group in that same scene (ADR-0182).
 The group counter is persisted and never reused.
 

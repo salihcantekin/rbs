@@ -18,6 +18,7 @@ mod connection_line_shots;
 mod cursor_track_shots;
 mod destinations_shots;
 mod drag_feedback_shots;
+mod group_look_shots;
 mod guest_props_shots;
 mod guest_shots;
 mod guests_panel_shots;

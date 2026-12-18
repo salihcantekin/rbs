@@ -28,6 +28,7 @@ pub(in crate::studio_ui) fn row(id: u32, group: Option<u32>, x: f32) -> SourceRo
         } else {
             String::new()
         },
+        group_styled: false,
         picture: None,
         region: None,
         visible: true,

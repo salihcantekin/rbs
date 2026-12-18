@@ -184,6 +184,14 @@ export global Sources {
     // Timed show duration of every member; 0 clears it. `group-show` is live.
     callback group-set-show-for(int /* show_for_ms */);
     callback group-show();
+    // The group's opacity 0..1, multiplied with each member's own (ADR-0272).
+    callback group-set-opacity(float /* opacity */, int /* gesture */);
+    // Turns every member about the group's centre, clockwise in degrees.
+    callback group-rotate(float /* degrees */);
+    // Mirrors the whole group: true across the vertical axis (left and right).
+    callback group-flip(bool /* horizontal */);
+    // The group's own Show and hide, with `set-item-show-style`'s codes.
+    callback group-set-show-style(int /* in kind */, int /* in ms */, int /* in direction */, int /* in easing */, int /* out kind */, int /* out ms */, int /* out direction */, int /* out easing */);
     // The covering box in canvas pixels; members keep their places inside it.
     callback group-set-box(float /* x */, float /* y */, float /* w */, float /* h */, int /* gesture */);
     // The group's own Scroll, with `set-source-scroll`'s codes.

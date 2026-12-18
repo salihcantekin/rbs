@@ -88,6 +88,37 @@ fn shown(
     }
 }
 
+/// Whether a group member draws a picture: its bound source has an output pin. The
+/// one rule for the Scroll window and the Show and hide box (ADR-0272 decision 3).
+fn pictured(state: &State, item: &crate::model::SceneItem) -> bool {
+    match item.content {
+        ItemContent::Source(s) => state
+            .sources
+            .get(&s)
+            .is_some_and(|b| b.source.pins.output.is_some()),
+        ItemContent::Scene(_) => false,
+    }
+}
+
+/// The group's motion box on `canvas` (ADR-0272 decision 3): the rotated union of
+/// every picture member, hidden ones included, as `[min_x, min_y, max_x, max_y]` in
+/// canvas pixels. `None` without such a member.
+pub(super) fn group_box(
+    collection: &SceneCollection,
+    state: &State,
+    scene: SceneId,
+    group: GroupId,
+    canvas: CanvasId,
+) -> Option<[f32; 4]> {
+    let s = collection.scene(scene)?;
+    let members = s
+        .items
+        .iter()
+        .filter(|i| i.group == Some(group) && pictured(state, i));
+    let ([x, y, w, h], _) = window_of(collection, canvas, members)?;
+    Some([x, y, x + w, y + h])
+}
+
 /// Marks the group members of every bound compositor and reports groups without a
 /// span. Without a group Scroll on a shown scene's canvas this only scans group lists.
 pub(super) fn mark_groups(
@@ -100,13 +131,7 @@ pub(super) fn mark_groups(
         &BTreeMap<CanvasId, OutgoingScene>,
     ),
 ) {
-    let pictured = |item: &crate::model::SceneItem| match item.content {
-        ItemContent::Source(s) => state
-            .sources
-            .get(&s)
-            .is_some_and(|b| b.source.pins.output.is_some()),
-        ItemContent::Scene(_) => false,
-    };
+    let pictured = |item: &crate::model::SceneItem| pictured(state, item);
     for (&key, bound) in &mut report.compositors {
         let Some(scene) = shown(collection, key, hold, outgoing) else {
             continue;
