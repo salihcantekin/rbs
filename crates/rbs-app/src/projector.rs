@@ -47,6 +47,12 @@ use winit::keyboard::{Key, NamedKey};
 
 use crate::ui::{ProjectorWindow, Tokens};
 use crate::{entry, window_place};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 /// Every projector window's title starts with this.
 const TITLE_PREFIX: &str = "RBS Projector";
@@ -109,9 +115,9 @@ pub fn framed(canvas: ProjectorCanvas) -> bool {
 /// its title bar.
 pub fn title(canvas: ProjectorCanvas) -> String {
     match canvas {
-        ProjectorCanvas::Main => format!("{TITLE_PREFIX} – Program"),
-        ProjectorCanvas::Vertical => format!("{TITLE_PREFIX} – Vertical"),
-        ProjectorCanvas::HostView => "Host view – RBS".to_owned(),
+        ProjectorCanvas::Main => t(&Msg::app_pj_program(TITLE_PREFIX)),
+        ProjectorCanvas::Vertical => t(&Msg::app_pj_vertical(TITLE_PREFIX)),
+        ProjectorCanvas::HostView => t(&Msg::app_pj_host_view()),
     }
 }
 

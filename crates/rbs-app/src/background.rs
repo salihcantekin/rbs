@@ -9,7 +9,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use rbs_ui::text::Message as Msg;
 use serde::{Deserialize, Serialize};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 use crate::diag_log::LogDetail;
 
@@ -282,11 +288,7 @@ pub fn load(config: &Path) -> (AppSettings, Option<String>) {
     match toml::from_str::<AppSettings>(&text) {
         Ok(s) if s.format_version != FORMAT => (
             AppSettings::default(),
-            Some(format!(
-                "{}: format version {} is not supported",
-                path.display(),
-                s.format_version
-            )),
+            Some(t(&Msg::app_bg_note_format(&path, s.format_version))),
         ),
         Ok(mut s) => {
             if !s.on_close.supported() {
