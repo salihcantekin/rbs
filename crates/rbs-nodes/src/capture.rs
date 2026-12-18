@@ -186,7 +186,8 @@ fn open_and_start(factory: &dyn CaptureFactory, request: &CaptureRequest) -> Ope
     opened
 }
 
-/// Puts a capture session's newest frame on the "video" output each render tick:
+/// Puts the capture session's frame for each render tick on the "video" output (the
+/// one due by timestamp, ADR-0265, or the newest for adapters that do not pace):
 /// native surfaces through the render runtime's importer (zero copy), system-memory
 /// frames through a [`SourceUpload`].
 ///
@@ -445,7 +446,9 @@ impl Node<GpuRuntime> for CaptureSourceNode {
             // The open is still running: the output stays empty.
             return Ok(());
         };
-        let frame = match session.latest_frame() {
+        // The frame due at this tick by timestamp (ADR-0265); adapters that do not
+        // pace return their newest frame.
+        let frame = match session.frame_for_tick(ctx.tick().time) {
             // No new frame: the slot keeps the last one. While mapped, the mapping is
             // published again: a window whose content stands still sends no frames,
             // but its covered test still follows the pointer (capture-port.md rule 4).

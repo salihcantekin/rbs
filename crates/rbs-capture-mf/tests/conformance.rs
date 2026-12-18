@@ -39,6 +39,8 @@ fn passes_conformance() {
     let factory = MfCaptureFactory::new();
     let options = Options {
         measure_allocations: Some(measure),
+        // Camera adapters pace (ADR-0265): read as the capture source node does.
+        paced_reads: true,
         ..Options::default()
     };
     match conformance::run(&factory, &mut RealTimePacer::new(), &options) {
@@ -67,6 +69,8 @@ fn hardware_session_passes_conformance() {
     let factory = Connected(MfCaptureFactory::new());
     let options = Options {
         measure_allocations: Some(measure),
+        // Camera adapters pace (ADR-0265): read as the capture source node does.
+        paced_reads: true,
         ..Options::default()
     };
     match conformance::run(&factory, &mut RealTimePacer::new(), &options) {

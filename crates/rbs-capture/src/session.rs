@@ -8,7 +8,7 @@ use rbs_core::media::{
     VideoFrame,
 };
 use rbs_core::registry::AdapterFactory;
-use rbs_core::time::Clock;
+use rbs_core::time::{Clock, Timestamp};
 use rbs_core::timing::FrameRate;
 
 use crate::error::CaptureError;
@@ -299,6 +299,18 @@ pub trait CaptureSession: Send {
     /// counted as dropped; their OS objects are released on the producer's own thread,
     /// never inside this call. Returns `Ok(None)` while in Standby.
     fn latest_frame(&mut self) -> Result<Option<VideoFrame>, CaptureError>;
+
+    /// The frame to show at render tick `tick` (master time), or `None` to keep the
+    /// last one (ADR-0265). An adapter that paces returns the newest waiting frame
+    /// whose paced time is at or before `tick` minus the learned delay; older waiting
+    /// frames are counted as dropped and newer ones wait for a later tick.
+    ///
+    /// **Real-time**: the same rules as [`Self::latest_frame`]. The default returns
+    /// [`Self::latest_frame`], so an adapter that does not pace shows the newest frame.
+    fn frame_for_tick(&mut self, tick: Timestamp) -> Result<Option<VideoFrame>, CaptureError> {
+        let _ = tick;
+        self.latest_frame()
+    }
 
     /// Session counters. Cheap enough for every tick.
     fn stats(&self) -> CaptureStats;

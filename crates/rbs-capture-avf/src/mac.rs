@@ -42,7 +42,7 @@ use objc2_foundation::{
 use objc2_io_surface::IOSurfaceRef;
 
 use rbs_capture::camera::{self, ModeChoice, NativeMode};
-use rbs_capture::handoff::{FrameMeta, Grave, Graveyard, Ring};
+use rbs_capture::handoff::{FrameMeta, Grave, Graveyard, PACED_PENDING_LIMIT, Ring};
 use rbs_capture::{
     CaptureChange, CaptureError, CaptureFactory, CaptureRequest, CaptureSession, CaptureStats,
     CaptureTarget, ErrorDomain, GpuDeviceId, Permission, RelatedDevice, ReturnWake, ReturnWatch,
@@ -1033,7 +1033,7 @@ impl AvfSession {
         }
 
         let shared = Arc::new(Shared {
-            ring: Ring::new(&[0; RING_SLOTS]),
+            ring: Ring::new(&[0; RING_SLOTS]).with_pending_limit(PACED_PENDING_LIMIT),
             slots: Mutex::new((0..RING_SLOTS).map(|_| None).collect()),
         });
         let lost = Arc::new(AtomicBool::new(false));
@@ -1213,6 +1213,20 @@ impl CaptureSession for AvfSession {
             return Err(CaptureError::TargetLost);
         }
         Ok(active.consumer.next())
+    }
+
+    /// Paced by timestamp (ADR-0265): the frame due at `tick`.
+    fn frame_for_tick(
+        &mut self,
+        tick: rbs_core::time::Timestamp,
+    ) -> Result<Option<rbs_core::media::VideoFrame>, CaptureError> {
+        let Some(active) = self.active.as_mut() else {
+            return Ok(None);
+        };
+        if active.lost.load(Ordering::Acquire) {
+            return Err(CaptureError::TargetLost);
+        }
+        Ok(active.consumer.next_due(tick))
     }
 
     fn stats(&self) -> CaptureStats {

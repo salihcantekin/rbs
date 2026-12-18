@@ -9,7 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Test code.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -64,6 +64,8 @@ struct Calls {
     entered: AtomicUsize,
     started: AtomicUsize,
     stopped: AtomicUsize,
+    /// The tick time of the last paced read, in nanoseconds (ADR-0265).
+    paced_tick: AtomicU64,
 }
 
 /// The synthetic adapter with a `start` that waits at a gate.
@@ -121,6 +123,12 @@ impl CaptureSession for GatedSession {
     }
     fn latest_frame(&mut self) -> Result<Option<VideoFrame>, CaptureError> {
         self.inner.latest_frame()
+    }
+    fn frame_for_tick(&mut self, tick: Timestamp) -> Result<Option<VideoFrame>, CaptureError> {
+        self.calls
+            .paced_tick
+            .store(tick.as_nanos(), Ordering::SeqCst);
+        self.inner.frame_for_tick(tick)
     }
     fn stats(&self) -> CaptureStats {
         self.inner.stats()
@@ -442,4 +450,19 @@ fn ticks_while_opening_allocate_no_more_than_steady_ticks() {
     let steady = count(&mut rig);
     assert_eq!(rig.frames(), 1);
     assert!(opening <= steady, "opening {opening}, steady {steady}");
+}
+
+#[test]
+fn the_node_reads_frames_paced_at_its_tick_time() {
+    // ADR-0265 decision 6: `process` asks the session for the frame of its tick.
+    let Some(mut rig) = Rig::new("test-display-0") else {
+        return;
+    };
+    rig.gate.open();
+    rig.tick_until_first_frame();
+    rig.tick();
+    rig.tick();
+    let now = rig.clock.now().as_nanos();
+    assert_eq!(rig.calls.paced_tick.load(Ordering::SeqCst), now);
+    assert!(rig.frames() >= 2);
 }

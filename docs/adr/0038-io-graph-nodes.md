@@ -1,6 +1,6 @@
 # ADR-0038: Graph nodes for capture, encoding and outputs in an engine crate
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) (camera frames chosen by timestamp)
 - Date: 2026-11-03
 - Deciders: Salih (owner)
 

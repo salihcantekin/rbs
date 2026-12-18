@@ -253,6 +253,7 @@ pub trait CaptureSession: Send {
     fn start(&mut self) -> Result<(), CaptureError>;       // Standby -> Active, may block up to 500 ms; no-op when Active
     fn stop(&mut self);                                    // Active -> Standby, idempotent
     fn latest_frame(&mut self) -> Result<Option<VideoFrame>, CaptureError>; // REAL-TIME
+    fn frame_for_tick(&mut self, tick: Timestamp) -> Result<Option<VideoFrame>, CaptureError>; // REAL-TIME; default latest_frame (ADR-0265)
     fn stats(&self) -> CaptureStats;                       // delivered, dropped, cpu_copied
     fn reconfigure(&mut self, change: CaptureChange) -> Result<(), CaptureError>; // Cursor | FrameRate; default Unsupported
     fn target_to_store(&self) -> Option<TargetId>;         // id to store from now on; default None
@@ -314,6 +315,13 @@ Implementation status: the types, the trait method, the cell, the conformance ch
 - `LeaseOwner::release` on a capture surface does not free either; it marks the slot free. When `stop` finds frames still held, the adapter keeps their slot ring alive until it is started again or dropped (the reference adapter) or until a thread of its own releases it once no frame references it (hardware adapters, see the native surface rules), so dropping the last held frame on the render thread never frees the ring there. A ring still referenced when the session is dropped must not be freed by the last lease on the render thread: hardware adapters hand it to their own thread; the reference adapter accepts that cost because it only runs in tests. The engine drops sessions on a background thread (media graph spec, live editing).
 - Native frames have exactly one consumer, the `rbs-gpu` importer, which releases the lease only after its GPU work on the surface has completed.
 
+`frame_for_tick` rules ([ADR-0265](../adr/0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md), real-time like `latest_frame`, called by the capture source node with its tick time):
+
+- It returns the frame to show at render tick `tick`: the newest waiting frame whose paced time is at or before `tick` minus the learned delay. Older waiting frames are released and counted in `dropped`; newer ones wait for a later tick. `None` keeps the last frame. When no frame is due and the next claim would take the oldest waiting frame back (the ring holds its pending limit, or no slot is free), the oldest is returned, so the picture never stalls.
+- The default implementation returns `latest_frame`. Adapters that pace: Media Foundation, AVFoundation and PipeWire camera nodes (not its portal casts), each through its consumer's `next_due` and a ring with `PACED_PENDING_LIMIT` (3 waiting frames of 5 slots). Screen, window and application adapters (Windows Graphics Capture, ScreenCaptureKit) keep the default (ADR-0265 decision 6).
+- The pacing is `rbs_capture::handoff::FramePacing`, held by the consumer: paced time from an alpha-beta tracker of the timestamps (phase gain 1/8, period gain 1/128, the first 16 frames' mean interval as the first period; a gap of whole periods advances the track, more than half a period off or a gap over 8 periods restarts it); a delay that starts at 0 per session, with the target `second largest lateness of the last 32 to 64 frames (two blocks of 32, kept in constant time) + 2 ms` (lateness = `previous tick - paced time` of a frame first seen at a tick, 0 when on time), capped at `(pending limit - 1)` periods and 100 ms, reached at once when higher and by 1/512 of the gap per frame when lower; and a hysteresis of an eighth of the shortest tick interval seen around the deadline, so timestamp noise cannot move a frame between two ticks. A frame's own `timestamp` is unchanged. Pacing helps only while the timestamp-to-arrival latency stays under the cap; `FramePacing::capped` counts frames above it and `max_delay` keeps the session's largest delay, and Media Foundation logs both at stop (`camera pacing (...)`, Info).
+- Invariants 2 to 4 and 6 to 10 hold for `frame_for_tick` as for `latest_frame`; invariant 5 ("latest wins") applies to `latest_frame` only. The suite checks them through `frame_for_tick` with `Options::paced_reads` (the camera adapters' conformance tests, on devices; the synthetic adapter's `conformance_paced` covers only the default method), and checks invariant 5 through `latest_frame` either way.
+
 ### Invariants
 
 Each is checked by the conformance suite, with the hook it needs in brackets. Without the hook the check is skipped and reported; with `strict` (hardware runners) a skip fails the run.
@@ -326,7 +334,7 @@ Each is checked by the conformance suite, with the hook it needs in brackets. Wi
 6. **Size changes are visible in the frame.** A resized window or display produces frames with the new `format.size`; `format()` returns the new format from the first such frame on. Consumers detect the change by comparing formats. Pixel format and memory kind never change mid-session. [`resize`]
 7. **Target loss is an error, not silence.** A closed window or unplugged display or camera makes `latest_frame` return `Err(TargetLost)` within `frame_timeout`. [`remove`]
 8. **Stop and drop release.** After `stop` (with no frames held), and after dropping the session, resources return to the level before `open` (ADR-0013 rule 5). Exception: native surfaces kept for the handle-value grace of the native surface rules are released by the adapter's own thread within that grace, and pooled shared fences (one per session that was Active at the same time) live for the process. `start` after `stop` delivers frames again. Dropping a frame held across `stop` neither allocates nor frees. [`resources`, `process_threads`]
-9. **Frame lifetime.** The consumer can hold up to `capture.frames.in_flight` frames. Holding fewer never stops delivery; holding all of them makes the adapter drop new frames (counted) and `latest_frame` still returns promptly.
+9. **Frame lifetime.** The consumer can hold up to `capture.frames.in_flight` frames. Holding fewer never stops delivery; holding all of them makes the adapter drop frames (counted: a ring adapter takes back its oldest waiting frame, or drops the new one when nothing waits, ADR-0265) and `latest_frame` still returns promptly.
 10. **Declared means real.** Every declared pixel format and memory kind is delivered by at least one enumerable target. Exception, accepted by the owner on 2026-11-03: a camera adapter that delivers native formats without OS conversion (Media Foundation) cannot ask devices in its probe, so it declares every format it can deliver, and a target's `modes` say which that camera offers; the suite checks the declaration narrowed to the connected cameras. Hosts choose camera formats from `modes`, not from `capture.pixel_formats`. The rejected alternative was letting the OS convert missing formats (Media Foundation's video processor, one more CPU pass per frame).
 
 ### Capability keys
@@ -412,10 +420,13 @@ impl Ring {
     pub fn handle(&self, slot: usize) -> Option<u64>;
     pub fn claim(&self) -> Option<usize>;              // producer: a free slot
     pub fn set_handle(&self, slot: usize, handle: u64);// producer, claimed slot only
-    pub fn publish(&self, slot: usize, meta: FrameMeta);// producer: newest wins, replaced = dropped
+    pub fn with_pending_limit(self, limit: usize) -> Ring; // frames that may wait (1..=len-1, default 1)
+    pub fn pending_limit(&self) -> usize;
+    pub fn publish(&self, slot: usize, meta: FrameMeta);// producer: queues; past the limit the oldest waiting = dropped
     pub fn abandon(&self, slot: usize);
     pub fn count_drop(&self);
-    pub fn take(&self) -> Option<(usize, FrameMeta)>;  // consumer: newest, moves one reference
+    pub fn take(&self) -> Option<(usize, FrameMeta)>;  // consumer: newest, older waiting = dropped, moves one reference
+    pub fn take_due(&self, pacing: &mut FramePacing, tick: Timestamp) -> Option<(usize, FrameMeta)>; // consumer: due at tick (ADR-0265)
     pub fn retain(&self, slot: u64);  pub fn release(&self, slot: u64);
     pub fn misuses(&self) -> u64;                      // refused unmatched releases
     pub fn clear(&self) -> bool;      pub fn is_idle(&self) -> bool;
@@ -445,14 +456,24 @@ impl<O> SurfaceConsumer<O> {
     pub fn format(&self) -> VideoFormat;
     pub fn delivered(&self) -> u64;
     pub fn next(&mut self) -> Option<VideoFrame>; // newest slot, Ready IOSurface, no alloc
+    pub fn next_due(&mut self, tick: Timestamp) -> Option<VideoFrame>; // the slot due at tick (ADR-0265)
 }
+
+pub struct FramePacing;          // per consumer and session, fixed size (ADR-0265)
+impl FramePacing {
+    pub const fn new() -> FramePacing;  pub fn reset(&mut self);
+    pub fn delay(&self) -> u64;  pub fn period(&self) -> Option<u64>;   // ns
+    pub fn track(&mut self, timestamp: u64) -> u64;                       // paced time, ns
+}
+pub const PACED_PENDING_LIMIT: usize = 3;
 ```
 
+- Waiting frames (ADR-0265): a published slot carries its publish order until a consumer takes it. Up to `pending_limit` wait (1 by default, the old "newest replaces the waiting one"); past it `publish` releases the oldest. A `claim` that finds no free slot takes the oldest waiting slot back (counted as dropped) instead of losing the new frame. Consumers take a slot by compare-and-swap of its order, so a slot taken back and published again is never taken under old metadata; `publish` issues a release fence before writing the metadata and a scan rereads the order after an acquire fence (a sequence lock). Every call scans the fixed slots a bounded number of times and never waits.
 - `Ring` only counts; it owns no surfaces and does not implement `LeaseOwner`. The adapter wraps it with the surfaces it names and makes the `LeaseOwner` promises there. Every method except `new` is lock-free and allocation-free.
 - `SurfaceConsumer` is the render-thread half of an IOSurface hand-off (ScreenCaptureKit and AVFoundation). `next` takes the newest slot and returns a `Ready` `IoSurface` frame of the published size, keeping the pixel format and colour it was opened with. It does not allocate, lock, or touch the surface. The adapter retains the surface for the lease.
 - Calling protocol, which an adapter's `LeaseOwner` relies on: `set_handle`, `publish` and `abandon` only on a slot returned by `claim` and not yet published or abandoned; `release` exactly once per reference from `take` or `retain`. Breaking it is not undefined behaviour in `Ring` but voids the adapter's promises. An unmatched `release` is refused (the count never goes below zero), never panics, and is counted in `misuses`, which tests check is 0.
 - `Graveyard` keeps a grave while it is referenced and for `grace` after it became idle, then drops it on its janitor thread, which exists only while the graveyard holds something (P13). `is_idle` is sampled once per period, so the grace starts at the first idle sample; it must stay true once true. `bytes` is read once at `bury`. A panic in a grave ends the janitor without losing the byte count, and the next `bury` starts a new one. Adapters bury stopped surface sets and replaced surfaces in it, which implements the native surface rules and keeps frees off the render thread.
-- Benchmark: `cargo bench -p rbs-capture --bench handoff`. Release build, cloud container, 2026-11-02: about 29 ns per publish, take and release; about 8 ns for a take with no new frame (unchanged from the WGC-local ring it replaced: 29 ns and 8 ns).
+- Benchmark: `cargo bench -p rbs-capture --bench handoff`. Release build, cloud container, 2026-11-02: about 29 ns per publish, take and release; about 8 ns for a take with no new frame (unchanged from the WGC-local ring it replaced: 29 ns and 8 ns). With waiting frames (ADR-0265, cloud container, 2026-12-17, same machine before and after): publish, take and release 30.7 -> 43.2 ns; take with no new frame 6.5 -> 5.6 ns; publish, `take_due` and release on a camera ring 54.1 ns; `take_due` with nothing due 9.7 ns.
 
 ## Camera helpers
 
@@ -476,11 +497,12 @@ pub fn rate_cmp(a: FrameRate, b: FrameRate) -> Ordering;        // exact
 
 ## Pull, not push
 
-The render tick pulls with `latest_frame`; adapters do not push frames into the graph.
+The render tick pulls with `frame_for_tick` (`latest_frame` for adapters that do not pace); adapters do not push frames into the graph.
 
 - **Chosen: pull.** The compositor needs exactly one frame per source per tick, the newest one (ADR-0004: a late source contributes its previous frame and never blocks the tick). Pull makes that the only thing the hot path does, keeps OS callback threads out of the graph, and lets a source with a rate above the canvas rate cost nothing extra on the render thread.
 - **Alternative: push callback** (the adapter calls into the graph per frame). It would run graph code on OS threads with unknown priority, need a queue per source anyway, and invite allocation and locking in callbacks.
 - `latest_frame` takes no tick time: the render thread calls it at its tick, so "newest at the moment of the call" equals "newest at or before the tick" up to the tick's own scheduling delay. A consumer that needs frames for an earlier time (for example frame-accurate replay) uses a separate buffering node, not a port change. This answers the pull-vs-push open question of the media graph spec for capture sources.
+- Superseded in part by [ADR-0265](../adr/0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md): "newest at the tick" lets a camera whose frames arrive near the tick, with jitter, repeat one frame and skip the next (about 13% repeated frames on a Cam Link at 30 fps). The capture source node therefore calls `frame_for_tick` with its tick time, and pacing adapters keep a short queue in the ring and show the frame due by timestamp. `latest_frame` is unchanged.
 
 ## Conformance tests
 

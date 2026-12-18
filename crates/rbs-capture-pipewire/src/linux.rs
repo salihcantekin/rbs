@@ -1700,7 +1700,9 @@ impl PipeWireSession {
 
     fn activate(&mut self) -> Result<Active, CaptureError> {
         init();
-        let shared = Arc::new(Shared::new());
+        // Camera nodes are paced (ADR-0265 decision 6); portal screen casts are not.
+        let paced = matches!(self.source, Source::Node(_));
+        let shared = Arc::new(Shared::new(paced));
         let status = Arc::new(Status::default());
         let (started_tx, started_rx) = mpsc::sync_channel(1);
         let producer = SendProducer(Producer {
@@ -1835,6 +1837,24 @@ impl CaptureSession for PipeWireSession {
             return Err(CaptureError::TargetLost);
         }
         Ok(active.consumer.next())
+    }
+
+    /// Paced by timestamp (ADR-0265): the frame due at `tick`.
+    fn frame_for_tick(
+        &mut self,
+        tick: rbs_core::time::Timestamp,
+    ) -> Result<Option<VideoFrame>, CaptureError> {
+        let Some(active) = self.active.as_mut() else {
+            return Ok(None);
+        };
+        if active.status.lost.load(Ordering::Acquire) {
+            return Err(CaptureError::TargetLost);
+        }
+        // Screen and window casts keep the newest frame (ADR-0265 decision 6).
+        Ok(match self.source {
+            Source::Node(_) => active.consumer.next_due(tick),
+            Source::Portal(_) => active.consumer.next(),
+        })
     }
 
     fn stats(&self) -> CaptureStats {

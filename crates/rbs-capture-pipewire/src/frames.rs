@@ -4,7 +4,7 @@
 use std::cell::UnsafeCell;
 use std::sync::Arc;
 
-use rbs_capture::handoff::Ring;
+use rbs_capture::handoff::{FrameMeta, FramePacing, PACED_PENDING_LIMIT, Ring};
 
 use crate::RING_SLOTS;
 use rbs_core::media::{
@@ -50,9 +50,12 @@ pub(crate) struct Shared {
 unsafe impl Sync for Shared {}
 
 impl Shared {
-    pub(crate) fn new() -> Self {
+    /// A ring for a session; `paced` (cameras, ADR-0265) lets frames wait for their
+    /// tick.
+    pub(crate) fn new(paced: bool) -> Self {
+        let limit = if paced { PACED_PENDING_LIMIT } else { 1 };
         Self {
-            ring: Ring::new(&[0; RING_SLOTS]),
+            ring: Ring::new(&[0; RING_SLOTS]).with_pending_limit(limit),
             slots: (0..RING_SLOTS)
                 .map(|_| {
                     UnsafeCell::new(Slot {
@@ -120,6 +123,7 @@ pub(crate) struct Consumer {
     owner: Arc<dyn LeaseOwner>,
     format: VideoFormat,
     delivered: u64,
+    pacing: FramePacing,
 }
 
 impl Consumer {
@@ -137,6 +141,7 @@ impl Consumer {
             owner,
             format,
             delivered: 0,
+            pacing: FramePacing::new(),
         }
     }
 
@@ -158,9 +163,19 @@ impl Consumer {
     /// The newest published frame, if one arrived since the last call. Does not
     /// allocate, free, lock or block.
     pub(crate) fn next(&mut self) -> Option<VideoFrame> {
-        let ring = &self.shared.ring;
-        let (slot, meta) = ring.take()?;
-        // SAFETY: `take` moved exactly one reference of `slot` to this call; the lease
+        let taken = self.shared.ring.take()?;
+        self.deliver(taken)
+    }
+
+    /// The frame due at render tick `tick` (ADR-0265, `Ring::take_due`), if any. Does
+    /// not allocate, free, lock or block.
+    pub(crate) fn next_due(&mut self, tick: Timestamp) -> Option<VideoFrame> {
+        let taken = self.shared.ring.take_due(&mut self.pacing, tick)?;
+        self.deliver(taken)
+    }
+
+    fn deliver(&mut self, (slot, meta): (usize, FrameMeta)) -> Option<VideoFrame> {
+        // SAFETY: `take` and `take_due` move exactly one reference of `slot` to this call; the lease
         // adopts it and releases it when the frame and its clones are dropped.
         let lease = unsafe { Lease::adopt(Arc::clone(&self.owner), slot as u64) };
         let cell = self.shared.slots.get(slot)?;
@@ -209,7 +224,7 @@ impl Consumer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rbs_capture::handoff::FrameMeta;
+
     use rbs_core::media::{DmaBufPlane, MemoryKind};
 
     fn consumer(shared: &Arc<Shared>) -> Consumer {
@@ -244,7 +259,7 @@ mod tests {
 
     #[test]
     fn system_copies_become_system_frames() {
-        let shared = Arc::new(Shared::new());
+        let shared = Arc::new(Shared::new(false));
         let mut consumer = consumer(&shared);
         assert!(consumer.next().is_none());
         publish(
@@ -270,7 +285,7 @@ mod tests {
 
     #[test]
     fn dmabufs_become_native_frames() {
-        let shared = Arc::new(Shared::new());
+        let shared = Arc::new(Shared::new(false));
         let mut consumer = consumer(&shared);
         let plane = DmaBufPlane {
             fd: 42,
@@ -299,7 +314,7 @@ mod tests {
 
     #[test]
     fn next_does_not_allocate() {
-        let shared = Arc::new(Shared::new());
+        let shared = Arc::new(Shared::new(false));
         let mut consumer = consumer(&shared);
         let data = system_bytes(64 * 4 * 32);
         for seq in 0..100 {
