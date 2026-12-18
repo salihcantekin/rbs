@@ -1,6 +1,6 @@
 # ADR-0273: UI languages load `.po` files at run time, with English built in and more from Add-ons
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: Salih (owner)
 - Builds on:
@@ -246,7 +246,7 @@ Round 6. Reviewer: independent AI session. Date: 2026-12-18. Verdict: approve. T
 - `addon.list` reports the higher of the pack's and the shipped file's versions.
 - Reading the shipped file's header for `addon.list` is a cold-path read outside decision 3's "read once".
 
-Owner approval: pending. The ADR stays Proposed until Salih accepts it.
+Owner: Salih accepted the ADR on 2026-12-18 (project thread decision card).
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
 
