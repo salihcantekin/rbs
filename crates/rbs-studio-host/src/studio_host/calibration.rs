@@ -32,7 +32,7 @@ use rbs_record::calibration::{
 use rbs_record::estimate::StopReason;
 use rbs_ui::text::Message;
 
-use super::{Host, Msg, OutputCanvas, slot};
+use super::{CalibrationView, Host, Msg, OutputCanvas, Update, slot};
 use crate::calibration_file::{EncoderEntry, ExportEntry, FolderEntry, stop_reason_name};
 
 /// Makes the export part's rig from the live GPU context (step D2).
@@ -157,6 +157,9 @@ pub(super) struct CalibrationHost {
     /// The last run could not measure exports on this computer (no throwaway device,
     /// or the export failed); kept for the app run (`calibrate`, step D2).
     pub(super) exports_unmeasurable: bool,
+    /// The window has the current state ([`Update::Calibration`]); false at the
+    /// start, so the card also learns when this computer was last measured.
+    told_window: bool,
 }
 
 impl CalibrationHost {
@@ -167,6 +170,7 @@ impl CalibrationHost {
             state: api::CalibrationState::Idle,
             next_id: 1,
             exports_unmeasurable: false,
+            told_window: false,
         }
     }
 
@@ -944,5 +948,19 @@ impl Host {
                 EventPayload::CalibrationState(payload)
             });
         self.calibration_run.state = state;
+        self.calibration_run.told_window = false;
+    }
+
+    /// Tells the window the state when it changed since it was last told: once at the
+    /// start, then after each change. Called every round; a flag check otherwise.
+    pub(super) fn tell_calibration(&mut self, notify: &dyn Fn(Update)) {
+        if self.calibration_run.told_window {
+            return;
+        }
+        self.calibration_run.told_window = true;
+        notify(Update::Calibration(CalibrationView {
+            state: self.calibration_run.state.clone(),
+            measured_at: self.calibration.measured_at(),
+        }));
     }
 }
