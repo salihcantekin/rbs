@@ -2,8 +2,8 @@
 //! stream starts, pauses or stops (a viewer's report, 2026-12-17: pressing Stop moved
 //! every button left of it, the search pill included; owner's choice the same day).
 //! The main window is rendered with Skia through a recording's steps; Go live is the
-//! only accent-filled control right of the window's middle, so its left and right
-//! edges are the columns where the accent shows on the toolbar row's middle line. The
+//! widest accent-filled control, so its edges are the longest blue run on the toolbar
+//! row's line near the buttons' top. The
 //! row's right end (Settings and the window buttons) must not change at all, and the
 //! search pill keeps its width.
 
@@ -94,12 +94,20 @@ fn row(step: Step, vertical: bool) -> (Vec<[u8; 4]>, f32, slint::Color) {
         }
     }
     sh.set_toolbar_fixed(ModelRc::new(VecModel::from(vec![go, rec])));
+    // Scale 1 on every OS: the testing backend's own default is 2 on macOS, where the
+    // row's middle and the 176 columns below would be the wrong pixels.
+    w.window()
+        .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
     w.window().set_size(slint::PhysicalSize::new(W, H));
     w.show().expect("show");
     let _ = w.window().take_snapshot(); // a first frame lays the bar out
     let px = w.window().take_snapshot().expect("a snapshot");
     let width = px.width() as usize;
-    let mid = (w.get_frame_bar_height() / 2.0) as usize;
+    let scale = w.window().scale_factor();
+    // Near the top of the buttons, inside their fill and above their text and icons,
+    // so a button's fill is one unbroken run of columns.
+    let control = w.global::<Tokens>().get_size_control_md();
+    let mid = ((w.get_frame_bar_height() / 2.0 - control * 0.35) * scale) as usize;
     let line = px.as_slice()[mid * width..(mid + 1) * width]
         .iter()
         .map(|p| [p.r, p.g, p.b, p.a])
@@ -110,21 +118,33 @@ fn row(step: Step, vertical: bool) -> (Vec<[u8; 4]>, f32, slint::Color) {
     (line, pill, accent)
 }
 
-/// Go live's left and right edge: the first and last column right of the middle
-/// whose pixel is near the accent colour.
+/// Go live's left and right edge: the longest run of columns on the row whose pixel
+/// is clearly blue, as the accent fill is (the pill's icon well and the area toggles'
+/// outlines are far narrower). Hue, not the exact colour, so a renderer's rounding or
+/// colour handling on another OS does not matter.
 fn go_live(line: &[[u8; 4]], accent: slint::Color) -> (usize, usize) {
-    let near = |p: &[u8; 4]| {
-        (i32::from(p[0]) - i32::from(accent.red())).abs() < 40
-            && (i32::from(p[1]) - i32::from(accent.green())).abs() < 40
-            && (i32::from(p[2]) - i32::from(accent.blue())).abs() < 40
+    let blue = |p: &[u8; 4]| {
+        i32::from(p[2]) > i32::from(p[0]) + 60 && i32::from(p[2]) > i32::from(p[1]) + 20
     };
-    let start = line.len() / 2;
-    let cols: Vec<usize> = (start..line.len()).filter(|x| near(&line[*x])).collect();
+    let (mut best, mut run) = ((0, 0), None::<usize>);
+    for x in 0..=line.len() {
+        match (x < line.len() && blue(&line[x]), run) {
+            (true, None) => run = Some(x),
+            (false, Some(from)) => {
+                if x - from > best.1 - best.0 {
+                    best = (from, x);
+                }
+                run = None;
+            }
+            _ => {}
+        }
+    }
     assert!(
-        !cols.is_empty(),
-        "Go live's accent fill is right of the middle"
+        best.1 - best.0 > 40,
+        "Go live's accent fill is on the row (line of {} px, accent {accent:?}, longest blue run {best:?})",
+        line.len()
     );
-    (cols[0], cols[cols.len() - 1])
+    (best.0, best.1 - 1)
 }
 
 #[test]
