@@ -396,6 +396,9 @@ pub struct SourceTypes {
     text_clock: Option<Arc<dyn crate::text_worker::TextClock>>,
     /// The process's input monitor, lent to pointer filters (ADR-0165; `input.rs`).
     pub(crate) input: Option<rbs_input::InputMonitor>,
+    /// Host services the composition root adds to filters, such as a person mask
+    /// backend (ADR-0179 decision 7; `input.rs`).
+    pub(crate) served: rbs_filters::Needs,
     /// Live decoders for guest sources (ADR-0139); the type is installed once complete.
     guest: crate::guest::GuestDecoding,
     /// Composition-root NDI helper supervisor (ADR-0229); installed when runtime exists.
@@ -544,6 +547,7 @@ impl SourceTypes {
             text: Vec::new(),
             text_clock: None,
             input: None,
+            served: rbs_filters::Needs::NONE,
             guest: crate::guest::GuestDecoding::default(),
             ndi: None,
         }

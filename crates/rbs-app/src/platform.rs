@@ -55,6 +55,15 @@ fn registered(options: rbs_platform::Options) -> (RecordAdapters, Vec<String>) {
         .register_ndi(std::sync::Arc::new(crate::ndi_tree::RunnerNdiTree::new(
             crate::ndi_tree::resolve_runner(),
         )));
+    // A person mask backend this computer can run (ADR-0179 decision 7): served to
+    // filters, so Add filter and `filter.types` both offer Background removal. The
+    // backends are installed first (`segment::install`); before that none is served.
+    if rbs_filters_segment::available() {
+        registered
+            .adapters
+            .sources
+            .add_serves(rbs_filters::Needs::PERSON_MASK);
+    }
     (registered.adapters, registered.errors)
 }
 
