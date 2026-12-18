@@ -98,7 +98,7 @@ impl Row {
 }
 
 /// The menus' titles, in order (the category column).
-pub fn categories(state: &dyn CommandState) -> Vec<&'static str> {
+pub fn categories(state: &dyn CommandState) -> Vec<String> {
     app_menu(state)
         .into_iter()
         .map(|(m, _)| m.title())
@@ -364,7 +364,7 @@ mod tests {
     fn categories_follow_the_menu_bar() {
         let c = categories(&State);
         assert_eq!(c[0], "File");
-        assert!(c.contains(&"View") && c.contains(&"Help"));
+        assert!(c.iter().any(|t| t == "View") && c.iter().any(|t| t == "Help"));
     }
 
     #[test]

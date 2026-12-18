@@ -47,7 +47,7 @@ pub(crate) fn settings_search(app: &mut App, text: &str) {
                 section: section(hit.place.section),
             },
             Found::Command(_, title) => SettingsHit {
-                title: (*title).into(),
+                title: rbs_ui::text::show_entry(title).into(),
                 path: settings_section_title("shortcuts").into(),
                 section: SECTION_SHORTCUTS,
             },

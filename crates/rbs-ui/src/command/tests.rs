@@ -128,7 +128,11 @@ fn registry_is_consistent() {
     assert_eq!(ids.len(), ENTRIES.len(), "duplicate ids");
     for e in ENTRIES {
         CommandId::plain(e.id).unwrap();
-        assert!(!e.title.is_empty() && !e.tooltip.is_empty(), "{}", e.id);
+        assert!(
+            !e.title_text().is_empty() && !e.tooltip_text().is_empty(),
+            "{}",
+            e.id
+        );
         for m in e.kind.methods() {
             CommandId::plain(m).unwrap();
         }
@@ -136,7 +140,7 @@ fn registry_is_consistent() {
             assert!(e.checkable, "{}", e.id);
         }
         // Every entry is in its own menu exactly once (area toggles once per area).
-        let placed: Vec<&str> = MENU_LAYOUT
+        let placed: Vec<String> = MENU_LAYOUT
             .iter()
             .flat_map(|(m, items)| items.iter().map(move |i| (*m, *i)))
             .filter(|(_, i)| CommandId::parse(i).is_ok_and(|id| id.base() == e.id))
@@ -209,7 +213,7 @@ fn area_toggles_follow_the_workspace_and_settings_is_the_frames_button() {
 #[test]
 fn menus_follow_state() {
     let m = menus(&Fake);
-    let titles: Vec<&str> = m.iter().map(|(m, _)| m.title()).collect();
+    let titles: Vec<String> = m.iter().map(|(m, _)| m.title()).collect();
     assert_eq!(
         titles,
         [
@@ -852,4 +856,82 @@ fn the_mixer_source_menu_opens_properties_instead_of_toggling_it() {
         !menu.iter().any(|id| id.starts_with("ui.panel.select")),
         "{menu:?}"
     );
+}
+
+/// The registry's words are catalogue entries named after the command id (ADR-0273
+/// decision 1: the context of a command's text is `command.<command id>`), and the
+/// exported template lists each one, so a translator sees every command.
+#[test]
+fn every_command_text_is_a_catalogue_entry_under_its_id() {
+    let pot = crate::text::export_pot();
+    for e in ENTRIES {
+        assert_eq!(e.title.id, format!("command.{}", e.id), "{} title", e.id);
+        assert_eq!(
+            e.tooltip.id,
+            format!("command.{}.tooltip", e.id),
+            "{} tooltip",
+            e.id
+        );
+        assert!(
+            e.title.args.is_empty() && e.tooltip.args.is_empty(),
+            "{}",
+            e.id
+        );
+        for entry in [e.title, e.tooltip] {
+            assert!(
+                pot.contains(&format!("msgctxt \"{}\"\n", entry.id)),
+                "{} is not in the template",
+                entry.id
+            );
+        }
+        assert_eq!(e.title_text(), e.title.template, "{}", e.id);
+    }
+}
+
+/// Every menu, category and Settings section has catalogue text, and the English is
+/// what the menu bar showed before the move.
+#[test]
+fn menu_category_and_section_titles_come_from_the_catalogue() {
+    let menus: Vec<String> = Menu::ALL.iter().map(|m| m.title()).collect();
+    assert_eq!(
+        menus,
+        [
+            "File", "Edit", "View", "Scene", "Source", "Output", "Tools", "Window", "Help"
+        ]
+    );
+    let categories: Vec<String> = Category::ALL.iter().map(|c| c.title()).collect();
+    assert_eq!(
+        categories,
+        [
+            "Scene", "Source", "Audio", "Output", "Profiles", "Layout", "App"
+        ]
+    );
+    for section in SETTINGS_SECTIONS {
+        assert!(
+            crate::text::entry(&format!("command.section.{section}")).is_some(),
+            "{section} has no title in the catalogue"
+        );
+    }
+    assert_eq!(settings_section_title("remote_control"), "Remote control");
+    assert_eq!(settings_section_title("ai_tools"), "AI tools");
+    // A section this build does not know still gets a title.
+    assert_eq!(settings_section_title("future_page"), "Future page");
+}
+
+/// Titles that depend on a parameter are catalogue text too.
+#[test]
+fn parameter_titles_come_from_the_catalogue() {
+    let title_of = |id: &str| {
+        let id = CommandId::parse(id).unwrap();
+        title(&id, id.resolve().unwrap().unwrap())
+    };
+    assert_eq!(title_of("item.move?direction=front"), "Bring to front");
+    assert_eq!(title_of("scene.move?direction=back"), "Move to bottom");
+    assert_eq!(title_of("scene.position?n=3"), "Scene at position 3");
+    assert_eq!(title_of("ui.area.toggle?area=bottom"), "Bottom area");
+    assert_eq!(
+        title_of("output.with_vertical?kind=stream"),
+        "When going live"
+    );
+    assert_eq!(title_of("ui.properties.show?tab=audio"), "Audio…");
 }

@@ -123,6 +123,21 @@ impl PartialEq<&str> for Message {
     }
 }
 
+/// `message` as the window shows it. Until a language is chosen this is English
+/// ([`render_english`]); the shell's text goes through here so the language switch
+/// (ADR-0273) has one place to change.
+#[must_use]
+pub fn show(message: &Message) -> String {
+    render_english(message)
+}
+
+/// The text of an entry that takes no arguments (a command title, a key name), as the
+/// window shows it ([`show`]).
+#[must_use]
+pub fn show_entry(entry: &'static Entry) -> String {
+    show(&Message::new(entry, Vec::new()))
+}
+
 /// Every entry of the table, for checks and the export.
 pub fn entries() -> impl Iterator<Item = &'static Entry> {
     catalogue::AREAS
@@ -133,7 +148,13 @@ pub fn entries() -> impl Iterator<Item = &'static Entry> {
 /// The entry with this id.
 #[must_use]
 pub fn entry(id: &str) -> Option<&'static Entry> {
-    entries().find(|e| e.id == id)
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static INDEX: OnceLock<HashMap<&'static str, &'static Entry>> = OnceLock::new();
+    INDEX
+        .get_or_init(|| entries().map(|e| (e.id, e)).collect())
+        .get(id)
+        .copied()
 }
 
 #[cfg(test)]

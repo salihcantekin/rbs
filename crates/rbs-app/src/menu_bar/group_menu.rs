@@ -1,6 +1,7 @@
 //! The group row's context menu (ADR-0182): Visible, Locked, Rename group and Remove from
 //! scene act on every member of the group the row stands for (`group` target).
 
+use super::text::{m, txt};
 use rbs_ui::command::{CommandId, Disabled};
 
 use super::{Run, Shown};
@@ -39,7 +40,7 @@ impl Shown<'_> {
         self.running()?;
         match group_of(id).and_then(|g| self.studio.group_state(g)) {
             Some(_) => Ok(()),
-            None => Err("The group is not in this scene.".into()),
+            None => Err(txt(&m::menu_the_group_is_not_in_this)),
         }
     }
 

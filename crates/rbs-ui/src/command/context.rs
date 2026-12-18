@@ -544,7 +544,8 @@ impl ContextGroup {
             // Runnable entries keep the submenu open; only an empty group
             // stays greyed out (locked transform, no picture, …).
             disabled: if self.choices.is_empty() {
-                self.disabled.or_else(|| Some("Nothing to do.".into()))
+                self.disabled
+                    .or_else(|| Some(show_entry(&t::command_nothing_to_do).into()))
             } else {
                 None
             },
@@ -621,7 +622,7 @@ pub fn context_menu(
             if let Err(reason) = state.enabled(&id) {
                 items.push(MenuItem::Command {
                     id,
-                    title: e.title.to_owned(),
+                    title: e.title_text(),
                     shortcut: e.shortcut,
                     disabled: Some(reason),
                     checked: None,

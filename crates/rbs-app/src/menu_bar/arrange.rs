@@ -1,6 +1,7 @@
 //! The Transform entries and Group / Ungroup (ADR-0084, ADR-0182): whether they can run
 //! on the selected source or sources, and what they run.
 
+use super::text::{m, txt};
 use rbs_api::request::{AlignEdge, Axis};
 use rbs_ui::command::{CommandId, Disabled};
 
@@ -44,13 +45,13 @@ impl Shown<'_> {
         }
         let f = self.source(id)?;
         if !f.picture {
-            return Err("The source has no picture.".into());
+            return Err(txt(&m::menu_the_source_has_no_picture));
         }
         if f.locked {
-            return Err("Unlock the source to change its transform.".into());
+            return Err(txt(&m::menu_unlock_the_source_to_change_its));
         }
         if matches!(id.base(), "item.fit" | "item.reset_transform") && !f.sized {
-            return Err("The source has no picture yet.".into());
+            return Err(txt(&m::menu_the_source_has_no_picture_yet));
         }
         Ok(())
     }

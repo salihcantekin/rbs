@@ -104,75 +104,77 @@ pub fn icon_only(id: &CommandId) -> bool {
 /// The title an id shows: the entry's, with the area named for area toggles, the
 /// panel for maximize and the position for `scene.position`.
 pub fn title(id: &CommandId, e: &Entry) -> String {
+    use crate::text::catalogue::command::entry as t;
+    use crate::text::{Message, show, show_entry};
     if let ("item.move", Some(direction)) = (e.id, id.param("direction")) {
         return match direction {
-            "front" => "Bring to front".to_owned(),
-            "up" => "Bring forward".to_owned(),
-            "down" => "Send backward".to_owned(),
-            "back" => "Send to back".to_owned(),
-            _ => e.title.to_owned(),
+            "front" => show_entry(&t::command_item_move_front),
+            "up" => show_entry(&t::command_item_move_up),
+            "down" => show_entry(&t::command_item_move_down),
+            "back" => show_entry(&t::command_item_move_back),
+            _ => e.title_text(),
         };
     }
     if let ("scene.move", Some(direction)) = (e.id, id.param("direction")) {
         return match direction {
-            "front" => "Move to top".to_owned(),
-            "up" => "Move up".to_owned(),
-            "down" => "Move down".to_owned(),
-            "back" => "Move to bottom".to_owned(),
-            _ => e.title.to_owned(),
+            "front" => show_entry(&t::command_scene_move_front),
+            "up" => show_entry(&t::command_scene_move_up),
+            "down" => show_entry(&t::command_scene_move_down),
+            "back" => show_entry(&t::command_scene_move_back),
+            _ => e.title_text(),
         };
     }
     if let ("scene.duplicate", Some("copied")) = (e.id, id.param("sources")) {
-        return "Duplicate scene with new sources".to_owned();
+        return show_entry(&t::command_scene_duplicate_copied);
     }
     if let ("ui.properties.show", Some(tab)) = (e.id, id.param("tab")) {
         return match tab {
-            "filters" => "Filters…".to_owned(),
-            "source" => "Choose another target…".to_owned(),
-            "audio" => "Audio…".to_owned(),
-            "transform" => "Transform…".to_owned(),
-            _ => e.title.to_owned(),
+            "filters" => show_entry(&t::command_properties_show_filters),
+            "source" => show_entry(&t::command_properties_show_source),
+            "audio" => show_entry(&t::command_properties_show_audio),
+            "transform" => show_entry(&t::command_properties_show_transform),
+            _ => e.title_text(),
         };
     }
     if let ("ui.settings.open", Some("settings.audio.loudness")) = (e.id, id.param("setting")) {
-        return "Loudness settings…".to_owned();
+        return show_entry(&t::command_settings_open_loudness);
     }
     // The vertical picture's panel: closing it only hides the picture, the vertical
     // output stays (its own item, Remove vertical output, follows in the panel menu).
     if let ("ui.panel.close", Some(VERTICAL_PANEL)) = (e.id, id.param("id")) {
-        return "Hide vertical preview".to_owned();
+        return show_entry(&t::command_panel_close_vertical);
     }
     if let ("scene.position", Some(n)) = (e.id, id.param("n")) {
-        return format!("Scene at position {n}");
+        return show(&Message::command_scene_position_at(n));
     }
     if let ("output.with_vertical", Some(kind)) = (e.id, id.param("kind")) {
         return match kind {
-            "record" => "When recording".to_owned(),
-            "stream" => "When going live".to_owned(),
-            _ => e.title.to_owned(),
+            "record" => show_entry(&t::command_output_with_vertical_record),
+            "stream" => show_entry(&t::command_output_with_vertical_stream),
+            _ => e.title_text(),
         };
     }
     match (e.id, id.param("at")) {
         ("ui.layout.studio_rail", Some("between")) => {
-            return "Transition between the pictures".to_owned();
+            return show_entry(&t::command_studio_rail_between);
         }
         ("ui.layout.studio_rail", Some("below")) => {
-            return "Transition below the pictures".to_owned();
+            return show_entry(&t::command_studio_rail_below);
         }
         _ => {}
     }
     match (e.id, id.param("area")) {
-        ("ui.area.toggle", Some("left")) => "Left area".to_owned(),
-        ("ui.area.toggle", Some("right")) => "Right area".to_owned(),
-        ("ui.area.toggle", Some("bottom")) => "Bottom area".to_owned(),
+        ("ui.area.toggle", Some("left")) => show_entry(&t::command_area_toggle_left),
+        ("ui.area.toggle", Some("right")) => show_entry(&t::command_area_toggle_right),
+        ("ui.area.toggle", Some("bottom")) => show_entry(&t::command_area_toggle_bottom),
         _ => match (e.id, id.param("id").and_then(|p| PanelId::parse(p).ok())) {
             ("ui.panel.maximize", Some(p)) => {
                 let name = built_in(&p).map_or(p.as_str(), |i| i.title);
-                format!("Maximize {name}")
+                show(&Message::command_panel_maximize(name))
             }
             // One panel of the Panels picker, as a context menu offers it.
             ("ui.panel.select", Some(p)) => built_in(&p).map_or(p.as_str(), |i| i.title).to_owned(),
-            _ => e.title.to_owned(),
+            _ => e.title_text(),
         },
     }
 }

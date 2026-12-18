@@ -2,10 +2,13 @@
 //! decision 9).
 //!
 //! The studio host and the OBS importer send a message id with arguments, and the
-//! English lives in `rbs_ui::text`. This check counts, per file, the string literals in
-//! `crates/rbs-studio-host/src` and `crates/rbs-import-obs/src` that look like a
-//! sentence: the content, trimmed, starts with an upper-case letter, contains a space
-//! and ends with `.`, `?` or `!` (a literal that spans lines counts once). Left out:
+//! English lives in `rbs_ui::text`. The window's own text goes through the same table
+//! (ADR-0273 decision 7). This check counts, per file, the string literals in
+//! `crates/rbs-studio-host/src`, `crates/rbs-import-obs/src`, `crates/rbs-app/src`, and
+//! in the `rbs-ui` command registry (`command.rs`, `command/`), `shortcut.rs` and
+//! `settings_index.rs` that look like a sentence: the content, trimmed, starts with an
+//! upper-case letter, contains a space and ends with `.`, `?` or `!` (a literal that
+//! spans lines counts once). Left out:
 //! comments and doc comments, the arguments of the log macros (`error!`, `warn!`,
 //! `info!`, `debug!`, `trace!`) and of `expect`, every `impl fmt::Display` body (log
 //! text, ADR-0215 decision 3), test modules (`#[cfg(test)]`) and `tests/`.
@@ -21,7 +24,16 @@ use std::path::Path;
 pub const USAGE: &str = "usage: cargo xtask check-text [--lower]";
 
 const BASELINE: &str = "docs/quality/text-baseline.toml";
-const SCANNED: &[&str] = &["crates/rbs-studio-host/src", "crates/rbs-import-obs/src"];
+/// Folders and single files that are scanned.
+const SCANNED: &[&str] = &[
+    "crates/rbs-studio-host/src",
+    "crates/rbs-import-obs/src",
+    "crates/rbs-app/src",
+    "crates/rbs-ui/src/command.rs",
+    "crates/rbs-ui/src/command",
+    "crates/rbs-ui/src/shortcut.rs",
+    "crates/rbs-ui/src/settings_index.rs",
+];
 const LOG_MACROS: &[&str] = &["error!", "warn!", "info!", "debug!", "trace!"];
 
 /// Runs `cargo xtask check-text` with the arguments after the command name.
@@ -100,7 +112,8 @@ fn read_baseline(root: &Path) -> Result<BTreeMap<String, u32>, String> {
 fn write_baseline(root: &Path, counts: &BTreeMap<String, u32>) -> Result<(), String> {
     let mut text = String::from(
         "# Ceilings of `cargo xtask check-text` (xtask/src/check_text.rs, ADR-0215 decision 9):\n\
-         # user-facing sentences built in the studio host and the OBS importer, per file.\n\
+         # user-facing sentences built in the studio host, the OBS importer, rbs-app and the\n\
+         # rbs-ui command registry, shortcut and settings index modules, per file.\n\
          # Each may only fall. Never edit by hand: `cargo xtask check-text --lower`.\n\n\
          [files]\n",
     );
@@ -112,29 +125,37 @@ fn write_baseline(root: &Path, counts: &BTreeMap<String, u32>) -> Result<(), Str
 
 /// Sentences per file (only files with at least one), paths relative to `root`.
 fn counts(root: &Path) -> BTreeMap<String, u32> {
-    let mut out = BTreeMap::new();
+    let mut files = Vec::new();
     for dir in SCANNED {
         let src = root.join(dir);
-        let mut files = Vec::new();
-        crate::check_logs::visit(&src, &mut |file, text| {
-            files.push((file.to_path_buf(), text.to_owned()));
-        });
-        let tests: Vec<_> = files
-            .iter()
-            .flat_map(|(f, t)| crate::check_logs::test_modules(f, t))
+        if src.is_file() {
+            if let Ok(text) = fs::read_to_string(&src) {
+                files.push((src, text));
+            }
+        } else {
+            crate::check_logs::visit(&src, &mut |file, text| {
+                files.push((file.to_path_buf(), text.to_owned()));
+            });
+        }
+    }
+    // A test module declared in one scanned file (`command.rs`) lives in another
+    // (`command/tests.rs`), so the test files are found across every scanned file.
+    let tests: Vec<_> = files
+        .iter()
+        .flat_map(|(f, t)| crate::check_logs::test_modules(f, t))
+        .collect();
+    let mut out = BTreeMap::new();
+    for (file, text) in &files {
+        if tests.iter().any(|t| file.starts_with(t)) {
+            continue;
+        }
+        let library: Vec<&str> = crate::check_logs::outside_tests(text)
+            .map(|(_, l)| l)
             .collect();
-        for (file, text) in &files {
-            if tests.iter().any(|t| file.starts_with(t)) {
-                continue;
-            }
-            let library: Vec<&str> = crate::check_logs::outside_tests(text)
-                .map(|(_, l)| l)
-                .collect();
-            let n = sentences(&library.join("\n"));
-            if n > 0 {
-                let rel = file.strip_prefix(root).unwrap_or(file);
-                out.insert(rel.to_string_lossy().replace('\\', "/"), n);
-            }
+        let n = sentences(&library.join("\n"));
+        if n > 0 {
+            let rel = file.strip_prefix(root).unwrap_or(file);
+            out.insert(rel.to_string_lossy().replace('\\', "/"), n);
         }
     }
     out
@@ -426,5 +447,57 @@ fn f<'a>(x: &'a str) -> &'a str {
 }
 "#;
         assert_eq!(sentences(src), 1);
+    }
+
+    /// A tree with one file of each kind that is scanned, and a test module that is
+    /// declared in one scanned file and lives in another.
+    #[test]
+    fn scans_the_window_and_the_registry_but_not_their_tests() {
+        let root = std::env::temp_dir().join(format!("rbs-check-text-{}", std::process::id()));
+        let write = |path: &str, text: &str| {
+            let p = root.join(path);
+            fs::create_dir_all(p.parent().expect("a parent")).expect("a folder");
+            fs::write(p, text).expect("a file");
+        };
+        write(
+            "crates/rbs-ui/src/command.rs",
+            "#[cfg(test)]\nmod tests;\nconst A: &str = \"One sentence here.\";\n",
+        );
+        write(
+            "crates/rbs-ui/src/command/tests.rs",
+            "const T: &str = \"A test sentence.\";\n",
+        );
+        write(
+            "crates/rbs-ui/src/command/labels.rs",
+            "const B: &str = \"Another sentence here.\";\n",
+        );
+        write(
+            "crates/rbs-ui/src/shortcut.rs",
+            "const S: &str = \"The shortcut sentence.\";\n",
+        );
+        write(
+            "crates/rbs-ui/src/settings_index.rs",
+            "const I: &str = \"Not a sentence\";\n",
+        );
+        write(
+            "crates/rbs-ui/src/other.rs",
+            "const O: &str = \"Not scanned at all.\";\n",
+        );
+        write(
+            "crates/rbs-app/src/studio_ui.rs",
+            "fn f() { let _ = (\"First one.\", \"Second one.\"); }\n#[cfg(test)]\nmod tests {\n    const X: &str = \"Inline test.\";\n}\n",
+        );
+        let found = counts(&root);
+        fs::remove_dir_all(&root).expect("a clean-up");
+        let found: Vec<(&str, u32)> = found.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+        assert_eq!(
+            found,
+            [
+                ("crates/rbs-app/src/studio_ui.rs", 2),
+                ("crates/rbs-ui/src/command.rs", 1),
+                ("crates/rbs-ui/src/command/labels.rs", 1),
+                ("crates/rbs-ui/src/shortcut.rs", 1),
+            ]
+        );
     }
 }

@@ -131,7 +131,7 @@ pub fn app_menu(state: &dyn CommandState) -> Vec<(Menu, Vec<AppRow>)> {
                         // Runnable entries keep the submenu open; an empty group
                         // (locked, wrong type, nothing selected) stays greyed out.
                         disabled: if choices.is_empty() {
-                            disabled.or_else(|| Some("Nothing to do.".into()))
+                            disabled.or_else(|| Some(show_entry(&t::command_nothing_to_do).into()))
                         } else {
                             None
                         },
@@ -226,8 +226,12 @@ pub fn app_menu(state: &dyn CommandState) -> Vec<(Menu, Vec<AppRow>)> {
 /// the row with its choice still fits the menu.
 fn flat_title(id: &CommandId, e: &Entry) -> String {
     match (e.id, id.param("kind")) {
-        ("output.with_vertical", Some("record")) => "Recording".to_owned(),
-        ("output.with_vertical", Some("stream")) => "Going live".to_owned(),
+        ("output.with_vertical", Some("record")) => {
+            show_entry(&t::command_output_with_vertical_flat_record)
+        }
+        ("output.with_vertical", Some("stream")) => {
+            show_entry(&t::command_output_with_vertical_flat_stream)
+        }
         _ => title(id, e),
     }
 }

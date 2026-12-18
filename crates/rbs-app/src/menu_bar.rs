@@ -25,8 +25,10 @@ pub(crate) mod api;
 mod dispatch;
 mod enabled;
 mod entries;
+mod text;
 use entries::entry_op;
 pub use entries::{EntryKind, EntryOp};
+use text::{Message, m, show, show_entry, txt};
 
 /// The run-time values of the menu bar, in the generated items' order: one entry
 /// per command or choice submenu in `titles`, `enabled` and `checked`, one list per
@@ -211,8 +213,8 @@ impl Shown<'_> {
         self.studio
             .source_facts(id.param("source"), id.param("item"))
             .ok_or_else(|| match (id.param("source"), id.param("item")) {
-                (None, None) => "No source is selected.".into(),
-                _ => "The source is not in this scene.".into(),
+                (None, None) => txt(&m::menu_no_source_is_selected),
+                _ => txt(&m::menu_the_source_is_not_in_this),
             })
     }
 
@@ -220,14 +222,14 @@ impl Shown<'_> {
     fn scene(&self, id: &CommandId) -> Result<i32, Disabled> {
         self.studio
             .scene_target(id.param("scene"))
-            .ok_or_else(|| "The scene is gone.".into())
+            .ok_or_else(|| txt(&m::menu_the_scene_is_gone))
     }
 
     fn running(&self) -> Result<(), Disabled> {
         match self.studio.state {
             1 => Ok(()),
-            0 => Err("The studio is starting.".into()),
-            _ => Err("The studio stopped.".into()),
+            0 => Err(txt(&m::menu_the_studio_is_starting)),
+            _ => Err(txt(&m::menu_the_studio_stopped)),
         }
     }
 
@@ -241,7 +243,7 @@ impl Shown<'_> {
     fn vertical_edited(&self) -> Result<(), Disabled> {
         self.has_vertical()?;
         if self.studio.studio_mode {
-            return Err("In studio mode the vertical canvas shows the scene on air.".into());
+            return Err(txt(&m::menu_in_studio_mode_the_vertical_canvas));
         }
         Ok(())
     }
@@ -264,17 +266,18 @@ impl Shown<'_> {
 
     /// The window of the projector `id` names, while open.
     fn projector_window(&self, id: &CommandId) -> Result<&crate::projector::Shown, Disabled> {
-        let canvas = Self::projector_canvas(id).ok_or(Disabled::from("Name a canvas."))?;
+        let canvas =
+            Self::projector_canvas(id).ok_or_else(|| txt::<Disabled>(&m::menu_name_a_canvas))?;
         self.projectors
             .iter()
             .find(|p| p.canvas == canvas)
-            .ok_or_else(|| "The projector is not open.".into())
+            .ok_or_else(|| txt(&m::menu_the_projector_is_not_open))
     }
 
     fn has_vertical(&self) -> Result<(), Disabled> {
         match self.studio.vertical {
             Some(_) => Ok(()),
-            None => Err("Add a vertical output first.".into()),
+            None => Err(txt(&m::menu_add_a_vertical_output_first)),
         }
     }
 }
@@ -343,7 +346,7 @@ impl CommandState for Shown<'_> {
         if let Some(c) = id.param("collection")
             && self.studio.current_collection().as_deref() != Some(c)
         {
-            return Err("In another scene collection.".into());
+            return Err(txt(&m::menu_in_another_scene_collection));
         }
         self.enabled_scene_source(id)
             .or_else(|| self.enabled_ui(id))
@@ -427,16 +430,20 @@ impl CommandState for Shown<'_> {
             "ui.panel.move" => {
                 let stacks = self.panel_caps(id).map_or(0, |c| c.stacks);
                 let mut out: Vec<_> = [
-                    ("Left edge", "left"),
-                    ("Right edge", "right"),
-                    ("Top edge", "top"),
-                    ("Bottom edge", "bottom"),
+                    (show_entry(&m::menu_left_edge), "left"),
+                    (show_entry(&m::menu_right_edge), "right"),
+                    (show_entry(&m::menu_top_edge), "top"),
+                    (show_entry(&m::menu_bottom_edge), "bottom"),
                 ]
                 .into_iter()
                 .map(|(t, v)| (t.to_owned(), v.to_owned(), false))
                 .collect();
                 if stacks > 1 {
-                    out.push(("Next tab stack".to_owned(), "next_stack".to_owned(), false));
+                    out.push((
+                        show_entry(&m::menu_next_tab_stack),
+                        "next_stack".to_owned(),
+                        false,
+                    ));
                 }
                 out
             }
@@ -446,9 +453,9 @@ impl CommandState for Shown<'_> {
                     return Vec::new();
                 };
                 [
-                    (SourceMonitor::Off, "Monitor off"),
-                    (SourceMonitor::Also, "Monitor and output"),
-                    (SourceMonitor::Only, "Monitor only"),
+                    (SourceMonitor::Off, show_entry(&m::menu_monitor_off)),
+                    (SourceMonitor::Also, show_entry(&m::menu_monitor_and_output)),
+                    (SourceMonitor::Only, show_entry(&m::menu_monitor_only)),
                 ]
                 .into_iter()
                 .map(|(m, title)| (title.to_owned(), m.as_str().to_owned(), m == f.monitor))
@@ -457,9 +464,9 @@ impl CommandState for Shown<'_> {
             "ui.mixer.orientation" => {
                 let now = self.workspace.mixer_orientation();
                 [
-                    (MixerOrientation::Auto, "Automatic"),
-                    (MixerOrientation::Rows, "Rows"),
-                    (MixerOrientation::Columns, "Columns"),
+                    (MixerOrientation::Auto, show_entry(&m::menu_automatic)),
+                    (MixerOrientation::Rows, show_entry(&m::menu_rows)),
+                    (MixerOrientation::Columns, show_entry(&m::menu_columns)),
                 ]
                 .into_iter()
                 .map(|(o, title)| (title.to_owned(), o.name().to_owned(), o == now))
@@ -475,9 +482,9 @@ impl CommandState for Shown<'_> {
             "ui.experience.select" => {
                 use crate::background::Experience;
                 [
-                    (Experience::Simple, "Simple"),
-                    (Experience::Standard, "Standard"),
-                    (Experience::Pro, "Pro"),
+                    (Experience::Simple, show_entry(&m::menu_simple)),
+                    (Experience::Standard, show_entry(&m::menu_standard)),
+                    (Experience::Pro, show_entry(&m::menu_pro)),
                 ]
                 .into_iter()
                 .map(|(e, title)| (title.to_owned(), e.id().to_owned(), e == self.experience))
@@ -486,9 +493,9 @@ impl CommandState for Shown<'_> {
             "ui.density.select" => {
                 use rbs_ui::tokens::Density;
                 [
-                    (Density::Regular, "Regular"),
-                    (Density::Compact, "Compact"),
-                    (Density::Roomy, "Roomy"),
+                    (Density::Regular, show_entry(&m::menu_regular)),
+                    (Density::Compact, show_entry(&m::menu_compact)),
+                    (Density::Roomy, show_entry(&m::menu_roomy)),
                 ]
                 .into_iter()
                 .map(|(d, title)| {
@@ -508,13 +515,13 @@ impl CommandState for Shown<'_> {
                 // The hint of ADR-0111 decision 6: Go live skips a vertical stream that
                 // has no server.
                 let both = if kind == OutputKind::Stream && !self.studio.vertical_stream_set_up() {
-                    "Main + vertical (vertical stream not set up)"
+                    show_entry(&m::menu_main_vertical_vertical_stream_not_set)
                 } else {
-                    "Main + vertical"
+                    show_entry(&m::menu_main_vertical)
                 };
                 vec![
                     (both.to_owned(), "on".to_owned(), on),
-                    ("Main only".to_owned(), "off".to_owned(), !on),
+                    (show_entry(&m::menu_main_only), "off".to_owned(), !on),
                 ]
             }
             "scene.select" => self.studio.scene_choices(),
@@ -522,35 +529,55 @@ impl CommandState for Shown<'_> {
             b if view_menu::owns(b) => view_menu::choices(self, id),
             "ui.scenes.view" => scenes_view::choices(self),
             "canvas.auto_layout" => vec![
-                ("Fit each source".into(), "fit".into(), false),
-                ("Fill with each source".into(), "fill".into(), false),
-                ("Stack top to bottom".into(), "stack".into(), false),
+                (txt(&m::menu_fit_each_source), "fit".into(), false),
+                (txt(&m::menu_fill_with_each_source), "fill".into(), false),
+                (txt(&m::menu_stack_top_to_bottom), "stack".into(), false),
             ],
             "item.align_items" => vec![
-                ("Align left".into(), "left".into(), false),
-                ("Align horizontal centres".into(), "center".into(), false),
-                ("Align right".into(), "right".into(), false),
-                ("Align top".into(), "top".into(), false),
-                ("Align vertical centres".into(), "middle".into(), false),
-                ("Align bottom".into(), "bottom".into(), false),
+                (txt(&m::menu_align_left), "left".into(), false),
+                (
+                    txt(&m::menu_align_horizontal_centres),
+                    "center".into(),
+                    false,
+                ),
+                (txt(&m::menu_align_right), "right".into(), false),
+                (txt(&m::menu_align_top), "top".into(), false),
+                (txt(&m::menu_align_vertical_centres), "middle".into(), false),
+                (txt(&m::menu_align_bottom), "bottom".into(), false),
             ],
             "item.distribute" => vec![
-                ("Distribute horizontally".into(), "horizontal".into(), false),
-                ("Distribute vertically".into(), "vertical".into(), false),
+                (
+                    txt(&m::menu_distribute_horizontally),
+                    "horizontal".into(),
+                    false,
+                ),
+                (
+                    txt(&m::menu_distribute_vertically),
+                    "vertical".into(),
+                    false,
+                ),
             ],
             "item.rotate" => vec![
-                ("Rotate 90° clockwise".into(), "90".into(), false),
-                ("Rotate 90° counter-clockwise".into(), "-90".into(), false),
+                (txt(&m::menu_rotate_90_clockwise), "90".into(), false),
+                (
+                    txt(&m::menu_rotate_90_counter_clockwise),
+                    "-90".into(),
+                    false,
+                ),
             ],
             "item.fit" => vec![
-                ("Fit to canvas".into(), "fit".into(), false),
-                ("Fill canvas".into(), "fill".into(), false),
-                ("Stretch to canvas".into(), "stretch".into(), false),
+                (txt(&m::menu_fit_to_canvas), "fit".into(), false),
+                (txt(&m::menu_fill_canvas), "fill".into(), false),
+                (txt(&m::menu_stretch_to_canvas), "stretch".into(), false),
             ],
             "item.align" => vec![
-                ("Center on canvas".into(), "both".into(), false),
-                ("Center horizontally".into(), "horizontal".into(), false),
-                ("Center vertically".into(), "vertical".into(), false),
+                (txt(&m::menu_center_on_canvas), "both".into(), false),
+                (
+                    txt(&m::menu_center_horizontally),
+                    "horizontal".into(),
+                    false,
+                ),
+                (txt(&m::menu_center_vertically), "vertical".into(), false),
             ],
             "filter.add" if id.param("bus").is_some() => bus_filter_types()
                 .into_iter()
@@ -572,7 +599,11 @@ impl CommandState for Shown<'_> {
                     .map(|(_, api_id, label)| (label.to_owned(), api_id.to_owned(), false))
                     .collect();
                 if self.studio.has_existing_sources() {
-                    list.push(("Existing source".to_owned(), EXISTING.to_owned(), false));
+                    list.push((
+                        show_entry(&m::menu_existing_source),
+                        EXISTING.to_owned(),
+                        false,
+                    ));
                 }
                 list
             }
@@ -594,18 +625,18 @@ impl CommandState for Shown<'_> {
             let running = self.studio.rec_state != rec_state::OFF;
             return Some(
                 if running {
-                    "Stop audio recording"
+                    show_entry(&m::menu_stop_audio_recording)
                 } else {
-                    "Record audio"
+                    show_entry(&m::menu_record_audio)
                 }
                 .to_owned(),
             );
         }
         if id.base() == "stream.hold_toggle" && self.studio.stream_held() {
-            return Some("Resume stream".to_owned());
+            return Some(show_entry(&m::menu_resume_stream));
         }
         if id.base() == "record.pause_toggle" && self.studio.record_paused() {
-            return Some("Resume recording".to_owned());
+            return Some(show_entry(&m::menu_resume_recording));
         }
         if id.base() == "canvas.vertical_size"
             && let Some((w, h)) = size_of(id)
@@ -616,15 +647,19 @@ impl CommandState for Shown<'_> {
             && let Some(canvas) = Self::projector_canvas(id)
         {
             let name = match canvas {
-                ProjectorCanvas::Main => "Program",
-                ProjectorCanvas::Vertical => "Vertical",
-                ProjectorCanvas::HostView => "Host view",
+                ProjectorCanvas::Main => show_entry(&m::menu_program),
+                ProjectorCanvas::Vertical => show_entry(&m::menu_vertical),
+                ProjectorCanvas::HostView => show_entry(&m::menu_host_view),
             };
             match id.base() {
-                "ui.projector.open" => return Some(format!("Open projector: {name}")),
-                "ui.projector.close" => return Some(format!("Close projector: {name}")),
+                "ui.projector.open" => {
+                    return Some(show(&Message::menu_open_projector_named(name)));
+                }
+                "ui.projector.close" => {
+                    return Some(show(&Message::menu_close_projector_named(name)));
+                }
                 "ui.projector.size" if id.param("size").is_none() => {
-                    return Some(format!("{name} window size"));
+                    return Some(show(&Message::menu_window_size_named(name)));
                 }
                 "ui.projector.shared" => {
                     return self.projector_window(id).ok().map(|p| p.shared.clone());
@@ -635,9 +670,9 @@ impl CommandState for Shown<'_> {
         if id.base() == "ui.layout.lock" {
             return Some(
                 if self.workspace.locked {
-                    "Unlock layout"
+                    show_entry(&m::menu_unlock_layout)
                 } else {
-                    "Lock layout"
+                    show_entry(&m::menu_lock_layout)
                 }
                 .to_owned(),
             );
@@ -647,24 +682,31 @@ impl CommandState for Shown<'_> {
             match id.base() {
                 "ui.panel.collapse" => {
                     let collapsed = self.panel_caps(id).is_some_and(|c| c.collapsed);
-                    return Some(if collapsed { "Expand" } else { "Collapse" }.to_owned());
+                    return Some(
+                        if collapsed {
+                            show_entry(&m::menu_expand)
+                        } else {
+                            show_entry(&m::menu_collapse)
+                        }
+                        .to_owned(),
+                    );
                 }
                 "ui.panel.float" => {
                     let floating = self.panel_caps(id).is_some_and(|c| c.floating);
                     return Some(
                         if floating {
-                            "Dock back"
+                            show_entry(&m::menu_dock_back)
                         } else {
-                            "Float in its own window"
+                            show_entry(&m::menu_float_in_its_own_window)
                         }
                         .to_owned(),
                     );
                 }
                 "ui.panel.maximize" => {
                     return Some(if self.maximized == Some(&p) {
-                        "Restore layout".to_owned()
+                        show_entry(&m::menu_restore_layout)
                     } else {
-                        format!("Maximize {name}")
+                        show(&Message::menu_maximize_named(name))
                     });
                 }
                 // The vertical picture's panel: the registry's "Hide vertical preview"
@@ -672,22 +714,22 @@ impl CommandState for Shown<'_> {
                 "ui.panel.close" if id.param("id") == Some(crate::studio_ui::VERTICAL_PANEL) => {
                     return None;
                 }
-                "ui.panel.close" => return Some(format!("Close {name}")),
+                "ui.panel.close" => return Some(show(&Message::menu_close_named(name))),
                 _ => {}
             }
         }
         match id.param("axis") {
             Some("horizontal") if id.base() == "item.flip" => {
-                return Some("Flip horizontally".to_owned());
+                return Some(show_entry(&m::menu_flip_horizontally));
             }
             Some("vertical") if id.base() == "item.flip" => {
-                return Some("Flip vertically".to_owned());
+                return Some(show_entry(&m::menu_flip_vertically));
             }
             _ => {}
         }
         match id.base() {
             "canvas.add_vertical" if self.studio.vertical.is_some() => {
-                return Some("Vertical output settings...".to_owned());
+                return Some(show_entry(&m::menu_vertical_output_settings));
             }
             // In the ▾ menu: where the vertical stream is set up.
             "ui.settings.open"
@@ -695,36 +737,40 @@ impl CommandState for Shown<'_> {
             {
                 return Some(
                     if self.studio.vertical_stream_set_up() {
-                        "Stream settings..."
+                        show_entry(&m::menu_stream_settings)
                     } else {
-                        "Set up vertical stream..."
+                        show_entry(&m::menu_set_up_vertical_stream)
                     }
                     .to_owned(),
                 );
             }
             "stream.vertical.toggle" if self.studio.vertical_st.on() => {
-                return Some("End vertical stream".to_owned());
+                return Some(show_entry(&m::menu_end_vertical_stream));
             }
             "record.vertical.toggle" if self.studio.vertical_rec.on() => {
-                return Some("Stop vertical recording".to_owned());
+                return Some(show_entry(&m::menu_stop_vertical_recording));
             }
             _ => {}
         }
         match (id.base(), id.param("scene")) {
             // One scene, from its row's menu: what a click on the row does.
             ("scene.select", Some(_)) if self.studio.studio_mode => {
-                Some("Show in preview".to_owned())
+                Some(show_entry(&m::menu_show_in_preview))
             }
-            ("scene.select", Some(_)) => Some("Put on air".to_owned()),
-            ("scene.rename", Some(_)) => Some("Rename".to_owned()),
-            ("scene.remove", Some(_)) => Some("Remove".to_owned()),
-            ("source.rename", _) if id.param("source").is_some() => Some("Rename".to_owned()),
-            ("source.reload", _) if id.param("source").is_some() => Some("Reload".to_owned()),
+            ("scene.select", Some(_)) => Some(show_entry(&m::menu_put_on_air)),
+            ("scene.rename", Some(_)) => Some(show_entry(&m::menu_rename)),
+            ("scene.remove", Some(_)) => Some(show_entry(&m::menu_remove)),
+            ("source.rename", _) if id.param("source").is_some() => {
+                Some(show_entry(&m::menu_rename))
+            }
+            ("source.reload", _) if id.param("source").is_some() => {
+                Some(show_entry(&m::menu_reload))
+            }
             ("source.delete", _) if id.param("source").is_some() => {
-                Some("Delete everywhere".to_owned())
+                Some(show_entry(&m::menu_delete_everywhere))
             }
             ("item.remove", _) if id.param("source").is_some() => {
-                Some("Remove from this scene".to_owned())
+                Some(show_entry(&m::menu_remove_from_this_scene))
             }
             _ => None,
         }
@@ -885,7 +931,7 @@ pub(crate) fn set_rest_titles(g: &crate::ui::Shell<'_>, audio: bool) {
 /// text of its resting form. `audio`: the next recording has no picture.
 pub(crate) fn rest_title(base: &str, audio: bool) -> String {
     if base == "record.toggle" && audio {
-        return "Record audio".to_owned();
+        return show_entry(&m::menu_record_audio);
     }
     CommandId::parse(base)
         .ok()
@@ -1036,12 +1082,14 @@ fn build_items(state: &Shown<'_>, bar: &rbs_ui::workspace::Toolbar) -> Vec<ToolI
                 // A running output's toggle says what it does now (as Live controls do).
                 let audio = state.studio.record_button_audio();
                 let (title, live) = match (id.base(), on) {
-                    ("stream.toggle", true) => ("End stream".to_owned(), true),
-                    ("record.toggle", true) if audio => ("Stop audio recording".to_owned(), true),
-                    ("record.toggle", true) => ("Stop recording".to_owned(), true),
+                    ("stream.toggle", true) => (show_entry(&m::menu_end_stream), true),
+                    ("record.toggle", true) if audio => {
+                        (show_entry(&m::menu_stop_audio_recording), true)
+                    }
+                    ("record.toggle", true) => (show_entry(&m::menu_stop_recording), true),
                     ("record.toggle", false) if audio => (rest_title("record.toggle", true), false),
-                    ("vcam.toggle", true) => ("Stop virtual camera".to_owned(), true),
-                    ("replay.toggle", true) => ("Disarm replay buffer".to_owned(), false),
+                    ("vcam.toggle", true) => (show_entry(&m::menu_stop_virtual_camera), true),
+                    ("replay.toggle", true) => (show_entry(&m::menu_disarm_replay_buffer), false),
                     _ => (title, false),
                 };
                 // A running output's toggle shows a stop square in the live colour; the

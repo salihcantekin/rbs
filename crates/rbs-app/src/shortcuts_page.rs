@@ -31,7 +31,7 @@ struct Recording {
 /// One row of the page: a command or a picker choice.
 #[derive(Debug, Clone, PartialEq)]
 struct RowSrc {
-    group: &'static str,
+    group: String,
     command: String,
     title: String,
     /// A bound choice that no longer exists, or a command this build does not have.
@@ -393,14 +393,14 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                     params.extend(context.iter().map(|(k, v)| (*k, v.as_str())));
                     if let Ok(id) = CommandId::with_params(e.id, &params) {
                         out.push(RowSrc {
-                            group,
+                            group: group.clone(),
                             command: id.to_string(),
                             // A live filter toggle's choice names the filter, the
                             // toggle and the source in full (ADR-0202).
                             title: if e.id == "filter.flip_live" {
                                 title
                             } else {
-                                format!("{}: {title}", e.title)
+                                format!("{}: {title}", e.title_text())
                             },
                             missing: None,
                         });
@@ -414,7 +414,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                     for v in values {
                         if let Ok(id) = CommandId::with_params(e.id, &[(name, v)]) {
                             out.push(RowSrc {
-                                group,
+                                group: group.clone(),
                                 title: command::title(&id, e),
                                 command: id.to_string(),
                                 missing: None,
@@ -426,7 +426,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                 None => out.push(RowSrc {
                     group,
                     command: e.id.to_owned(),
-                    title: e.title.to_owned(),
+                    title: e.title_text(),
                     missing: None,
                 }),
             }
@@ -454,7 +454,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                 group: e.menu.title(),
                 title: match e.kind {
                     Kind::Picker { param, .. } => {
-                        format!("{}: {}", e.title, id.param(param).unwrap_or(""))
+                        format!("{}: {}", e.title_text(), id.param(param).unwrap_or(""))
                     }
                     _ => command::title(&id, e),
                 },
@@ -466,7 +466,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                 command,
             },
             None => RowSrc {
-                group: "Other",
+                group: "Other".to_owned(),
                 title: command.clone(),
                 command,
                 missing: Some("Not available: no command has this id in this version."),
@@ -481,7 +481,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
             .position(|m| m.title() == g)
             .unwrap_or(Menu::ALL.len())
     };
-    out.sort_by_key(|r| order(r.group));
+    out.sort_by_key(|r| order(&r.group));
     out
 }
 
@@ -513,7 +513,7 @@ pub fn refresh(ctx: &Ctx, app: &App) {
     let needle = keys.search.trim().to_lowercase();
     let mut shown: Vec<RowSrc> = Vec::new();
     let mut view: Vec<ShortcutRow> = Vec::new();
-    let mut last_group = "";
+    let mut last_group = String::new();
     for r in &all {
         let chips: Vec<ShortcutChip> = keys
             .keymap
@@ -598,7 +598,7 @@ pub fn refresh(ctx: &Ctx, app: &App) {
             note: note.into(),
             off,
         });
-        last_group = r.group;
+        last_group.clone_from(&r.group);
         shown.push(r.clone());
     }
     let recording_row = keys.recording.as_ref().and_then(|rec| {
@@ -613,7 +613,7 @@ pub fn refresh(ctx: &Ctx, app: &App) {
     g.set_rows(ModelRc::new(VecModel::from(view)));
     g.set_hint(hint(platform).into());
     g.set_categories(ModelRc::new(VecModel::from(
-        std::iter::once("All")
+        std::iter::once("All".to_owned())
             .chain(Category::ALL.iter().map(|c| c.title()))
             .map(SharedString::from)
             .collect::<Vec<_>>(),
@@ -903,13 +903,14 @@ pub fn show_command(ctx: &Ctx, app: &App, id: &str) {
     };
     {
         let mut keys = ctx.keys.borrow_mut();
-        keys.search = entry.title.to_owned();
+        keys.search = entry.title_text();
         // The filters must not hide the row asked for.
         keys.category = None;
         keys.assigned_only = false;
     }
     if let Some(w) = &app.settings {
-        w.global::<Shortcuts>().set_search(entry.title.into());
+        w.global::<Shortcuts>()
+            .set_search(entry.title_text().into());
     }
     refresh(ctx, app);
 }
@@ -1014,7 +1015,7 @@ mod tests {
         assert!(find("ui.workspace.select?name=Gone").missing.is_some());
         assert_eq!(find("com.example.thing").group, "Other");
         // Groups stay together, in menu order.
-        let groups: Vec<&str> = r.iter().map(|x| x.group).collect();
+        let groups: Vec<String> = r.iter().map(|x| x.group.clone()).collect();
         let mut dedup = groups.clone();
         dedup.dedup();
         let mut sorted = dedup.clone();

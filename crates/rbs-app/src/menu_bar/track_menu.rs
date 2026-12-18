@@ -2,6 +2,7 @@
 //! and Remove track (`track` is the track's place in the Mixer's Tracks group), and a
 //! source's Send to tracks and Send levels. They show at the Advanced level only (U16).
 
+use super::text::{m, txt};
 use rbs_ui::command::{CommandId, Disabled};
 
 use super::{Run, Shown};
@@ -50,18 +51,18 @@ impl Shown<'_> {
         let tracks = self.studio.tracks();
         match id.base() {
             "mixer.track.add" if tracks.names().count() >= MAX_TRACKS => {
-                Err("There are five tracks with Master, the most a canvas has.".into())
+                Err(txt(&m::menu_there_are_five_tracks_with_master))
             }
             "mixer.track.add" => Ok(()),
             // Without `track`: the master's.
             "ui.mixer.bus_filters" if id.param("track").is_none() => Ok(()),
             "source.sends" | "ui.mixer.send_levels" if self.source(id)?.audio => Ok(()),
             "source.sends" | "ui.mixer.send_levels" => {
-                Err("The source has no sound in the Mixer.".into())
+                Err(txt(&m::menu_the_source_has_no_sound_in))
             }
             _ => match track_of(id).and_then(|i| tracks.name(i)) {
                 Some(_) => Ok(()),
-                None => Err("The track is gone.".into()),
+                None => Err(txt(&m::menu_the_track_is_gone)),
             },
         }
     }
