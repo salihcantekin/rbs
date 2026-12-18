@@ -75,6 +75,8 @@ const NEW_SCROLL_SPEED: f32 = 100.0;
 /// Codes of `Studio.rec-state`.
 pub(crate) mod activity_choice;
 mod add_calls;
+mod doing;
+use doing::Doing;
 pub(crate) mod add_picker;
 mod border_style;
 pub(crate) use picker_calls::PickerView;
@@ -308,24 +310,6 @@ impl VerticalChip {
 
 /// Why "Go live vertical" cannot start without a server (the toast adds "Vertical canvas: ").
 const VERTICAL_SETUP: &str = "Set up the vertical stream in Settings, Stream.";
-
-/// What a refused action would have done, for [`StudioUi::idle_for`].
-#[derive(Clone, Copy)]
-enum Doing {
-    SwitchCollections,
-    SwitchProfiles,
-    DeleteProfile,
-}
-
-impl Doing {
-    fn message(self) -> Msg {
-        match self {
-            Self::SwitchCollections => Msg::app_doing_switch_collections(),
-            Self::SwitchProfiles => Msg::app_doing_switch_profiles(),
-            Self::DeleteProfile => Msg::app_doing_delete_profile(),
-        }
-    }
-}
 
 /// A vertical output's problem as a toast says it.
 fn vertical_why(why: &str) -> String {

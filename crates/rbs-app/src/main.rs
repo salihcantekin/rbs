@@ -27,6 +27,7 @@ mod automation_rule;
 mod config;
 mod context_menu;
 mod entry;
+mod entry_ask;
 mod experience_ui;
 mod file_calls;
 mod file_pickers;
@@ -1051,7 +1052,6 @@ impl App {
     }
 
     fn open_name_prompt(&mut self, ask: Ask) {
-        use menu_bar::{EntryKind, EntryOp};
         let (title, confirm, value, field) = match ask {
             Ask::SharedLevels(id) => return self.ask_shared_levels(id),
             Ask::RemoveRule(id) => return self.ask_remove_rule(id),
@@ -1061,45 +1061,12 @@ impl App {
                 String::new(),
                 true,
             ),
-            Ask::Entry(kind, op) => {
-                let (what, current) = match kind {
-                    EntryKind::Profile => (
-                        Message::app_what_profile(),
-                        self.studio.user.profile_name.clone(),
-                    ),
-                    EntryKind::Collection => (
-                        Message::app_what_collection(),
-                        self.studio.user.collection_name.clone(),
-                    ),
-                };
-                let say = |m: Message| host_text::text(&m);
-                match op {
-                    EntryOp::New => (
-                        say(Message::app_entry_new(what)),
-                        "Create",
-                        String::new(),
-                        true,
-                    ),
-                    EntryOp::Duplicate => (
-                        say(Message::app_entry_duplicate(what)),
-                        "Duplicate",
-                        say(Message::app_entry_copy(current.as_str())),
-                        true,
-                    ),
-                    EntryOp::Rename => (
-                        say(Message::app_entry_rename(what)),
-                        "Rename",
-                        current,
-                        true,
-                    ),
-                    _ => (
-                        say(Message::app_entry_delete(current.as_str())),
-                        "Delete",
-                        String::new(),
-                        false,
-                    ),
-                }
-            }
+            Ask::Entry(kind, op) => entry_ask::words(
+                kind,
+                op,
+                &self.studio.user.profile_name,
+                &self.studio.user.collection_name,
+            ),
         };
         let o = self.main.global::<Overlays>();
         o.set_name_error("".into());
