@@ -4,6 +4,9 @@
 /docs/specs/                @salihcantekin
 /docs/architecture/         @salihcantekin
 
+# UI translations, served to installed copies from main (ADR-0273)
+/translations/              @salihcantekin
+
 # Hot paths (keep in sync with docs/architecture/hot-paths.md)
 /crates/rbs-core/src/time.rs @salihcantekin
 /crates/rbs-core/src/timing.rs @salihcantekin
