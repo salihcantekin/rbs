@@ -71,9 +71,18 @@ pub(super) fn hidden_note(t: &Target) -> &'static str {
     }
 }
 
+/// The status of a source whose type is not installed here (ADR-0221 decision 5).
+pub(super) const TYPE_MISSING: &str = "This source's type is not installed. Its settings are kept.";
+
 /// The status text of a source's row and whether it is healthy. A guest source shows
 /// its pairing's state, as the guest poll last read it.
 pub(super) fn row_status(r: &SourceRow) -> (String, bool) {
+    // A type this computer does not have (a source made on another OS, or one whose
+    // runtime is not installed) never runs: the row says so instead of looking idle
+    // (ADR-0221 decision 5, the sentence of `control-api.md`).
+    if r.type_missing {
+        return (TYPE_MISSING.to_owned(), false);
+    }
     match &r.status {
         SourceStatus::Running if r.kind == Some(SourceKind::Guest) => {
             crate::guest_page::source_line(r.id.get())
@@ -126,6 +135,23 @@ impl super::StudioUi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_source_whose_type_is_not_installed_says_so_instead_of_looking_idle() {
+        // A Mac Application source opened on Windows, or NDI with no runtime: no
+        // state comes from the studio, so it would read "Not shown, closed" (ADR-0221).
+        let mut r = crate::studio_ui::multi_select::member_tests::row(1, None, 0.0);
+        r.status = SourceStatus::Idle;
+        assert!(
+            row_status(&r).1,
+            "an idle source of an installed type is fine"
+        );
+        r.type_missing = true;
+        assert_eq!(row_status(&r), (TYPE_MISSING.to_owned(), false));
+        // Whatever the studio reports, the missing type is the reason shown.
+        r.status = SourceStatus::Failed("no adapter".into());
+        assert_eq!(row_status(&r), (TYPE_MISSING.to_owned(), false));
+    }
 
     #[test]
     fn the_source_tab_advises_on_a_window_whose_desktop_is_not_shown() {

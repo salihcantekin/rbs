@@ -446,7 +446,7 @@
 # The tinted default look
 "0225" = "partial: decision 10 performance gate (release, Mac + Windows) not measured yet"
 # Source type registry, type ids in the control API, and transitions that survive a missing plugin
-"0221" = "partial: the window does not yet show a missing source or transition, and its transition picker does not send kind_id (decision 12); kind_missing on transition.state left out (Review note). Built: source type registry, protocol 1.137 type ids and missing flags, missing transition kinds kept as Cut"
+"0221" = "partial: kind_missing on transition.state left out (implementation note). Built: source type registry, protocol 1.137 type ids and missing flags, missing transition kinds kept as Cut, the window showing a missing source (Sources panel status) and a missing transition (rail, scene card, Scene menu), and its transition pickers sending kind_id (decision 12)"
 # Small view touches: projector window sizes, preview view guides, clearer status bar
 "0226" = "done"
 # Sample scene collections and output profiles in the package

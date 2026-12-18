@@ -1437,6 +1437,7 @@ fn clearing_the_collection_view_drops_scenes_and_sources() {
         own_levels: false,
         active: true,
         transition_kind: -1,
+        transition_missing: false,
         transition_ms: -1,
         ..SceneData::default()
     }]);

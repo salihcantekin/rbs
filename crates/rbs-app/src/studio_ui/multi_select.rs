@@ -14,7 +14,7 @@ use super::{OutputCanvas, SourceData, sound_nest};
 mod arrange;
 mod groups;
 #[cfg(test)]
-mod member_tests;
+pub(super) mod member_tests;
 use crate::preview_edit::{Effect, Placed};
 pub use arrange::ArrangeOp;
 

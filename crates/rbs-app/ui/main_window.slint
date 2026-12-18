@@ -506,10 +506,13 @@ component RailPlace inherits HorizontalLayout {
 // (ADR-0140). Move's duration and easing are the collection glide (ADR-0100), also in
 // Settings › General; a source's own glide is in Properties. A stinger's duration is
 // its video's.
+// A kind that is not installed (ADR-0221) chooses no option: the Select says it plays
+// as a Cut, and choosing any kind, Cut included, replaces it.
 component TransitionChoice inherits Select {
     label: @tr("Transition type");
     options: Studio.transition-kind-options;
-    index: Studio.transition-kind;
+    index: Studio.transition-missing ? -1 : Studio.transition-kind;
+    placeholder: @tr("Not installed, plays as a Cut");
     selected(i) => { Studio.set-transition-kind(i); }
 }
 
@@ -535,7 +538,8 @@ component TransitionCaption inherits Text {
     property <int> ms: Studio.transition-kind == 1 ? Studio.fade-duration
         : Studio.transition-kind == 3 ? Studio.swipe-duration
         : Studio.transition-kind == 4 ? Studio.slide-duration : Studio.glide-duration;
-    text: Studio.transition-kind == 0 ? @tr("Cut")
+    text: Studio.transition-missing ? @tr("Not installed, plays as a Cut")
+        : Studio.transition-kind == 0 ? @tr("Cut")
         : Studio.transition-kind == 1 ? @tr("Fade") + "\n" + @tr("{} ms", root.ms)
         : Studio.transition-kind == 3 ? @tr("Swipe") + "\n" + @tr("{} ms", root.ms)
         : Studio.transition-kind == 4 ? @tr("Slide") + "\n" + @tr("{} ms", root.ms)
@@ -1129,6 +1133,7 @@ component SceneTransitionCard inherits PopoverLayer {
         : root.kind == 3 ? Studio.swipe-duration
         : root.kind == 4 ? Studio.slide-duration : 0;
     function put(kind: int, ms: int) {
+        Overlays.scene-transition-missing = false;
         Overlays.scene-transition-kind = kind;
         Overlays.scene-transition-ms = ms;
         Studio.set-scene-transition(Overlays.scene-transition-id, kind, ms);
@@ -1180,7 +1185,9 @@ component SceneTransitionCard inherits PopoverLayer {
                     horizontal-stretch: 1;
                     label: @tr("Type");
                     options: Studio.scene-transition-options;
-                    index: Overlays.scene-transition-kind + 1;
+                    // A kind that is not installed chooses no option (ADR-0221).
+                    index: Overlays.scene-transition-missing ? -1 : Overlays.scene-transition-kind + 1;
+                    placeholder: @tr("Not installed, plays as a Cut");
                     selected(i) => { root.put(i - 1, Overlays.scene-transition-ms); }
                 }
             }
