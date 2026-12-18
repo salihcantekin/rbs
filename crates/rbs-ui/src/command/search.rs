@@ -10,8 +10,9 @@ pub const MAX_SEARCH_RESULTS: usize = 40;
 
 /// The title of a Settings section (`remote_control` reads "Remote control").
 pub fn settings_section_title(section: &str) -> String {
-    if section == "ai_tools" {
-        return "AI tools".to_owned();
+    use crate::text::{entry, show_entry};
+    if let Some(e) = entry(&format!("command.section.{section}")) {
+        return show_entry(e);
     }
     let mut out = section.replace('_', " ");
     if let Some(first) = out.get(0..1) {

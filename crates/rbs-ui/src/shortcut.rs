@@ -14,6 +14,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::command::{CommandId, CommandIdError, ENTRIES, entry};
+use crate::text::catalogue::key::entry as k;
+use crate::text::{Entry as TextEntry, Message, show, show_entry};
 
 /// Longest chord text in bytes.
 pub const MAX_CHORD_LEN: usize = 64;
@@ -225,40 +227,40 @@ impl Named {
         Named::ALL.into_iter().find(|n| n.punctuation() == Some(c))
     }
 
-    fn label(self, platform: Platform) -> &'static str {
+    fn label(self, platform: Platform) -> String {
         let mac = platform == Platform::MacOs;
         match self {
-            Named::Space => "Space",
-            Named::Enter if mac => "↩",
-            Named::Enter => "Enter",
-            Named::Escape if mac => "⎋",
-            Named::Escape => "Esc",
-            Named::Tab if mac => "⇥",
-            Named::Tab => "Tab",
-            Named::Backspace if mac => "⌫",
-            Named::Backspace => "Backspace",
-            Named::Delete if mac => "⌦",
-            Named::Delete => "Delete",
-            Named::Insert => "Insert",
-            Named::Home => "Home",
-            Named::End => "End",
-            Named::PageUp => "Page Up",
-            Named::PageDown => "Page Down",
-            Named::Up => "↑",
-            Named::Down => "↓",
-            Named::Left => "←",
-            Named::Right => "→",
-            Named::Minus => "-",
-            Named::Equal => "=",
-            Named::BracketLeft => "[",
-            Named::BracketRight => "]",
-            Named::Backslash => "\\",
-            Named::Semicolon => ";",
-            Named::Quote => "'",
-            Named::Comma => ",",
-            Named::Period => ".",
-            Named::Slash => "/",
-            Named::Backquote => "`",
+            Named::Space => show_entry(&k::key_space),
+            Named::Enter if mac => "↩".to_owned(),
+            Named::Enter => show_entry(&k::key_enter),
+            Named::Escape if mac => "⎋".to_owned(),
+            Named::Escape => show_entry(&k::key_escape),
+            Named::Tab if mac => "⇥".to_owned(),
+            Named::Tab => show_entry(&k::key_tab),
+            Named::Backspace if mac => "⌫".to_owned(),
+            Named::Backspace => show_entry(&k::key_backspace),
+            Named::Delete if mac => "⌦".to_owned(),
+            Named::Delete => show_entry(&k::key_delete),
+            Named::Insert => show_entry(&k::key_insert),
+            Named::Home => show_entry(&k::key_home),
+            Named::End => show_entry(&k::key_end),
+            Named::PageUp => show_entry(&k::key_page_up),
+            Named::PageDown => show_entry(&k::key_page_down),
+            Named::Up => "↑".to_owned(),
+            Named::Down => "↓".to_owned(),
+            Named::Left => "←".to_owned(),
+            Named::Right => "→".to_owned(),
+            Named::Minus => "-".to_owned(),
+            Named::Equal => "=".to_owned(),
+            Named::BracketLeft => "[".to_owned(),
+            Named::BracketRight => "]".to_owned(),
+            Named::Backslash => "\\".to_owned(),
+            Named::Semicolon => ";".to_owned(),
+            Named::Quote => "'".to_owned(),
+            Named::Comma => ",".to_owned(),
+            Named::Period => ".".to_owned(),
+            Named::Slash => "/".to_owned(),
+            Named::Backquote => "`".to_owned(),
         }
     }
 }
@@ -471,7 +473,7 @@ impl Chord {
     /// with `Win` for `Meta` on Windows.
     pub fn label(&self, platform: Platform) -> String {
         let key = match self.key {
-            Key::Named(n) => n.label(platform).to_owned(),
+            Key::Named(n) => n.label(platform),
             k => k.to_string(),
         };
         let m = self.mods;
@@ -486,27 +488,27 @@ impl Chord {
             return s;
         }
         let meta = if platform == Platform::Windows {
-            "Win"
+            &k::key_win
         } else {
-            "Super"
+            &k::key_super
         };
-        let mut parts: Vec<&str> = Vec::new();
+        let mut parts: Vec<String> = Vec::new();
         for (on, name) in [
-            (m.ctrl, "Ctrl"),
-            (m.alt, "Alt"),
-            (m.shift, "Shift"),
+            (m.ctrl, &k::key_ctrl),
+            (m.alt, &k::key_alt),
+            (m.shift, &k::key_shift),
             (m.meta, meta),
         ] {
             if on {
-                parts.push(name);
+                parts.push(show_entry(name));
             }
         }
-        parts.push(&key);
+        parts.push(key);
         parts.join("+")
     }
 
     /// Why this chord can never be bound on `platform` (ADR-0060 decision 5), if so.
-    pub fn reserved(&self, platform: Platform) -> Option<&'static str> {
+    pub fn reserved(&self, platform: Platform) -> Option<&'static TextEntry> {
         let m = self.mods;
         let only = |ctrl, alt, shift, meta| {
             m == Mods {
@@ -538,15 +540,15 @@ impl Chord {
                     || (only(true, true, false, false) && named(Named::Escape))
                     || (only(true, false, false, true) && letter(b'Q'))
                     || (only(false, false, false, true) && (named(Named::Space) || arrow));
-                reserved.then_some("macOS uses this shortcut")
+                reserved.then_some(&k::key_reason_mac_reserved)
             }
             Platform::Windows | Platform::Linux => {
                 let win = platform == Platform::Windows;
                 if m.meta {
                     return Some(if win {
-                        "Windows keeps shortcuts with the Windows key"
+                        &k::key_reason_win_meta
                     } else {
-                        "The desktop keeps shortcuts with the Super key"
+                        &k::key_reason_super_meta
                     });
                 }
                 let alt = only(false, true, false, false);
@@ -561,9 +563,9 @@ impl Chord {
                                 || only(false, false, true, false))
                                 && self.key == Key::F(10))));
                 reserved.then_some(if win {
-                    "Windows uses this shortcut"
+                    &k::key_reason_win_reserved
                 } else {
-                    "The desktop uses this shortcut"
+                    &k::key_reason_desktop_reserved
                 })
             }
         }
@@ -571,36 +573,32 @@ impl Chord {
 
     /// Why this chord cannot be global on `platform`: it would take typing away from
     /// every app (ADR-0060 decision 5). `None` when it can.
-    pub fn global_problem(&self, platform: Platform) -> Option<&'static str> {
+    pub fn global_problem(&self, platform: Platform) -> Option<&'static TextEntry> {
         let m = self.mods;
         let bare_f =
             |max| m == Mods::NONE && matches!(self.key, Key::F(n) if (13..=max).contains(&n));
         match platform {
             Platform::MacOs => {
                 if matches!(self.key, Key::F(21..=24)) {
-                    return Some("macOS has no global shortcuts for F21 to F24");
+                    return Some(&k::key_reason_mac_no_high_f);
                 }
-                (!(m.ctrl || m.meta || bare_f(20)))
-                    .then_some("A global shortcut needs Command or Control (or F13 to F20 alone)")
+                (!(m.ctrl || m.meta || bare_f(20))).then_some(&k::key_reason_mac_global)
             }
-            Platform::Windows | Platform::Linux => (!((m.ctrl && !m.alt)
-                || (m.alt && m.shift && !m.ctrl)
-                || bare_f(24)))
-            .then_some(
-                "A global shortcut needs Ctrl without Alt, or Alt with Shift (or F13 to F24 alone); Ctrl+Alt types characters on many layouts",
-            ),
+            Platform::Windows | Platform::Linux => {
+                (!((m.ctrl && !m.alt) || (m.alt && m.shift && !m.ctrl) || bare_f(24)))
+                    .then_some(&k::key_reason_other_global)
+            }
         }
     }
 
     /// Why this chord cannot work in app scope on `platform`, if so: on macOS, Option
     /// without Command or Control changes the character the key types.
-    pub fn app_problem(&self, platform: Platform) -> Option<&'static str> {
+    pub fn app_problem(&self, platform: Platform) -> Option<&'static TextEntry> {
         let m = self.mods;
         let typed = matches!(self.key, Key::Letter(_) | Key::Digit(_))
             || matches!(self.key, Key::Named(n) if n.punctuation().is_some() || n == Named::Space);
-        (platform == Platform::MacOs && m.alt && !m.ctrl && !m.meta && typed).then_some(
-            "Option with this key types a character; add Command or Control, or make it global",
-        )
+        (platform == Platform::MacOs && m.alt && !m.ctrl && !m.meta && typed)
+            .then_some(&k::key_reason_mac_option)
     }
 
     /// A global chord other apps commonly use: allowed, with a warning.
@@ -895,9 +893,9 @@ pub enum ProblemKind {
     /// An earlier binding holds the chord; it names that binding's command.
     Conflict(String),
     /// The platform keeps the chord; the reason.
-    Reserved(&'static str),
+    Reserved(&'static TextEntry),
     /// Unsafe or impossible in its scope on this platform; the reason.
-    Scope(&'static str),
+    Scope(&'static TextEntry),
     /// Global shortcuts do not exist on this platform.
     NoGlobal,
     /// The command has more than [`MAX_PER_COMMAND`] bindings.
@@ -908,15 +906,10 @@ impl ProblemKind {
     /// The text the Settings page shows; `title` gives a command's title.
     pub fn text(&self, title: &dyn Fn(&str) -> String) -> String {
         match self {
-            ProblemKind::Conflict(c) => {
-                format!("Also bound to {}; this one does nothing.", title(c))
-            }
-            ProblemKind::Reserved(why) => format!("{why}."),
-            ProblemKind::Scope(why) => format!("{why}."),
-            ProblemKind::NoGlobal => {
-                "Global shortcuts are not available on this system yet.".to_owned()
-            }
-            ProblemKind::TooMany => format!("A command has at most {MAX_PER_COMMAND} shortcuts."),
+            ProblemKind::Conflict(c) => show(&Message::key_problem_conflict(title(c))),
+            ProblemKind::Reserved(why) | ProblemKind::Scope(why) => show_entry(why),
+            ProblemKind::NoGlobal => show_entry(&k::key_problem_no_global),
+            ProblemKind::TooMany => show(&Message::key_problem_too_many(MAX_PER_COMMAND)),
         }
     }
 }
@@ -952,7 +945,7 @@ pub enum Check {
     Warn(String),
 }
 
-fn scope_problem(chord: &Chord, scope: Scope, platform: Platform) -> Option<&'static str> {
+fn scope_problem(chord: &Chord, scope: Scope, platform: Platform) -> Option<&'static TextEntry> {
     match scope {
         Scope::App => chord.app_problem(platform),
         Scope::Global => chord.global_problem(platform),
@@ -1111,22 +1104,22 @@ impl Keymap {
     pub fn check(&self, chord: &Chord, scope: Scope) -> Check {
         let platform = self.platform.unwrap_or(Platform::current());
         if let Some(why) = chord.reserved(platform) {
-            return Check::Refused(format!("{why}."));
+            return Check::Refused(show_entry(why));
         }
         if scope == Scope::Global && !platform.has_global() {
-            return Check::Refused(ProblemKind::NoGlobal.text(&|c| c.to_owned()));
+            return Check::Refused(show_entry(&k::key_problem_no_global));
         }
         if let Some(why) = scope_problem(chord, scope, platform) {
-            return Check::Refused(format!("{why}."));
+            return Check::Refused(show_entry(why));
         }
         match self.holder(chord) {
             Some(b) => Check::Taken {
                 command: b.command.clone(),
                 scope: b.scope,
             },
-            None if scope == Scope::Global && chord.common_in_other_apps() => Check::Warn(
-                "Other apps use this shortcut; while it is global they will not get it.".into(),
-            ),
+            None if scope == Scope::Global && chord.common_in_other_apps() => {
+                Check::Warn(show_entry(&k::key_warn_common))
+            }
             None => Check::Free,
         }
     }
@@ -1655,6 +1648,61 @@ mod tests {
                     assert!(k.of(cmd).count() <= MAX_PER_COMMAND);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod key_text_tests {
+    use super::*;
+
+    fn c(s: &str) -> Chord {
+        Chord::parse(s).expect("a valid chord")
+    }
+
+    /// A key's words and a shortcut's reasons are catalogue entries (ADR-0273
+    /// decision 7), so a translator sees them and the English stays as it was.
+    #[test]
+    fn key_names_and_reasons_come_from_the_catalogue() {
+        assert_eq!(
+            c("Ctrl+Shift+PageDown").label(Platform::Windows),
+            "Ctrl+Shift+Page Down"
+        );
+        assert_eq!(c("Meta+Escape").label(Platform::Linux), "Super+Esc");
+        assert_eq!(c("Alt+Home").label(Platform::Windows), "Alt+Home");
+        // Symbols and chord text are not translated.
+        assert_eq!(c("Ctrl+Enter").label(Platform::MacOs), "⌘↩");
+        assert_eq!(Named::PageUp.name(), "PageUp");
+        let why = c("Alt+F4").reserved(Platform::Windows).expect("reserved");
+        assert_eq!(why.id, "key.reason.win-reserved");
+        assert_eq!(why.template, "Windows uses this shortcut.");
+        let keymap = Keymap::resolve(&ShortcutsDoc::default(), Platform::Windows);
+        assert_eq!(
+            keymap.check(&c("Alt+F4"), Scope::App),
+            Check::Refused("Windows uses this shortcut.".to_owned())
+        );
+        assert_eq!(
+            keymap.check(&c("K"), Scope::Global),
+            Check::Refused(
+                "A global shortcut needs Ctrl without Alt, or Alt with Shift (or F13 to F24 alone); Ctrl+Alt types characters on many layouts."
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            ProblemKind::Conflict("scene.next".to_owned()).text(&|c| format!("<{c}>")),
+            "Also bound to <scene.next>; this one does nothing."
+        );
+        assert_eq!(
+            ProblemKind::TooMany.text(&|c| c.to_owned()),
+            "A command has at most 4 shortcuts."
+        );
+    }
+
+    /// Every key entry reads as a name or a whole sentence, never half of one.
+    #[test]
+    fn every_reason_is_a_sentence() {
+        for e in crate::text::entries().filter(|e| e.id.starts_with("key.reason.")) {
+            assert!(e.template.ends_with('.'), "{}", e.id);
         }
     }
 }

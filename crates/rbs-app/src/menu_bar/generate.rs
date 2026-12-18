@@ -39,7 +39,7 @@ pub fn slint_text(indent: &str) -> String {
     let mut picker = 0usize;
     for (menu, items) in menus(&Shape) {
         line(1, "Menu {");
-        line(2, &format!("title: @tr({});", quoted(menu.title())));
+        line(2, &format!("title: @tr({});", quoted(&menu.title())));
         let items: Vec<_> = items.into_iter().collect();
         for (at, item) in items.iter().enumerate() {
             match item {

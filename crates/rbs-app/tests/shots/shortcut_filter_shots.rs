@@ -47,7 +47,7 @@ fn shortcut_filter_screenshots() {
     );
     slint::platform::set_platform(Box::new(backend)).expect("the testing platform");
     let file = TokenFile::built_in().unwrap();
-    let names: Vec<SharedString> = std::iter::once("All")
+    let names: Vec<SharedString> = std::iter::once("All".to_owned())
         .chain(Category::ALL.iter().map(|c| c.title()))
         .map(SharedString::from)
         .collect();

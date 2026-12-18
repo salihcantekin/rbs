@@ -20,10 +20,13 @@ macro_rules! messages {
         $name:ident = $id:literal : $template:literal $(/ $plural:literal)?
             $(, $arg:ident : $kind:ident)* ;
     )*) => {
+        /// The entries themselves, for a registry or a table that points at one
+        /// (`command::Entry`), so a missing message is a compile error.
         #[allow(non_upper_case_globals)]
-        mod entry {
+        pub mod entry {
             $(
-                pub(crate) static $name: $crate::text::Entry = $crate::text::Entry {
+                #[doc = "The entry of the message of the same name."]
+                pub static $name: $crate::text::Entry = $crate::text::Entry {
                     id: $id,
                     template: $template,
                     plural: messages!(@plural $($plural)?),
@@ -78,12 +81,15 @@ pub mod automation;
 pub mod browser;
 pub mod canvas;
 pub mod collection;
+pub mod command;
 pub mod edit;
 pub mod filter;
 pub mod group;
 pub mod guest;
 pub mod import;
 pub mod item;
+pub mod key;
+pub mod menu;
 pub mod output;
 pub mod output_error;
 pub mod picker;
@@ -144,12 +150,15 @@ pub static AREAS: &[&[&super::Entry]] = &[
     browser::ENTRIES,
     canvas::ENTRIES,
     collection::ENTRIES,
+    command::ENTRIES,
     edit::ENTRIES,
     filter::ENTRIES,
     group::ENTRIES,
     guest::ENTRIES,
     import::ENTRIES,
     item::ENTRIES,
+    key::ENTRIES,
+    menu::ENTRIES,
     output::ENTRIES,
     output_error::ENTRIES,
     picker::ENTRIES,
@@ -199,12 +208,15 @@ pub static AREAS: &[&[&super::Entry]] = &[
     browser::ENTRIES,
     canvas::ENTRIES,
     collection::ENTRIES,
+    command::ENTRIES,
     edit::ENTRIES,
     filter::ENTRIES,
     group::ENTRIES,
     guest::ENTRIES,
     import::ENTRIES,
     item::ENTRIES,
+    key::ENTRIES,
+    menu::ENTRIES,
     output::ENTRIES,
     output_error::ENTRIES,
     picker::ENTRIES,

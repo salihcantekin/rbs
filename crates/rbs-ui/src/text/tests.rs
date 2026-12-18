@@ -52,9 +52,13 @@ fn ids_are_unique_and_well_formed() {
             e.id.split('.').all(|part| !part.is_empty()
                 && !part.starts_with('-')
                 && !part.ends_with('-')
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')),
+                && part.bytes().all(|b| {
+                    b.is_ascii_lowercase()
+                        || b.is_ascii_digit()
+                        || b == b'-'
+                        // A command id's own parts (`ui.layout.studio_rail`).
+                        || (b == b'_' && e.id.starts_with("command."))
+                })),
             "{} is not lower case, dots and hyphens",
             e.id
         );

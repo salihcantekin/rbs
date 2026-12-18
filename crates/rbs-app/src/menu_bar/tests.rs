@@ -148,10 +148,10 @@ fn a_missing_kind_outside_studio_mode_is_shown_and_any_kind_replaces_it() {
     };
     let choices = direct_choices(t, true, 400);
     assert_eq!(choices.len(), 7);
-    assert_eq!(choices[0].0, super::direct::MISSING_TITLE);
+    assert_eq!(choices[0].0, super::direct::missing_title());
     let checked: Vec<_> = choices.iter().filter(|c| c.2).collect();
     assert_eq!(checked.len(), 1, "only the missing row is checked");
-    assert_eq!(checked[0].0, super::direct::MISSING_TITLE);
+    assert_eq!(checked[0].0, super::direct::missing_title());
     // Choosing the missing row names no kind, so nothing runs; Cut is a real choice.
     assert!(K::parse(&choices[0].1).is_none());
     assert_eq!(choices[1].1, "cut");

@@ -61,7 +61,7 @@ cargo xtask ui-dev                # UI work: run the app; saving a .slint file r
 cargo xtask check-size            # long files and functions may not grow (docs/quality/size-baseline.toml)
 cargo xtask check-docs            # links, conflict markers, ADR index and implementation.toml, layer table, CODEOWNERS
 cargo xtask check-code            # forbid(unsafe_code) where there is no unsafe; counts that may only fall (docs/quality/ratchet-baseline.toml)
-cargo xtask check-text            # user-facing sentences built in the studio host and OBS importer may only fall (ADR-0215, docs/quality/text-baseline.toml)
+cargo xtask check-text            # user-facing sentences built in the studio host, OBS importer, rbs-app and the rbs-ui command, shortcut and settings index modules may only fall (ADR-0215, ADR-0273, docs/quality/text-baseline.toml)
 cargo xtask bump <protocol|scene-format>  # at merge: move the branch's numbers past the ones main took meanwhile
 cargo xtask next <adr|protocol|scene-format>  # highest number on main and every pushed branch, and the next free one
 cargo xtask perf-snapshot --machine <name>  # fixed bench list against docs/perf/snapshot/<name>.toml (only when asked)

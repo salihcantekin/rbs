@@ -2,6 +2,7 @@
 //! its check, and the `automation.*` request it sends, or the Rule window it opens. The rules' state is the last
 //! `automation.changed` the window has (`automation_page`).
 
+use super::text::{m, txt};
 use rbs_api::request::{AutomationCommand, RuleRef, SetRuleEnabled};
 use rbs_ui::command::{CommandId, Disabled};
 
@@ -28,7 +29,7 @@ fn rule_of(id: &CommandId) -> Option<u32> {
 fn facts(id: &CommandId) -> Result<RuleFacts, Disabled> {
     rule_of(id)
         .and_then(automation_page::facts)
-        .ok_or_else(|| "The rule is gone.".into())
+        .ok_or_else(|| txt(&m::menu_the_rule_is_gone))
 }
 
 impl Shown<'_> {
@@ -36,18 +37,18 @@ impl Shown<'_> {
     pub(super) fn automation_enabled(&self, id: &CommandId) -> Result<(), Disabled> {
         self.running()?;
         if !crate::automation_page::on() {
-            return Err("Automation is off. Turn it on in Settings › Automation.".into());
+            return Err(txt(&m::menu_automation_is_off_turn_it_on));
         }
         match id.base() {
             "automation.paused.toggle" => Ok(()),
             "automation.run" => {
                 let f = facts(id)?;
                 if automation_page::paused() {
-                    Err("Automation is paused.".into())
+                    Err(txt(&m::menu_automation_is_paused))
                 } else if !f.enabled {
-                    Err("The rule is off.".into())
+                    Err(txt(&m::menu_the_rule_is_off))
                 } else if !f.runnable {
-                    Err("The rule cannot run; edit it to see why.".into())
+                    Err(txt(&m::menu_the_rule_cannot_run_edit_it))
                 } else {
                     Ok(())
                 }

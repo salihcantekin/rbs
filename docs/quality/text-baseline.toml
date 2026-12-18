@@ -1,5 +1,64 @@
 # Ceilings of `cargo xtask check-text` (xtask/src/check_text.rs, ADR-0215 decision 9):
-# user-facing sentences built in the studio host and the OBS importer, per file.
+# user-facing sentences built in the studio host, the OBS importer, rbs-app and the
+# rbs-ui command registry, shortcut and settings index modules, per file.
 # Each may only fall. Never edit by hand: `cargo xtask check-text --lower`.
 
 [files]
+"crates/rbs-app/src/add_on_text.rs" = 9
+"crates/rbs-app/src/advanced_page.rs" = 3
+"crates/rbs-app/src/ai_tools.rs" = 7
+"crates/rbs-app/src/appearance.rs" = 6
+"crates/rbs-app/src/appearance_page.rs" = 3
+"crates/rbs-app/src/automation_draft.rs" = 4
+"crates/rbs-app/src/automation_page.rs" = 2
+"crates/rbs-app/src/automation_rule.rs" = 1
+"crates/rbs-app/src/encoder_form.rs" = 1
+"crates/rbs-app/src/file_dialog.rs" = 1
+"crates/rbs-app/src/guest_page.rs" = 5
+"crates/rbs-app/src/guest_page/relay.rs" = 8
+"crates/rbs-app/src/guest_page/returns.rs" = 12
+"crates/rbs-app/src/guest_view.rs" = 33
+"crates/rbs-app/src/hotkeys.rs" = 3
+"crates/rbs-app/src/instance.rs" = 1
+"crates/rbs-app/src/library_transfer.rs" = 1
+"crates/rbs-app/src/look.rs" = 2
+"crates/rbs-app/src/main.rs" = 5
+"crates/rbs-app/src/menu_wiring.rs" = 1
+"crates/rbs-app/src/obs_import_page.rs" = 4
+"crates/rbs-app/src/permission_text.rs" = 18
+"crates/rbs-app/src/picker_ui.rs" = 6
+"crates/rbs-app/src/projector_sync.rs" = 1
+"crates/rbs-app/src/replay_page.rs" = 4
+"crates/rbs-app/src/samples_install.rs" = 3
+"crates/rbs-app/src/shared_levels.rs" = 2
+"crates/rbs-app/src/shortcuts_page.rs" = 10
+"crates/rbs-app/src/single.rs" = 1
+"crates/rbs-app/src/studio_ui.rs" = 30
+"crates/rbs-app/src/studio_ui/add_picker.rs" = 11
+"crates/rbs-app/src/studio_ui/ai.rs" = 12
+"crates/rbs-app/src/studio_ui/attributes.rs" = 5
+"crates/rbs-app/src/studio_ui/destinations.rs" = 5
+"crates/rbs-app/src/studio_ui/filters.rs" = 5
+"crates/rbs-app/src/studio_ui/init.rs" = 1
+"crates/rbs-app/src/studio_ui/library_ops.rs" = 2
+"crates/rbs-app/src/studio_ui/loudness/voice.rs" = 27
+"crates/rbs-app/src/studio_ui/monitor.rs" = 2
+"crates/rbs-app/src/studio_ui/monitor/device_sends.rs" = 4
+"crates/rbs-app/src/studio_ui/multi_select/arrange.rs" = 2
+"crates/rbs-app/src/studio_ui/multi_select/groups.rs" = 4
+"crates/rbs-app/src/studio_ui/recording_update.rs" = 1
+"crates/rbs-app/src/studio_ui/remote_ops.rs" = 9
+"crates/rbs-app/src/studio_ui/silence.rs" = 3
+"crates/rbs-app/src/studio_ui/slides.rs" = 4
+"crates/rbs-app/src/studio_ui/source_look.rs" = 1
+"crates/rbs-app/src/studio_ui/status_notes.rs" = 1
+"crates/rbs-app/src/studio_ui/test_computer.rs" = 5
+"crates/rbs-app/src/studio_ui/text_props.rs" = 1
+"crates/rbs-app/src/studio_ui/token_copy.rs" = 1
+"crates/rbs-app/src/studio_ui/tracks.rs" = 3
+"crates/rbs-app/src/studio_ui/updates.rs" = 2
+"crates/rbs-app/src/tool_windows.rs" = 3
+"crates/rbs-app/src/tool_windows/bus_window.rs" = 1
+"crates/rbs-app/src/vcam_page.rs" = 5
+"crates/rbs-app/src/vcam_settings.rs" = 11
+"crates/rbs-app/src/voice_window.rs" = 1

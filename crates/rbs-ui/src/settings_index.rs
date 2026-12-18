@@ -1426,7 +1426,7 @@ pub enum Found {
     /// A card or setting.
     Setting(Hit),
     /// A command of the registry, shown in Shortcuts: its id and title.
-    Command(&'static str, &'static str),
+    Command(&'static str, &'static crate::text::Entry),
 }
 
 /// Most settings and commands [`window_search`] lists.
@@ -1461,7 +1461,7 @@ pub fn window_search(query: &str, section_title: &dyn Fn(&str) -> String) -> Vec
     out.extend(
         crate::command::ENTRIES
             .iter()
-            .filter(|e| all(e.title))
+            .filter(|e| all(&e.title_text()))
             .take(MAX_WINDOW_COMMANDS)
             .map(|e| Found::Command(e.id, e.title)),
     );

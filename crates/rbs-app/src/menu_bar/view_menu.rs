@@ -1,6 +1,7 @@
 //! The view entries of the Preview and projector menus (ADR-0125, ADR-0226): a
 //! projector's window size and the preview's view guides.
 
+use super::text::{Message, m, show, show_entry};
 use rbs_ui::command::CommandId;
 use rbs_ui::projector::ProjectorSize;
 
@@ -23,11 +24,15 @@ pub(super) fn choices(state: &Shown<'_>, id: &CommandId) -> Vec<(String, String,
     if id.base() == "ui.preview.guide" {
         let g = state.studio.guides();
         return vec![
-            ("Safe areas".to_owned(), "safe".to_owned(), g.safe),
+            (show_entry(&m::menu_safe_areas), "safe".to_owned(), g.safe),
             ("3 × 3 grid".to_owned(), "grid".to_owned(), g.grid),
-            ("Centre lines".to_owned(), "centre".to_owned(), g.centre),
             (
-                "Align to other sources".to_owned(),
+                show_entry(&m::menu_centre_lines),
+                "centre".to_owned(),
+                g.centre,
+            ),
+            (
+                show_entry(&m::menu_align_to_other_sources),
                 "align".to_owned(),
                 !g.align_off,
             ),
@@ -36,13 +41,13 @@ pub(super) fn choices(state: &Shown<'_>, id: &CommandId) -> Vec<(String, String,
     if id.base() == "ui.preview.zoom" {
         let z = state.studio.zoom_choice();
         return [
-            ("Fit", "fit"),
-            ("50 %", "50"),
-            ("100 %", "100"),
-            ("200 %", "200"),
+            (show_entry(&m::menu_fit), "fit"),
+            ("50 %".to_owned(), "50"),
+            ("100 %".to_owned(), "100"),
+            ("200 %".to_owned(), "200"),
         ]
         .into_iter()
-        .map(|(t, v)| (t.to_owned(), v.to_owned(), z == v))
+        .map(|(t, v)| (t, v.to_owned(), z == v))
         .collect();
     }
     let Ok(p) = state.projector_window(id) else {
@@ -51,12 +56,12 @@ pub(super) fn choices(state: &Shown<'_>, id: &CommandId) -> Vec<(String, String,
     let window = p.fullscreen.is_none();
     let mut out = vec![
         (
-            "Window".to_owned(),
+            show_entry(&m::menu_window),
             "window".to_owned(),
             window && p.size == ProjectorSize::Window,
         ),
         (
-            "Exact pixels".to_owned(),
+            show_entry(&m::menu_exact_pixels),
             "exact".to_owned(),
             window && p.size == ProjectorSize::Exact,
         ),
@@ -70,18 +75,18 @@ pub(super) fn choices(state: &Shown<'_>, id: &CommandId) -> Vec<(String, String,
         ));
     }
     out.push((
-        "Canvas size".to_owned(),
+        show_entry(&m::menu_canvas_size),
         "canvas".to_owned(),
         window && p.size == ProjectorSize::Canvas,
     ));
     out.push((
-        "Fill screen".to_owned(),
+        show_entry(&m::menu_fill_screen),
         "fill".to_owned(),
         window && p.size == ProjectorSize::Fill,
     ));
     out.extend(state.displays.iter().map(|d| {
         (
-            format!("Full screen on {d}"),
+            show(&Message::menu_full_screen_on(d.as_str())),
             format!("{FULL_SCREEN_ON}{d}"),
             p.fullscreen.as_deref() == Some(d),
         )
