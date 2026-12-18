@@ -282,7 +282,7 @@
 # Stinger transition: a media file played over the program change, cut point found from its alpha
 "0140" = "done"
 # OS permissions: ask when used, show them in Settings, explain a blocked source
-"0141" = "partial: control API methods (decision 13) not built"
+"0141" = "done"
 # A companion sound leaves a scene with its picture
 "0142" = "done"
 # Performance rules for every change

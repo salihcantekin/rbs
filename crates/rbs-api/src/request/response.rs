@@ -342,6 +342,8 @@ pub enum Response {
     ProtectionStatus(Snapshot<ProtectionStatus>),
     /// `system.info` (protocol 1.154, ADR-0262).
     SystemInfo(crate::types::SystemInfo),
+    /// `permissions.status` (protocol 1.158, ADR-0141 decision 13).
+    PermissionsStatus(crate::types::PermissionsStatus),
     /// `calibration.status` (protocol 1.55).
     CalibrationStatus(Snapshot<CalibrationState>),
     /// `sync.measure_start` (protocol 1.66).
