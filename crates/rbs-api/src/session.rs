@@ -231,9 +231,11 @@ use ui_routing::PendingUi;
 /// `filters` and `latency_ms` on `bus.list` rows and its `main` (ADR-0097 decision 6,
 /// ADR-0092 decision 2), and `leveler_gain` in `loudness.status` (ADR-0271).
 /// (ADR-0266).
+/// (ADR-0247 decisions 9 and 11).
 /// 1.166 adds bus filter chains and the master chain: `filter.add` with `bus`, and
 /// 1.167: `source.set_settings` and `edit.apply` refuse a text source's `kind: "keys"`
-pub const PROTOCOL_VERSION: &str = "1.167";
+/// 1.168 adds `recording.render_cursor` and `settings.cursor_track.layer_size`
+pub const PROTOCOL_VERSION: &str = "1.168";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

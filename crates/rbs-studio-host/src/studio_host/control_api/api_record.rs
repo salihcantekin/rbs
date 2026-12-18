@@ -55,6 +55,9 @@ impl ApiTarget<'_> {
             C::ProjectExport(p) => host
                 .export_project(&p.recording, p.format)
                 .map(Response::ProjectExported),
+            C::RecordingRenderCursor(p) => host
+                .render_cursor(&p, notify)
+                .map(Response::CursorRenderQueued),
             C::RecordStatus(p) => {
                 let c = host.api_canvas_of(p.canvas)?;
                 let data = host.outs[slot(c)].record_state.clone();

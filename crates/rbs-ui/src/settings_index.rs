@@ -770,6 +770,13 @@ pub const SETTINGS: &[Setting] = &[
         RECORDING_CURSOR,
         Simple,
     ),
+    row(
+        "recording.cursor-size",
+        "Cursor size",
+        "mouse pointer cursor layer size bigger larger scale style",
+        RECORDING_CURSOR,
+        Simple,
+    ),
     c(
         "settings.recording.test",
         "Test this computer",

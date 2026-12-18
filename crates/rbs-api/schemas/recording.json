@@ -1,0 +1,53 @@
+{
+  "recording.render_cursor": {
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`recording.render_cursor` (protocol 1.168, ADR-0247 decision 11): makes the\ncursor layer of a finished recording whose cursor data is still there, in the\nbackground, after any layer already being made.",
+      "properties": {
+        "recording": {
+          "description": "The recording's folder name, or a plain recording's manifest or file name,\ninside the profile's recordings folder: one path segment (as for\n`project.export`).",
+          "type": "string"
+        },
+        "size": {
+          "description": "The cursor's size in the layer in percent, 25 to 400; absent: the saved\n`settings.cursor_track.layer_size`.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "recording"
+      ],
+      "title": "RenderCursor",
+      "type": "object"
+    },
+    "output_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`recording.render_cursor`'s answer.",
+      "properties": {
+        "ahead": {
+          "description": "Layers to be made before this one: 0 when it started now.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "layer": {
+          "description": "The layer file that will be written, next to the master (never an absolute\npath).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer",
+        "ahead"
+      ],
+      "title": "CursorRenderQueued",
+      "type": "object"
+    }
+  }
+}

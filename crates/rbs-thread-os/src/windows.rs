@@ -1,7 +1,11 @@
 //! Windows: MMCSS for periodic threads (the "Games" task at high priority, which the
 //! Multimedia Class Scheduler keeps above normal threads within its CPU budget), an
 //! above-normal priority for responsive ones, and 1 ms timer resolution for both so
-//! `park_timeout` does not round up to the 15.6 ms default tick.
+//! `park_timeout` does not round up to the 15.6 ms default tick. Background threads
+//! get a below-normal priority and keep the default timer: CPU only, like QoS utility
+//! on macOS and nice 10 on Linux. The thread background mode is not used, because it
+//! also drops I/O and memory priority far enough that a render competing with a file
+//! copy or a game could take much longer.
 //!
 //! Side effects (ADR-0030): while any thread is registered with MMCSS, Windows applies
 //! `NetworkThrottlingIndex` to non-multimedia network traffic system-wide (10 packets
@@ -14,7 +18,7 @@ use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::{
     AVRT_PRIORITY_HIGH, AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
     AvSetMmThreadPriority, GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY,
-    THREAD_PRIORITY_ABOVE_NORMAL,
+    THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_BELOW_NORMAL,
 };
 use windows::core::w;
 
@@ -42,6 +46,9 @@ pub(crate) fn enter(
     config: &OsThreadConfig,
     request: &ThreadRequest<'_>,
 ) -> Result<ThreadGuard, ThreadPolicyError> {
+    if request.class == ThreadClass::Background {
+        return background();
+    }
     let mut undo: Vec<Undo> = Vec::new();
     let mut grant = ThreadGrant::Unchanged;
     // SAFETY: plain value argument. The period is reference-counted by the system and
@@ -97,7 +104,19 @@ fn mmcss() -> Option<Undo> {
     }))
 }
 
+/// A below-normal priority; the guard sets the old one back on the same thread.
+fn background() -> Result<ThreadGuard, ThreadPolicyError> {
+    let restore = priority(THREAD_PRIORITY_BELOW_NORMAL)
+        .ok_or(ThreadPolicyError::Denied("below-normal priority"))?;
+    Ok(ThreadGuard::restoring(ThreadGrant::Lowered, restore))
+}
+
 fn above_normal() -> Option<Undo> {
+    priority(THREAD_PRIORITY_ABOVE_NORMAL)
+}
+
+/// Sets the calling thread's priority; returns how to set the old one back.
+fn priority(value: THREAD_PRIORITY) -> Option<Undo> {
     // SAFETY: `GetCurrentThread` returns a pseudo-handle for the calling thread; it
     // needs no closing and is valid on that thread.
     let me = unsafe { GetCurrentThread() };
@@ -107,7 +126,7 @@ fn above_normal() -> Option<Undo> {
         return None;
     }
     // SAFETY: as above.
-    unsafe { SetThreadPriority(me, THREAD_PRIORITY_ABOVE_NORMAL) }.ok()?;
+    unsafe { SetThreadPriority(me, value) }.ok()?;
     Some(Box::new(move || {
         // SAFETY: runs on the same thread; `GetCurrentThread` is its pseudo-handle.
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY(old)) };

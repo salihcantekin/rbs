@@ -29,17 +29,16 @@ pub fn saved(app: &mut App, result: &Result<std::path::PathBuf, String>) {
 /// when it is done or why not; its progress goes to the quit question.
 pub fn cursor_layer(app: &mut App, u: &rbs_app::studio_host::CursorLayerUpdate) {
     use rbs_app::studio_host::CursorLayerUpdate as L;
-    crate::quit::layer(
-        app,
-        match u {
-            L::Started { .. } => Some(0),
-            L::Progress(p) => Some(*p),
-            L::Done(_) => None,
-        },
-    );
+    app.studio.cursor_layer_update(u);
+    match u {
+        L::Started { .. } => crate::quit::layer(app, Some(0)),
+        L::Progress(p) => crate::quit::layer(app, Some(*p)),
+        L::Done(_) => crate::quit::layer(app, None),
+        L::Waiting(_) | L::Owed(_) => {}
+    }
     app.show_error(UiError::Notice(match u {
         L::Started { file } => format!("Making the cursor layer of {file}"),
-        L::Progress(_) => return,
+        L::Progress(_) | L::Waiting(_) | L::Owed(_) => return,
         L::Done(Ok(path)) => format!("Cursor layer saved: {}", file_name(path)),
         L::Done(Err(why)) => why.clone(),
     }));

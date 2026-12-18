@@ -167,6 +167,17 @@ pub const LOG_DETAILS: OptionList<LogDetail> = OptionList::new(&[
     (LogDetail::Everything, "Everything"),
 ]);
 
+/// Settings › Recording › Cursor size (ADR-0247 decision 9), in percent; every
+/// entry lies in `record_profile::CURSOR_LAYER_SIZE_RANGE`.
+pub const CURSOR_SIZES: OptionList<u32> = OptionList::new(&[
+    (50, "50 %"),
+    (75, "75 %"),
+    (100, "100 %"),
+    (150, "150 %"),
+    (200, "200 %"),
+    (300, "300 %"),
+]);
+
 /// The first entry of an area's own log detail list: no level of its own.
 pub const LOG_AREA_SAME: &str = "Same as Log detail";
 
@@ -186,6 +197,7 @@ pub fn all_labels() -> Vec<&'static str> {
         .chain(BROWSER_RETURNS.labels())
         .chain(LINGERS.labels())
         .chain(LOG_DETAILS.labels())
+        .chain(CURSOR_SIZES.labels())
         .chain([LOG_AREA_SAME, CUSTOM_SIZE])
         .collect();
     all.sort_unstable();
@@ -196,6 +208,17 @@ pub fn all_labels() -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_cursor_size_can_be_drawn_and_100_is_offered() {
+        for (size, _) in CURSOR_SIZES.items() {
+            assert!(crate::record_profile::CURSOR_LAYER_SIZE_RANGE.contains(size));
+        }
+        assert_eq!(
+            CURSOR_SIZES.at(CURSOR_SIZES.index(crate::record_profile::CURSOR_LAYER_SIZE_DEFAULT)),
+            Some(crate::record_profile::CURSOR_LAYER_SIZE_DEFAULT)
+        );
+    }
 
     fn distinct<T: Copy + PartialEq + std::fmt::Debug>(list: OptionList<T>) {
         for (i, (v, label)) in list.items().iter().enumerate() {

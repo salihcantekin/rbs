@@ -440,6 +440,12 @@ fn requests_part_2() -> Vec<Request> {
             recording: "take".into(),
             format: rbs_api::types::ProjectFormat::Fcpxml,
         })),
+        c(Command::RecordingRenderCursor(
+            rbs_api::request::RenderCursor {
+                recording: "take".into(),
+                size: Some(200),
+            },
+        )),
         c(Command::SourceSetChrome(SetSourceChrome {
             source: 3,
             chrome: Some(ChromeSpec {

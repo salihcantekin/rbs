@@ -82,8 +82,8 @@ mod seams;
 use failures::{answer_on_panic, api_error_of, refused};
 pub use seams::{
     Applied, BrowserTrees, Chapter, ChapterWriter, EngineRuntime, EngineSlot, FreeSpaceReader,
-    GPU_FALLBACK, HostBrowserTree, MainDisplayProbe, SystemFacts, display_from_default_screen,
-    page_reason,
+    GPU_FALLBACK, HostBrowserTree, MainDisplayProbe, SystemFacts, ThreadPolicyHandle,
+    display_from_default_screen, page_reason,
 };
 pub use start::HostStartError;
 pub mod filters;
@@ -418,6 +418,9 @@ enum Msg {
     CursorLayerDone(Result<std::path::PathBuf, String>),
     /// The cursor layer reached another whole percent.
     CursorLayerProgress(u32),
+    /// The recordings folder's owed cursor layers, newest first (ADR-0247 decision
+    /// 9: found, not stored).
+    CursorLayersOwed(Vec<(String, std::path::PathBuf)>),
     /// A thumbnail worker finished one target.
     Thumbnail {
         generation: u64,
@@ -1133,8 +1136,10 @@ impl Host {
     /// write behind it, never a wait here).
     fn publish(&mut self, notify: &dyn Fn(Update)) {
         // A cursor layer being made waits while an output is live (ADR-0247 d9).
-        if self.cursor_layers.progress().is_some() {
-            self.cursor_layers.set_live(self.outputs_live());
+        if self.cursor_layers.progress().is_some()
+            && let Some(waiting) = self.cursor_layers.set_live(self.outputs_live())
+        {
+            notify(Update::CursorLayer(CursorLayerUpdate::Waiting(waiting)));
         }
         if let Some(why) = self.recording.cursor_notice.take() {
             notify(Update::Error(why));
