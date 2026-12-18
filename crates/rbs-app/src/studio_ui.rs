@@ -350,7 +350,7 @@ pub struct StudioUi {
     scenes: Rc<VecModel<SceneData>>,
     /// The Scenes grid's remembered pictures (ADR-0251).
     scene_pictures: scene_pictures::ScenePictures,
-    /// The sources of other scenes the scene on air does not have (Add source).
+    /// What Add source's "Existing source" offers (`picker_calls::existing_choices`).
     existing: Vec<(SourceId, String, Option<SourceKind>)>,
     /// The open Add source picker (ADR-0094 B1) and whether the dialog must be redrawn.
     pub(super) add_picker: Option<add_picker::AddPicker>,
@@ -1063,8 +1063,7 @@ impl StudioUi {
         self.kind_list.get(code as usize).copied()
     }
 
-    /// Whether another scene has a source the scene on air does not (Add source's
-    /// "Existing source").
+    /// Whether "Existing source" has anything to offer (Add source).
     pub fn has_existing_sources(&self) -> bool {
         !self.existing.is_empty()
     }
@@ -1613,12 +1612,7 @@ impl StudioUi {
         let Some(list) = &self.scene_list else {
             return;
         };
-        self.existing = list
-            .sources
-            .iter()
-            .filter(|s| s.placed && !s.global && !self.rows.iter().any(|r| r.id == s.id))
-            .map(|s| (s.id, s.name.clone(), s.kind))
-            .collect();
+        self.existing = picker_calls::existing_choices(&list.sources, &self.rows);
     }
 
     /// A video source's box on the canvas, in canvas pixels (the Properties fields;

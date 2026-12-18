@@ -49,6 +49,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Add source › Existing source also lists a source the scene already shows, so it can be placed a second time with its own position and size.
 - `filter.types` in the control API (used by AI tools and Stream Deck) now lists Background removal on computers that can run it, as Add filter does.
 - A source whose type this computer lacks (a macOS Application source opened on Windows, or an NDI source with no NDI Runtime) now says so in the Sources panel instead of looking idle, and a transition whose kind is not installed shows "Not installed, plays as a Cut" on the rail, in the scene's transition card and in Scene › Transition. Choosing any transition there, Cut included, replaces it.
 - Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link and a Logitech BRIO at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
