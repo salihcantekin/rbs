@@ -131,7 +131,7 @@ pub(crate) mod loudness;
 mod meter_pace;
 mod meter_values;
 mod output_push;
-mod status_notes;
+pub(crate) mod status_notes;
 pub mod stream_delay;
 mod tracks;
 mod updates;

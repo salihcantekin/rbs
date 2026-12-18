@@ -2,7 +2,7 @@
 // Outputs controls, markers, the Output settings pages, stream destinations and the
 // virtual camera button.
 // Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
-import { DestinationRow, EncoderData, SizeBand } from "types.slint";
+import { DestinationRow, EncoderData, SizeBand, StatusBarItem } from "types.slint";
 
 export global Outputs {
     // Something goes out (a recording or a stream): edits to what is on air show at once.
@@ -52,24 +52,31 @@ export global Outputs {
     // The file being recorded (name only).
     in property <string> rec-file;
     // The last recording's outcome or why one did not start; `rec-note-bad` marks a problem.
-    // Minutes of disk left for the running recordings; -1 when not known (ADR-0226).
-    in property <int> disk-left-min: -1;
     in property <string> rec-note;
     in property <bool> rec-note-bad;
-    // The status bar's notes (ADR-0254): the words the registry holds now, empty when
-    // none, and whether each is an error. `bar-timer` runs the bar's expiry step while
-    // a transient note exists; `bar-tick` is that step (elapsed ms, how long a note
-    // stays, whether the pill hides anything, whether the stream note is hidden, whether the pointer or focus holds the bar).
-    in property <string> bar-rec-note;
-    in property <bool> bar-rec-note-bad;
-    // The file the recording note names, whole, while it names one (its tooltip); a
-    // click on the note calls `show-rec-file`, which shows it in the file manager.
-    in property <string> bar-rec-file;
-    callback show-rec-file();
-    in property <string> bar-st-note;
-    in property <bool> bar-st-note-bad;
+    // The status bar's items (ADR-0254), from the app's one registry in display order.
+    // Each item reports its natural width (`bar-measured`, by id) and the bar its room,
+    // gap and pill width (`bar-room`); the app places them (`x`, `width`, `shown`) and
+    // the "+N" pill (`bar-pill-x`, `bar-hidden` items under it). `bar-activate` is a
+    // click on an actionable item, here or in the popover; `bar-dismiss` closes an
+    // error item; `bar-focus` says which item has the keyboard focus and `bar-hold`
+    // whether the pointer over the bar or the open popover holds it. `bar-timer` runs
+    // the expiry step `bar-tick` (elapsed ms, how long a transient item stays) while a
+    // transient item exists.
+    in property <[StatusBarItem]> bar-items;
+    in property <length> bar-pill-x;
+    in property <int> bar-hidden;
+    callback bar-measured(string, length);
+    callback bar-room(length, length, length);
+    callback bar-activate(string);
+    callback bar-dismiss(string);
+    callback bar-focus(string, bool);
+    callback bar-hold(bool);
     in property <bool> bar-timer;
-    callback bar-tick(int, int, bool, bool, bool);
+    callback bar-tick(int, int);
+    // The file the last recording wrote, while the status bar's note names it: a click
+    // on the note calls `show-rec-file`, which shows it in the file manager.
+    callback show-rec-file();
     // Why this system cannot record; empty when it can.
     in property <string> rec-unavailable;
     callback record();
