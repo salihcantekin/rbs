@@ -127,9 +127,10 @@ export global Sources {
     callback reset-slides-field(int /* source */, int /* field */);
     // Delete source: from every scene and the global sources (ADR-0065).
     callback delete-source(int /* id */);
-    // Remove from scene: this scene only (the global sources for a global row); the
-    // source goes too when it was its last placement.
-    callback remove-from-scene(int /* id */);
+    // Remove from scene: this row's placement only (its item id, ADR-0189; the
+    // global sources for a global row); the source goes too when it was its last
+    // placement.
+    callback remove-from-scene(int /* item */);
     // Delete or Backspace on the editable picture: the source row asks, and the
     // Sources panel opens if it is closed. The selected source is the one to remove.
     callback ask-remove-selected();
@@ -154,6 +155,9 @@ export global Sources {
     // The source selected in the Sources panel (its id; -1 none). Every window shows
     // the same selection. The Sources rows follow this, including when it is none.
     in property <int> selected-source: -1;
+    // The selected placement (ADR-0189): its item id (-1 none). A source placed twice
+    // in the scene has two rows; only this one is highlighted and edited.
+    in property <int> selected-item: -1;
     // Properties edits the vertical canvas's own layout of the selected source
     // (ADR-0093 decision 4); `props-can-vertical` while that source can be placed there.
     in property <bool> props-vertical;
@@ -162,6 +166,18 @@ export global Sources {
     // The source Properties shows: the selection, else the last selected source that
     // still exists, else -1 (the Nothing selected state).
     in property <int> properties-source: -1;
+    // The placement Properties shows (its item id, -1 none), so a source placed twice
+    // shows one Properties view, for the placement picked (ADR-0189).
+    in property <int> properties-item: -1;
+    // Whether the row of source `id` and placement `item` is the selected one: by item
+    // once the app names one, else by source (a probe or an older caller).
+    public pure function is-selected(id: int, item: int) -> bool {
+        return root.selected-item >= 0 ? root.selected-item == item : root.selected-source == id;
+    }
+    // Whether Properties shows the row of source `id` and placement `item`, the same way.
+    public pure function is-shown(id: int, item: int) -> bool {
+        return root.properties-item >= 0 ? root.properties-item == item : root.properties-source == id;
+    }
     // The selected whole group (none or one row): Properties then edits the group, not
     // its first member (ADR-0184). Each edit is one `group.apply` on Properties' canvas.
     in property <[GroupPropsData]> group-props;
@@ -174,20 +190,22 @@ export global Sources {
     callback group-set-scroll(bool /* on */, int /* direction */, float /* speed */, float /* gap */, int /* repeat */, int /* start */, float /* fade */, int /* gesture */);
     // Live, not an undo step: 0 pause, 1 resume, 2 restart, 3 speed.
     callback group-scroll-live(int /* action */, float /* speed */);
-    callback select-source(int /* id */);
+    // The row callbacks below name the row's placement by its item id (ADR-0189).
+    callback select-source(int /* item */);
     // A Sources row clicked with Ctrl/Cmd (add or remove) or Shift (range).
-    callback select-source-with(int /* id */, bool /* ctrl */, bool /* shift */);
+    callback select-source-with(int /* item */, bool /* ctrl */, bool /* shift */);
     // One layer up (over the source above it in the list) or down.
-    callback move-source(int /* id */, bool /* up */);
-    // A Sources row dragged onto another row: it takes that row's place.
-    callback move-source-to(int /* id */, int /* to */);
-    // The source whose row is being dragged, or -1.
+    callback move-source(int /* item */, bool /* up */);
+    // A Sources row dragged onto another row: it takes that row's place (a sound row
+    // stands for its picture).
+    callback move-source-to(int /* item */, int /* to item */);
+    // The item whose row is being dragged, or -1.
     in-out property <int> dragging-source: -1;
     pure callback source-data(int /* id */) -> data-transfer;
-    // Show or hide a source in the program scene.
-    callback set-source-visible(int /* id */, bool /* visible */);
-    // Lock a source so the picture panel does not move it (ADR-0059).
-    callback set-source-locked(int /* id */, bool /* locked */);
+    // Show or hide a row's placement in the scene (its item id).
+    callback set-source-visible(int /* item */, bool /* visible */);
+    // Lock a row's placement so the picture panel does not move it (ADR-0059).
+    callback set-source-locked(int /* item */, bool /* locked */);
     // A source's sound: mute, and the volume as a fader position from 0 to 1.
     // Separate files (ADR-0086): mark a source's main feed (a picture source's picture,
     // anything else's sound) to record as its own file.
@@ -320,6 +338,7 @@ export global Sources {
     callback gate-relayout();
     in-out property <int> renaming-source: -1;
     in-out property <int> rename-source-asked;
+    // The item id (ADR-0189) of the row that asks to remove or delete its source.
     in-out property <int> confirming-source: -1;
     in-out property <int> confirm-source-kind: 0;
     in-out property <int> confirm-source-asked;
@@ -335,7 +354,16 @@ export global Sources {
     // #rrggbbaa is ignored.
     // Source pixels cut from each edge (ADR-0058); the box changes so the scale stays.
     // Zoom of the item's crop (ADR-0242): factor 1 to 8, centre 0..1 of the region's rectangle.
+    // Zoom of a draft region in Source settings (ADR-0242 decision 4), from the shared
+    // `rbs_scene::zoom` maths: the insets [left, top, right, bottom] of the rectangle of
+    // `aspect` (0: the picture's) at `factor` around the centre (0..1 of the picture),
+    // empty while the picture size is unknown; and the factor a draft rectangle shows.
+    pure callback area-zoom(int /* picture w */, int /* picture h */, float /* aspect */, float /* factor */, float /* centre x */, float /* centre y */) -> [int];
+    pure callback area-zoom-of(int /* picture w */, int /* picture h */, int /* left */, int /* top */, int /* right */, int /* bottom */) -> float;
     callback set-source-zoom(int /* id */, float /* factor */, float /* centre x */, float /* centre y */, int /* gesture: a drag's number, 0 for none */);
+    // The Source settings window's crop: on the placement and canvas it kept when it
+    // opened (ADR-0189), whatever is selected meanwhile.
+    callback set-settings-crop(int /* source id */, int /* left */, int /* top */, int /* right */, int /* bottom */);
     callback set-source-crop(int /* id */, int /* left */, int /* top */, int /* right */, int /* bottom */, int /* gesture: a dragged field's, 0 for none */);
     // 0 full picture, 1 canvas size centred, 2 left half, 3 right half.
     callback set-source-region(int /* id */, int /* region */);

@@ -90,6 +90,7 @@ pub mod shutdown;
 pub use rbs_studio_host::stream_destinations;
 pub mod stream_key;
 pub use rbs_studio_host::stream_profile;
+pub mod status_bar_view;
 pub mod stream_services;
 pub use rbs_studio_host::studio_host;
 pub mod system_probe;

@@ -10,7 +10,7 @@
 //! `cargo test -p rbs-capture --test pacing_simulation -- --nocapture` prints the table
 //! used in the ADR's measurement note.
 
-use rbs_capture::handoff::{FrameMeta, FramePacing, Ring};
+use rbs_capture::handoff::{FrameMeta, FramePacing, Ring, paced_ring_slots};
 use rbs_core::time::Timestamp;
 
 const MS: f64 = 1_000_000.0;
@@ -44,8 +44,11 @@ struct Scenario {
     /// Simulated seconds.
     seconds: f64,
     /// Frames the consumer holds at once (the capture node holds 1; invariant 9
-    /// allows `capture.frames.in_flight`, 3 for the camera adapters).
+    /// allows `capture.frames.in_flight`, 3 for the camera adapters). A slot the
+    /// producer is filling at a tick counts here too.
     held: usize,
+    /// Slots of the ring (the camera adapters: `paced_ring_slots(3)`).
+    slots: usize,
     /// Every this many frames, one delivery stalls by `stall` ns (0: never).
     stall_every: u64,
     stall: f64,
@@ -76,7 +79,8 @@ struct Outcome {
 }
 
 fn run(s: Scenario, phase: f64, read: Read, seed: u64) -> Outcome {
-    let ring = Ring::new(&[1, 2, 3, 4, 5]).with_pending_limit(3);
+    let ids: Vec<u64> = (1..=s.slots as u64).collect();
+    let ring = Ring::new(&ids).with_pending_limit(3);
     let mut pacing = FramePacing::new();
     let mut rng = Rng(seed | 1);
     let start = 1_000.0 * MS;
@@ -226,6 +230,7 @@ const CAM_LINK: Scenario = Scenario {
     stamped_at_arrival: false,
     seconds: 10.0,
     held: 1,
+    slots: paced_ring_slots(3),
     stall_every: 0,
     stall: 0.0,
     skip_tick_every: 0,
@@ -408,4 +413,31 @@ fn latency_above_the_cap_is_no_worse_than_newest() {
         paced.0,
         newest.0
     );
+}
+
+#[test]
+fn a_consumer_holding_its_in_flight_frames_still_gets_paced_frames() {
+    // SC-PC, Logitech BRIO at 30 fps on the D3D11 path (2026-12-18): the capture node
+    // and the GPU importer's hand-back hold the three in-flight frames, and the reader
+    // fills a fourth slot. In a ring of five, no slot was left for a frame to wait in:
+    // frames were shown before they were due or taken back, repeating and skipping
+    // about one frame in twelve, as the newest-frame read did.
+    let s = Scenario {
+        held: 4,
+        slots: 5,
+        ..CAM_LINK
+    };
+    let (newest, too_small) = report("30 on 30, 4 held, 5 slots", s);
+    assert!(
+        too_small.0 * 2 > newest.0,
+        "five slots leave no room to wait: {} vs newest {}",
+        too_small.0,
+        newest.0
+    );
+    let s = Scenario {
+        held: 4,
+        ..CAM_LINK
+    };
+    let (_, paced) = report("30 on 30, 4 held, paced slots", s);
+    assert!(paced.0 <= 2, "paced read: {} bad ticks", paced.0);
 }

@@ -12,7 +12,7 @@ use rbs_filters::{FilterType, Values};
 use rbs_graph::node::NodeTypeId;
 use rbs_params::{Curve, Field, FieldKind, Schema, Value, color_text, parse_color};
 use rbs_scene::SceneCollection;
-use rbs_scene::model::{Filter, FilterId, Settings, Source, SourceId};
+use rbs_scene::model::{Filter, FilterId, ItemId, Settings, Source, SourceId};
 use rbs_sources::{filter_settings, filter_values, filter_values_lenient};
 
 use super::{Host, Refusal, SourceKind};
@@ -309,12 +309,18 @@ pub fn api_types(
     setup: DspSetup,
     serves: rbs_filters::Needs,
 ) -> api::FilterTypeList {
+    api_types_in(rbs_filters::registry(), domains, setup, serves)
+}
+
+/// [`api_types`] with the video types of `video` (the session's registry, or a test's).
+fn api_types_in(
+    video: &'static rbs_filters::FilterRegistry,
+    domains: FilterDomains,
+    setup: DspSetup,
+    serves: rbs_filters::Needs,
+) -> api::FilterTypeList {
     let video = matches!(domains, FilterDomains::Video | FilterDomains::All)
-        .then(|| {
-            rbs_filters::registry()
-                .offered(serves)
-                .map(AnyFilter::Video)
-        })
+        .then(|| video.offered(serves).map(AnyFilter::Video))
         .into_iter()
         .flatten();
     let audio = matches!(domains, FilterDomains::Audio | FilterDomains::All)
@@ -512,7 +518,12 @@ impl Host {
     /// of the look replacing the source's filter of that type (set enabled with the
     /// look's values) or added at the end of the chain. `Ok(false)` when nothing
     /// changes.
-    pub(super) fn apply_look(&mut self, source: SourceId, look: &str) -> Result<bool, Refusal> {
+    pub(super) fn apply_look(
+        &mut self,
+        source: SourceId,
+        item: Option<ItemId>,
+        look: &str,
+    ) -> Result<bool, Refusal> {
         let look = rbs_scene::look::find(look)
             .ok_or_else(|| Refusal::NotFound(Message::filter_there_look(format!("{:?}", look))))?;
         let name = self.source_name(source)?;
@@ -524,7 +535,11 @@ impl Host {
         if !has_picture {
             return Err(Refusal::Invalid(Message::filter_has_picture_change(&name)));
         }
-        // Everything is checked before anything is changed.
+        // Everything is checked before anything is changed, the named placement too
+        // (ADR-0189), even for a look without a style.
+        if item.is_some() {
+            self.placement(source, item)?;
+        }
         let mut filters = Vec::new();
         for f in &look.filters {
             let ty = rbs_filters::registry().find(f.type_id).ok_or_else(|| {
@@ -537,7 +552,7 @@ impl Host {
             filters.push((ty, filter_settings(ty, &values)));
         }
         let mut records = Vec::new();
-        let result = self.apply_look_steps(source, &look, filters, &mut records);
+        let result = self.apply_look_steps(source, item, &look, filters, &mut records);
         match result {
             Ok(()) if records.is_empty() => Ok(false),
             Ok(()) => {
@@ -554,12 +569,13 @@ impl Host {
     fn apply_look_steps(
         &mut self,
         source: SourceId,
+        item: Option<ItemId>,
         look: &rbs_scene::look::Look,
         filters: Vec<(&'static dyn FilterType, Settings)>,
         records: &mut Vec<rbs_scene::Undo>,
     ) -> Result<(), Refusal> {
         if let Some(style) = look.style {
-            let (_, item) = self.item_of(source)?;
+            let (_, item) = self.placement(source, item)?;
             let (item_id, mut layout) = (item.id, self.shown_layout(item));
             let own = item
                 .overrides
@@ -954,5 +970,61 @@ mod missing_type_tests {
         assert_eq!(info.settings.len(), 2);
         assert_eq!(info.settings["amount"], serde_json::json!(0.5));
         assert_eq!(info.settings["tint"], serde_json::json!("#ff8800"));
+    }
+
+    /// A type that needs a person mask (Background removal, ADR-0179).
+    struct Mask(Vec<rbs_filters::Pass>);
+
+    impl FilterType for Mask {
+        fn type_id(&self) -> rbs_graph::node::NodeTypeId {
+            rbs_graph::node::NodeTypeId::new_static("com.example.mask")
+        }
+        fn name(&self) -> &str {
+            "Mask"
+        }
+        fn fields(&self) -> &[rbs_filters::Field] {
+            &[]
+        }
+        fn passes(&self) -> &[rbs_filters::Pass] {
+            &self.0
+        }
+        fn uniforms(&self, _: &Values, _: [u32; 2], _: &mut [rbs_filters::Uniforms]) {}
+        fn needs(&self) -> rbs_filters::Needs {
+            rbs_filters::Needs::PERSON_MASK
+        }
+    }
+
+    /// `filter.types` lists a person mask type exactly when the host serves a person
+    /// mask, as the app's Add filter does (regression: it left Background removal out
+    /// while `filter.add` accepted it).
+    #[test]
+    fn filter_types_lists_a_person_mask_type_only_when_served() {
+        use rbs_filters::Needs;
+        let mut registry = rbs_filters::FilterRegistry::with_builtins();
+        assert!(
+            registry
+                .register(Arc::new(Mask(vec![rbs_filters::Pass {
+                    shader: std::borrow::Cow::Borrowed(
+                        "@fragment fn fs_main(in: FilterIn) -> @location(0) vec4<f32> \
+                 { return sample_linear(in.uv); }",
+                    ),
+                    target: rbs_filters::Scale::Full,
+                    source: rbs_filters::PassSource::Input,
+                }])))
+                .is_ok()
+        );
+        let registry: &'static _ = Box::leak(Box::new(registry));
+        let graph = rbs_audio::AudioGraphConfig::default();
+        let setup = DspSetup::new(graph.format, graph.block_frames);
+        let listed = |serves| {
+            api_types_in(registry, FilterDomains::Video, setup, serves)
+                .types
+                .iter()
+                .any(|t| t.type_id == "com.example.mask")
+        };
+        assert!(!listed(Needs::NONE));
+        assert!(!listed(Needs::POINTER));
+        assert!(listed(Needs::PERSON_MASK));
+        assert!(listed(Needs::POINTER.with(Needs::PERSON_MASK)));
     }
 }

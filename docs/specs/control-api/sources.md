@@ -55,6 +55,15 @@ The `filter.*` methods work on sources that have only sound: `filter.add` takes 
 
 ## Protocol notes
 
+### Protocol 1.163: the `media.state` topic (ADR-0200 decision 13)
+
+- **`media.state`** (state topic, scope `read`, one key per source: `media.state:<source>`). The data has the form of the `media.state {source}` answer (`{source, state, cursor_ms, duration_ms?, index?, count?}`), for a media file or a slide show, taken from the same reading as `state` (`cursor_ms` in steps of 250 ms). It is published when the source's play state changes (`playing`, `paused`, `cued`, `ended`, `standby`, `unavailable`); a moving cursor or a slide show's next picture alone is not an event. The control thread reads the states it already reads for the window's play controls: on every round, every 250 ms while a media file or slide show plays, and for 2 s after each studio update or `media.*` command (a film put on air starts on a later render tick), so an end is published about 250 ms after it at most. A source that leaves every scene the studio runs is published as `standby`, as the query then answers; a deleted source's key is dropped (`seq` restarts if the id comes back).
+- **Stinger.** A media source used as the stinger (ADR-0140) is an ordinary media source: it plays and ends at every Stinger transition, so it publishes `playing` and `ended` each time, and a media-ended rule on it runs after each Stinger transition.
+- **Why.** The automation media-ended trigger (`org.rbs.trigger.media-ended`, [automation spec](../automation.md)) reads it; a Stream Deck or another client can follow a film without polling `media.state`.
+- **Cost.** No media file or slide show, no work (P13). With no subscriber a change moves only the key's `seq`; the payload is not built. The automation thread subscribes while it runs (an enabled rule other than a manual one).
+- **Older clients and servers.** A 1.162 server refuses `events.subscribe` with `media.state` in `topics` as an unknown topic. An older client never asks for it and sees nothing new.
+- **Rust crate.** `Topic::MediaState`, `EventPayload::MediaState(MediaStateInfo)`. Host: `rbs-studio-host` `studio_host/media_events.rs`. Tests: `rbs-api/tests/json/media.rs` (`a_media_state_event_has_one_key_per_source`), `rbs-studio-host/tests/studio/media_ended.rs`.
+
 ### Protocol 1.149: device sends (ADR-0246)
 
 - **`device_send.list {}`** (`read`): `{max, sends, fields}`. `max` is 2. `sends` holds each send set on this computer, by number, as in the topic. `fields` is the `org.rbs.output.device-send` schema (as `source.types` lists one): `enabled` (toggle, default true), `device` (host choice `playback_devices`, required), `bus` (host choice `buses`, default `main`), `volume` (number 0 to 1, default 1) and `mono` (toggle, default false); the two host choices carry their options as they are when listed (`monitor.devices`; `main`, then the main canvas's buses).
@@ -183,7 +192,7 @@ Protocol 1.101 is [ADR-0168](../../adr/0168-the-last-pending-window-commands.md)
 - `media.play {source}`, `media.pause {source}`, `media.seek {source, position_ms}` and `media.restart {source}` (scope `control`, effect `edit`: reversed by another call), and `media.state {source}` (scope `read`, effect `read`). Each answers `{source, state, cursor_ms, duration_ms?}` after the command: `state` is `playing`, `paused`, `cued`, `ended`, `standby` or `unavailable` (a client treats a value it does not know as unknown; the `rbs-api` decoder maps it to `MediaPlayState::Unknown`), `cursor_ms` is where a pause stopped or the picture shown last, and `duration_ms` is the file's stated duration once it was opened.
 - They are the source's control handle (`MediaControl`, scene sources spec): live actions that do not write the document, are not undo steps, do not replace the source, and act on every canvas and on preview and program together. `media.seek` past the stated duration is clamped to it. A source that only a preview scene draws is `cued`: `media.play` and `media.restart` do not play it in the preview; it plays on the take.
 - Refusals: `not_found` for an unknown source; `invalid_params` for a source that is not a media file; `conflict` for a command on a media source that has no instance yet (it is in no scene the studio runs; `media.state` then answers `standby`); `failed` when the file cannot be opened again (the state is then `unavailable`). After the pause release a command that needs the decoder waits for the open on the control thread (the async open is not built yet).
-- No topic yet: a client reads the state from each answer or with `media.state`. A 1.82 server answers `method_not_found`.
+- Until protocol 1.163 there was no topic: a client read the state from each answer or with `media.state`. A 1.82 server answers `method_not_found`.
 
 ### Protocol 1.77: filter latency (ADR-0130 decision 9)
 

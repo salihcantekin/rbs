@@ -99,6 +99,14 @@ messages! {
     stream_delay_range = "stream.delay-range": "A stream delay is 1 to {max} seconds.", max: Int;
     #[doc = "A delayed stream needs CBR or VBR: constant quality has no bitrate to size its delay by."]
     stream_delay_needs_bitrate = "stream.delay-needs-bitrate": "A delayed stream needs CBR or VBR: constant quality has no bitrate to size its delay by.";
+    #[doc = "The stream's bitrate was lowered to {kbps} kbit/s because the connection is losing data. It goes back up when the connection recovers."]
+    stream_bitrate_lowered = "stream.bitrate-lowered": "The stream's bitrate was lowered to {kbps} kbit/s because the connection is losing data. It goes back up when the connection recovers.", kbps: Int;
+    #[doc = "The stream's bitrate cannot follow the network: only a CBR stream can."]
+    stream_adaptive_needs_cbr = "stream.adaptive-needs-cbr": "The stream's bitrate cannot follow the network: only a CBR stream can.";
+    #[doc = "The stream's bitrate cannot follow the network: this encoder cannot change its bitrate while it runs."]
+    stream_adaptive_not_supported = "stream.adaptive-not-supported": "The stream's bitrate cannot follow the network: this encoder cannot change its bitrate while it runs.";
+    #[doc = "The stream's bitrate does not follow the network while the recording or another destination uses the same encoder."]
+    stream_adaptive_shared = "stream.adaptive-shared": "The stream's bitrate does not follow the network while the recording or another destination uses the same encoder.";
     #[doc = "The stream could not hold or resume. {why}"]
     stream_hold_toggle_failed = "stream.hold-toggle-failed": "The stream could not hold or resume. {why}", why: Message;
     #[doc = "The break could not start or end. {why}"]

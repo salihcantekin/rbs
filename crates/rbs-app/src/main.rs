@@ -74,6 +74,7 @@ mod shortcuts_page;
 mod single;
 mod source_list_calls;
 mod startup;
+mod status_items;
 mod studio_calls;
 mod studio_start;
 mod studio_ui;
@@ -2250,6 +2251,7 @@ impl Ctx {
             s.push(&w.globals(), states, panel);
         }
         voice_window::push(s);
+        status_items::sync(self, app);
         if let Some(w) = &app.source_settings {
             s.push_source_settings(&w.globals());
         }
@@ -2560,12 +2562,6 @@ impl Ctx {
         advanced_page::push(app);
     }
 
-    /// The pages that sync themselves each window sync: the guest's and Automation.
-    fn sync_shell_pages(&self, app: &mut App) {
-        guest_page::sync(self, app);
-        automation_page::sync(self, app);
-    }
-
     fn drain_pending_windows(&self, app: &mut App) {
         if std::mem::take(&mut app.reload_themes) {
             appearance_page::reload(self, app);
@@ -2582,7 +2578,8 @@ impl Ctx {
             let s = app.main.global::<Shell>();
             s.set_app_menu_asked(s.get_app_menu_asked().wrapping_add(1));
         }
-        self.sync_shell_pages(app);
+        guest_page::sync(self, app); // The pages that sync themselves.
+        automation_page::sync(self, app);
         if std::mem::take(&mut app.open_obs_import) {
             self.show_all(app);
             obs_import_page::open(self, app);

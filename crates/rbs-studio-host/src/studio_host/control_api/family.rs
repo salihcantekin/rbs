@@ -219,6 +219,7 @@ pub(super) fn family(command: &C) -> Family {
         C::GroupList(..) | C::GroupGet(..) | C::GroupApply(..) => Family::Group,
         C::Bus(..) | C::Guest(..) | C::Automation(..) => Family::Nested,
         C::SourceSchema(..) | C::VoiceCheck(..) | C::DeviceSend(..) => Family::Nested,
+        C::EditApply(..) => Family::Nested,
         C::StreamSafeCut(..) | C::StreamSafeReturn(..) => Family::Record,
         C::StreamRestoreDelay(..) | C::StreamEndNow(..) => Family::Record,
     }

@@ -278,6 +278,8 @@ pub enum Response {
     AddOnList(crate::types::AddOnList),
     /// `item.set_box` (protocol 1.34).
     BoxPlaced(BoxPlaced),
+    /// `edit.apply` (protocol 1.164).
+    EditApplied(super::EditApplied),
     /// `canvas.auto_layout` (protocol 1.44).
     AutoLayoutDone(AutoLayoutDone),
     /// `collection.set_transition` (protocol 1.89): empty, or a stinger warning.

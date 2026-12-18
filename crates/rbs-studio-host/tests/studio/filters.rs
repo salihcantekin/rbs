@@ -747,12 +747,14 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     });
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:no-such-look".into(),
     });
 
     // A colour look adds a colour correction; the same kind of look replaces it.
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:warm".into(),
     });
     let got = rows(&|r| chain(r, screen).len() == 1);
@@ -760,6 +762,7 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     assert_eq!(warm.type_id, "org.rbs.filter.color-correction");
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:vivid".into(),
     });
     let got = rows(&|r| {
@@ -774,6 +777,7 @@ fn looks_and_sample_pictures_from_the_library_are_one_undo_step_each() {
     // A shape look sets the item's style.
     host.send(Command::ApplyLook {
         source: screen,
+        item: None,
         look: "builtin:circle".into(),
     });
     rows(&|r| {

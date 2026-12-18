@@ -5,6 +5,7 @@
 
 mod support;
 
+mod adaptive_bitrate;
 mod background_removal;
 mod buses;
 mod calibration;

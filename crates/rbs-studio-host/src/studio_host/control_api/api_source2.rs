@@ -77,7 +77,8 @@ impl ApiTarget<'_> {
                 };
                 let done = host.media_command(source, op);
                 // The next tick sends the media state, also when it looks unchanged.
-                host.media_sent = None;
+                host.media_sent.ticks = None;
+                host.media_sent.follow();
                 done.map(Response::MediaState).map_err(|e| refused(&e))
             }
             C::MediaState(p) => host
@@ -149,7 +150,11 @@ impl ApiTarget<'_> {
             })),
             C::LookApply(p) => {
                 let changed = host
-                    .apply_look(SourceId::from_raw(p.source), &p.look)
+                    .apply_look(
+                        SourceId::from_raw(p.source),
+                        p.item.map(ItemId::from_raw),
+                        &p.look,
+                    )
                     .map_err(|e| refused(&e))?;
                 if changed {
                     host.apply(notify);

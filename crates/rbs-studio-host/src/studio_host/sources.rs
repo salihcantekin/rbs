@@ -1091,16 +1091,24 @@ impl Host {
         Ok(true)
     }
 
-    pub(super) fn move_source(
+    /// Moves `item` one step or to an end among the picture layers of its own scene
+    /// (`item.move {item, direction}`): that item, never another placement of its
+    /// source (ADR-0189 decision 4). `Ok(false)` when it stays where it is.
+    pub(super) fn move_item_layer(
         &mut self,
-        id: SourceId,
+        item: ItemId,
         direction: rbs_api::request::LayerDirection,
     ) -> Result<bool, Refusal> {
         use rbs_api::request::LayerDirection::*;
-        let (index, item) = self.item_of(id)?;
-        let item = item.id;
         let Some(scene) = self.scene_of(item).and_then(|s| self.collection.scene(s)) else {
-            return Ok(false);
+            return Err(Refusal::NotFound(Message::item_source_scene_any_more()));
+        };
+        let Some(index) = scene.items.iter().position(|it| it.id == item) else {
+            return Err(Refusal::NotFound(Message::item_source_scene_any_more()));
+        };
+        let id = match scene.items[index].content {
+            ItemContent::Source(id) => id,
+            _ => return Ok(false),
         };
         let pictures: Vec<usize> = scene
             .items

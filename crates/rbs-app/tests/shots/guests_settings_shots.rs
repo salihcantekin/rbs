@@ -8,8 +8,7 @@
 
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
 use rbs_app_ui::{
-    Experience, GuestReturnSourceData, GuestRowData, Guests, MainWindow, SettingsWindow, Theme,
-    Tokens,
+    Experience, GuestReturnSourceData, GuestRowData, MainWindow, SettingsWindow, Theme, Tokens,
 };
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -168,10 +167,20 @@ fn guests_settings_screenshots() {
             [slot.clone(), slot],
         )
         .expect("the tokens apply");
-        w.global::<Guests>()
-            .set_guest_chip("Sharing to 1 guest · 720p · 2.5 Mbit/s".into());
+        let bar = rbs_app::status_bar_view::BarView::install(&w);
+        let chip = rbs_ui::status_bar::StatusItem::new(
+            "guests",
+            rbs_ui::status_bar::Class::Control,
+            "Sharing to 1 guest · 720p · 2.5 Mbit/s",
+        )
+        .icon("link")
+        .actionable(true);
+        bar.set("guests", Some(chip));
+        bar.flush();
         w.window().set_size(slint::LogicalSize::new(1280.0, 720.0));
         w.show().expect("show");
+        let _ = w.window().take_snapshot(); // a first frame lays the bar out
+        slint::platform::update_timers_and_animations(); // the chip is placed
         let px = w.window().take_snapshot().expect("a snapshot");
         let path = dir.join(format!(
             "guests-statusbar-{b}-{}x{}.rgba",

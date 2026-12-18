@@ -8,7 +8,12 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Automation: a Media ended trigger runs a rule when a media file or slide show plays to its end (Loop off), for example to switch to the next scene after an intro video. Also the `media.state` event in the control API.
+- Zoom in Source settings › Visible area: with Use a region on, a slider zooms the region 1x to 8x around the frame's centre and keeps its shape; drag the frame on the preview to choose the centre. Applies on Apply, to every scene.
+- AI tools can build a whole scene in one step (`scene_build` in `rbs-mcp`): a scene with its sources, settings and boxes, undone with one Undo, and nothing changes if any part is refused. Also `edit.apply` in the control API.
+- Lower bitrate when the network is slow (Settings › Stream › While live, off by default): a CBR stream lowers its video bitrate while the connection loses data and raises it back when the connection recovers. It stays at its bitrate while the recording shares its encoder.
 - Test this computer (Settings › Recording): measures how many recordings and separate files this computer's encoders and graphics card can take at once and how fast the recording folder writes, so separate files use real numbers instead of a fixed guess.
+- A source placed twice in one scene is selected and edited per placement: position, size, crop, rotation, opacity, shape, lock, eye and layer order change only the picked row or picture, while settings, filters and sound stay shared. Also an optional `item` on `item.set_box`, `look.apply`, `source.duplicate`, `source.copy_attributes`, `source.reset` and `source.fit_chrome` in the control API.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.
 - `permissions.status` in the control API and for AI tools: whether RBS may use the camera, microphone, screen, system sound, input monitoring and local network, so an AI agent can tell why a source shows nothing.
@@ -30,6 +35,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.
 - Turning a filter off in Properties' Filters tab closes its open settings; turning it on opens them.
 - Automation rules are now a feature you turn on in Settings › Automation (off by default). While off, the Automation panel, its commands and the "Automation paused" note stay out of sight and no rule runs; your rules are kept.
+- The status bar shows its notes in one order (errors first, then information, then buttons) and folds what does not fit under "+N"; a red error note has a Dismiss button, the "+N" list marks the rows you can click with an arrow, and a note does not leave while the pointer is over the bar.
 - After a recording, the status bar names the saved file by its name alone, cut short when long; a click shows it in its folder, and its tooltip has the whole path.
 - The Timed show and Source options headers in Properties look and work like the other section headers: a click anywhere on the header opens or closes the section.
 - RBS runs on macOS 12.3 (Monterey) and later; it needed macOS 13 before. Reported and first tried on an Intel Mac with macOS 12.7 by @sametcelikbicak (#13). Features that need a newer macOS stay off there as before: source thumbnails need macOS 14, application sound needs macOS 14.4, and the video encoder uses an average bit rate with a 1 s cap instead of true constant bit rate on macOS 12.
@@ -43,11 +49,14 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- `filter.types` in the control API (used by AI tools and Stream Deck) now lists Background removal on computers that can run it, as Add filter does.
+- A source whose type this computer lacks (a macOS Application source opened on Windows, or an NDI source with no NDI Runtime) now says so in the Sources panel instead of looking idle, and a transition whose kind is not installed shows "Not installed, plays as a Cut" on the rail, in the scene's transition card and in Scene › Transition. Choosing any transition there, Cut included, replaces it.
+- Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link and a Logitech BRIO at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
+- Stream delay: after Restore delay viewers now hear the safe sound while the delay builds up instead of nothing, the picture no longer jumps when the keyframe comes late, sound no longer runs slightly ahead of the picture after a safe cut, and the state no longer flickers between filling and full.
+- A media file on a slow, sleeping or network drive no longer freezes RBS while it opens: the file opens in the background and its picture appears when it is ready. A file that cannot be opened shows why on the source and is tried again by itself.
 - Windows: a camera with its own sound (a USB capture card such as Cam Link 4K and its HDMI audio, or a webcam's microphone) can now be added with its sound in one step. Cameras without their own sound no longer offer it.
 - `rbs --help` and `rbs --version` print their answer and exit instead of starting RBS.
 - Quitting right after pressing Stop no longer asks "Stop recording and quit?": the recording still finishes and is saved.
-- A media file on a slow, sleeping or network drive no longer freezes RBS while it opens: the file opens in the background and its picture appears when it is ready. A file that cannot be opened shows why on the source and is tried again by itself.
-- Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
 - On a first start, the main window fits the screen it opens on: on a laptop with display scaling (such as 1920 x 1080 at 150 %) it opened at its full size toward the lower right, with its bottom under the taskbar.
 - Windows: Show in folder (the Saved note, replay clips, bug report files) opens the file's own folder with the file selected; a path with a space opened Documents instead.
 - A hovered chip in the status bar, such as Automation paused, keeps its whole hover outline instead of having it cut off at the edges.

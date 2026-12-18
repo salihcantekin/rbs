@@ -26,11 +26,12 @@ mod runner;
 use runner::{Runner, moment};
 
 /// The topics the engine's copy of the studio is rebuilt from.
-const ENGINE_TOPICS: [Topic; 4] = [
+const ENGINE_TOPICS: [Topic; 5] = [
     Topic::SceneChanged,
     Topic::StreamState,
     Topic::RecordState,
     Topic::TransitionState,
+    Topic::MediaState,
 ];
 
 /// The automation rules of the collection in use, and where the engine runs.

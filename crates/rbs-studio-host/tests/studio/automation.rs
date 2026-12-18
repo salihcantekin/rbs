@@ -53,7 +53,7 @@ fn rules_are_checked_saved_run_paused_and_removed() {
     };
     let types = c.call("automation.types", json!({}));
     let triggers = ok(&types)["triggers"].as_array().unwrap();
-    assert_eq!(triggers.len(), 5, "{types}");
+    assert_eq!(triggers.len(), 6, "{types}");
     assert!(rules(&mut c)["rules"].as_array().unwrap().is_empty());
     ok(&c.call(
         "events.subscribe",

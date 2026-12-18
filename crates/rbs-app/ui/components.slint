@@ -71,13 +71,16 @@ export component HoverRing inherits Rectangle {
 // 2026-12-17). Put the controls in it as children; inside, `parent` is the box itself.
 export component RingClip inherits Rectangle {
     out property <length> reach: Tokens.size-ring-gap + Tokens.size-border;
+    // The pointer is over the box, also over a control in it (the status bar holds
+    // its transient items' clocks then, ADR-0254). The area takes no clicks.
+    out property <bool> hovered: over.has-hover;
     Rectangle {
         x: -root.reach;
         y: -root.reach;
         width: root.width + 2 * root.reach;
         height: root.height + 2 * root.reach;
         clip: true;
-        Rectangle {
+        over := TouchArea {
             x: root.reach;
             y: root.reach;
             width: root.width;

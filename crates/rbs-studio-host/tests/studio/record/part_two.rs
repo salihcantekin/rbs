@@ -1639,6 +1639,7 @@ fn a_take_with_the_cursor_track_on_keeps_the_masters_timing() {
         (false, false),
         Arc::new(TestCaptureFactory::new()),
         Some(crate::cursor_track::monitor(rbs_input::Permission::Granted)),
+        None,
     );
     next(&rx, |u| match u {
         Update::Started { .. } => Some(()),
