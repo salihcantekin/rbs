@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Test this computer (Settings › Recording): measures how many recordings and separate files this computer's encoders and graphics card can take at once and how fast the recording folder writes, so separate files use real numbers instead of a fixed guess.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.
 - `system.info` in the control API and for AI tools: the OS and its release, CPU cores, memory and the GPU RBS renders on, so an AI agent can suggest settings for this computer.
@@ -23,6 +24,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- When a recording leaves separate video files out because this computer cannot take them all, the recording note now says so and points to Test this computer; the matching control API refusals say in plain words what to change.
 - Go live and Record keep one width whether they rest or run, and the REC/LIVE chip now shows just before Go live, so starting, pausing or stopping a recording or stream no longer moves the toolbar buttons or the search box.
 - Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.
 - Turning a filter off in Properties' Filters tab closes its open settings; turning it on opens them.
