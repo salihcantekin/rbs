@@ -523,7 +523,6 @@ impl Host {
         let reason = self.outs[slot(c)].safe.reason.clone();
         let mut state = self.outs[slot(c)].stream_state.clone();
         if let api::StreamState::Live {
-            delay_ms,
             delay_state,
             delay_held_ms,
             delay_shrunk,
@@ -531,9 +530,8 @@ impl Host {
             ..
         } = &mut state
         {
-            let full_ms = delay_ms.unwrap_or(0);
             let held_ms = u64::try_from(snap.held.as_millis()).unwrap_or(u64::MAX);
-            let now = Some(match api_delay_state(snap.mode, ending, held_ms, full_ms) {
+            let now = Some(match api_delay_state(snap.mode, ending, snap.full) {
                 api::DelayState::Safe if undelayed => api::DelayState::Undelayed,
                 other => other,
             });
@@ -667,19 +665,16 @@ impl ApiTarget<'_> {
 }
 
 /// The control API's delay state for the queue's `mode`, an end's countdown
-/// (`ending`), and `held_ms` queued out of a `full_ms` delay. The queue counts as
-/// full within one 100 ms release step of the delay (decision 4).
-pub(super) fn api_delay_state(
-    mode: DelayMode,
-    ending: bool,
-    held_ms: u64,
-    full_ms: u64,
-) -> api::DelayState {
+/// (`ending`), and whether the queue's delay is whole (`full`: a packet left on time
+/// since it last started to fill). The time held is not used: it swings by the gap
+/// between the encoders with whichever stream arrived last, which made the state flap
+/// between filling and full (device check, 2026-12-18).
+pub(super) fn api_delay_state(mode: DelayMode, ending: bool, full: bool) -> api::DelayState {
     match mode {
         _ if ending => api::DelayState::Ending,
         DelayMode::Cutting | DelayMode::Safe => api::DelayState::Safe,
         DelayMode::Rebuilding => api::DelayState::Rebuilding,
-        DelayMode::Delayed if held_ms + 100 >= full_ms => api::DelayState::Full,
+        DelayMode::Delayed if full => api::DelayState::Full,
         DelayMode::Delayed => api::DelayState::Filling,
     }
 }
@@ -702,23 +697,17 @@ mod tests {
     fn the_delay_state_follows_the_queue_and_the_end() {
         use api::DelayState as S;
         assert_eq!(
-            api_delay_state(DelayMode::Delayed, false, 0, 10_000),
+            api_delay_state(DelayMode::Delayed, false, false),
             S::Filling
         );
+        assert_eq!(api_delay_state(DelayMode::Delayed, false, true), S::Full);
+        assert_eq!(api_delay_state(DelayMode::Cutting, false, false), S::Safe);
+        assert_eq!(api_delay_state(DelayMode::Safe, false, false), S::Safe);
         assert_eq!(
-            api_delay_state(DelayMode::Delayed, false, 9_950, 10_000),
-            S::Full
-        );
-        assert_eq!(
-            api_delay_state(DelayMode::Cutting, false, 0, 10_000),
-            S::Safe
-        );
-        assert_eq!(api_delay_state(DelayMode::Safe, false, 0, 10_000), S::Safe);
-        assert_eq!(
-            api_delay_state(DelayMode::Rebuilding, false, 0, 10_000),
+            api_delay_state(DelayMode::Rebuilding, false, false),
             S::Rebuilding
         );
-        assert_eq!(api_delay_state(DelayMode::Safe, true, 0, 10_000), S::Ending);
+        assert_eq!(api_delay_state(DelayMode::Safe, true, false), S::Ending);
     }
 
     #[test]

@@ -82,6 +82,8 @@ impl DelayPolicy for NoDelay {
 pub struct DelaySnapshot {
     /// The queue's mode.
     pub mode: DelayMode,
+    /// Delayed and the delay is whole ([`crate::delay::DelayStatus::full`]).
+    pub full: bool,
     /// Time queued now.
     pub held: Duration,
     /// Payload bytes queued.
@@ -107,6 +109,7 @@ pub struct DelayHandle {
     audio_from_ns: AtomicU64,
     end_now: AtomicBool,
     mode: AtomicU8,
+    full: AtomicBool,
     held_ns: AtomicU64,
     bytes: AtomicU64,
     shrunk: AtomicU64,
@@ -126,6 +129,7 @@ impl DelayHandle {
             audio_from_ns: AtomicU64::new(0),
             end_now: AtomicBool::new(false),
             mode: AtomicU8::new(mode_code(DelayMode::Delayed)),
+            full: AtomicBool::new(false),
             held_ns: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
             shrunk: AtomicU64::new(0),
@@ -198,6 +202,7 @@ impl DelayHandle {
     pub fn snapshot(&self) -> DelaySnapshot {
         DelaySnapshot {
             mode: mode_from(self.mode.load(Ordering::Relaxed)),
+            full: self.full.load(Ordering::Relaxed),
             held: Duration::from_nanos(self.held_ns.load(Ordering::Relaxed)),
             bytes: self.bytes.load(Ordering::Relaxed),
             shrunk: self.shrunk.load(Ordering::Relaxed),
@@ -285,6 +290,7 @@ impl PacketDelay {
         let s = q.status();
         let h = &self.handle;
         h.mode.store(mode_code(s.mode), Ordering::Relaxed);
+        h.full.store(s.full, Ordering::Relaxed);
         h.held_ns.store(
             u64::try_from(s.held.as_nanos()).unwrap_or(u64::MAX),
             Ordering::Relaxed,

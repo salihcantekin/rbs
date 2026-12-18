@@ -576,3 +576,186 @@ fn the_safe_run_takes_late_sound_up_to_its_end() {
     out.extend(tick(&mut q, 230, Vec::new(), &mut dropped));
     assert_eq!(times(&out, A).len(), 2, "{out:?}");
 }
+
+/// What a simulated stream sent: per packet, the tick it left at and its new times.
+#[derive(Debug, Default)]
+struct Sent {
+    v: Vec<(u64, u64, u64)>,
+    a: Vec<(u64, u64, u64)>,
+}
+
+/// Device report (SC-PC, 2026-12-18, SRT, 10 s delay): after Restore delay no sound
+/// reached the destination for the whole rebuild, and the picture's times jumped. The
+/// flow of the studio: a scene cut leaves the stream undelayed; Restore delay cuts to a
+/// still at `J` and, as soon as the safe run holds two pictures, returns at `R`. Video
+/// leaves its encoder 60 ms after its time, audio 250 ms after; keyframes every 2 s
+/// and on request. One tick per 10 ms.
+fn restore_flow(delay_ms: u64) -> (DelayQueue, Sent, u64) {
+    restore_flow_with(delay_ms, true)
+}
+
+fn restore_flow_with(delay_ms: u64, keys_on_request: bool) -> (DelayQueue, Sent, u64) {
+    let mut q = queue(delay_ms, 100_000, 1 << 30);
+    let mut dropped = Vec::with_capacity(100_000);
+    let (mut v, mut a) = (0_u64, 0_u64);
+    let mut key_at = None::<u64>;
+    let mut back_at = None::<u64>;
+    let mut restoring = false;
+    let mut sent = Sent::default();
+    let end = 3_000 + delay_ms + 4_500;
+    for now in (10..end).step_by(10) {
+        let mut input = Vec::new();
+        while v * FRAME_MS + 60 <= now {
+            let t = v * FRAME_MS;
+            let due = keys_on_request && key_at.is_some_and(|k| t >= k);
+            if due {
+                key_at = None;
+            }
+            input.push(video(t, t.is_multiple_of(2_000) || due));
+            v += 1;
+        }
+        while a * FRAME_MS + 250 <= now {
+            input.push(audio(a * FRAME_MS));
+            a += 1;
+        }
+        if now == 1_000 {
+            // Scene cut: undelayed from here.
+            q.safe_cut(ms(1_040), Duration::from_millis(40), &mut dropped);
+            key_at = Some(1_040);
+        }
+        if now == 3_000 {
+            // Restore delay: a still from `J`.
+            q.safe_cut(ms(3_040), Duration::from_millis(40), &mut dropped);
+            key_at = Some(3_040);
+            restoring = true;
+        }
+        let out = tick(&mut q, now, input, &mut dropped);
+        if restoring && back_at.is_none() && q.status().safe_run >= 2 {
+            assert!(q.back_to_program(ms(now + 40), Duration::from_millis(40)));
+            back_at = Some(now);
+            key_at = Some(now + 40);
+        }
+        for e in &out {
+            let p = &e.packet;
+            let row = (
+                now,
+                p.pts().as_nanos() / 1_000_000,
+                p.dts().as_nanos() / 1_000_000,
+            );
+            if e.stream == V {
+                sent.v.push(row);
+            } else {
+                sent.a.push(row);
+            }
+        }
+        dropped.clear();
+    }
+    (q, sent, back_at.expect("the rebuild started"))
+}
+
+#[test]
+fn sound_flows_through_the_rebuild_after_restore_delay() {
+    let (q, sent, back_at) = restore_flow(1_000);
+    assert_eq!(q.status().mode, DelayMode::Delayed);
+    // No tick from the return on goes 200 ms without sound.
+    let mut last = back_at;
+    for &(at, ..) in sent.a.iter().filter(|r| r.0 >= back_at) {
+        // The sound of the run leaves its encoder 250 ms after its time.
+        assert!(at - last <= 300, "no sound sent from {last} to {at} ms");
+        last = at;
+    }
+}
+
+/// The picture's dts never jump or go back; the sound never overlaps itself and has
+/// no gap over half a second; after the rebuild sound and picture have one offset, as
+/// at the encoders (the ~70 ms lead seen on the device came from sound joining back to
+/// back after its codec delay was cut away).
+fn assert_continuous_and_in_sync(q: &DelayQueue, sent: &Sent) {
+    for w in sent.v.windows(2) {
+        let step = w[1].2 as i64 - w[0].2 as i64;
+        assert!(
+            (1..=2 * FRAME_MS as i64).contains(&step),
+            "video dts jumps {step} ms: {w:?}"
+        );
+    }
+    for w in sent.a.windows(2) {
+        let step = w[1].1 as i64 - w[0].1 as i64;
+        assert!(
+            (FRAME_MS as i64..=500).contains(&step),
+            "audio pts steps {step} ms: {w:?}"
+        );
+    }
+    assert_eq!(q.aclocks[usize::from(A.0)].shift, q.vclock.shift, "in sync");
+    assert_eq!(q.status().unstamped, 0);
+}
+
+#[test]
+fn restore_delay_keeps_the_times_continuous() {
+    let (q, sent, _) = restore_flow(1_000);
+    assert_continuous_and_in_sync(&q, &sent);
+}
+
+/// The device's ~2 s jump: when the join keyframe comes late (here the encoder ignores
+/// the request and the next one is up to 2 s away), the sound queued meanwhile left
+/// first and the picture then jumped ahead to it.
+#[test]
+fn restore_delay_with_a_late_keyframe_keeps_the_picture_continuous() {
+    let (q, sent, _) = restore_flow_with(1_000, false);
+    assert_eq!(q.status().mode, DelayMode::Delayed);
+    assert_continuous_and_in_sync(&q, &sent);
+}
+
+/// A cut's sound joins on the picture's offset: the codec delay cut away at the join
+/// leaves a gap in the sound, not a lead over the picture.
+#[test]
+fn a_cut_join_keeps_sound_on_the_picture() {
+    let mut q = queue(0, 256, 1 << 20);
+    let mut dropped = Vec::with_capacity(256);
+    for i in 0..10 {
+        tick(
+            &mut q,
+            i * FRAME_MS,
+            vec![video(i * FRAME_MS, i == 0), audio(i * FRAME_MS)],
+            &mut dropped,
+        );
+    }
+    q.safe_cut(ms(400), Duration::from_millis(40), &mut dropped);
+    let out = tick(
+        &mut q,
+        500,
+        vec![video(400, true), audio(420), audio(440), audio(460)],
+        &mut dropped,
+    );
+    let v = times(&out, V);
+    let a = times(&out, A);
+    // Video continues one frame after 180; audio 440 lands 40 ms after it, as at the
+    // encoders, leaving a 40 ms gap after the last sound (ending at 200).
+    assert_eq!(v[0].0, 200);
+    assert_eq!(a[0].0, 240);
+}
+
+/// The device saw the state flap between filling and full: the newest packet of a
+/// stream that leaves its encoder late made the time held look short. Full holds from
+/// the first packet that left on time until the next cut or return.
+#[test]
+fn the_delay_stays_full_once_a_packet_left_on_time() {
+    let mut q = queue(1_000, 1_000, 1 << 30);
+    let mut dropped = Vec::with_capacity(1_000);
+    let mut fulls = Vec::new();
+    for now in (300..3_000).step_by(10) {
+        let mut input = Vec::new();
+        if now % 20 == 0 {
+            input.push(video(now - 20, now % 2_000 == 300));
+        } else {
+            // Sound 250 ms behind its time, so it is often the newest queued packet.
+            input.push(audio(now - 250 - 10));
+        }
+        tick(&mut q, now, input, &mut dropped);
+        fulls.push(q.status().full);
+    }
+    let first = fulls.iter().position(|f| *f).expect("full after one delay");
+    assert!(fulls[first..].iter().all(|f| *f), "never back to filling");
+    q.safe_cut(ms(3_000), Duration::ZERO, &mut dropped);
+    assert!(!q.status().full);
+    assert!(fulls[..first].iter().all(|f| !f), "filling first");
+}
