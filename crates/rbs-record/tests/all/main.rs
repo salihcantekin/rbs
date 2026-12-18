@@ -21,6 +21,7 @@ mod hold;
 mod iso_audio;
 mod iso_video;
 mod loudness;
+mod media_open;
 mod meters;
 mod monitor;
 mod node_pictures;

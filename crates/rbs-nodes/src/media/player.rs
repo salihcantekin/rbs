@@ -6,16 +6,26 @@
 //! scheduled) still plays. The worker stops when neither node is prepared. The player
 //! sits behind a mutex in [`super::Shared`] that only the control path takes: `process`
 //! never touches it.
+//!
+//! A source whose adapters may read the file (every real adapter) opens in the
+//! background (ADR-0108 decisions 3 and 7): `start` spawns the worker and returns, the
+//! worker probes or opens, seeks and reads the first picture on its own thread, and
+//! [`Player::settle`] takes the result on the control path. The control thread never
+//! waits on an open, a seek, or a stopping worker of the same source. A source whose
+//! adapters all declare `media.open.instant` (the scripted test adapter) opens inline,
+//! as before.
 
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::mpsc::{self, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use rbs_audio::AudioGraphConfig;
+use rbs_core::registry::AdapterId;
 use rbs_core::time::Clock;
+use rbs_core::time::Timestamp;
 use rbs_graph::runtime::RestartPolicy;
 use rbs_media_decode::MediaDecoderFactory;
 
@@ -23,7 +33,7 @@ use super::Shared;
 use super::control::Record;
 use super::picture::{MediaNodeError, MediaPhase};
 use super::return_edge::Resumed;
-use super::worker::{self, Job, Pending, Progress};
+use super::worker::{self, Job, Pending, Progress, Ready};
 
 /// The picture rings of one worker run.
 pub(crate) struct Rings {
@@ -36,6 +46,11 @@ struct Worker {
     shutdown: Arc<AtomicBool>,
 }
 
+/// A worker that opens the file in the background and has not reported yet.
+struct Opening {
+    ready: mpsc::Receiver<Result<Ready, MediaNodeError>>,
+}
+
 /// Which node uses the player.
 #[derive(Clone, Copy)]
 pub(crate) enum User {
@@ -44,7 +59,21 @@ pub(crate) enum User {
 }
 
 pub(crate) struct Player {
-    factory: Arc<dyn MediaDecoderFactory>,
+    /// The source's adapter; `None` until the first run's probe chose one
+    /// (ADR-0108 decision 3).
+    factory: Option<Arc<dyn MediaDecoderFactory>>,
+    /// The adapters the probe tries, in the host's order.
+    candidates: Vec<Arc<dyn MediaDecoderFactory>>,
+    /// Open on the worker thread and return at once ([`Self::settle`] takes the
+    /// result). False opens inline: the adapters never read the file.
+    background: bool,
+    /// The background open in flight.
+    opening: Option<Opening>,
+    /// Why the last background open failed, until a run opens again or the source
+    /// sleeps. The host shows it as the source's failure.
+    pub(crate) open_failure: Option<String>,
+    /// When a failed background open is tried again (ADR-0024 back-off).
+    retry_at: Option<Timestamp>,
     path: std::path::PathBuf,
     clock: Arc<dyn Clock>,
     config: AudioGraphConfig,
@@ -59,7 +88,8 @@ pub(crate) struct Player {
     pub(crate) phase: MediaPhase,
     worker: Option<Worker>,
     /// Joins a worker that was signalled to stop. The control path does not wait
-    /// on it (ADR-0108 decision 7). The next start does, so two decoders of this
+    /// on it (ADR-0108 decision 7). The next worker waits for it on its own thread
+    /// before it opens (inline, the next start waits), so two decoders of this
     /// source are never open together.
     reaper: Option<JoinHandle<()>>,
     pub(crate) ended: Arc<AtomicBool>,
@@ -100,6 +130,7 @@ pub(crate) struct Player {
 pub const PAUSE_RELEASE: Duration = Duration::from_secs(30);
 
 impl Player {
+    /// A player for a source whose adapter is known.
     pub(crate) fn new(
         factory: Arc<dyn MediaDecoderFactory>,
         path: std::path::PathBuf,
@@ -108,8 +139,57 @@ impl Player {
         clock: Arc<dyn Clock>,
         config: AudioGraphConfig,
     ) -> Self {
+        let candidates = vec![Arc::clone(&factory)];
+        Self::build(
+            Some(factory),
+            candidates,
+            path,
+            loop_playback,
+            restart_when_shown,
+            clock,
+            config,
+        )
+    }
+
+    /// A player whose first run probes `candidates` in order (ADR-0108 decision 3).
+    /// It opens in the background.
+    pub(crate) fn probing(
+        candidates: Vec<Arc<dyn MediaDecoderFactory>>,
+        path: std::path::PathBuf,
+        loop_playback: bool,
+        restart_when_shown: bool,
+        clock: Arc<dyn Clock>,
+        config: AudioGraphConfig,
+    ) -> Self {
+        let mut player = Self::build(
+            None,
+            candidates,
+            path,
+            loop_playback,
+            restart_when_shown,
+            clock,
+            config,
+        );
+        player.background = true;
+        player
+    }
+
+    fn build(
+        factory: Option<Arc<dyn MediaDecoderFactory>>,
+        candidates: Vec<Arc<dyn MediaDecoderFactory>>,
+        path: std::path::PathBuf,
+        loop_playback: bool,
+        restart_when_shown: bool,
+        clock: Arc<dyn Clock>,
+        config: AudioGraphConfig,
+    ) -> Self {
         Self {
             factory,
+            candidates,
+            background: false,
+            opening: None,
+            open_failure: None,
+            retry_at: None,
             path,
             clock,
             config,
@@ -141,6 +221,21 @@ impl Player {
 
     pub(crate) fn clock(&self) -> &Arc<dyn Clock> {
         &self.clock
+    }
+
+    /// Opens in the background from the next start on.
+    pub(crate) fn set_background(&mut self, on: bool) {
+        self.background = on;
+    }
+
+    /// A background open is in flight.
+    pub(crate) fn is_opening(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    /// The source's adapter, once known.
+    pub(crate) fn adapter(&self) -> Option<AdapterId> {
+        self.factory.as_ref().map(|factory| factory.id())
     }
 
     /// Marks `user` as prepared. Starts a worker from Standby; a held player stays
@@ -262,18 +357,25 @@ impl Player {
         }
     }
 
-    /// Opens the file, seeks to the cursor, and starts a worker that follows the
-    /// newest control record (paused or playing). Control thread only. Blocks until
-    /// the worker holds its first picture.
+    /// Starts a worker that opens the file (probing the candidates while the
+    /// adapter is not known), seeks to the cursor, and follows the newest control
+    /// record (paused or playing). Control thread only. In the background it returns
+    /// at once and [`Self::settle`] takes the result; inline it blocks until the
+    /// worker holds its first picture.
     pub(crate) fn start(&mut self, shared: &Arc<Shared>) -> Result<(), MediaNodeError> {
         // The previous decoder must be gone before this one opens: it still writes
-        // the cursor and the worker-thread slot until it returns.
+        // the cursor and the worker-thread slot until it returns. In the background
+        // the new worker waits for it on its own thread (ADR-0108 decision 7).
         self.detach_worker();
-        self.wait_reaped();
+        let previous = if self.background {
+            self.reaper.take()
+        } else {
+            self.wait_reaped();
+            None
+        };
         let was_released = std::mem::replace(&mut self.released, false);
         shared.offer_rings(None);
         self.phase = MediaPhase::Standby;
-        let cursor = shared.cursor();
         self.ended = Arc::new(AtomicBool::new(false));
         self.progress = Arc::new(Progress::default());
         // A new epoch: sound blocks a previous worker left in the ring are skipped.
@@ -281,10 +383,20 @@ impl Player {
 
         let shutdown = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
+        let (factories, probing) = match &self.factory {
+            Some(factory) => (vec![Arc::clone(factory)], false),
+            None => (self.candidates.clone(), true),
+        };
+        // Read here, not by the worker: a previous worker still stopping writes the
+        // shared cursor until it returns.
+        let cursor = shared.cursor();
+        let command = shared.controls.newest();
         let job = Job {
-            factory: Arc::clone(&self.factory),
-            path: self.path.clone(),
+            factories,
+            probing,
             cursor,
+            command,
+            path: self.path.clone(),
             clock: Arc::clone(&self.clock),
             config: self.config,
             loop_flag: Arc::clone(&self.loop_flag),
@@ -299,6 +411,9 @@ impl Player {
         let join = thread::Builder::new()
             .name("rbs-media".into())
             .spawn(move || {
+                if let Some(previous) = previous {
+                    let _ = previous.join();
+                }
                 if std::panic::catch_unwind(AssertUnwindSafe(|| worker::run(job))).is_err() {
                     progress.failed.store(true, Ordering::Release);
                 }
@@ -306,22 +421,23 @@ impl Player {
             })
             .map_err(|error| MediaNodeError::Failed(error.to_string()))?;
 
+        if self.background {
+            // Playing from the nodes' view: the picture node keeps its last picture
+            // and takes the rings when `settle` offers them.
+            self.worker = Some(Worker { join, shutdown });
+            self.opening = Some(Opening { ready: rx });
+            self.phase = MediaPhase::Playing;
+            self.started_at = self.clock.now();
+            return Ok(());
+        }
+
         let ready = rx.recv().unwrap_or(Err(MediaNodeError::Failed(
             "media worker stopped before it queued a picture".into(),
         )));
         match ready {
             Ok(ready) => {
-                shared.offer_rings(Some((
-                    Rings {
-                        pictures: ready.pictures,
-                        returns: ready.returns,
-                    },
-                    Arc::clone(&self.progress),
-                )));
-                self.queue_allocations = self.queue_allocations.saturating_add(1);
                 self.worker = Some(Worker { join, shutdown });
-                self.phase = MediaPhase::Playing;
-                self.started_at = self.clock.now();
+                self.opened(shared, ready);
                 Ok(())
             }
             Err(error) => {
@@ -343,6 +459,103 @@ impl Player {
                 Err(error)
             }
         }
+    }
+
+    /// A worker holds its first picture: its rings go to the picture node, and a
+    /// probe's choice is kept until `path` or `adapter` replaces the source.
+    fn opened(&mut self, shared: &Shared, ready: Ready) {
+        if self.factory.is_none()
+            && let Some(chosen) = ready.chosen
+            && let Some(factory) = self.candidates.get(chosen).cloned()
+        {
+            // The candidates after it, tried in order when it cannot keep the file's
+            // alpha as the stinger (ADR-0140 decision 2).
+            let after: Vec<_> = self.candidates.iter().skip(chosen + 1).cloned().collect();
+            if let Ok(mut alternates) = shared.alpha_alternates.lock()
+                && alternates.is_empty()
+            {
+                *alternates = after;
+            }
+            self.factory = Some(factory);
+        }
+        shared.offer_rings(Some((
+            Rings {
+                pictures: ready.pictures,
+                returns: ready.returns,
+            },
+            Arc::clone(&self.progress),
+        )));
+        self.queue_allocations = self.queue_allocations.saturating_add(1);
+        self.phase = MediaPhase::Playing;
+        self.started_at = self.clock.now();
+    }
+
+    /// Takes the result of a background open, without waiting. Control path; called
+    /// by the host's service about once per frame and before every command.
+    ///
+    /// A failed open leaves the nodes prepared with their last picture, reports
+    /// `Unavailable` and the reason ([`Self::open_failure`]), and tries again after
+    /// the ADR-0024 back-off ([`Self::retry_due`]); a command tries at once.
+    pub(crate) fn settle(&mut self, shared: &Arc<Shared>) {
+        let Some(opening) = &self.opening else {
+            return;
+        };
+        let ready = match opening.ready.try_recv() {
+            Ok(ready) => ready,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err(MediaNodeError::Failed(
+                "media worker stopped before it queued a picture".into(),
+            )),
+        };
+        self.opening = None;
+        match ready {
+            Ok(ready) => {
+                self.opened(shared, ready);
+                // Opened again: the failure and its back-off are over.
+                self.open_failure = None;
+                self.retry_at = None;
+                self.attempts = 0;
+                self.retry_after = None;
+            }
+            Err(error) => {
+                let text = error.to_string();
+                rbs_core::warn!(
+                    rbs_core::log::Area::Engine,
+                    "media file did not open: {text}"
+                );
+                // The worker has returned or is about to: the reaper joins it.
+                self.detach_worker();
+                self.ended = Arc::new(AtomicBool::new(false));
+                self.progress.failed.store(true, Ordering::Release);
+                self.released = true;
+                self.phase = MediaPhase::Playing;
+                self.open_failure = Some(text);
+                self.attempts = self.attempts.saturating_add(1);
+                if matches!(error, MediaNodeError::Invalid(_)) {
+                    // A refused file (no picture stream, too large) does not change by
+                    // itself: no retry until a command or a new `path`.
+                    self.retry_after = None;
+                    self.retry_at = None;
+                } else {
+                    let delay = RestartPolicy::default().delay(self.attempts);
+                    self.retry_after = Some(delay);
+                    self.retry_at = Some(self.clock.now() + delay);
+                }
+            }
+        }
+    }
+
+    /// A failed background open is due to be tried again: the back-off passed and a
+    /// node is still prepared. Clears the due time.
+    pub(crate) fn retry_due(&mut self) -> bool {
+        let due = self.opening.is_none()
+            && self.released
+            && self.in_use()
+            && self.retry_at.is_some_and(|at| self.clock.now() >= at);
+        if due {
+            self.retry_at = None;
+        }
+        due
     }
 
     /// Joins the worker after it ended and moves to Hold. A fault counts towards the
@@ -368,6 +581,8 @@ impl Player {
         // A source woken from a stored end that never left it keeps it.
         self.ended_stored = (ended || self.ended_stored) && !failed;
         self.released = false;
+        self.open_failure = None;
+        self.retry_at = None;
         self.join_worker();
         shared.offer_rings(None);
         self.phase = MediaPhase::Standby;
@@ -377,7 +592,9 @@ impl Player {
     /// decoder, the file handle and the worker's buffers, while the state, the cursor
     /// and the picture node's last picture stay. Control path.
     pub(crate) fn release_worker(&mut self, shared: &Shared) {
-        // A worker that reached the end of the file goes to the end hold instead.
+        // A worker that reached the end of the file goes to the end hold instead. One
+        // still opening in the background is abandoned (the next command opens
+        // again).
         if self.phase != MediaPhase::Playing
             || self.worker.is_none()
             || self.ended.load(Ordering::Acquire)
@@ -405,6 +622,9 @@ impl Player {
     }
 
     fn detach_worker(&mut self) {
+        // A background open still in flight is abandoned: its send fails and the
+        // worker returns after its open.
+        self.opening = None;
         let Some(worker) = self.worker.take() else {
             return;
         };
