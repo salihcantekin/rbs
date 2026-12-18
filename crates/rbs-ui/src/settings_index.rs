@@ -773,13 +773,13 @@ pub const SETTINGS: &[Setting] = &[
     c(
         "settings.recording.test",
         "Test this computer",
-        "benchmark calibrate measure speed encoder sessions limit hardware separate files disk write",
+        "benchmark calibrate measure speed encoder sessions limit hardware separate disk write",
         RECORDING_TEST,
     ),
     row(
         "recording.test-computer",
         "Test this computer",
-        "benchmark calibrate measure speed encoder sessions limit hardware separate files disk write",
+        "benchmark calibrate measure speed encoder sessions limit hardware separate disk write",
         RECORDING_TEST,
         Simple,
     ),
