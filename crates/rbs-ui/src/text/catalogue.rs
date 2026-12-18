@@ -54,6 +54,7 @@ macro_rules! messages {
 }
 
 // One module per area, in `catalogue/`.
+pub mod app_language;
 pub mod attribute;
 pub mod audio;
 pub mod automation;
@@ -101,6 +102,7 @@ pub mod general {
 #[cfg(not(test))]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_language::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,
@@ -137,6 +139,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
 #[cfg(test)]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_language::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,

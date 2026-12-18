@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Settings › General › Language: choose the language of RBS's windows, or follow the system language (English when RBS does not have it). The change applies at once, without a restart.
 - Keys pressed, a new Kind of Text source (Windows and macOS): shows the shortcut you press, such as Ctrl+Shift+S or ⌘K, for a set time after you let go, for tutorials and demos. Plain typing is never shown or kept.
 - Cursor layers: a Cursor size choice in Settings › Recording › Cursor as a separate track; the status bar shows how far a cursor layer is (and that it waits while you record or stream), offers to make layers that were not made (after Quit anyway or a crash), and layers asked for while one is made now wait their turn. Also `recording.render_cursor` in the control API. The layer is made at a low thread priority.
 - Group Properties: Show/Hide, Lock and Remove for the whole group, an Opacity slider that fades every member together, Flip and Rotate by 90 degrees about the group's centre, and a Show and hide section so a group (such as a lower third) slides, fades or zooms in and out as one. Also `set_opacity`, `rotate` and `set_show_style` in `group.apply`.

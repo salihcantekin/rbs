@@ -1966,6 +1966,12 @@ export global Studio {
     in property <bool> way-back;
     callback set-on-close(int);
     callback set-experience(int);
+    // The Language row (Settings, General, ADR-0273 decision 6): "Use the system
+    // language", English, each offered language by its own name, then "More languages…".
+    // Built by the app in the language shown; the index is the entry in use.
+    in property <[string]> language-options;
+    in property <int> language-index;
+    callback set-language(int);
     // Studio mode (Settings, General, ADR-0098): a transition also puts the old
     // program scene in preview. Off by default.
     in property <bool> swap-after-transition;
