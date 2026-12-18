@@ -25,6 +25,7 @@ mod guests_panel_shots;
 mod guests_settings_shots;
 mod interact_shots;
 mod label_look_shots;
+mod language_shots;
 mod leaving_label_shots;
 mod media_range_shots;
 mod mixer_layout_shots;

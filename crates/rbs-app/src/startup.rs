@@ -198,6 +198,8 @@ pub(crate) fn install_main_window_handlers(main: &MainWindow, ctx: &Ctx) {
     meters_ui::install(main, ctx);
     install_sections(&main.global::<Sections>(), ctx);
     install_experience(&main.global::<Experience>());
+    // The stored language, now that the UI toolkit runs (ADR-0273 decision 6).
+    crate::language_page::start(&mut ctx.app.borrow_mut());
 
     // Closing the main window quits, or hides every window and keeps running
     // (ADR-0056 decision 3). Floating windows close or hide with it; neither is a

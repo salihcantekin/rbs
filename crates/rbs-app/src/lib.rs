@@ -24,6 +24,7 @@
 //! - [`user_session`]: the output profile and scene collection in use, and their one
 //!   writer thread (ADR-0051).
 //! - [`keep_awake`]: the computer does not sleep while an output runs (ADR-0263).
+//! - [`languages`]: which language the windows speak, and the user's choice (ADR-0273).
 //! - [`latest`]: the latest-only frame hand-off to the UI thread (stability plan WP-J).
 //! - [`recent_targets`]: the last targets picked per source type (`recent-targets.toml`, ADR-0077).
 //! - [`replay_settings`]: Settings › Recording › Replay buffer and `replay.toml` (ADR-0088).
@@ -62,6 +63,7 @@ pub mod host_text;
 pub mod hotkeys;
 pub mod instance;
 pub mod keep_awake;
+pub mod languages;
 pub mod latest;
 pub mod retire_pace;
 pub mod samples;

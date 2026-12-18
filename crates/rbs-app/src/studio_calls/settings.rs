@@ -20,6 +20,10 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(on_set_experience, |app, i: i32| {
         Ctx::set_experience(app, background::Experience::from_index(i));
     });
+    // Settings, General, Language (ADR-0273 decision 6): shows at once.
+    on!(on_set_language, |app, i: i32| {
+        crate::language_page::picked(app, i);
+    });
     // Settings, General (ADR-0056 decision 1): takes effect at once.
     on!(on_set_on_close, |app, i: i32| {
         let on_close = if i == 1 {
