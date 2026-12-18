@@ -220,6 +220,7 @@ use ui_routing::PendingUi;
 /// answers `deleted_sources` (ADR-0260).
 /// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
 /// 1.155 adds `item.set_opacity`.
+/// 1.158 adds `permissions.status` (ADR-0141 decision 13): the OS permissions, read only.
 /// 1.159 adds the stream's `adaptive_bitrate` setting and a stream's `bitrate` in
 /// `protection.status` (ADR-0090 decision 5).
 pub const PROTOCOL_VERSION: &str = "1.159";

@@ -399,6 +399,53 @@ component CursorTrackCard inherits SettingsCard {
     }
 }
 
+// Settings, Recording: Test this computer (ADR-0087 decision 4). Measures the saved
+// recording settings of the canvas shown: how many encodes of each kind run at once,
+// the graphics card's time for one separate video file and the folder's write speed.
+// Nothing can start while it runs, and it cannot start while an output runs.
+component TestComputerCard inherits SettingsCard {
+    title: @tr("Test this computer");
+    id: "settings.recording.test";
+    description: @tr("Measures how many recordings and separate files this computer can encode at once with these settings, so RBS can judge each recording by real numbers.");
+    SettingRow {
+        find: "recording.test-computer";
+        divider: Outputs.test-lines.length > 0;
+        label: @tr("Test this computer");
+        summary: Outputs.test-summary;
+        hint: @tr("Takes up to a minute. It writes a large file to the recording folder and removes it. Recording, streaming, the virtual camera and the replay buffer must be off.");
+        help-is-warning: !Outputs.test-running && Outputs.on-air;
+        help: !Outputs.test-running && Outputs.on-air ? @tr("Stop recording and streaming first.") : "";
+        fill: false;
+        if !Outputs.test-running: Button {
+            text: @tr("Test");
+            kind: "primary";
+            enabled: !Outputs.on-air;
+            clicked => { Outputs.test-computer(); }
+        }
+        if Outputs.test-running: Button {
+            text: @tr("Cancel");
+            enabled: !Outputs.test-cancelling;
+            clicked => { Outputs.cancel-test(); }
+        }
+    }
+    // find: none (one row per measured result; the card's own row is found).
+    for line[i] in Outputs.test-lines: SettingRow {
+        findable: false;
+        divider: i < Outputs.test-lines.length - 1;
+        label: line.label;
+        help-is-warning: line.bad;
+        help: line.bad ? @tr("Separate files of this size will drop frames on this computer.") : "";
+        SettingValue {
+            text: line.value;
+            muted: !line.bad;
+        }
+    }
+    if Outputs.test-status != "": SettingsStatus {
+        text: Outputs.test-status;
+        tone: Outputs.test-tone;
+    }
+}
+
 // The recording's settings (glossary: output profile): the Recording section of the
 // Settings window (U17). They apply to the next recording and are saved at once.
 export component RecordingSettings inherits Rectangle {
@@ -719,6 +766,9 @@ export component RecordingSettings inherits Rectangle {
         }
         // Rarely used, so last on the page (owner, 2026-12-16).
         if !Outputs.out-audio-only: CursorTrackCard { }
+        // Measures these settings (ADR-0087 decision 4); a sound-only recording has
+        // no video encode to measure.
+        if !Outputs.out-audio-only: TestComputerCard { }
     }
     preferred-height: form.preferred-height;
     min-height: form.min-height;

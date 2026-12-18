@@ -14,6 +14,7 @@ mod estimate;
 mod glide;
 mod monitoring;
 mod obs_import;
+mod os_permissions;
 mod output_canvas;
 mod output_settings;
 mod record_state;
@@ -34,6 +35,7 @@ pub use estimate::*;
 pub use glide::{Glide, GlideEasing};
 pub use monitoring::*;
 pub use obs_import::*;
+pub use os_permissions::{OsPermission, OsPermissionKind, OsPermissionStatus, PermissionsStatus};
 pub use output_canvas::{OutputCanvas, OutputTarget};
 pub use output_settings::{
     CursorTrackSettings, ReplaySettings, SeparateFilesSettings, Settings, StreamSettings,
