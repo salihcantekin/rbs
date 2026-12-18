@@ -15,7 +15,8 @@
 //!   header is missing or does not agree with that table (decision 3);
 //! - one entry (English is shown for it, decisions 2 and 10) when it is empty, `fuzzy`,
 //!   has placeholders other than the English ones, has the wrong number of plural forms,
-//!   is longer than four times its English text, or holds control characters, bidi
+//!   is longer than four times its English text (or 32 characters when that is more),
+//!   or holds control characters, bidi
 //!   override characters or line breaks the English does not have.
 
 use std::collections::{BTreeSet, HashMap};
@@ -26,6 +27,10 @@ pub const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
 
 /// How many times longer than its English text a translation may be (decision 10).
 const MAX_GROWTH: usize = 4;
+
+/// The length in characters a translation may always reach, so short labels such as
+/// "Go" can become "Yayına başla" (decision 10).
+const MIN_CAP: usize = 32;
 
 /// What one language needs that a `.po` file cannot be trusted to say: its plural rule
 /// and its decimal separator (decisions 3 and 8).
@@ -439,9 +444,10 @@ fn keep(e: &RawEntry, rules: &LanguageRules) -> Option<Kept> {
         }
     }
     let longest = english.iter().map(|s| s.chars().count()).max().unwrap_or(0);
+    let cap = (longest * MAX_GROWTH).max(MIN_CAP);
     if e.msgstr
         .iter()
-        .any(|f| f.chars().count() > longest * MAX_GROWTH || !safe_characters(f, &english))
+        .any(|f| f.chars().count() > cap || !safe_characters(f, &english))
     {
         return None;
     }

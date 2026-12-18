@@ -107,7 +107,7 @@ msgid "One"
 msgstr[0] "Bir"
 
 msgid "Go"
-msgstr "Yayına başla"
+msgstr "Bu metin tam otuz iki karakterdir"
 
 msgid "Line"
 msgstr "Satır\nsonu"
@@ -148,6 +148,12 @@ msgstr "{x} {{düz}}"
 
 msgid "Stop"
 msgstr "Durdur"
+
+msgid "Go"
+msgstr "Yayına başla"
+
+msgid "Ok"
+msgstr "Bu metin tam otuz iki karakterdi"
 "#,
     );
     assert_eq!(t.dropped(), 0);
@@ -160,6 +166,10 @@ msgstr "Durdur"
     assert_eq!(t.translate(None, "{{literal}} {x}"), Some("{x} {{düz}}"));
     // Four times "Stop" is 16 characters: "Durdur" fits.
     assert_eq!(t.translate(None, "Stop"), Some("Durdur"));
+    // A short label may always reach 32 characters (decision 10); 33 is too many
+    // (`entries_that_fail_a_check_show_english`).
+    assert_eq!(t.translate(None, "Go"), Some("Yayına başla"));
+    assert_eq!(t.translate(None, "Ok").map(|s| s.chars().count()), Some(32));
 }
 
 #[test]
