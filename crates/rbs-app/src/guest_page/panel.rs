@@ -70,8 +70,7 @@ thread_local! {
 fn sending_text(count: usize) -> String {
     match count {
         0 => String::new(),
-        1 => "Sending your program to 1 guest".to_string(),
-        n => format!("Sending your program to {n} guests"),
+        n => rbs_app::host_text::text(&rbs_ui::text::Message::app_g_sending_program(n)),
     }
 }
 
@@ -213,7 +212,10 @@ fn rebuild() {
                     .guests
                     .iter()
                     .find(|(id, _)| id == source)
-                    .map_or_else(|| format!("Guest {source}"), |(_, n)| n.clone());
+                    .map_or_else(
+                        || rbs_app::host_text::text(&rbs_ui::text::Message::app_g_guest_n(*source)),
+                        |(_, n)| n.clone(),
+                    );
                 Guest {
                     source: *source,
                     name,
@@ -304,7 +306,13 @@ fn push(app: &App) {
         .collect();
     g.set_guests_rows(ModelRc::new(VecModel::from(rows)));
     g.set_guests_sending(sending_text(SENDING.with(|l| l.borrow().len())).into());
-    g.set_guests_count(format!("{} of {} guests", m.count, model::MAX_GUESTS).into());
+    g.set_guests_count(
+        rbs_app::host_text::text(&rbs_ui::text::Message::app_g_count(
+            m.count,
+            model::MAX_GUESTS,
+        ))
+        .into(),
+    );
     g.set_guests_can_add(model::can_add(m.count) && app.studio.host.is_some());
     g.set_guests_need_studio_mode(m.needs_studio_mode);
     let (mode, source) = match CHOOSING.get() {

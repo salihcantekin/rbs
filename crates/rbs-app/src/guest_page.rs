@@ -24,7 +24,13 @@ use rbs_api::request::{
 use rbs_api::{ApiError, Command as Api, Response};
 use rbs_app::guest_settings::{self, GuestSettings};
 use rbs_app::guest_view::{self, Call, CallError, Flow, Reply, Row, Session, State, Status, words};
+use rbs_ui::text::Message as Msg;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use crate::ui::{Globals, GuestWindow, Guests, SettingsWindow, Theme, Tokens};
 use crate::{App, Ctx, entry, look, window_place};
@@ -125,16 +131,16 @@ fn chip_text(shares: &[rbs_api::request::GuestShareRow]) -> String {
     if let Some(first) = live.first() {
         let n = live.len();
         let who = if n == 1 {
-            "1 guest".to_string()
+            Msg::app_g_one_guest()
         } else {
-            format!("{n} guests")
+            Msg::app_g_n_guests(n)
         };
-        return format!(
-            "Sharing to {who} · {}×{} · {:.1} Mbit/s",
+        return t(&Msg::app_g_sharing_to(
+            who,
             first.width,
             first.height,
-            f64::from(first.bitrate_kbps) / 1000.0
-        );
+            format!("{:.1}", f64::from(first.bitrate_kbps) / 1000.0),
+        ));
     }
     let waiting = shares
         .iter()
@@ -581,16 +587,15 @@ pub(crate) fn answered(
                     state: state(r.state),
                     on_air: r.host_on_air,
                     host_picture: r.host_picture,
-                    text: format!(
-                        "Share {}{} · {}",
+                    text: t(&Msg::app_g_share_line(
                         r.share,
                         if r.canvas == rbs_api::types::OutputCanvas::Vertical {
-                            " (vertical canvas)"
+                            t(&Msg::app_g_vertical_canvas())
                         } else {
-                            ""
+                            String::new()
                         },
-                        share_picture_text(r)
-                    ),
+                        share_picture_text(r),
+                    )),
                 })
                 .collect();
             SHARES.with(|l| *l.borrow_mut() = lines);
@@ -1109,7 +1114,7 @@ fn guest_rows() -> ModelRc<crate::ui::GuestRowData> {
                     let name = names
                         .iter()
                         .find(|(id, _)| *id == l.source)
-                        .map_or_else(|| format!("Guest {}", l.source), |(_, n)| n.clone());
+                        .map_or_else(|| t(&Msg::app_g_guest_n(l.source)), |(_, n)| n.clone());
                     let (state, tone, can_pair) = match l.state {
                         State::Live => ("Live", 1, false),
                         State::Failed => ("Not connected", 2, true),

@@ -6,6 +6,12 @@ use std::path::Path;
 
 use rbs_sources::permissions::{PermissionInfo, PermissionKind, PermissionStatus};
 use rbs_system_probe::app_identity::{AppIdentity, app_name};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 /// The OS family whose words and panes the page uses. Only the composition root
 /// knows it (P3).
@@ -138,9 +144,9 @@ pub fn row(
         Action::None
     };
     let restart = if info.restart {
-        " If you just allowed it, quit RBS and open it again."
+        t(&Msg::app_pt_restart())
     } else {
-        ""
+        String::new()
     };
     let (status, tone, value, action) = if waiting {
         (
@@ -171,13 +177,13 @@ pub fn row(
                 Action::None,
             ),
             S::Blocked => (
-                format!("Blocked. Allow RBS in the system's privacy settings.{restart}"),
+                t(&Msg::app_pt_blocked(restart.as_str())),
                 Tone::Problem,
                 "Blocked",
                 open,
             ),
             S::NotAsked if info.can_prompt => (
-                format!("Not asked yet. The system asks once when you press Allow.{restart}"),
+                t(&Msg::app_pt_not_asked_prompt(restart.as_str())),
                 Tone::Warning,
                 "Not asked yet",
                 Action::Allow,
@@ -185,21 +191,12 @@ pub fn row(
             S::NotAsked => {
                 let how = match (os, starter) {
                     (Os::Mac, Some(app)) => {
-                        format!(
-                            "Not asked yet. Start RBS from RBS.app to be asked, or allow {app}."
-                        )
+                        Msg::app_pt_not_asked_start_allow(app, restart.as_str())
                     }
-                    (Os::Mac, None) => {
-                        "Not asked yet. Start RBS from RBS.app to be asked.".to_owned()
-                    }
-                    _ => "Not asked yet.".to_owned(),
+                    (Os::Mac, None) => Msg::app_pt_not_asked_start(restart.as_str()),
+                    _ => Msg::app_pt_not_asked(restart.as_str()),
                 };
-                (
-                    format!("{how}{restart}"),
-                    Tone::Warning,
-                    "Not asked yet",
-                    open,
-                )
+                (t(&how), Tone::Warning, "Not asked yet", open)
             }
             S::Unknown => (
                 "The system asks the first time it is used.".to_owned(),
@@ -236,12 +233,12 @@ pub fn source_action(info: Option<PermissionInfo>, waiting: bool) -> i32 {
 /// as in [`source_action`]. `None` when nothing stops the filter: Input monitoring is
 /// allowed or not needed, there is no input monitor, or the status was not read yet.
 pub fn pointer_note(info: Option<PermissionInfo>, waiting: bool) -> Option<(String, i32)> {
-    input_note(info, waiting, "clicks")
+    input_note(info, waiting, &t(&Msg::app_pt_what_clicks()))
 }
 
 /// The same note for a text source that shows pressed keys (ADR-0266 decision 7).
 pub fn keys_note(info: Option<PermissionInfo>, waiting: bool) -> Option<(String, i32)> {
-    input_note(info, waiting, "keys")
+    input_note(info, waiting, &t(&Msg::app_pt_what_keys()))
 }
 
 /// The note of something that needs Input monitoring to see `what`.
@@ -249,20 +246,16 @@ fn input_note(info: Option<PermissionInfo>, waiting: bool, what: &str) -> Option
     use PermissionStatus as S;
     let i = info?;
     let restart = if i.restart {
-        " If you just allowed it, quit RBS and open it again."
+        t(&Msg::app_pt_restart())
     } else {
-        ""
+        String::new()
     };
     let text = match i.status {
         S::Allowed | S::NotNeeded | S::AskedEachTime | S::Unavailable => return None,
         _ if waiting => "Waiting for your answer to the system's question.".to_owned(),
-        S::NotAsked => format!("RBS can't see {what} until Input monitoring is allowed."),
-        S::Managed => {
-            format!("RBS can't see {what}: your organization manages Input monitoring.")
-        }
-        S::Blocked | S::Unknown => {
-            format!("RBS can't see {what}: Input monitoring is blocked.{restart}")
-        }
+        S::NotAsked => t(&Msg::app_pt_cannot_see_until(what)),
+        S::Managed => t(&Msg::app_pt_cannot_see_managed(what)),
+        S::Blocked | S::Unknown => t(&Msg::app_pt_cannot_see_blocked(what, restart.as_str())),
     };
     let action = if i.status == S::Managed {
         0
@@ -312,10 +305,7 @@ pub fn holder(id: &AppIdentity, os: Os) -> Holder {
                 (bundle, Some(app)) => Holder {
                     value: app.clone(),
                     path: shown(bundle.as_deref().unwrap_or(&id.exe)),
-                    note: format!(
-                        "RBS was started from {app}, so macOS most likely gives these \
-                         permissions to {app}, not to RBS."
-                    ),
+                    note: t(&Msg::app_pt_started_from(app.as_str())),
                     warn: true,
                 },
                 (None, None) => Holder {

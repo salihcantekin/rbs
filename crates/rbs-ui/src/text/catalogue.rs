@@ -58,9 +58,13 @@ pub mod app_add_ons;
 pub mod app_automation;
 pub mod app_destinations;
 pub mod app_filters;
+pub mod app_guests;
 pub mod app_main;
+pub mod app_permissions;
+pub mod app_replay;
 pub mod app_studio;
 pub mod app_test_computer;
+pub mod app_vcam;
 pub mod app_voice_check;
 pub mod attribute;
 pub mod audio;
@@ -110,6 +114,10 @@ pub mod general {
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_vcam::ENTRIES,
+    app_permissions::ENTRIES,
+    app_guests::ENTRIES,
+    app_replay::ENTRIES,
     app_filters::ENTRIES,
     app_voice_check::ENTRIES,
     app_main::ENTRIES,
@@ -154,6 +162,10 @@ pub static AREAS: &[&[&super::Entry]] = &[
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_vcam::ENTRIES,
+    app_permissions::ENTRIES,
+    app_guests::ENTRIES,
+    app_replay::ENTRIES,
     app_filters::ENTRIES,
     app_voice_check::ENTRIES,
     app_main::ENTRIES,

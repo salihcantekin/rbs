@@ -10,7 +10,13 @@ use rbs_app::replay_settings::{
 };
 use rbs_app::studio_host::replay::ReplayState;
 use rbs_app::studio_host::{Command, Update};
+use rbs_ui::text::Message as Msg;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::{App, Ctx, ReplayBuffer, UiError, entry};
 
@@ -93,28 +99,26 @@ impl Replay {
     fn status(&self) -> (String, i32) {
         match &self.state {
             Some(s) if s.armed => {
-                let mut text = if s.held_ms < 1000 {
-                    "Armed. Starting to keep the past.".to_owned()
+                let text = if s.held_ms < 1000 {
+                    t(&Msg::app_rp_armed_start())
+                } else if s.memory_limited {
+                    t(&Msg::app_rp_holds_memory(clock_text(s.held_ms / 1000)))
                 } else {
-                    format!("Holds the last {}", clock_text(s.held_ms / 1000))
+                    t(&Msg::app_rp_holds(clock_text(s.held_ms / 1000)))
                 };
-                if s.memory_limited {
-                    text.push_str(", limit: memory");
-                }
                 (text, 1)
             }
-            Some(_) => ("Not armed. Nothing is kept.".to_owned(), 0),
-            None => ("The studio is starting.".to_owned(), 0),
+            Some(_) => (t(&Msg::app_rp_not_armed()), 0),
+            None => (t(&Msg::app_rp_starting()), 0),
         }
     }
 
     fn estimate(&self, kbps: u32) -> String {
         let mib = self.setup.estimate_mib(kbps);
-        format!(
-            "About {} for {} at your recording's bit rate; the limit caps it.",
+        t(&Msg::app_rp_estimate(
             size_text(mib),
-            duration_text(self.setup.length_secs)
-        )
+            duration_text(self.setup.length_secs),
+        ))
     }
 }
 
@@ -139,14 +143,14 @@ pub fn update(app: &mut App, u: &Update) {
             app.replay.folder_serial += 1;
             app.replay.note = replay_settings::save(&app.config, &app.replay.setup)
                 .err()
-                .map(|e| format!("The settings were not saved: {e}"));
+                .map(|e| t(&Msg::app_rp_not_saved(e.to_string())));
         }
         Update::SwapAfterTransition(on) => crate::swap_setting::changed(app, *on),
         Update::ReplaySaved(result) => {
             app.replay.saved(result.clone());
             // A notice for the moment, the Live controls keep the file.
             app.show_error(UiError::Notice(match result {
-                Ok(path) => format!("Clip saved: {}", file_name(path)),
+                Ok(path) => t(&Msg::app_rp_clip_saved(file_name(path))),
                 Err(why) => why.clone(),
             }));
         }
@@ -188,7 +192,7 @@ pub fn save(app: &mut App) {
 fn changed(app: &mut App) {
     app.replay.note = replay_settings::save(&app.config, &app.replay.setup)
         .err()
-        .map(|e| format!("The settings were not saved: {e}"));
+        .map(|e| t(&Msg::app_rp_not_saved(e.to_string())));
     app.studio.send(Command::SetReplay(app.replay.setup()));
 }
 
@@ -392,9 +396,9 @@ fn secs_at(position: f32) -> u32 {
 /// "45 s", "2 min", "2 min 30 s".
 fn duration_text(secs: u32) -> String {
     match (secs / 60, secs % 60) {
-        (0, s) => format!("{s} s"),
-        (m, 0) => format!("{m} min"),
-        (m, s) => format!("{m} min {s} s"),
+        (0, s) => t(&Msg::app_len_s(s)),
+        (m, 0) => t(&Msg::app_len_min(m)),
+        (m, s) => t(&Msg::app_len_min_s(m, s)),
     }
 }
 
@@ -411,11 +415,11 @@ fn clock_text(secs: u64) -> String {
 /// "512 MiB", "2 GiB".
 fn size_text(mib: u64) -> String {
     if mib >= 1024 && mib.is_multiple_of(1024) {
-        format!("{} GiB", mib / 1024)
+        t(&Msg::app_rp_gib((mib / 1024).to_string()))
     } else if mib >= 1024 {
-        format!("{:.1} GiB", mib as f64 / 1024.0)
+        t(&Msg::app_rp_gib(format!("{:.1}", mib as f64 / 1024.0)))
     } else {
-        format!("{mib} MiB")
+        t(&Msg::app_rp_mib(mib))
     }
 }
 

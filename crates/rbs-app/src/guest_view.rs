@@ -10,6 +10,13 @@
 //!   sends them as control-API commands without waiting and the logic is tested
 //!   with scripted answers.
 
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
+
 /// Which flow the window runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flow {
@@ -364,17 +371,19 @@ pub fn view_lan(flow: Flow, status: &Status, started: bool) -> View {
 pub fn source_line(state: State, size: Option<(u32, u32)>, reason: Option<&str>) -> (String, bool) {
     match state {
         State::Live => (
-            size.map_or_else(|| "Live".to_string(), |(w, h)| format!("Live · {w}×{h}")),
+            size.map_or_else(
+                || t(&Msg::app_g_live()),
+                |(w, h)| t(&Msg::app_g_live_size(w, h)),
+            ),
             true,
         ),
         State::CheckPhrase => ("Waiting for you to compare the check phrase".into(), false),
         State::Failed | State::Closed => (
             match reason {
-                Some(r) => format!(
-                    "Not connected: {} Connect it in Properties or Settings › Guests.",
-                    reason_text(r)
-                ),
-                None => "Not connected. Connect it in Properties or Settings › Guests.".into(),
+                Some(r) => t(&Msg::app_g_not_connected_reason(Msg::error_detail(
+                    reason_text(r),
+                ))),
+                None => t(&Msg::app_g_not_connected()),
             },
             false,
         ),
