@@ -59,6 +59,26 @@ impl BusOutStats {
     }
 }
 
+/// The peak magnitude and the sum of squares of `samples`, in eight independent lanes so
+/// the compiler can vectorise the loop (one chain of float adds cannot be reordered).
+fn peak_and_sum_sq(samples: &[f32]) -> (f32, f32) {
+    const LANES: usize = 8;
+    let mut peak = [0.0f32; LANES];
+    let mut sum = [0.0f32; LANES];
+    let mut chunks = samples.chunks_exact(LANES);
+    for chunk in &mut chunks {
+        for i in 0..LANES {
+            peak[i] = peak[i].max(chunk[i].abs());
+            sum[i] += chunk[i] * chunk[i];
+        }
+    }
+    for (i, &s) in chunks.remainder().iter().enumerate() {
+        peak[i] = peak[i].max(s.abs());
+        sum[i] += s * s;
+    }
+    (peak.iter().fold(0.0f32, |a, &b| a.max(b)), sum.iter().sum())
+}
+
 /// The stable last node of one bus. See the module docs.
 pub struct BusOutNode {
     desc: NodeDescriptor,
@@ -116,12 +136,7 @@ impl<X: Runtime> Node<X> for BusOutNode {
                     continue;
                 };
                 let samples = &samples[..self.frames.min(samples.len())];
-                let mut peak = 0.0f32;
-                let mut sum_sq = 0.0f32;
-                for &s in samples {
-                    peak = peak.max(s.abs());
-                    sum_sq += s * s;
-                }
+                let (peak, sum_sq) = peak_and_sum_sq(samples);
                 meter.record_block(c, peak, sum_sq, samples.len() as u32);
             }
         }
