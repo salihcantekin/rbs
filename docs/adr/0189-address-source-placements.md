@@ -1,6 +1,6 @@
 # ADR-0189: Address source placements independently
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: Salih (owner)
 
@@ -298,3 +298,4 @@ region paste open. This 2026-12-18 rewrite replaces it after the need check.
   item). Non-blocking notes taken: a display source's clear re-fits nothing;
   a region write with the crop is one `area.set` both-parts step; the re-fit
   uses the item's main-canvas layout; wording of the Show button line.
+- Owner (Salih), 2026-12-18: **accepted** (decision card, "Kabul, kodlamaya başla").
