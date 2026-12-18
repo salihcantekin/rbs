@@ -86,6 +86,8 @@ const fn row(
 
 use Level::{Advanced, Expert, Simple};
 
+use crate::text::fold::Folded;
+
 const GENERAL_EXPERIENCE: &[Place] = &[at("general", "settings.general.experience")];
 const GENERAL_CLOSING: &[Place] = &[at("general", "settings.general.closing")];
 const GENERAL_TOOLBAR: &[Place] = &[at("general", "settings.general.toolbar")];
@@ -1378,32 +1380,34 @@ impl Hit {
 /// for a blank query. `section_title` names a section
 /// (`rbs_ui::command::settings_section_title`).
 pub fn search(query: &str, context: &str, section_title: &dyn Fn(&str) -> String) -> Vec<Hit> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let words: Vec<Folded> = query.split_whitespace().map(Folded::of).collect();
     if words.is_empty() {
         return Vec::new();
     }
-    let context = context.to_lowercase();
+    let context = Folded::of(context);
     let mut first = Vec::new();
     let mut rest = Vec::new();
     for s in SETTINGS {
-        let own = s.title.to_lowercase();
+        let own = Folded::of(s.title);
         for p in s.places {
             let hit = Hit {
                 setting: s,
                 place: *p,
             };
             let card = hit.card_title().unwrap_or("");
-            let text =
-                format!("{} {card} {own} {}", section_title(p.section), s.words).to_lowercase();
-            let in_text = |w: &String| text.contains(w.as_str());
+            let text = Folded::of(&format!(
+                "{} {card} {} {}",
+                section_title(p.section),
+                s.title,
+                s.words
+            ));
+            let in_text = |w: &Folded| text.contains(w);
             if !words.iter().any(in_text)
-                || !words
-                    .iter()
-                    .all(|w| in_text(w) || context.contains(w.as_str()))
+                || !words.iter().all(|w| in_text(w) || context.contains(w))
             {
                 continue;
             }
-            if words.iter().all(|w| own.contains(w.as_str())) {
+            if words.iter().all(|w| own.contains(w)) {
                 first.push(hit);
             } else {
                 rest.push(hit);
@@ -1435,13 +1439,13 @@ pub const MAX_WINDOW_COMMANDS: usize = 8;
 /// whose title holds every word (at most [`MAX_WINDOW_COMMANDS`]), which open in
 /// Shortcuts. None for a blank query.
 pub fn window_search(query: &str, section_title: &dyn Fn(&str) -> String) -> Vec<Found> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let words: Vec<Folded> = query.split_whitespace().map(Folded::of).collect();
     if words.is_empty() {
         return Vec::new();
     }
     let all = |text: &str| {
-        let text = text.to_lowercase();
-        words.iter().all(|w| text.contains(w.as_str()))
+        let text = Folded::of(text);
+        words.iter().all(|w| text.contains(w))
     };
     let mut out: Vec<Found> = crate::command::SETTINGS_SECTIONS
         .iter()

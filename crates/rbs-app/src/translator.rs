@@ -82,6 +82,8 @@ pub fn set_language(translation: Option<Arc<Translation>>) -> Result<(), Transla
     )
     .map_err(|_| TranslatorError::NoPlatform)?;
     slint::update_all_translations();
+    // Search folds case by the language too (decision 8). Only after Slint accepted it.
+    rbs_ui::text::fold::set_language(Some(tag).filter(|t| *t != "en"));
     Ok(())
 }
 

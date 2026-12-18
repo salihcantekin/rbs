@@ -344,3 +344,134 @@ fn outer_brackets_only_when_they_wrap_everything() {
     assert_eq!(strip_outer_brackets("(a)?(b):(c)"), "(a)?(b):(c)");
     assert_eq!(strip_outer_brackets("0"), "0");
 }
+
+const POT: &str = r#"msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "Menu"
+msgid "Open"
+msgstr ""
+
+msgctxt "Menu"
+msgid "Save {name}"
+msgstr ""
+
+msgctxt "command.file.quit"
+msgid "Quit"
+msgstr ""
+
+msgctxt "Other"
+msgid "Other text"
+msgstr ""
+
+msgctxt "Other"
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] ""
+msgstr[1] ""
+"#;
+
+fn pot() -> Vec<EntryKey> {
+    entry_keys(POT).unwrap()
+}
+
+#[test]
+fn a_template_lists_its_entries_without_the_header() {
+    let keys = pot();
+    assert_eq!(keys.len(), 5);
+    assert_eq!(keys[0].context.as_deref(), Some("Menu"));
+    assert_eq!(keys[4].msgid_plural.as_deref(), Some("{n} items"));
+}
+
+#[test]
+fn an_audit_counts_translated_untranslated_refused_and_unknown() {
+    let po = turkish_text(
+        r#"
+msgctxt "Menu"
+msgid "Open"
+msgstr "Aç"
+
+# Placeholder lost: refused.
+msgctxt "Menu"
+msgid "Save {name}"
+msgstr "Kaydet"
+
+msgctxt "command.file.quit"
+msgid "Quit"
+msgstr ""
+
+# Not in the template any more.
+msgctxt "Menu"
+msgid "Removed"
+msgstr "Kaldırıldı"
+"#,
+    );
+    let audit = audit("tr", &po, &pot()).unwrap();
+    assert_eq!(audit.translated, 1);
+    assert_eq!(audit.untranslated, 3);
+    assert_eq!(audit.refused.len(), 1);
+    assert_eq!(audit.refused[0].msgid, "Save {name}");
+    assert_eq!(audit.unknown.len(), 1);
+    assert_eq!(audit.unknown[0].msgid, "Removed");
+}
+
+#[test]
+fn an_audit_refuses_a_file_the_reader_refuses() {
+    assert!(audit("tr", "msgid \"\"\nmsgstr \"\"\n", &pot()).is_err());
+}
+
+fn turkish_text(body: &str) -> String {
+    format!("{HEADER}\n{body}")
+}
+
+const REQUIRED: &str = r#"
+format = 1
+components = ["Menu"]
+prefixes = ["command."]
+"#;
+
+#[test]
+fn required_lists_the_entries_of_its_components_and_prefixes() {
+    let required = Required::parse(REQUIRED).unwrap();
+    let keys = pot();
+    let names: Vec<_> = required
+        .entries(&keys)
+        .iter()
+        .map(|k| k.msgid.as_str())
+        .collect();
+    assert_eq!(names, ["Open", "Save {name}", "Quit"]);
+}
+
+#[test]
+fn required_reports_what_a_language_still_misses() {
+    let required = Required::parse(REQUIRED).unwrap();
+    let keys = pot();
+    let t = Translation::parse(
+        "tr",
+        &turkish_text(
+            "msgctxt \"Menu\"\nmsgid \"Open\"\nmsgstr \"Aç\"\n\nmsgctxt \"Other\"\nmsgid \"Other text\"\nmsgstr \"Başka\"\n",
+        ),
+    )
+    .unwrap();
+    let missing: Vec<_> = required
+        .missing(&keys, &t)
+        .iter()
+        .map(|k| k.msgid.clone())
+        .collect();
+    assert_eq!(missing, ["Save {name}", "Quit"]);
+}
+
+#[test]
+fn a_bad_required_file_is_refused() {
+    for bad in [
+        "",
+        "format = 2\ncomponents = [\"A\"]\nprefixes = []",
+        "format = 1\ncomponents = []\nprefixes = []",
+        "format = 1\ncomponents = [1]\nprefixes = []",
+        "format = 1\ncomponents = [\"A\"]",
+        "not toml [",
+    ] {
+        assert!(Required::parse(bad).is_err(), "{bad:?}");
+    }
+}

@@ -16,13 +16,15 @@
 
 mod args;
 pub mod catalogue;
+pub mod fold;
+pub mod number;
 pub mod po;
 mod render;
 mod serde_form;
 
 pub use args::{Arg, Decimal, Kind, param};
 pub use po::{PoError, Translation};
-pub use render::{Catalogue, Translated, export_pot, render, render_english};
+pub use render::{Catalogue, Translated, export_pot, pot_entry, render, render_english};
 
 /// One message of the table: its id, English template and arguments.
 #[derive(Debug)]

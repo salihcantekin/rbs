@@ -294,3 +294,20 @@ fn joined_sentences_keep_their_order() {
     );
     assert!(Message::joined(Vec::new()).is_none());
 }
+
+#[test]
+fn numbers_sizes_and_durations_use_the_language_separator() {
+    let po = "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n";
+    let turkish = Catalogue::from_translation(&Translation::parse("tr", po).unwrap());
+    assert_eq!(turkish.decimal_separator(), ',');
+    assert_eq!(Catalogue::english().decimal_separator(), '.');
+    // The words stay English (no entries); only the numbers change.
+    let words = render(&all(), &turkish);
+    assert!(words.starts_with("-3 12,50 1,5 s 2,5 MB "), "{words}");
+    assert!(render_english(&all()).starts_with("-3 12.50 1.5 s 2.5 MB "));
+    // A whole number has no separator at all.
+    assert_eq!(render::decimal_text_with(7, 0, ','), "7");
+    assert_eq!(render::decimal_text_with(-5, 2, ','), "-0,05");
+    // The control API form keeps the point in every language.
+    assert_eq!(render::decimal_text(1250, 2), "12.50");
+}

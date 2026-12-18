@@ -22,6 +22,10 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
+mod audit;
+
+pub use audit::{Audit, EntryKey, Required, RequiredError, audit, entry_keys};
+
 /// Largest `.po` file read (decision 10).
 pub const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
 

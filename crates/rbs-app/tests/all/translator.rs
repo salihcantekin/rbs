@@ -93,7 +93,15 @@ fn a_po_file_translates_every_tr_live_and_english_comes_back() {
     assert_eq!(p.get_items(), "1 öğe");
     assert_eq!(translator::slint_decimal_separator(), Ok(','));
 
+    // Search folds `I` the Turkish way while Turkish is set (decision 8).
+    let ilik = rbs_ui::text::fold::Folded::of("ILIK");
+    assert!(ilik.contains(&rbs_ui::text::fold::Folded::of("ılık")));
+
     translator::set_language(None).expect("back to English");
+    assert!(!ilik.contains(&rbs_ui::text::fold::Folded::of("ılık")));
+    assert!(
+        !rbs_ui::text::fold::Folded::of("ILIK").contains(&rbs_ui::text::fold::Folded::of("ılık"))
+    );
     p.set_n(3);
     assert_eq!(texts(&p), english);
     assert_eq!(translator::slint_decimal_separator(), Ok('.'));
@@ -106,4 +114,22 @@ fn setting_a_language_never_starts_the_toolkit() {
         .join()
         .expect("the thread ends");
     assert_eq!(refused, Err(TranslatorError::NoPlatform));
+}
+
+#[test]
+fn slint_uses_the_decimal_separator_of_every_language_of_the_table() {
+    i_slint_backend_testing::init_no_event_loop();
+    let _window = probe::Probe::new().expect("a headless window");
+    for rules in rbs_ui::text::po::languages() {
+        let separator = i_slint_core::context::with_global_context(
+            || Err(i_slint_core::platform::PlatformError::NoPlatform),
+            |ctx| {
+                ctx.set_locale(rules.tag);
+                ctx.locale_decimal_separator()
+            },
+        )
+        .expect("Slint is started");
+        assert_eq!(separator, rules.decimal_separator, "{}", rules.tag);
+    }
+    translator::set_language(None).expect("back to English");
 }
