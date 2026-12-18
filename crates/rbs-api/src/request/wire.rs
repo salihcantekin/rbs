@@ -351,6 +351,8 @@ pub(crate) enum WireRequest {
     EditRedo(Empty),
     #[serde(rename = "edit.undo_delete")]
     EditUndoDelete(Empty),
+    #[serde(rename = "edit.apply")]
+    EditApply(EditApply),
     #[serde(rename = "output.profiles")]
     OutputProfiles(Empty),
     #[serde(rename = "record.start")]
@@ -783,5 +785,6 @@ wire_conversions! {
     GroupCreate, GroupRemove, GroupRename, GroupList, GroupGet, GroupApply,
     CanvasRehearse,
     AddonUpdate,
+    EditApply,
     ]
 }

@@ -113,7 +113,7 @@
 # User data as versioned documents; output profiles and scene collections as libraries of named files
 "0051" = "done"
 # AI agents control RBS through an MCP server that is a plain control API client
-"0052" = "partial: `scene_build`, MCP prompts and resources, `rbs-cli token create --agent` and packaging `rbs-mcp` beside `rbs` are not built"
+"0052" = "partial: MCP prompts and resources, `rbs-cli token create --agent` and packaging `rbs-mcp` beside `rbs` are not built"
 # Item shape, border and shadow drawn by the compositor; video filters as a per-source chain of GPU nodes
 "0053" = "done"
 # The preview picture never disappears behind popups
@@ -523,3 +523,5 @@
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
 # Pressed shortcuts are a kind of the text source
 "0266" = "not started"
+# `edit.apply` runs existing edit requests as one undo step
+"0268" = "done"

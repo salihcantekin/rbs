@@ -1024,6 +1024,9 @@ impl Host {
     }
 
     fn apply(&mut self, notify: &dyn Fn(Update)) {
+        if self.edits.deferring_apply {
+            return;
+        }
         self.ensure_browser_engine();
         self.prune_monitor_solo();
         self.mark_scene_changes();

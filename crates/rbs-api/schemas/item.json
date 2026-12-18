@@ -1030,6 +1030,16 @@
           "minItems": 2,
           "type": "array"
         },
+        "scene": {
+          "description": "The scene whose item of `source` is placed (protocol 1.164); absent: the scene\nbeing edited.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "seq": {
           "description": "The caller's number for this request, echoed in the answer. 0 when the caller\ndoes not track one.",
           "format": "uint64",
