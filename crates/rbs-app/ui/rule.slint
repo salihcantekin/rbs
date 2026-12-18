@@ -80,6 +80,12 @@ export component RuleWindow inherits Window {
                             picked(i, on) => { Rule.field-pick(0, 0, f.key, i, on); }
                             suggested(i) => { Rule.field-suggest(0, 0, f.key, i); }
                         }
+                        if Rule.loop-note: StatusLine {
+                            tone: 2;
+                            text: @tr("Loop is on, so this source never ends.");
+                            action: @tr("Turn off Loop");
+                            activated => { Rule.turn-off-loop(); }
+                        }
                     }
                     SettingsCard {
                         title: @tr("Conditions");

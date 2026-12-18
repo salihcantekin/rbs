@@ -2265,6 +2265,9 @@ export global Rule {
     in property <float> cooldown;
     in property <int> priority;
     in property <bool> not-while-live;
+    // A media-ended trigger's source loops, so it never ends (ADR-0200 decision 13).
+    in property <bool> loop-note;
+    callback turn-off-loop();
     // What to fix before it can be saved, or the host's refusal; empty when none.
     in property <string> error;
     callback set-name(string);
