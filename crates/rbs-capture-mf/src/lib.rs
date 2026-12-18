@@ -76,6 +76,8 @@ pub mod bench {
 }
 /// Camera return watches (ADR-0264), the platform-neutral half.
 mod arrival;
+/// Camera to microphone pairing by container id (ADR-0096 decision 5).
+mod pairing;
 #[cfg(windows)]
 mod win;
 

@@ -40,6 +40,7 @@ Thread: **main** is the macOS main thread (the toolkit's event loop thread), **w
 | `reopen_running` | reopen Apple event to the pid, if it runs the same executable | `NotYet` | main | Before any toolkit; its own autorelease pool. |
 | `reopen_other_copy` | reopen Apple event to the pid without bundle-URL fallback (ADR-0230) | `NotYet` | any | Used when the main copy brings an already-running second copy forward. |
 | `launch_second_copy` | `open -n -a <bundle> --args --second-copy` (or `current_exe` unbundled) | spawns `current_exe` with `--second-copy` | any | Started after user confirmation in Settings › Advanced (ADR-0230). |
+| `attach_parent_console` | `true` (standard output already reaches the terminal) | `AttachConsole(ATTACH_PARENT_PROCESS)` | main | Before any toolkit; only for the `--help` and `--version` answer ("Command line"). |
 | `signal_running` | `NotYet` | sets the named event `Local\RBS.Show.<SID>.<folder>` | any | Before any toolkit. |
 | `show_event` | `NotYet` | creates the event and a wait-pool wait | any | `show` runs on a wait-pool thread and only queues work; the wait ends when the `Held` value drops. |
 | `exclude_from_capture` | `NSWindow.sharingType` | `SetWindowDisplayAffinity` | window | `Ok(false)` while the window is not ready. |
@@ -71,3 +72,7 @@ Thread: **main** is the macOS main thread (the toolkit's event loop thread), **w
 | Leave out of capture | `sharingType` | display affinity | not available |
 | System theme | toolkit's scheme | registry and `WM_SETTINGCHANGE` | toolkit's scheme |
 | No sleep while an output runs (ADR-0263) | idle system sleep and App Nap held off; the display may sleep | idle system sleep held off by a power request; the display may sleep | not held (`NotYet`; no Linux release) |
+
+## Command line
+
+`rbs --help` (also `-h`, `-?`, `/?`) prints the options and `rbs --version` (`-V`) prints `RBS <version>`, then the process ends before the settings folder, the single-instance lock, the diagnostics log or any window exists (`rbs_app::cli`, run first in `main`). On Windows the app is a window app with no console of its own, so the answer goes through `attach_parent_console` to the console it was started from; a piped standard output works on every system. Every other argument starts RBS as before: `--second-copy` (ADR-0230), `--reset-appearance` (themes spec) and `--demo-live` (development aid); unknown arguments are ignored, since the OS can add its own. The help text names every option `main` reads (a unit test checks the list).

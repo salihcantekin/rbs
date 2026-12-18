@@ -1029,6 +1029,46 @@ fn a_display_can_capture_the_system_sound_too() {
     assert!(sources(&mut c).iter().all(|s| s["companion_of"].is_null()));
 }
 
+/// A camera lists its sound only when its own microphone is there to add (SC-PC
+/// 2026-12-18: every camera said it had sound, and "with its sound" then failed with
+/// "No microphone belongs with this camera").
+#[test]
+fn a_camera_offers_its_sound_only_while_its_microphone_can_be_added() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let camera = |c: &mut Client| {
+        ok(&c.call("source.targets", json!({"kind": "camera"})))["targets"][0].clone()
+    };
+    let cam = camera(&mut c);
+    assert!(cam["mic"].is_string(), "{cam}");
+    assert_eq!(cam["sound"], true, "{cam}");
+    let added = c.call(
+        "source.add",
+        json!({"kind": "camera", "adapter": cam["adapter"], "target": cam["target"],
+               "name": "Cam", "with_audio": true}),
+    );
+    let picture = ok(&added)["source"].as_u64().unwrap();
+    assert!(sources(&mut c).iter().any(|s| s["companion_of"] == picture));
+
+    // Its microphone is a source now: the camera lists no sound, and asking for it
+    // anyway is refused without adding anything.
+    let again = camera(&mut c);
+    assert!(again["mic"].is_null(), "{again}");
+    assert!(
+        again["sound"].is_null() || again["sound"] == false,
+        "{again}"
+    );
+    let before = sources(&mut c);
+    let refused = c.call(
+        "source.add",
+        json!({"kind": "camera", "adapter": again["adapter"], "target": again["target"],
+               "name": "Cam 2", "with_audio": true}),
+    );
+    assert!(refused.get("error").is_some(), "{refused}");
+    assert_eq!(sources(&mut c), before);
+}
+
 #[test]
 fn refused_source_add_with_audio_preserves_history_ids_and_recent_targets() {
     let Some((_host, _updates, _api, mut c)) = start() else {

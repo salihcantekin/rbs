@@ -7,7 +7,7 @@
 //! controls and Outputs panels run the studio in this process on its own control thread
 //! (ADR-0041 decision 7); the other panels show placeholders until they are connected.
 //!
-//! Options: `--demo-live` shows a made-up live and recording state, to check
+//! Options (`rbs --help` lists them, `cli`): `--demo-live` shows a made-up live and recording state, to check
 //! the live indicator without an engine. `--reset-appearance` moves
 //! `appearance.toml` aside and starts with the default look (themes spec).
 //! `RBS_THEME=dark|light`
@@ -3428,7 +3428,7 @@ fn install_studio(g: &Globals<'_>, ctx: &Ctx) {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The name macOS shows for the app is "RBS", not the executable's file name.
     let _ = rbs_app::shell::current().set_app_name("RBS");
-    let second_copy = std::env::args().any(|a| a == "--second-copy");
+    let second_copy = rbs_app::cli::second_copy_or_answer();
     let custom_config = std::env::var_os("RBS_CONFIG_DIR").is_some();
     let config = config::resolve_config_dir(second_copy);
     let lock_note = single::claim_or_exit(&config);

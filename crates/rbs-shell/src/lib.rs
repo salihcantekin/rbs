@@ -175,6 +175,14 @@ pub trait PlatformShell {
     }
     /// Starts a second copy of RBS with `--second-copy` (ADR-0230 decision 4).
     fn launch_second_copy(&self) -> Result<(), ShellError>;
+    /// Lets lines written to standard output and error reach the console RBS was
+    /// started from, for the answer to `--help` and `--version` (platform-shell spec,
+    /// "Command line"). Windows: a window app has no console of its own, so it attaches
+    /// to its parent's; elsewhere standard output already goes there. Before any
+    /// toolkit; main thread. `false` when there is no console to reach.
+    fn attach_parent_console(&self) -> bool {
+        true
+    }
     /// Signals the RBS that holds the settings folder `folder` (its key) to show its
     /// window (Windows). Any thread, before any toolkit. `true` when it was signalled.
     fn signal_running(&self, folder: &str) -> Result<bool, ShellError>;
