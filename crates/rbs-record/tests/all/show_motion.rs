@@ -18,6 +18,7 @@ fn first_item(col: &SceneCollection, canvas: rbs_scene::model::CanvasId) -> Opti
 
 /// A recording to memory, so the render partition runs and the program compositor
 /// takes its lists (a studio with nothing to show rests, ADR-0223).
+#[allow(clippy::unwrap_used)] // A test helper: a failed start fails the test.
 fn rendering(studio: &mut Studio, rig: &Rig) -> OutputId {
     let mut output = OutputSettings::new("mem://show-motion", ContainerId::Matroska);
     output.audio = None;
