@@ -188,9 +188,10 @@ A source-addressed request with an explicit item (`item.set_box`,
 `look.apply`, `source.duplicate`, `source.copy_attributes`, `source.reset`,
 `source.fit_chrome` at protocol 1.160) acts on exactly that item and never
 falls back to another placement; without one it keeps the first item of the
-source in the edited scene (or in `scene` when given), else its global item. A region change from the
-window goes through `area.set {item}`, so only that item's box is re-fitted
-(ADR-0178). Paste of the region group keeps its behaviour (no box re-fit).
+source in the edited scene (or in `scene` when given), else its global item. A region set or clear from
+the window names its item (`area.set {item}`), so only that item's box is
+re-fitted (ADR-0178); without an item `source.set_region` re-fits the edited
+scene's first item, as before. Paste of the region group keeps its behaviour (no box re-fit).
 
 ## Errors and failure behaviour
 

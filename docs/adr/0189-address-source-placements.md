@@ -75,20 +75,22 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    `Command::OpenSourceSettings` and the host's source settings view stay
    keyed by source. That item's crop on that canvas fills the crop fields,
    and every write of the window names them, whatever is selected meanwhile:
-   Apply with a manual region (including a Crop to window choice) sends
-   `area.set` for that item and canvas, and any other crop write of the
-   window (alone, or after a chrome write or a region clear) sends
-   `item.set_crop` for them (its own path, not Properties' `set-source-crop`,
-   which follows the selection). Clearing the region and the display chrome
-   stay source-wide (`source.set_region`, `source.set_chrome`) and re-fit no
-   box, as today. The "Show it and take a picture" button keeps them. An opener
+   every region write, a manual region (including a Crop to window choice)
+   or a clear, sends `area.set {item, source_part}` for that item and canvas
+   (a clear is `insets: null`), so only that box is re-fitted; any other crop
+   write of the window (alone, or after a chrome write) sends `item.set_crop`
+   for them (its own path, not Properties' `set-source-crop`, which follows
+   the selection). Display chrome writes stay source-wide
+   (`source.set_chrome`) and move no box; turning chrome off already clears
+   the region, so the clear that follows changes nothing. The "Show it and take a picture" button keeps them. An opener
    that names only a source (`Run::OpenSourceSettings` from the menu, the
    command palette or a control surface, and Help on a source problem) uses
    the selected item if it places that source, else the source's first item
    in the edited scene, else no item. When a row refresh no longer has the
    kept item (it was removed while the window is open), the window's data
    drops it. Without an item the window shows no crop fields and Apply
-   writes only the region with `source.set_region`, re-fitting no box.
+   writes only the region with `source.set_region`, which, as today,
+   re-fits the source's first item in the edited scene (ADR-0178).
 
 3. **Optional `item` on six requests (protocol 1.160).** These requests gain
    an optional `item` (the item's numeric id). Every other field and every
@@ -134,10 +136,10 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    (`conflict`, `failed`, ...). A refusal changes nothing.
 
    The window's region edits already name the item: Source settings' Apply
-   sends `area.set {item, source_part, scene_part}` for a manual region, which
-   re-fits only that item's box (ADR-0178, ADR-0204). A region clear, and any
-   region write while the window has no item (decision 2), stay
-   `source.set_region` and re-fit no box. `source.set_region`, `source.paste_attributes`,
+   sends `area.set {item, source_part, ...}` for a region set or clear, which
+   re-fits only that item's box (ADR-0178, ADR-0204). Only a region write
+   while the window has no item (decision 2) stays `source.set_region`, which
+   re-fits the source's first item in the edited scene, as today. `source.set_region`, `source.paste_attributes`,
    `item.fit_text_box` and `item.set_filled` do not change.
 
 4. **`item.move` moves the named item.** `item.move {item, direction}` must
@@ -280,3 +282,10 @@ region paste open. This 2026-12-18 rewrite replaces it after the need check.
   `area.set`. Non-blocking, all taken: every other crop write of the window
   is `item.set_crop` for the kept item; `main.rs`'s menu opener and
   `source_settings_changed` named.
+- Independent AI session, 2026-12-18, round 6: changes requested. Blocking:
+  `source.set_region` does re-fit a box (the edited scene's first item,
+  `fit_item_to_visible(id, None)`), so the round 5 claim was wrong and a
+  region clear would still move the first placement; resolved: every region
+  write of the window with a kept item, set or clear, is `area.set {item}`;
+  `source.set_region` only without an item, re-fitting as today. Spec
+  wording aligned.

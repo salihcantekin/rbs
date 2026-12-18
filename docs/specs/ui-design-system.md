@@ -195,12 +195,13 @@ source and so every placement.
 
 The Source settings window keeps the item and the canvas it was opened for:
 its crop fields show that item's crop there, and whatever is selected
-meanwhile, Apply sends `area.set` for a manual region (only that box keeps its
-place and takes the new aspect) and `item.set_crop` for any other crop write.
-A region clear and the display chrome stay source-wide and re-fit no box. An
+meanwhile, Apply sends `area.set` for a region set or clear (only that box
+keeps its place and takes the new aspect) and `item.set_crop` for any other
+crop write. Display chrome stays source-wide and moves no box. An
 opener that names only a source uses the selected item if it places that
 source, else the first one in the edited scene. Without an item, or after it
-is removed, the window shows no crop fields and Apply writes only the region.
+is removed, the window shows no crop fields and Apply writes only the region
+(`source.set_region`, which re-fits the edited scene's first item as today).
 Reset source and Apply look act on the selected placement's item groups and
 style. No new token, component or layout; the selected row and picture use
 the existing treatments.
