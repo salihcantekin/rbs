@@ -137,6 +137,7 @@ impl Dialog {
                 scene: None,
                 canvas: OutputCanvas::default(),
                 groups: Some(groups),
+                item: self.view.item.map(|i| i.get()),
             }));
         }
         let items: Vec<_> = self
@@ -268,6 +269,7 @@ mod tests {
         AttributesView {
             paste,
             source: SourceId::from_raw(2),
+            item: None,
             name: "Camera".into(),
             groups: AttributeGroup::ALL
                 .into_iter()

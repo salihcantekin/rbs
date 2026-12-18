@@ -242,6 +242,9 @@ fn trigger_phrase(t: &Value, names: &dyn Names) -> String {
             }
         }
         "org.rbs.trigger.time" => time_phrase(&p, names),
+        "org.rbs.trigger.media-ended" => {
+            format!("When {} ends", source_name(&p, "source", names))
+        }
         other => format!("When {other} fires"),
     }
 }
@@ -381,6 +384,11 @@ mod tests {
                 json!({"type": "org.rbs.trigger.time", "params": {"mode": "on_air_for", "duration_s": 5400}}),
                 json!([{"method": "scene.step"}]),
                 "When a scene has been on air for 1 h 30 min, run scene.step",
+            ),
+            (
+                json!({"type": "org.rbs.trigger.media-ended", "params": {"source": 7}}),
+                json!([{"method": "scene.switch", "params": {"scene": 1}}]),
+                "When Mic ends, switch to Meeting",
             ),
             (
                 json!({"type": "org.rbs.trigger.manual"}),

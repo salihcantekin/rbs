@@ -406,6 +406,8 @@ pub(super) fn stream_output(
     out.holdable = true;
     // Only streams are delayed (ADR-0250 decision 1).
     out.delay = r.delay;
+    // Only streams follow the network (ADR-0090 decision 5, owner 2026-12-18).
+    out.adaptive_bitrate = r.adaptive_bitrate;
     out
 }
 
@@ -561,6 +563,8 @@ pub struct StreamRequest {
     pub audio_bus: String,
     /// The stream delay (ADR-0250); `None` while off.
     pub delay: Option<rbs_record::StreamDelay>,
+    /// The video bitrate follows the network (ADR-0090 decision 5).
+    pub adaptive_bitrate: bool,
 }
 
 impl StreamRequest {
@@ -619,6 +623,7 @@ impl StreamRequest {
             size: p.output_size.map(|s| s.pair()),
             audio_bus: p.audio_bus.clone(),
             delay: p.delay(),
+            adaptive_bitrate: p.adaptive_bitrate,
         })
         .and_then(|r| match r.delay_problem() {
             Some(why) => Err(Refusal::Invalid(why)),

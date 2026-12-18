@@ -112,17 +112,20 @@ pub fn every_request() -> Vec<Request> {
         })),
         c(Command::SourceDuplicate(SourceInScene {
             source: 3,
+            item: Some(7),
             scene: Some(2),
             canvas: OutputCanvas::Main,
         })),
         c(Command::SourceReset(ResetSource {
             source: 3,
+            item: Some(7),
             scene: None,
             canvas: OutputCanvas::Vertical,
             groups: Some(vec!["crop".into(), "sound".into()]),
         })),
         c(Command::SourceCopyAttributes(SourceInScene {
             source: 3,
+            item: None,
             scene: None,
             canvas: OutputCanvas::Main,
         })),
@@ -193,6 +196,7 @@ pub fn every_request() -> Vec<Request> {
     all.extend(requests_part_1());
     all.extend(requests_part_2());
     all.extend(requests_part_3());
+    all.extend(edit_apply_requests());
     all.extend(show_style_requests());
     all.extend(super::transforms::requests());
     all.extend(super::media::requests());
@@ -221,17 +225,20 @@ fn requests_part_1() -> Vec<Request> {
         c(Command::LookApply(ApplyLook {
             source: 3,
             look: "builtin:warm".into(),
+            item: Some(7),
         })),
         c(Command::SourceAddSample(AddSample {
             sample: "aurora".into(),
         })),
         c(Command::ItemSetBox(SetItemBox {
             source: 3,
+            item: Some(7),
             position: [10.0, 20.0],
             size: [640.0, 360.0],
             gesture: 5,
             seq: 2,
             canvas: OutputCanvas::Vertical,
+            scene: Some(4),
         })),
         c(Command::GlobalList),
         c(Command::GlobalAdd(AddGlobal { source: 3 })),
@@ -450,7 +457,10 @@ fn requests_part_2() -> Vec<Request> {
             }),
         })),
         c(Command::SourceGetChrome(SourceRef { source: 3 })),
-        c(Command::SourceFitChrome(SourceRef { source: 3 })),
+        c(Command::SourceFitChrome(FitChrome {
+            source: 3,
+            item: Some(7),
+        })),
         c(Command::SourceResetChrome(SourceRef { source: 3 })),
         c(Command::SceneAudioGet(SceneRef { scene: 2 })),
         c(Command::SceneAudioSet(SetSceneLevel {
@@ -644,4 +654,33 @@ fn show_style_requests() -> Vec<Request> {
             show_style: None,
         })),
     ]
+}
+
+/// `edit.apply` (protocol 1.164): operations in wire form, a reference to an answer.
+fn edit_apply_requests() -> Vec<Request> {
+    let c = Request::Command;
+    vec![c(Command::EditApply(EditApply {
+        label: "Interview".into(),
+        operations: vec![
+            EditOperation {
+                method: "scene.add".into(),
+                params: serde_json::json!({"name": "Interview"})
+                    .as_object()
+                    .cloned(),
+            },
+            EditOperation {
+                method: "source.add".into(),
+                params: serde_json::json!({
+                    "kind": "text",
+                    "scene": {"$from": 0, "field": "scene"},
+                })
+                .as_object()
+                .cloned(),
+            },
+            EditOperation {
+                method: "item.set_visible".into(),
+                params: None,
+            },
+        ],
+    }))]
 }

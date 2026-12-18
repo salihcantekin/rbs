@@ -31,23 +31,12 @@ impl ApiTarget<'_> {
         let host = &mut *self.host;
         let changed = match command {
             C::ItemMove(p) => match one_of(p.direction, p.to_item)? {
-                Ok(direction) => {
-                    let source = host
-                        .collection
-                        .item(ItemId::from_raw(p.item))
-                        .and_then(|(_, it)| match it.content {
-                            ItemContent::Source(id) => Some(id),
-                            _ => None,
-                        })
-                        .ok_or_else(|| {
-                            api_error_of(
-                                ErrorKind::NotFound,
-                                &Message::item_source_scene_any_more(),
-                            )
-                        })?;
-                    host.move_source(source, direction)
-                        .map_err(|e| ApiError::new(ErrorKind::Conflict, e.into_text()))?
-                }
+                Ok(direction) => host
+                    .move_item_layer(ItemId::from_raw(p.item), direction)
+                    .map_err(|e| match e {
+                        Refusal::NotFound(_) => refused(&e),
+                        e => ApiError::new(ErrorKind::Conflict, e.into_text()),
+                    })?,
                 Err(to) => host
                     .move_item_to(ItemId::from_raw(p.item), ItemId::from_raw(to))
                     .map_err(|e| refused(&e))?,

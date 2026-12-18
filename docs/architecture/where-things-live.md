@@ -60,6 +60,7 @@ Checked against the tree at `ccfa3d5` (2026-12-04). A change that moves a featur
 | Area | Crates | Spec | ADRs |
 | --- | --- | --- | --- |
 | Window, panels, workspaces | `rbs-app`, `rbs-ui` | [ui-design-system](../specs/ui-design-system.md) | 0017, 0049, 0073, 0172, 0197 |
+| Status bar items and "+N" | `rbs-ui` `status_bar` (registry, fit, place), `rbs-app` `status_bar_view.rs` (the bar) and `status_items.rs` (who publishes what) | [ui-design-system](../specs/ui-design-system.md) (Frame) | 0226, 0237, 0254 |
 | Slint UI files and generated code | `crates/rbs-app/ui`, `rbs-app-ui-*` | [ui-design-system](../specs/ui-design-system.md) | 0022, 0138 |
 | Design tokens and themes | `rbs-ui`, `crates/rbs-app/ui` | [themes](../specs/themes.md), [UI principles](../ui/principles.md) | 0015, 0057, 0112, 0120, 0122, 0123 |
 | Menus, commands, shortcuts, search | `rbs-ui` (registry), `rbs-app` | [shortcuts](../specs/shortcuts.md), [settings-search](../specs/settings-search.md) | 0050, 0060, 0069, 0137 |

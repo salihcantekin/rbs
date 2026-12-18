@@ -7,7 +7,6 @@ impl StudioUi {
     /// The recording, stream form and canvas values of Settings and the toolbar.
     pub(super) fn push_outputs(&self, g: &Outputs<'_>) {
         g.set_rec_state(self.rec_state);
-        g.set_disk_left_min(self.disk_left_minutes());
         g.set_rec_separate_names(self.separate_names.as_str().into());
         g.set_rec_separate_counts(self.separate_counts.as_str().into());
         g.set_rec_separate_videos(self.separate_videos as i32);
@@ -29,7 +28,6 @@ impl StudioUi {
         );
         g.set_rec_note(self.rec_note.as_str().into());
         g.set_rec_note_bad(self.rec_note_bad);
-        self.push_status_notes(g);
         g.set_rec_unavailable(self.cannot_record.clone().unwrap_or_default().into());
         let canvases = match &self.vertical {
             Some(v) => vec![

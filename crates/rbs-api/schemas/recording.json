@@ -3,7 +3,7 @@
     "input_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "`recording.render_cursor` (protocol 1.161, ADR-0247 decision 11): makes the\ncursor layer of a finished recording whose cursor data is still there, in the\nbackground, after any layer already being made.",
+      "description": "`recording.render_cursor` (protocol 1.168, ADR-0247 decision 11): makes the\ncursor layer of a finished recording whose cursor data is still there, in the\nbackground, after any layer already being made.",
       "properties": {
         "recording": {
           "description": "The recording's folder name, or a plain recording's manifest or file name,\ninside the profile's recordings folder: one path segment (as for\n`project.export`).",

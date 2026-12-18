@@ -824,6 +824,13 @@ pub const SETTINGS: &[Setting] = &[
         Simple,
     ),
     row(
+        "stream.adaptive-bitrate",
+        "Lower bitrate when the network is slow",
+        "adaptive bitrate abr dynamic bitrate network congestion dropped frames",
+        STREAM_WHILE_LIVE,
+        Simple,
+    ),
+    row(
         "stream.hold-picture",
         "While on hold",
         "hold break brb freeze last frame black picture scene",

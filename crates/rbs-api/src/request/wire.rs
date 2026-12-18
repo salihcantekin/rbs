@@ -351,6 +351,8 @@ pub(crate) enum WireRequest {
     EditRedo(Empty),
     #[serde(rename = "edit.undo_delete")]
     EditUndoDelete(Empty),
+    #[serde(rename = "edit.apply")]
+    EditApply(EditApply),
     #[serde(rename = "output.profiles")]
     OutputProfiles(Empty),
     #[serde(rename = "record.start")]
@@ -494,7 +496,7 @@ pub(crate) enum WireRequest {
     #[serde(rename = "source.get_chrome")]
     SourceGetChrome(SourceRef),
     #[serde(rename = "source.fit_chrome")]
-    SourceFitChrome(SourceRef),
+    SourceFitChrome(FitChrome),
     #[serde(rename = "source.reset_chrome")]
     SourceResetChrome(SourceRef),
     #[serde(rename = "scene.audio.get")]
@@ -785,5 +787,6 @@ wire_conversions! {
     GroupCreate, GroupRemove, GroupRename, GroupList, GroupGet, GroupApply,
     CanvasRehearse,
     AddonUpdate,
+    EditApply,
     ]
 }

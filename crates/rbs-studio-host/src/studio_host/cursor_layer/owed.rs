@@ -74,7 +74,7 @@ impl Host {
         )));
     }
 
-    /// `recording.render_cursor` (protocol 1.161): asks for a recording's layer.
+    /// `recording.render_cursor` (protocol 1.168): asks for a recording's layer.
     pub(in crate::studio_host) fn render_cursor(
         &mut self,
         p: &RenderCursor,

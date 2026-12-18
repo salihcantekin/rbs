@@ -64,14 +64,34 @@ pub(super) fn attach_option_lists(g: &Globals<'_>) {
 /// A scene's own transition choices: "Default (<the collection's kind>)", then the kinds.
 pub(super) fn scene_transition_options(
     collection: rbs_scene::TransitionKind,
+    missing: bool,
 ) -> ModelRc<SharedString> {
     let default = TRANSITION_KINDS
         .items()
         .iter()
         .find(|(k, _)| *k == collection)
         .map_or("Move", |(_, l)| *l);
-    strings(
-        std::iter::once(format!("Default ({default})"))
-            .chain(TRANSITION_KINDS.labels().map(str::to_owned)),
-    )
+    // A missing kind plays as its Cut stand-in (ADR-0221): Default says so.
+    let default = if missing {
+        format!("Default ({MISSING_KIND})")
+    } else {
+        format!("Default ({default})")
+    };
+    strings(std::iter::once(default).chain(TRANSITION_KINDS.labels().map(str::to_owned)))
+}
+
+/// A missing kind in words, as the transition Selects show it (their placeholder in
+/// `main_window.slint` says the same): no kind is chosen, and choosing any, Cut
+/// included, replaces the missing one (ADR-0221 decision 12).
+pub(super) const MISSING_KIND: &str = "Not installed, plays as a Cut";
+
+/// The collection's kind as the rail and the scene card show it: whether it is
+/// missing, and the scene card's options, whose Default names it.
+pub(super) fn push_transition_kinds(
+    g: &Globals<'_>,
+    collection: rbs_scene::TransitionKind,
+    missing: bool,
+) {
+    g.set_transition_missing(missing);
+    g.set_scene_transition_options(scene_transition_options(collection, missing));
 }

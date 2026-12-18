@@ -278,6 +278,8 @@ pub enum Response {
     AddOnList(crate::types::AddOnList),
     /// `item.set_box` (protocol 1.34).
     BoxPlaced(BoxPlaced),
+    /// `edit.apply` (protocol 1.164).
+    EditApplied(super::EditApplied),
     /// `canvas.auto_layout` (protocol 1.44).
     AutoLayoutDone(AutoLayoutDone),
     /// `collection.set_transition` (protocol 1.89): empty, or a stinger warning.
@@ -308,7 +310,7 @@ pub enum Response {
     FieldOptions(FieldOptionList),
     /// `project.export` (protocol 1.58).
     ProjectExported(ProjectExported),
-    /// `recording.render_cursor` (protocol 1.161).
+    /// `recording.render_cursor` (protocol 1.168).
     CursorRenderQueued(CursorRenderQueued),
     /// `item.remove`, `global.remove` (protocol 1.10).
     ItemRemoved(ItemRemoved),

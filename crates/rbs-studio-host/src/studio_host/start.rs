@@ -216,7 +216,7 @@ pub(super) fn start(
             .map(|r| rbs_record::estimate::DiskProbe::new(r.0)),
         swap_after_transition: config.swap_after_transition,
         media_pause_release: config.media_pause_release,
-        media_sent: None,
+        media_sent: media_events::MediaSent::default(),
         slides_follow: 0,
         pickers: pickers::Pickers::default(),
         // A collection that had to be completed is saved at the first publish.

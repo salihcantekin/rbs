@@ -39,6 +39,7 @@ pub(super) fn patch_rest() -> SettingsPatch {
             stream_delay: Some(Some(30)),
             safe_cut_target: Some(SafeCutTarget::Still),
             safe_scene: Some(None),
+            adaptive_bitrate: Some(true),
         })),
         loudness: Some(LoudnessSettings {
             target: -16.0,
@@ -118,7 +119,7 @@ fn the_cursor_track_settings_round_trip_and_refuse_unknown_keys() {
     assert!(old.get("cursor_track").is_none(), "{old}");
     let bad = json!({"cursor_track": {"enabled": true, "render_at_stop": true, "size": 2}});
     assert!(serde_json::from_value::<SettingsPatch>(bad).is_err());
-    // Protocol 1.161: the cursor size, absent from an older client's patch.
+    // Protocol 1.168: the cursor size, absent from an older client's patch.
     let p: SettingsPatch = serde_json::from_value(
         json!({"cursor_track": {"enabled": true, "render_at_stop": true, "layer_size": 200}}),
     )
@@ -212,6 +213,7 @@ fn stream_settings_are_a_minor_addition() {
             stream_delay: Some(Some(10)),
             safe_cut_target: Some(SafeCutTarget::Still),
             safe_scene: Some(Some(5)),
+            adaptive_bitrate: Some(true),
         }
     );
     // Protocol 1.67: `null` clears the hold scene, absent leaves it.

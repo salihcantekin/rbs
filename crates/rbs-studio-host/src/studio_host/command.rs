@@ -84,6 +84,9 @@ pub enum Command {
     ApplyLook {
         /// The source.
         source: SourceId,
+        /// Its selected placement, whose style the look sets (ADR-0189); `None` for
+        /// the source's first item in the edited scene.
+        item: Option<ItemId>,
         /// The look's id (`builtin:...`).
         look: String,
     },
@@ -145,6 +148,8 @@ pub enum Command {
     OpenAttributes {
         /// The source right-clicked.
         source: SourceId,
+        /// Its selected placement (ADR-0189); `None` for its first item.
+        item: Option<ItemId>,
         /// Paste attributes.
         paste: bool,
     },

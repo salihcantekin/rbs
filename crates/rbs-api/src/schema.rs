@@ -587,6 +587,10 @@ fn first_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             "edit.undo_delete".into(),
             pair::<Empty, Empty>(WireRequest::EditUndoDelete)?,
         ),
+        (
+            "edit.apply".into(),
+            pair::<EditApply, EditApplied>(WireRequest::EditApply)?,
+        ),
     ])
 }
 
@@ -751,7 +755,7 @@ fn second_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
         ),
         (
             "source.fit_chrome".into(),
-            pair::<SourceRef, Empty>(WireRequest::SourceFitChrome)?,
+            pair::<FitChrome, Empty>(WireRequest::SourceFitChrome)?,
         ),
         (
             "source.reset_chrome".into(),

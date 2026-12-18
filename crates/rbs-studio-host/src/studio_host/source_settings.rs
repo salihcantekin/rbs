@@ -603,12 +603,15 @@ impl Host {
             .chain(slides)
             .collect();
         playing |= slides_playing;
+        self.publish_media_states(&ticks);
         if self.slides_follow > 0 {
             self.slides_follow -= 1;
             playing = true;
         }
-        if self.media_sent.as_ref() != Some(&ticks) {
-            self.media_sent = Some(ticks.clone());
+        // A film that goes on air starts on a later render tick (ADR-0200 d13).
+        playing |= self.media_sent.take_follow();
+        if self.media_sent.ticks.as_ref() != Some(&ticks) {
+            self.media_sent.ticks = Some(ticks.clone());
             notify(Update::Media(ticks));
         }
         playing.then_some(MEDIA_TICK)
@@ -903,10 +906,11 @@ impl Host {
             }
             // Without its engine Browser leads to Settings › Add-ons and adds nothing
             // (ADR-0145 decision 8).
-            Command::ApplyLook { source, look } => {
+            Command::ApplyLook { source, item, look } => {
                 self.run_ui_api(
                     rbs_api::Command::LookApply(rbs_api::request::ApplyLook {
                         source: source.get(),
+                        item: item.map(ItemId::get),
                         look,
                     }),
                     notify,

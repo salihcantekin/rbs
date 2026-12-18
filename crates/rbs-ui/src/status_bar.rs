@@ -30,6 +30,85 @@ pub struct StatusItem {
     pub text: String,
     /// Transient items expire once seen long enough while the bar is crowded.
     pub transient: bool,
+    /// What the item is, as the "+N" popover names it ("Recording").
+    pub name: String,
+    /// The popover's value beside the name; empty: the item's words.
+    pub value: String,
+    /// The tooltip: the whole words, or what a click does; empty: none.
+    pub tip: String,
+    /// The accessible name; empty: the words.
+    pub spoken: String,
+    /// The icon before the words (an `rbs_ui::icon` name); empty: none.
+    pub icon: &'static str,
+    /// A click does something (the app's action of this id): the item is a chip.
+    pub actionable: bool,
+}
+
+impl StatusItem {
+    /// An item of `class` with words `text` and nothing else.
+    pub fn new(id: impl Into<String>, class: Class, text: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            class,
+            text: text.into(),
+            transient: false,
+            name: String::new(),
+            value: String::new(),
+            tip: String::new(),
+            spoken: String::new(),
+            icon: "",
+            actionable: false,
+        }
+    }
+
+    /// Expires once seen long enough while the bar is crowded (decision 4).
+    #[must_use]
+    pub fn transient(mut self, on: bool) -> Self {
+        self.transient = on;
+        self
+    }
+
+    /// Its name in the popover.
+    #[must_use]
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    /// The popover's value, when it is not the words.
+    #[must_use]
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    /// The tooltip.
+    #[must_use]
+    pub fn tip(mut self, tip: impl Into<String>) -> Self {
+        self.tip = tip.into();
+        self
+    }
+
+    /// The accessible name.
+    #[must_use]
+    pub fn spoken(mut self, spoken: impl Into<String>) -> Self {
+        self.spoken = spoken.into();
+        self
+    }
+
+    /// The leading icon.
+    #[must_use]
+    pub fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = icon;
+        self
+    }
+
+    /// A click runs the app's action for this id.
+    #[must_use]
+    pub fn actionable(mut self, on: bool) -> Self {
+        self.actionable = on;
+        self
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -130,11 +209,10 @@ impl StatusItems {
 /// How many of the items fit in `available` width, each `gap` apart, with room kept
 /// for the "+N" pill (`pill`) whenever some do not fit. Pure; widths come from the
 /// chips' preferred widths.
-pub fn fit(widths: &[u32], available: u32, gap: u32, pill: u32) -> usize {
+pub fn fit(widths: &[f32], available: f32, gap: f32, pill: f32) -> usize {
     // Items are `gap` apart (no trailing gap); the pill follows after one more.
-    let total = |n: usize| -> u32 {
-        widths.iter().take(n).sum::<u32>() + gap * (n as u32).saturating_sub(1)
-    };
+    let total =
+        |n: usize| -> f32 { widths.iter().take(n).sum::<f32>() + gap * n.saturating_sub(1) as f32 };
     if total(widths.len()) <= available {
         return widths.len();
     }
@@ -145,17 +223,57 @@ pub fn fit(widths: &[u32], available: u32, gap: u32, pill: u32) -> usize {
     n
 }
 
+/// Where the bar draws its items and the "+N" pill (decision 5).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placement {
+    /// Per item, in display order: its left edge and width, or `None` under "+N".
+    pub spots: Vec<Option<(f32, f32)>>,
+    /// The pill's left edge.
+    pub pill_x: f32,
+    /// How many items are under the pill.
+    pub hidden: usize,
+}
+
+/// Places the items of `widths` (display order) in `available` width: those that
+/// [`fit`] at their own width, then the pill. When not even the first fits, the first
+/// still shows, cut to the room left beside the pill (it elides), so the bar is never
+/// only a pill.
+pub fn place(widths: &[f32], available: f32, gap: f32, pill: f32) -> Placement {
+    let mut n = fit(widths, available, gap, pill);
+    let mut first_cut = None;
+    if n == 0 && !widths.is_empty() {
+        n = 1;
+        let room = if widths.len() > 1 {
+            available - gap - pill
+        } else {
+            available
+        };
+        first_cut = Some(room.clamp(0.0, widths[0]));
+    }
+    let mut spots = Vec::with_capacity(widths.len());
+    let mut x = 0.0;
+    for (i, w) in widths.iter().enumerate() {
+        if i < n {
+            let w = if i == 0 { first_cut.unwrap_or(*w) } else { *w };
+            spots.push(Some((x, w)));
+            x += w + gap;
+        } else {
+            spots.push(None);
+        }
+    }
+    Placement {
+        spots,
+        pill_x: x,
+        hidden: widths.len() - n,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn item(id: &str, class: Class, transient: bool) -> StatusItem {
-        StatusItem {
-            id: id.into(),
-            class,
-            text: id.into(),
-            transient,
-        }
+        StatusItem::new(id, class, id).transient(transient)
     }
 
     fn ids(s: &StatusItems) -> Vec<String> {
@@ -222,9 +340,39 @@ mod tests {
 
     #[test]
     fn fit_keeps_room_for_the_pill() {
-        assert_eq!(fit(&[40, 40, 40], 130, 5, 20), 3);
-        assert_eq!(fit(&[40, 40, 40], 100, 5, 20), 1);
-        assert_eq!(fit(&[40, 40, 40], 10, 5, 20), 0);
-        assert_eq!(fit(&[], 0, 5, 20), 0);
+        assert_eq!(fit(&[40.0, 40.0, 40.0], 130.0, 5.0, 20.0), 3);
+        assert_eq!(fit(&[40.0, 40.0, 40.0], 100.0, 5.0, 20.0), 1);
+        assert_eq!(fit(&[40.0, 40.0, 40.0], 10.0, 5.0, 20.0), 0);
+        assert_eq!(fit(&[], 0.0, 5.0, 20.0), 0);
+    }
+
+    #[test]
+    fn place_lines_items_up_then_the_pill() {
+        let p = place(&[40.0, 30.0, 50.0], 100.0, 5.0, 20.0);
+        assert_eq!(p.spots, [Some((0.0, 40.0)), Some((45.0, 30.0)), None]);
+        assert_eq!(p.pill_x, 80.0);
+        assert_eq!(p.hidden, 1);
+        let all = place(&[40.0, 30.0], 100.0, 5.0, 20.0);
+        assert_eq!(all.hidden, 0);
+        assert_eq!(all.spots, [Some((0.0, 40.0)), Some((45.0, 30.0))]);
+    }
+
+    #[test]
+    fn the_first_item_shows_cut_when_nothing_fits() {
+        // Beside the pill: 60 - 5 - 20 = 35 of its 200.
+        let p = place(&[200.0, 30.0], 60.0, 5.0, 20.0);
+        assert_eq!(p.spots, [Some((0.0, 35.0)), None]);
+        assert_eq!(p.pill_x, 40.0);
+        assert_eq!(p.hidden, 1);
+        // Alone: all the room.
+        let alone = place(&[200.0], 60.0, 5.0, 20.0);
+        assert_eq!(alone.spots, [Some((0.0, 60.0))]);
+        assert_eq!(alone.hidden, 0);
+        // No room at all: width 0, never negative.
+        assert_eq!(
+            place(&[200.0, 30.0], 10.0, 5.0, 20.0).spots[0],
+            Some((0.0, 0.0))
+        );
+        assert_eq!(place(&[], 10.0, 5.0, 20.0).hidden, 0);
     }
 }

@@ -138,7 +138,7 @@ fn the_cursor_track_is_not_turned_on_while_input_monitoring_cannot_start() {
     }
 }
 
-/// Protocol 1.161: the cursor's size in the layer is kept apart from the switch, and
+/// Protocol 1.168: the cursor's size in the layer is kept apart from the switch, and
 /// `recording.render_cursor` refuses what it cannot make (ADR-0247 decisions 9 and
 /// 11).
 #[test]

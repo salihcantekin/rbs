@@ -203,7 +203,7 @@
               "type": "boolean"
             },
             "layer_size": {
-              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.161);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
+              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.168);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
               "format": "uint32",
               "maximum": 4294967295,
               "minimum": 0,
@@ -907,6 +907,11 @@
         "StreamSettings": {
           "description": "The stream settings (`settings.get`; protocol 1.2). The server's address is not\npart of them: only the local user enters it, in the app, so an API client can neither\nread it nor send the program and the stream key elsewhere. The key is never shown.",
           "properties": {
+            "adaptive_bitrate": {
+              "default": false,
+              "description": "The video bitrate follows the network (protocol 1.159, ADR-0090 decision 5);\n`false` from older servers. Only a CBR stream on an encoder of its own adapts.",
+              "type": "boolean"
+            },
             "audio_bus": {
               "description": "The bus the stream sends, by name (protocol 1.103, ADR-0170 decision 3); every\ndestination sends it. Omitted when `main`, and `main` from older servers.",
               "type": [
@@ -1024,7 +1029,8 @@
             "hold_sound",
             "stream_delay",
             "safe_cut_target",
-            "safe_scene"
+            "safe_scene",
+            "adaptive_bitrate"
           ],
           "type": "object"
         },
@@ -1530,7 +1536,7 @@
               "type": "boolean"
             },
             "layer_size": {
-              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.161);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
+              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.168);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
               "format": "uint32",
               "maximum": 4294967295,
               "minimum": 0,
@@ -2090,6 +2096,13 @@
         "StreamSettingsPatch": {
           "description": "The stream settings an API client may change (`settings.set`; protocol 1.2): all of\nthem but the server and the key. Unknown fields are ignored, so the\n[`StreamSettings`] that `settings.get` returned can be sent back changed.",
           "properties": {
+            "adaptive_bitrate": {
+              "description": "The video bitrate follows the network (protocol 1.159); absent: unchanged. A\nlive stream keeps what it started with; the next Go live uses the change.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "audio_bus": {
               "description": "The bus the stream sends (protocol 1.103); absent: unchanged.",
               "type": [
@@ -2420,7 +2433,7 @@
               "type": "boolean"
             },
             "layer_size": {
-              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.161);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
+              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.168);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
               "format": "uint32",
               "maximum": 4294967295,
               "minimum": 0,
@@ -3124,6 +3137,11 @@
         "StreamSettings": {
           "description": "The stream settings (`settings.get`; protocol 1.2). The server's address is not\npart of them: only the local user enters it, in the app, so an API client can neither\nread it nor send the program and the stream key elsewhere. The key is never shown.",
           "properties": {
+            "adaptive_bitrate": {
+              "default": false,
+              "description": "The video bitrate follows the network (protocol 1.159, ADR-0090 decision 5);\n`false` from older servers. Only a CBR stream on an encoder of its own adapts.",
+              "type": "boolean"
+            },
             "audio_bus": {
               "description": "The bus the stream sends, by name (protocol 1.103, ADR-0170 decision 3); every\ndestination sends it. Omitted when `main`, and `main` from older servers.",
               "type": [
@@ -3241,7 +3259,8 @@
             "hold_sound",
             "stream_delay",
             "safe_cut_target",
-            "safe_scene"
+            "safe_scene",
+            "adaptive_bitrate"
           ],
           "type": "object"
         },

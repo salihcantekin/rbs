@@ -20,7 +20,7 @@ Part of the [control API spec](../control-api.md): `record.*`, `recording.*`, `r
 | `record.status {canvas?}` | `read` | Recording state; a running main recording lists its separate files in `tracks` and marked sources without a file in `skipped` (protocol 1.46) |
 | `marker.add {label?, color?, canvas?}`, `marker.remove {canvas, index}` | `control` | A marker in the running recordings, and taking one back (protocol 1.50, ADR-0089); see "Protocol 1.50" |
 | `project.export {recording, format}` | `control` | An editor project from a finished recording's manifest (protocol 1.58, ADR-0089; `xmeml` 1.60); see "Protocol 1.58" and "Protocol 1.60" |
-| `recording.render_cursor {recording, size?}` | `control` | Make the cursor layer of a finished recording whose cursor data is still there, in the background after any layer already asked for (protocol 1.161, ADR-0247); see "Protocol 1.161" |
+| `recording.render_cursor {recording, size?}` | `control` | Make the cursor layer of a finished recording whose cursor data is still there, in the background after any layer already asked for (protocol 1.168, ADR-0247); see "Protocol 1.168" |
 | `settings.get`, `settings.set` | `admin` | Recording profiles, canvas size and rate, stream settings (protocol 1.2; output size, protocol 1.39, ADR-0102; never the server or the key); Swap after transition, Separate files, the replay buffer and the vertical recording and stream settings (protocol 1.100) |
 | `profile.list`, `collection.list` | `read` | Output profiles and scene collections: id and name of each, and the one in use (protocol 1.4, ADR-0051) |
 | `profile.switch {id}` | `admin` | Use another output profile: its recording and stream settings and stream key (protocol 1.4) |
@@ -47,7 +47,7 @@ ADR-0090 phase one. `protection.status` (scope `read`) answers a snapshot (`seq`
 
 ## Protocol notes
 
-### Protocol 1.161: the cursor layer on demand and its cursor size (ADR-0247 decisions 9 and 11)
+### Protocol 1.168: the cursor layer on demand and its cursor size (ADR-0247 decisions 9 and 11)
 
 - `recording.render_cursor {recording, size?}` (`control`, effect edit). `recording` names a finished recording in the output profile's recordings folder as `project.export` does: a take folder's name, a plain take's file name or its manifest's name, one path segment (`invalid_params` otherwise). `size` is the cursor's size in the layer in percent, 25 to 400 (`invalid_params` outside); absent, the saved `cursor_track.layer_size`. It answers `{layer, ahead}` at once: the layer file's name beside the master and how many layers are made before it (0: it started now). The layer is made as at stop ([recording files](../recording/files.md#cursor-track-adr-0247)): on its worker in the background thread class, waiting while a recording, a stream or the replay buffer is live, then the manifest entry, the editor project (a new file with the layer's lane when the take already has one) and the clean-up of the cursor data (ADR-0255). The window hears its start, progress and end as at stop.
 - Refusals: `not_found` when the recording or its manifest is not there, or its master names no cursor file that is still there (recorded without the feature, or its layer was made and the data removed); `conflict` when its layer is already being made or waits to be; `failed` when this build has no MOV muxer that takes PNG.

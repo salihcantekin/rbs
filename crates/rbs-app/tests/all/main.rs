@@ -7,6 +7,7 @@
 #![deny(unsafe_code)] // Not forbid: inline slint! code carries allow(unsafe_code).
 
 mod ai_tools;
+mod command_line;
 mod command_registry;
 mod effects_render;
 mod entry_points;
@@ -24,6 +25,7 @@ mod properties_search;
 mod remote_control;
 mod settings_index;
 mod source_settings_area;
+mod status_bar_items;
 mod status_chips;
 mod theme_tokens_render;
 mod toasts;

@@ -1,6 +1,6 @@
 # Recording protection
 
-Status: Draft. Decision: [ADR-0090](../adr/0090-recording-protection-disk-lag-and-adaptive-bitrate.md) (Accepted). This spec covers phase one; later phases are listed at the end.
+Status: Draft. Decision: [ADR-0090](../adr/0090-recording-protection-disk-lag-and-adaptive-bitrate.md) (Accepted). This spec covers phase one and the stream's adaptive bitrate (decision 5); later phases are listed at the end.
 
 ## Purpose
 
@@ -89,9 +89,21 @@ The window shows the most severe problem of each canvas as the `ProblemStrip` on
 - `protection.changed` (state topic, scope `read`, no object id) carries the same object whenever it changes. Nothing is published while no guard runs and the state is unchanged.
 - There is no method to change the settings or to turn the guard off in this version.
 
+## Adaptive stream bitrate (ADR-0090 decision 5, protocol 1.159)
+
+Owner scope (2026-12-18, need check "build smaller"): streams only, one switch, the existing lag rule and the encoder's existing bitrate channel. Recording, the shedding list and the `[protection]` settings card stay parked.
+
+- **Switch.** Settings › Stream › While live › "Lower bitrate when the network is slow" (`stream.adaptive-bitrate`), stored as `adaptive_bitrate = true` in the output profile's stream section (omitted while off, the default; an optional key, the section's format version stays) and `adaptive_bitrate` in `stream` of `settings.get/set/changed`. A live stream keeps what it started with; the next Go live uses a change. Each destination inherits it; a destination with its own encoding adapts on its own encoder.
+- **When it can adapt.** The stream's video chain is its own (not shared), its rate control is CBR (padded or not) and its adapter lists `bitrate` in `codec.reconfigure`. Then the chain's encoder gets the bitrate channel of ADR-0139 decision 8 (`VideoEncoderNode::with_bitrate_changes`): one more relaxed atomic load per frame beside the keyframe request it already reads. Otherwise it is `unavailable` with the reason `not_cbr`, `not_supported` or `shared`, told once a take with the error notice. A stream that starts on a running recording's encoder is `shared` for the take. When a recording (or another destination) joins a stream's chain later, the studio asks the encoder for the configured bitrate before the next frame, the stream is `shared` while both run, and it adapts again from the configured bitrate when it is the chain's only user (ADR-0047 decision 6: a shared encoder never follows one output).
+- **Controller.** `rbs_record::protection::AdaptiveBitrate`, pure, stepped by the host's guard round once a second with the stream's network losses (`transport_drops`, per destination). Only the network counts: encoder or GPU losses are not helped by a lower bitrate. It lags by the guard's lag rule (above 1 per second for 3 s, cleared after 3 s at or below). While lagging it lowers one step (20 % of the configured bitrate) at most once per 10 s, down to 40 %; after 30 s without lag it raises one step, and each later step up waits another 30 s, up to the configured bitrate (`AdaptiveSettings::default()`). The studio applies a change through `Studio::set_adaptive_bitrate`, never above the configured bitrate.
+- **Telling the user.** Each change is a developer log line (`Record`, info). The first lowering of a take is told once with the error notice ("The stream's bitrate was lowered to N kbit/s ..."). `protection.status` shows it per stream output: `bitrate: {configured_bps, current_bps}` while it can adapt, `bitrate: {unavailable}` while it cannot, absent for a recording or with the switch off. ADR-0237's network lag problem stays as it is.
+- **Cost.** Off: no channel, no controller, no reads (P13). On: the controller runs in the guard's existing once-a-second round; the encoder reads one more atomic per frame (hot path, measured: `rbs-nodes` bench `encoder`, `keyframe_requests` against `bitrate_changes`).
+
 ## Tests
 
 - `rbs-record` `protection::guard::tests`: every rule above on synthetic samples and explicit timestamps (no clock, disk or sleep).
+- `rbs-record` `protection::adaptive::tests`: steady network, step down per hold to the floor, step up per recover time, lag during recovery, a resumed controller clamped.
+- `rbs-record` `tests/all/adaptive_bitrate.rs`: a CBR stream gets the channel and a change reaches the encoder; VBR is `not_cbr`; an adapter without `bitrate` is `not_supported`; a recording joining restores the configured bitrate and makes it `shared`, and it adapts again after the recording ends; off asks nothing.
 - `rbs-record` `protection::probe::tests`: cadence, timeout reported once, skipped requests, a late answer, a drop over a hung fake probe that returns at once.
 - `rbs-system-probe`: the temporary folder has a volume and free space; a missing folder fails; memory is read or unsupported; `/proc/meminfo` parsing.
 - `rbs-studio-host` `studio_host::problems::tests`: causes by counter growth, a recording never blames the network, reconnecting and never-connected destinations, the merged connection lag, the 10 s hold, failed sources, ordering, notices below warning. `tests/studio/record.rs` (`a_recordings_problems_reach_the_window_and_are_counted_when_the_take_ends`): the disk problem reaches the window, the list empties and the count follows when the take ends.
@@ -100,4 +112,4 @@ The window shows the most severe problem of each canvas as the `ProblemStrip` on
 
 ## Later phases (not in this tree)
 
-The `[protection]` section of the output profile and its settings card, `settings.get/set` for it, (`protection.acknowledge`, the live-indicator line and toasts for every level are replaced by ADR-0237's strip), events in the finish report, markers (ADR-0089), shedding separate video tracks, adaptive bit rate, the replay buffer evicting earlier under memory pressure, a per-interval backlog counter, macOS available memory, and `rbs-cli` wiring.
+The `[protection]` section of the output profile and its settings card, `settings.get/set` for it, (`protection.acknowledge`, the live-indicator line and toasts for every level are replaced by ADR-0237's strip), events in the finish report, markers (ADR-0089), shedding separate video tracks, adaptive bit rate for recordings and its step, floor and recover settings, the replay buffer evicting earlier under memory pressure, a per-interval backlog counter, macOS available memory, and `rbs-cli` wiring.

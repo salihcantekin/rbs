@@ -167,16 +167,13 @@ fn quit_layer(file: &TokenFile, dir: &std::path::Path) {
 }
 
 /// The status bar while a cursor layer is made (`waiting`: an output is live) with
-/// two owed layers offered (ADR-0247 decision 9).
+/// two owed layers offered (ADR-0247 decision 9), as the studio publishes them.
 fn status_bar(file: &TokenFile, dir: &std::path::Path, waiting: bool) {
+    use rbs_app::status_bar_view::BarView;
+    use rbs_ui::status_bar::{Class, StatusItem};
     let w = MainWindow::new().expect("the main window");
     tokens(file, &w.global::<Theme>(), &w.global::<Tokens>());
     let o = w.global::<Outputs>();
-    o.set_bar_rec_note("Saved RBS 2026-12-18 14-30-06.mkv".into());
-    o.set_bar_rec_file("/Users/macsc/Movies/RBS 2026-12-18 14-30-06.mkv".into());
-    o.set_bar_layer_percent(42);
-    o.set_bar_layer_waiting(waiting);
-    o.set_bar_layer_owed(2);
     o.set_canvas_label("1920 × 1080".into());
     w.global::<Studio>().set_profile_name("Default".into());
     w.global::<Studio>().set_collection_name("Show".into());
@@ -185,8 +182,30 @@ fn status_bar(file: &TokenFile, dir: &std::path::Path, waiting: bool) {
         w.global::<Shell>().set_streaming(true);
         w.global::<Shell>().set_live_duration("0:12:31".into());
     }
+    let layer = if waiting {
+        "Cursor layer waits while live · 42 %"
+    } else {
+        "Cursor layer 42 %"
+    };
+    let bar = BarView::install(&w);
+    for item in [
+        StatusItem::new("rec-note", Class::Info, "Saved RBS 2026-12-18 14-30-06.mkv")
+            .icon("folder")
+            .actionable(true),
+        StatusItem::new("cursor-layer", Class::Info, layer).named("Cursor layer"),
+        StatusItem::new("cursor-owed", Class::Control, "2 cursor layers not made")
+            .named("Cursor layers")
+            .icon("play")
+            .tip("Make the owed cursor layers")
+            .actionable(true),
+    ] {
+        bar.set(&item.id.clone(), Some(item));
+    }
+    bar.flush();
     show(w.window(), 1600.0, 240.0);
     w.show().expect("show");
+    let _ = w.window().take_snapshot(); // a first frame lays the bar out
+    slint::platform::update_timers_and_animations(); // the items are placed
     let name = if waiting {
         "status-layer-waiting"
     } else {

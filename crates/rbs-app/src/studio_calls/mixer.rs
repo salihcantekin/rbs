@@ -14,14 +14,14 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     }
     on!(
         sources.on_set_source_visible,
-        |app, id: i32, visible: bool| {
-            app.studio.set_source_visible(id, visible);
+        |app, item: i32, visible: bool| {
+            app.studio.row_visible(item, visible);
         }
     );
     on!(
         sources.on_set_source_locked,
-        |app, id: i32, locked: bool| {
-            app.studio.set_source_locked(id, locked);
+        |app, item: i32, locked: bool| {
+            app.studio.row_locked(item, locked);
         }
     );
     on!(sources.on_set_show_hidden_sources, |app, show: bool| {
