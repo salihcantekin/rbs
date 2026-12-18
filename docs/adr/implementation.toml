@@ -340,7 +340,7 @@
 # The audio branch rests while nothing reads it
 "0169" = "done"
 # Multi-track recording and six buses
-"0170" = "partial: buses, sends, multi-track recording and bus filter chains (engine, scene format 38, protocol 1.162) and the Filters window for tracks and the master built; the send slider and OBS bus import open"
+"0170" = "partial: buses, sends, multi-track recording and bus filter chains (engine, scene format 38, protocol 1.162) and the Filters window for tracks and the master built; OBS import maps track flags, RecTracks and TrackIndex to buses, sends, audio_tracks and audio_bus (14e); the send levels card open"
 # Image slide show source
 "0171" = "done"
 # The Panels menu toggles, and a closed panel reopens where it was

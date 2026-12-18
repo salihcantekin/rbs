@@ -118,6 +118,9 @@ pub struct RecordingFacts {
     pub format: Option<RecordFormat>,
     /// The encoder.
     pub encoder: EncoderFacts,
+    /// The buses the recording writes, by RBS name, track 1 first; empty for `main`
+    /// only. The planner fills it from [`TrackFacts`] when it makes the buses.
+    pub audio_tracks: Vec<String>,
 }
 
 /// Stream settings. The key is in [`ImportedSecrets`], never here.
@@ -131,6 +134,37 @@ pub struct StreamFacts {
     pub service: Option<String>,
     /// The encoder.
     pub encoder: EncoderFacts,
+    /// The bus the stream sends, by RBS name; `None` for `main`. The planner fills it
+    /// from [`TrackFacts`] when it makes the buses.
+    pub audio_bus: Option<String>,
+}
+
+/// OBS's audio tracks (ADR-0170 decision 14): which ones the outputs use and their
+/// names. Track 1 becomes `main`; every other used track becomes a bus.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackFacts {
+    /// The tracks the recording writes, 1 to 6, lowest first (`[AdvOut] RecTracks`);
+    /// `[1]` in Simple mode.
+    pub recording: Vec<u8>,
+    /// The track the stream sends (`[AdvOut] TrackIndex`); 1 in Simple mode.
+    pub stream: u8,
+    /// `[AdvOut] Track1Name` to `Track6Name`, trimmed; empty when unnamed.
+    pub names: Vec<String>,
+}
+
+impl TrackFacts {
+    /// The RBS bus name of OBS track `n`: `main` for track 1, else its OBS name or
+    /// "Track n". The planner still makes the names unique.
+    pub fn wanted_name(&self, n: u8) -> String {
+        if n == 1 {
+            return rbs_scene::model::MAIN_BUS_NAME.to_owned();
+        }
+        match self.names.get(usize::from(n) - 1).map(String::as_str) {
+            Some(name) if !name.is_empty() => name.to_owned(),
+            _ => format!("Track {n}"),
+        }
+    }
 }
 
 /// Replay buffer settings.
@@ -169,6 +203,8 @@ pub struct OutputFacts {
     pub replay: Option<ReplayFacts>,
     /// Audio.
     pub audio: Option<AudioFacts>,
+    /// Audio tracks.
+    pub tracks: TrackFacts,
 }
 
 /// A stream key. Its `Debug` prints `<redacted>`; it has no `Display` and no
@@ -525,14 +561,6 @@ pub(crate) fn read(
             let rec_tracks = ini.parse_as::<u32>(sec, "RecTracks").unwrap_or(1);
             let first = (0..6).find(|i| rec_tracks & (1 << i) != 0).unwrap_or(0) + 1;
             rec.audio_kbps = ini.parse_as(sec, &format!("Track{first}Bitrate"));
-            if rec_tracks.count_ones() > 1 {
-                report.push(setting(
-                    Area::Profile,
-                    "Recording audio tracks",
-                    Outcome::Approximated,
-                    Message::import_obs_recorded_several_audio_tracks(),
-                ));
-            }
             if ini.get(sec, "RecType") == Some("1") {
                 report.push(setting(
                     Area::Profile,
@@ -559,6 +587,7 @@ pub(crate) fn read(
         folder: folder.filter(|f| !f.trim().is_empty()).map(PathBuf::from),
         format: record_format(&format, report),
         encoder: rec_enc,
+        audio_tracks: Vec::new(),
     });
     if !options.recording {
         report.push(setting(
@@ -650,9 +679,43 @@ pub(crate) fn read(
             stream,
             replay,
             audio,
+            tracks: tracks(ini, mode),
         },
         secrets,
     )
+}
+
+/// The tracks the outputs use and their names; Simple mode uses track 1 only.
+fn tracks(ini: &Ini, mode: OutputMode) -> TrackFacts {
+    let sec = "AdvOut";
+    let names = (1..=6)
+        .map(|n| {
+            ini.get(sec, &format!("Track{n}Name"))
+                .map(|t| t.trim().to_owned())
+                .unwrap_or_default()
+        })
+        .collect();
+    if mode == OutputMode::Simple {
+        return TrackFacts {
+            recording: vec![1],
+            stream: 1,
+            names,
+        };
+    }
+    let bits = ini.parse_as::<u32>(sec, "RecTracks").unwrap_or(1) & 0x3F;
+    let mut recording: Vec<u8> = (1..=6u8).filter(|n| bits & (1 << (n - 1)) != 0).collect();
+    if recording.is_empty() {
+        recording.push(1);
+    }
+    let stream = ini
+        .parse_as::<u8>(sec, "TrackIndex")
+        .unwrap_or(1)
+        .clamp(1, 6);
+    TrackFacts {
+        recording,
+        stream,
+        names,
+    }
 }
 
 /// The server is kept only as `rtmp://` or `srt://` without a query or user part;
@@ -695,6 +758,7 @@ fn read_service(
         server: None,
         service: None,
         encoder,
+        audio_bus: None,
     };
     match kind {
         "rtmp_custom" | "rtmp_common" => {

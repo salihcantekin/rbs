@@ -64,11 +64,12 @@ pub struct ImportPlan {
 pub struct OutputFacts {                       // neutral; the composition root maps them
     mode: OutputMode,                          // Simple | Advanced
     output_size: Option<(u32, u32)>,           // [Video] OutputCX/CY when it differs from the canvas
-    recording: Option<RecordingFacts>,         // { folder, format: Mkv|Mp4|Mov, encoder: EncoderFacts }
-    stream: Option<StreamFacts>,               // { server, service, encoder: EncoderFacts }
+    recording: Option<RecordingFacts>,         // { folder, format: Mkv|Mp4|Mov, encoder: EncoderFacts, audio_tracks }
+    stream: Option<StreamFacts>,               // { server, service, encoder: EncoderFacts, audio_bus }
     replay: Option<ReplayFacts>,               // { enabled, seconds }
     audio: Option<AudioFacts>,                 // { sample_rate, monitoring_device }
-}                                              // each None when not chosen (NotChosen entry)
+    tracks: TrackFacts,                        // { recording: Vec<u8>, stream: u8, names } (ADR-0170 d14)
+}                                              // each Option None when not chosen (NotChosen entry)
 pub struct EncoderFacts { encoder: Option<(Codec, EncoderKind)>, rate_control, video_kbps,
                           max_video_kbps, quality, keyframe_seconds, preset, b_frames, audio_kbps }
 
@@ -151,7 +152,7 @@ ADR-0131 decision 7 is the first mapping table. Each mapper keeps its own row in
 | `StingerPlaced` | cannot arise: no stinger is imported, so the transition never names a source (ADR-0140 decision 1) |
 | `UnknownGroup`, `GroupTooSmall`, `GroupNotContiguous`, `GroupScope` | cannot arise: a group is made only from two or more items of one scene that sit next to each other; a group with fewer than two imported items becomes separate items and is reported (ADR-0182 decision 13) |
 | `NoOtherActiveScene`, `SceneInactive` | cannot arise: the import makes no scene inactive and never removes or deactivates a scene (ADR-0195) |
-| `UnknownBus`, `TooManyBuses` | cannot arise: the import adds no bus (ADR-0170); OBS track flags are mapped later |
+| `UnknownBus`, `TooManyBuses` | cannot arise: the import adds at most five buses (OBS tracks 2 to 6) and sends only to the buses it made (ADR-0170 decision 14) |
 
 A test (`crates/rbs-import-obs/tests/scene_errors.rs`) reads the variants of `SceneError` from its source and fails when one has no row here, so a new variant fails until it has an action. `SceneError` is `#[non_exhaustive]`, so an exhaustive `match` outside `rbs-scene` is not possible.
 
@@ -186,6 +187,7 @@ selection semantics are implemented in `rbs-import-obs`; `import.obs.check` and
 - Step 3 (done on this branch): the desktop wizard. Settings › General ends with the card "Bring from another app" (key `settings.general.import`, row `general.import-obs`; at the bottom because it is rarely used, owner 2026-11-16) whose button opens the Import from OBS window (`ui/obs_import.slint`, `obs_import_page.rs`). Choose: the collections and profiles `find_obs` finds in OBS's settings folders, "No profile", or a collection file from the system file dialog; then what to bring (scenes, with a per-scene pick, global audio, audio filters, video filters, canvas, recording, stream server, stream key, hotkeys), which become `Options` (replay and audio settings stay on and are reported, decision 9). Check: `plan` with `AppCatalogue` and `AppLookup`, three counts (exact scenes, sources and items; not exactly; not imported) and the two lists, three rows each until "N more". Import: `UserSession::import_obs` runs `write` on the writer thread; the stream key goes to the control thread's key store with `Command::SaveImportedKey`; the libraries and the shortcuts reload; the Done page names the new collection and profile and lists what writing left out. Nothing is switched to: the user picks the new collection and profile in their menus.
 - The saved report: `imports/<collection id>.report.toml` (`rbs_app::obs_import::report_path`, `report_text`), written by `write` after the shortcuts and removed by `delete_collection`. Test: the file is typed, its `[[skipped]]` rows hold only `obs_type` and `obs_name`, and it holds no key and no full path.
 - Step 4 (done): the control API methods `import.obs.scan`, `import.obs.check` and `import.obs.run` (protocol 1.82, control API spec): sources named only as `scan` found them, files resolved and kept inside OBS's folder, `run` `admin` and `destructive`.
+- Audio tracks (ADR-0170 decision 14 (e), done on this branch): `OutputFacts.tracks` (`TrackFacts`: the tracks the recording writes, `[AdvOut] RecTracks`; the track the stream sends, `TrackIndex`; `Track1Name` to `Track6Name`; Simple mode uses track 1 only). OBS track 1 is `main`. Every other track the imported recording or stream uses becomes a bus, lowest track first, named after OBS's track name or "Track N" (made unique, `main` included, so a track named "main" becomes "main 2"); a track no imported output uses is left out. Each source with sound sends to a bus at full level when OBS had it on that track, and its `main` send is 0 when OBS had it off track 1; this holds without a profile too. The planner fills `RecordingFacts.audio_tracks` (bus names, track 1 first; empty for `main` only) and `StreamFacts.audio_bus` (`None` for `main`), which `output_profile` writes to `RecordProfile.audio_tracks` and `StreamProfile.audio_bus`. Tests: `tests/profile.rs` (`obs_tracks_become_buses_and_each_source_sends_to_its_tracks`, `without_a_profile_track_one_is_still_main`) and the golden profile files.
 - Step 5 (done on this branch): Import from OBS... in the Scene collection menu of the status bar, under Import scene collection... (`ui.collection.import_obs`, in the command search too); it opens the same window as Settings › General.
 
 ### Hotkey actions
