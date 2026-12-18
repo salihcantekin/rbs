@@ -156,6 +156,10 @@ pub struct AppSettings {
     /// older builds: [`AppSettings::settle`] fills it at the first start of this build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub experience: Option<Experience>,
+    /// The windows' language (ADR-0273 decision 6): `"en"` or a language tag. Absent:
+    /// the system language ([`crate::languages::Choice`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// The first-run page was shown (ADR-0113 decision 5). Absent: filled like
     /// `experience`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -255,6 +259,7 @@ impl Default for AppSettings {
             settings_button: true,
             automation: false,
             experience: None,
+            language: None,
             first_run_done: None,
             pause_release_s: None,
             log_detail: None,
@@ -677,6 +682,21 @@ mod tests {
         let s = AppSettings {
             experience: Some(Experience::Simple),
             first_run_done: Some(true),
+            ..AppSettings::default()
+        };
+        save(&d, &s).unwrap();
+        assert_eq!(load(&d), (s, None));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_language_round_trips_and_is_absent_for_the_system_language() {
+        let d = dir("language");
+        save(&d, &AppSettings::default()).unwrap();
+        let text = std::fs::read_to_string(file(&d)).unwrap();
+        assert!(!text.contains("language"), "absent: the system language");
+        let s = AppSettings {
+            language: Some("tr".into()),
             ..AppSettings::default()
         };
         save(&d, &s).unwrap();

@@ -1722,6 +1722,20 @@ export component GeneralSettings inherits Rectangle {
                     selected(i) => { Studio.set-experience(i); }
                 }
             }
+            // ADR-0273 decision 6: second row of this card (owner, 2026-12-18).
+            SettingRow {
+                find: "general.language";
+                label: @tr("Language");
+                summary: @tr("The language of RBS's windows");
+                hint: @tr("Use the system language follows your computer, and shows English when RBS does not have that language. A change applies at once, in every window.");
+                fill: false;
+                Select {
+                    label: @tr("Language");
+                    options: Studio.language-options;
+                    index: Studio.language-index;
+                    selected(i) => { Studio.set-language(i); }
+                }
+            }
         }
         // ADR-0131 (owner direction): the OBS import wizard. Last on the page: it is
         // rarely used.

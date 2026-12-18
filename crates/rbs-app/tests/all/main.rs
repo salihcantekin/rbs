@@ -15,6 +15,7 @@ mod filter_toggle;
 mod gate_bar_hidden;
 mod group_rows;
 mod i18n;
+mod language_switch;
 mod menus;
 mod meter_layer_macos;
 mod mixer_clip_strip;

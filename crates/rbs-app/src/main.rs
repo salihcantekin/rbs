@@ -38,6 +38,7 @@ mod guest_page;
 mod icons;
 mod interact;
 mod inventory;
+mod language_page;
 mod library_transfer;
 mod look;
 mod measure_ui;
@@ -2520,13 +2521,7 @@ impl Ctx {
     }
 
     fn push_general(app: &App) {
-        let platform = if cfg!(target_os = "macos") {
-            0
-        } else if cfg!(windows) {
-            1
-        } else {
-            2
-        };
+        let platform = rbs_app::platform::ui_code();
         let on_close = i32::from(app.bg.on_close == OnClose::KeepRunning);
         let swap = app.bg.swap_after_transition;
         let show_tbar = app.bg.show_tbar;
@@ -2640,6 +2635,7 @@ impl Ctx {
         replay_page::push(&app);
         permissions_page::push(&mut app);
         add_ons_page::push(&app);
+        language_page::push(&app);
 
         // Main window.
         let (stacks, handles, rail) = view::window_view(

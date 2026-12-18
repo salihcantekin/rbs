@@ -6,6 +6,17 @@ use rbs_record::RecordAdapters;
 
 pub use rbs_platform::VirtualCamera;
 
+/// The `Studio.platform` code of the windows: 0 macOS, 1 Windows, 2 elsewhere.
+pub const fn ui_code() -> i32 {
+    if cfg!(target_os = "macos") {
+        0
+    } else if cfg!(windows) {
+        1
+    } else {
+        2
+    }
+}
+
 /// Every adapter this build has for the platform, not probed yet. Registration errors
 /// (a duplicate id) are returned as messages; they mean a bug in the list.
 /// `RBS_DEMO_SOURCES=1` adds the reference adapters in builds with `demo-sources`.

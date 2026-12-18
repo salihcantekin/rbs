@@ -272,6 +272,13 @@ pub const SETTINGS: &[Setting] = &[
         GENERAL_EXPERIENCE,
         Simple,
     ),
+    row(
+        "general.language",
+        "Language",
+        "language translation locale english turkish türkçe dil system",
+        GENERAL_EXPERIENCE,
+        Simple,
+    ),
     c(
         "settings.general.import",
         "Bring from another app",

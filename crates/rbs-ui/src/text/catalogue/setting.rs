@@ -7,6 +7,8 @@
 messages! {
     #[doc = "Scene changes"]
     setting_settings_general_glide = "setting.settings.general.glide": "Scene changes";
+    #[doc = "Language"]
+    setting_general_language = "setting.general.language": "Language";
     #[doc = "Glide"]
     setting_general_glide = "setting.general.glide": "Glide";
     #[doc = "Duration"]
