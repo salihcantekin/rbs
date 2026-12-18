@@ -37,7 +37,14 @@ impl Host {
                     .as_ref()
                     .and_then(|id| mics.iter().find(|m| &m.target == id))
                     .map(|m| m.name.clone());
-                let sound = kind != SourceKind::Screen || can_exclude;
+                // A camera's sound is its own microphone: offered only when that can
+                // be added (ADR-0096 decision 7), so a client never asks for a sound the
+                // add then refuses.
+                let sound = if kind == SourceKind::Camera {
+                    mic.is_some()
+                } else {
+                    kind != SourceKind::Screen || can_exclude
+                };
                 let mut target = target_of(t);
                 target.display = target.display.and_then(|id| {
                     displays

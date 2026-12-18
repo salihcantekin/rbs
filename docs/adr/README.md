@@ -172,7 +172,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0153](0153-a-transition-of-its-own-outside-studio-mode.md) | A transition of its own outside studio mode | Accepted |
 | [0154](0154-wake-the-control-thread-on-bypass.md) | Wake the control thread when a node is bypassed | Accepted |
 | [0155](0155-one-noise-state-until-each-channel-is-selected.md) | One noise-suppression state until each channel is selected | Accepted |
-| [0156](0156-ask-before-quitting-while-recording-and-stop-off-the-ui-thread.md) | Ask before quitting while recording, and stop the studio off the UI thread | Accepted |
+| [0156](0156-ask-before-quitting-while-recording-and-stop-off-the-ui-thread.md) | Ask before quitting while recording, and stop the studio off the UI thread | Accepted; amended or superseded in part by ADR-0269 |
 | [0157](0157-browser-gpu-pages-sync-on-a-shared-fence.md) | Browser pages on the GPU sync on a shared fence; the helper never waits on the CPU | Accepted |
 | [0158](0158-diagnostics-log.md) | A diagnostics log with levels, written to a rotating file off the calling thread | Accepted |
 | [0159](0159-studio-host-in-its-own-crate.md) | The studio host in its own toolkit-free crate, then split by concern | Accepted |
@@ -283,3 +283,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0265](0265-camera-frames-are-chosen-by-timestamp-on-the-render-tick.md) | Camera frames are chosen by timestamp on the render tick | Accepted |
 | [0266](0266-pressed-shortcuts-are-a-text-source-kind.md) | Pressed shortcuts are a kind of the text source | Accepted |
 | [0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) | `edit.apply` runs existing edit requests as one undo step | Accepted |
+| [0269](0269-quit-does-not-ask-about-a-recording-that-is-stopping.md) | Quit does not ask about a recording that is already stopping | Accepted |

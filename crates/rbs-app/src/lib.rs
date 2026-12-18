@@ -52,6 +52,7 @@ pub use rbs_shell::caption;
 pub use rbs_studio_host::calibration_file;
 pub use rbs_studio_host::canvas_profile;
 pub mod chapters;
+pub mod cli;
 pub use rbs_studio_host::device_sync_file;
 pub mod diag_log;
 pub use rbs_studio_host::edit_history;

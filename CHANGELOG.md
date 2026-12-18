@@ -52,6 +52,9 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - A source whose type this computer lacks (a macOS Application source opened on Windows, or an NDI source with no NDI Runtime) now says so in the Sources panel instead of looking idle, and a transition whose kind is not installed shows "Not installed, plays as a Cut" on the rail, in the scene's transition card and in Scene › Transition. Choosing any transition there, Cut included, replaces it.
 - Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link and a Logitech BRIO at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.
 - A media file on a slow, sleeping or network drive no longer freezes RBS while it opens: the file opens in the background and its picture appears when it is ready. A file that cannot be opened shows why on the source and is tried again by itself.
+- Windows: a camera with its own sound (a USB capture card such as Cam Link 4K and its HDMI audio, or a webcam's microphone) can now be added with its sound in one step. Cameras without their own sound no longer offer it.
+- `rbs --help` and `rbs --version` print their answer and exit instead of starting RBS.
+- Quitting right after pressing Stop no longer asks "Stop recording and quit?": the recording still finishes and is saved.
 - On a first start, the main window fits the screen it opens on: on a laptop with display scaling (such as 1920 x 1080 at 150 %) it opened at its full size toward the lower right, with its bottom under the taskbar.
 - Windows: Show in folder (the Saved note, replay clips, bug report files) opens the file's own folder with the file selected; a path with a space opened Documents instead.
 - A hovered chip in the status bar, such as Automation paused, keeps its whole hover outline instead of having it cut off at the edges.
