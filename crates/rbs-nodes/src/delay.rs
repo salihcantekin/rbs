@@ -126,6 +126,11 @@ struct AudioClock {
     open: bool,
     /// The pending join is a join of program: it takes the picture's offset.
     follow: bool,
+    /// The safe run holds a packet of this stream.
+    run_has: bool,
+    /// The safe run's sound of this stream is complete: a packet at or past the run's
+    /// end arrived.
+    run_done: bool,
 }
 
 /// The video re-stamp.
@@ -191,8 +196,6 @@ pub struct DelayQueue {
     run_end: u64,
     /// The earliest audio pts of the safe run (its join time plus the codec delay).
     run_a_from: u64,
-    /// The safe run's audio is complete: a packet at or past `run_end` arrived.
-    run_a_done: bool,
     /// Loop cursors and the tick times their current passes started.
     vpos: usize,
     apos: usize,
@@ -230,7 +233,6 @@ impl DelayQueue {
             capturing: false,
             run_end: u64::MAX,
             run_a_from: 0,
-            run_a_done: false,
             vpos: 0,
             apos: 0,
             vbase: None,
@@ -285,6 +287,10 @@ impl DelayQueue {
             && (self.entries.len() >= self.limits.capacity
                 || self.bytes + len > self.limits.memory_limit)
         {
+            if self.mode == DelayMode::Rebuilding {
+                // The queue is full before the program is due: send it now.
+                self.leave_loop();
+            }
             self.shrunk += 1;
             self.pop_release(sink);
         }
@@ -303,7 +309,8 @@ impl DelayQueue {
             DelayMode::Rebuilding => {
                 // The program's picture starts at its join keyframe: until that has
                 // arrived, queued program sound alone does not end the loop.
-                let due = self.video_open
+                // While ending, the loop ends too, so the queue can drain.
+                let due = (self.video_open || self.end_at != NOT_ENDING)
                     && self
                         .entries
                         .front()
@@ -312,13 +319,7 @@ impl DelayQueue {
                     self.play_loop(now, sink);
                     return;
                 }
-                // The program's first packet is due: join it and leave the loop.
-                self.mode = DelayMode::Delayed;
-                self.vclock.join = true;
-                for clock in &mut self.aclocks {
-                    clock.join = true;
-                    clock.follow = true;
-                }
+                self.leave_loop();
                 delay
             }
         };
@@ -359,7 +360,10 @@ impl DelayQueue {
         self.run_a.clear();
         self.capturing = true;
         self.run_end = u64::MAX;
-        self.run_a_done = false;
+        for clock in &mut self.aclocks {
+            clock.run_has = false;
+            clock.run_done = false;
+        }
     }
 
     /// Back to program joining at `back_at` (`R`, decision 9): program packets before
@@ -367,9 +371,19 @@ impl DelayQueue {
     /// delay while the safe run is looped. Returns `false`, changing nothing, unless
     /// the queue is safe and its safe run holds at least two pictures (a lone IDR
     /// repeated back to back would repeat its `idr_pic_id`); the caller asks again.
-    pub fn back_to_program(&mut self, back_at: Timestamp, audio_lead: Duration) -> bool {
+    /// Safe packets still queued (pushed in this tick) leave through `sink` first, so
+    /// none of them is taken for program.
+    pub fn back_to_program(
+        &mut self,
+        back_at: Timestamp,
+        audio_lead: Duration,
+        sink: &mut impl FnMut(RingEntry),
+    ) -> bool {
         if self.mode != DelayMode::Safe || self.run_v.len() < 2 {
             return false;
+        }
+        while !self.entries.is_empty() {
+            self.pop_release(sink);
         }
         self.mode = DelayMode::Rebuilding;
         self.full = false;
@@ -381,6 +395,8 @@ impl DelayQueue {
             // Returned while the run was still being taken (Restore delay returns at
             // two pictures): the safe sound lasts until the program's sound at `R`.
             self.capturing = false;
+            // A run too short for a packet in that time still takes one (decision 3
+            // of ADR-0270, `takes_run_audio`).
             self.run_end = back_at.saturating_sub(audio_lead).max(self.run_a_from);
         }
         self.cut_at = back_at;
@@ -446,8 +462,9 @@ impl DelayQueue {
             }
         }
         self.run_v = run_v;
+        let done = self.run_audio_done();
         let run_a = std::mem::take(&mut self.run_a);
-        if let Some(first) = run_a.first().filter(|_| self.run_a_done) {
+        if let Some(first) = run_a.first().filter(|_| done) {
             let start = first.packet.pts().as_nanos();
             let span = run_a
                 .iter()
@@ -505,32 +522,66 @@ impl DelayQueue {
                 self.capturing = false;
                 self.run_end = pts;
             }
-        } else if pts >= self.run_end {
-            self.run_a_done = true;
-        } else if !self.run_v.is_empty() {
-            // Audio can arrive later than the video of the same time: it is taken up
-            // to the run's end even after the video run closed.
-            if self.run_a.len() < self.run_a.capacity() {
+        } else if let Some(clock) = self.aclocks.get_mut(usize::from(entry.stream.0)) {
+            if pts >= self.run_end {
+                clock.run_done = true;
+            } else if !self.run_v.is_empty() && self.run_a.len() < self.run_a.capacity() {
+                // Audio can arrive later than the video of the same time: it is taken
+                // up to the run's end even after the video run closed.
+                clock.run_has = true;
                 self.run_a.push(entry.clone());
-            } else {
-                self.run_a_done = true;
             }
         }
     }
 
     /// While rebuilding: whether an arriving audio packet belongs to the safe run (its
-    /// sound came out of the encoder after the return). Marks the run's audio complete
-    /// at the first packet past its end, or when the run is full.
+    /// sound came out of the encoder after the return). A stream's run sound is
+    /// complete at its first packet past the run's end; that packet is taken when the
+    /// stream has none in the run yet, so a run shorter than a packet still has sound.
     fn takes_run_audio(&mut self, entry: &RingEntry) -> bool {
-        if entry.stream == self.video || self.run_a_done || self.run_v.is_empty() {
+        if entry.stream == self.video
+            || self.run_v.is_empty()
+            || self.run_a.len() >= self.run_a.capacity()
+        {
             return false;
         }
         let pts = entry.packet.pts().as_nanos();
-        if pts >= self.run_end || self.run_a.len() >= self.run_a.capacity() {
-            self.run_a_done = true;
+        let (from, end) = (self.run_a_from, self.run_end);
+        let Some(clock) = self.aclocks.get_mut(usize::from(entry.stream.0)) else {
+            return false;
+        };
+        if clock.run_done || pts < from {
             return false;
         }
-        pts >= self.run_a_from
+        if pts >= end {
+            clock.run_done = true;
+            if clock.run_has {
+                return false;
+            }
+        }
+        clock.run_has = true;
+        true
+    }
+
+    /// Whether every audio stream's run sound is complete (or the run is full), so a
+    /// loop pass is the whole run.
+    fn run_audio_done(&self) -> bool {
+        self.run_a.len() >= self.run_a.capacity()
+            || self
+                .aclocks
+                .iter()
+                .enumerate()
+                .all(|(i, c)| i == usize::from(self.video.0) || c.run_done)
+    }
+
+    /// Ends the rebuild loop: the program joins from its next packets (decision 9).
+    fn leave_loop(&mut self) {
+        self.mode = DelayMode::Delayed;
+        self.vclock.join = true;
+        for clock in &mut self.aclocks {
+            clock.join = true;
+            clock.follow = true;
+        }
     }
 
     /// Drops every queued packet into `dropped` (End now, and the start of a safe cut).

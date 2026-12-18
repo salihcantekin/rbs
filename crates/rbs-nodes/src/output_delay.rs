@@ -373,7 +373,12 @@ impl DelayPolicy for PacketDelay {
         let back = h.back_at.load(Ordering::Acquire);
         if back != NONE {
             let lead = Duration::from_nanos(h.audio_lead_ns.load(Ordering::Relaxed));
-            if q.back_to_program(Timestamp::from_nanos(back), lead) {
+            let back_to = q.back_to_program(Timestamp::from_nanos(back), lead, &mut |r| {
+                if out.len() < out.capacity() {
+                    out.push(r);
+                }
+            });
+            if back_to {
                 // Only clears the request this stage applied; a newer one stays.
                 let _ = h
                     .back_at

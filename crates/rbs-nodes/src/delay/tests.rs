@@ -388,9 +388,9 @@ fn back_to_program_waits_until_the_safe_run_has_two_pictures() {
     let mut dropped = Vec::with_capacity(256);
     q.safe_cut(ms(100), Duration::ZERO, &mut dropped);
     tick(&mut q, 100, vec![video(100, true)], &mut dropped);
-    assert!(!q.back_to_program(ms(200), Duration::ZERO));
+    assert!(!q.back_to_program(ms(200), Duration::ZERO, &mut |_| {}));
     tick(&mut q, 120, vec![video(120, false)], &mut dropped);
-    assert!(q.back_to_program(ms(200), Duration::ZERO));
+    assert!(q.back_to_program(ms(200), Duration::ZERO, &mut |_| {}));
     assert_eq!(q.status().mode, DelayMode::Rebuilding);
 }
 
@@ -404,7 +404,7 @@ fn the_rebuild_loops_the_safe_run_until_the_program_is_due() {
         4,
         "100, 120, 140, 160: up to the next keyframe"
     );
-    assert!(q.back_to_program(ms(220), Duration::ZERO));
+    assert!(q.back_to_program(ms(220), Duration::ZERO, &mut |_| {}));
     let mut looped = Vec::new();
     // Program from 220 ms (keyframe at 220) is due at 1220 ms; the last tick here is
     // at 1200 ms.
@@ -451,7 +451,7 @@ fn program_before_the_return_keyframe_is_dropped() {
     let mut q = queue(1_000, 512, 1 << 20);
     let mut dropped = Vec::with_capacity(512);
     safe_with_run(&mut q, &mut dropped);
-    assert!(q.back_to_program(ms(260), Duration::ZERO));
+    assert!(q.back_to_program(ms(260), Duration::ZERO, &mut |_| {}));
     let before = q.status().dropped;
     // 220 and 240 are safe pictures still in the encoder, 260 is not a keyframe.
     tick(
@@ -520,7 +520,7 @@ fn sound_stays_with_the_picture_through_a_rebuild_without_sound() {
         }
         let out = tick(&mut q, now, input, &mut dropped);
         if back_at.is_none() && q.status().safe_run >= 2 {
-            assert!(q.back_to_program(ms(now + 40), Duration::ZERO));
+            assert!(q.back_to_program(ms(now + 40), Duration::ZERO, &mut |_| {}));
             back_at = Some(now);
             key_at = Some(now + 40);
         }
@@ -570,78 +570,153 @@ fn the_safe_run_takes_late_sound_up_to_its_end() {
         vec![audio(100), audio(120), audio(140)],
         &mut dropped,
     );
-    assert!(q.back_to_program(ms(300), Duration::ZERO));
+    assert!(q.back_to_program(ms(300), Duration::ZERO, &mut |_| {}));
     // The loop's sound pass: both packets of the run's time, 20 ms apart.
     let mut out = tick(&mut q, 210, Vec::new(), &mut dropped);
     out.extend(tick(&mut q, 230, Vec::new(), &mut dropped));
     assert_eq!(times(&out, A).len(), 2, "{out:?}");
 }
 
-/// What a simulated stream sent: per packet, the tick it left at and its new times.
+/// What a simulated stream sent: per packet, the tick it left at (ms) and its new
+/// times (ms).
 #[derive(Debug, Default)]
 struct Sent {
     v: Vec<(u64, u64, u64)>,
     a: Vec<(u64, u64, u64)>,
 }
 
+/// The encoders of a simulated stream, in nanoseconds.
+#[derive(Debug, Clone, Copy)]
+struct Encoders {
+    frame: u64,
+    /// Two B-frames between anchors (decode order differs from display order).
+    b_frames: bool,
+    audio: u64,
+    video_latency: u64,
+    audio_latency: u64,
+    /// The video encoder makes a keyframe at a requested time (else only every 2 s).
+    keys_on_request: bool,
+}
+
+const MS: u64 = 1_000_000;
+
+impl Encoders {
+    /// 50 fps, no B-frames, 20 ms sound; video 60 ms and sound 250 ms out of their
+    /// encoders after their time.
+    const PLAIN: Self = Self {
+        frame: 20 * MS,
+        b_frames: false,
+        audio: 20 * MS,
+        video_latency: 60 * MS,
+        audio_latency: 250 * MS,
+        keys_on_request: true,
+    };
+
+    /// The video packet `n` in decode order: (pts, dts, may be a keyframe).
+    fn video(&self, n: u64) -> (u64, u64, bool) {
+        if !self.b_frames {
+            return (n * self.frame, n * self.frame, true);
+        }
+        // Anchors every third packet, shown after the two B-frames that follow them.
+        let shown = if n % 3 == 0 { n + 2 } else { n - 1 };
+        ((shown + 2) * self.frame, n * self.frame, n % 3 == 0)
+    }
+}
+
+fn packet(stream: StreamIndex, pts: u64, dts: u64, key: bool, dur: Option<u64>) -> RingEntry {
+    let (codec, format) = if stream == V {
+        (CodecId::H264, BitstreamFormat::AnnexB)
+    } else {
+        (CodecId::Aac, BitstreamFormat::Raw)
+    };
+    let mut p = EncodedPacket::new(
+        codec,
+        format,
+        Timestamp::from_nanos(pts),
+        Timestamp::from_nanos(dts),
+        key,
+        Bytes::from(vec![0_u8; 10]),
+    )
+    .unwrap();
+    if let Some(d) = dur {
+        p = p.with_duration(Duration::from_nanos(d));
+    }
+    RingEntry { stream, packet: p }
+}
+
 /// Device report (SC-PC, 2026-12-18, SRT, 10 s delay): after Restore delay no sound
 /// reached the destination for the whole rebuild, and the picture's times jumped. The
 /// flow of the studio: a scene cut leaves the stream undelayed; Restore delay cuts to a
-/// still at `J` and, as soon as the safe run holds two pictures, returns at `R`. Video
-/// leaves its encoder 60 ms after its time, audio 250 ms after; keyframes every 2 s
-/// and on request. One tick per 10 ms.
-fn restore_flow(delay_ms: u64) -> (DelayQueue, Sent, u64) {
-    restore_flow_with(delay_ms, true)
-}
-
-fn restore_flow_with(delay_ms: u64, keys_on_request: bool) -> (DelayQueue, Sent, u64) {
-    let mut q = queue(delay_ms, 100_000, 1 << 30);
+/// still at `J` and, as soon as the safe run holds two pictures (as last published),
+/// returns at `R` two frames later. Keyframes every 2 s and on request. One tick per
+/// 10 ms, in the output node's order: the tick's packets, then the requests, then the
+/// release.
+fn simulate(enc: Encoders, delay_ms: u64) -> (DelayQueue, Sent, u64) {
+    let mut q = DelayQueue::new(
+        DelayLimits {
+            delay: Duration::from_millis(delay_ms),
+            memory_limit: 1 << 30,
+            capacity: 100_000,
+            frame: Duration::from_nanos(enc.frame),
+        },
+        V,
+        2,
+    );
     let mut dropped = Vec::with_capacity(100_000);
     let (mut v, mut a) = (0_u64, 0_u64);
     let mut key_at = None::<u64>;
     let mut back_at = None::<u64>;
     let mut restoring = false;
+    let mut safe_run = 0;
     let mut sent = Sent::default();
-    let end = 3_000 + delay_ms + 4_500;
-    for now in (10..end).step_by(10) {
-        let mut input = Vec::new();
-        while v * FRAME_MS + 60 <= now {
-            let t = v * FRAME_MS;
-            let due = keys_on_request && key_at.is_some_and(|k| t >= k);
+    let end = (3_000 + delay_ms + 4_500) * MS;
+    for now in (10 * MS..end).step_by(10 * MS as usize) {
+        let mut out = Vec::new();
+        loop {
+            let (pts, dts, anchor) = enc.video(v);
+            if dts + enc.video_latency > now {
+                break;
+            }
+            let due = enc.keys_on_request && anchor && key_at.is_some_and(|k| pts >= k);
             if due {
                 key_at = None;
             }
-            input.push(video(t, t.is_multiple_of(2_000) || due));
+            let key = anchor && (pts.is_multiple_of(2_000 * MS) || due);
+            q.push(packet(V, pts, dts, key, None), &mut dropped, &mut |r| {
+                out.push(r)
+            });
             v += 1;
         }
-        while a * FRAME_MS + 250 <= now {
-            input.push(audio(a * FRAME_MS));
+        while a * enc.audio + enc.audio_latency <= now {
+            let e = packet(A, a * enc.audio, a * enc.audio, true, Some(enc.audio));
+            q.push(e, &mut dropped, &mut |r| out.push(r));
             a += 1;
         }
-        if now == 1_000 {
+        if now == 1_000 * MS {
             // Scene cut: undelayed from here.
             q.safe_cut(ms(1_040), Duration::from_millis(40), &mut dropped);
-            key_at = Some(1_040);
+            key_at = Some(1_040 * MS);
         }
-        if now == 3_000 {
+        if now == 3_000 * MS {
             // Restore delay: a still from `J`.
             q.safe_cut(ms(3_040), Duration::from_millis(40), &mut dropped);
-            key_at = Some(3_040);
+            key_at = Some(3_040 * MS);
             restoring = true;
+            // What the host last saw is from before the cut.
+            safe_run = 0;
         }
-        let out = tick(&mut q, now, input, &mut dropped);
-        if restoring && back_at.is_none() && q.status().safe_run >= 2 {
-            assert!(q.back_to_program(ms(now + 40), Duration::from_millis(40)));
-            back_at = Some(now);
-            key_at = Some(now + 40);
+        if restoring && back_at.is_none() && safe_run >= 2 {
+            let r = now + 2 * enc.frame;
+            let lead = Duration::from_millis(40);
+            assert!(q.back_to_program(Timestamp::from_nanos(r), lead, &mut |e| out.push(e)));
+            back_at = Some(now / MS);
+            key_at = Some(r);
         }
+        q.release(Timestamp::from_nanos(now), &mut |r| out.push(r));
+        safe_run = q.status().safe_run;
         for e in &out {
             let p = &e.packet;
-            let row = (
-                now,
-                p.pts().as_nanos() / 1_000_000,
-                p.dts().as_nanos() / 1_000_000,
-            );
+            let row = (now / MS, p.pts().as_nanos() / MS, p.dts().as_nanos() / MS);
             if e.stream == V {
                 sent.v.push(row);
             } else {
@@ -651,6 +726,20 @@ fn restore_flow_with(delay_ms: u64, keys_on_request: bool) -> (DelayQueue, Sent,
         dropped.clear();
     }
     (q, sent, back_at.expect("the rebuild started"))
+}
+
+fn restore_flow(delay_ms: u64) -> (DelayQueue, Sent, u64) {
+    simulate(Encoders::PLAIN, delay_ms)
+}
+
+fn restore_flow_with(delay_ms: u64, keys_on_request: bool) -> (DelayQueue, Sent, u64) {
+    simulate(
+        Encoders {
+            keys_on_request,
+            ..Encoders::PLAIN
+        },
+        delay_ms,
+    )
 }
 
 #[test]
@@ -671,17 +760,21 @@ fn sound_flows_through_the_rebuild_after_restore_delay() {
 /// at the encoders (the ~70 ms lead seen on the device came from sound joining back to
 /// back after its codec delay was cut away).
 fn assert_continuous_and_in_sync(q: &DelayQueue, sent: &Sent) {
+    assert_continuous(q, sent, 2 * FRAME_MS, FRAME_MS);
+}
+
+fn assert_continuous(q: &DelayQueue, sent: &Sent, max_dts_step_ms: u64, audio_ms: u64) {
     for w in sent.v.windows(2) {
         let step = w[1].2 as i64 - w[0].2 as i64;
         assert!(
-            (1..=2 * FRAME_MS as i64).contains(&step),
+            (1..=max_dts_step_ms as i64).contains(&step),
             "video dts jumps {step} ms: {w:?}"
         );
     }
     for w in sent.a.windows(2) {
         let step = w[1].1 as i64 - w[0].1 as i64;
         assert!(
-            (FRAME_MS as i64..=500).contains(&step),
+            (audio_ms as i64 - 1..=500).contains(&step),
             "audio pts steps {step} ms: {w:?}"
         );
     }
@@ -758,4 +851,95 @@ fn the_delay_stays_full_once_a_packet_left_on_time() {
     q.safe_cut(ms(3_000), Duration::ZERO, &mut dropped);
     assert!(!q.status().full);
     assert!(fulls[..first].iter().all(|f| !f), "filling first");
+}
+
+/// Review finding: a fast 60 fps encoder returns two frames after the run's two
+/// pictures, so `R` less the codec delay is before the run's first sound; the run
+/// still takes one packet and the loop has sound. With B-frames and AAC-sized packets.
+#[test]
+fn a_fast_encoder_with_b_frames_still_loops_sound() {
+    let enc = Encoders {
+        frame: 16_666_667,
+        b_frames: true,
+        audio: 21_333_333,
+        video_latency: 20 * MS,
+        audio_latency: 30 * MS,
+        keys_on_request: true,
+    };
+    let (q, sent, back_at) = simulate(enc, 1_000);
+    assert_eq!(q.status().mode, DelayMode::Delayed);
+    let mut last = back_at;
+    for &(at, ..) in sent.a.iter().filter(|r| r.0 >= back_at) {
+        // At the rebuild's end the loop stops at the program keyframe's dts (four
+        // frames before its pts with B-frames) and the program's sound starts at `R`
+        // plus the codec delay: a gap of about 120 ms, once.
+        assert!(at - last <= 150, "no sound sent from {last} to {at} ms");
+        last = at;
+    }
+    // B-frames: a join keyframe's pts must stay above every pts sent, so its dts may
+    // step up to three frames once.
+    assert_continuous(&q, &sent, 51, 21);
+}
+
+/// Review finding: each audio stream completes its own run sound, so a second stream
+/// whose encoder is slower still loops its sound.
+#[test]
+fn every_audio_stream_completes_its_own_run_sound() {
+    const B: StreamIndex = StreamIndex(2);
+    let mut q = DelayQueue::new(
+        DelayLimits {
+            delay: Duration::from_millis(1_000),
+            memory_limit: 1 << 30,
+            capacity: 1_000,
+            frame: Duration::from_millis(FRAME_MS),
+        },
+        V,
+        3,
+    );
+    let mut dropped = Vec::with_capacity(1_000);
+    let b = |t| packet(B, t * MS, t * MS, true, Some(FRAME_MS * MS));
+    q.safe_cut(ms(100), Duration::ZERO, &mut dropped);
+    tick(
+        &mut q,
+        160,
+        vec![video(100, true), video(120, false)],
+        &mut dropped,
+    );
+    assert!(q.back_to_program(ms(160), Duration::ZERO, &mut |_| {}));
+    // Stream A is quick: its run sound and a packet past the run end arrive.
+    tick(
+        &mut q,
+        200,
+        vec![audio(100), audio(120), audio(140), audio(160)],
+        &mut dropped,
+    );
+    assert!(!q.run_audio_done(), "stream B has not finished");
+    // Stream B's run sound arrives later and is still taken.
+    tick(
+        &mut q,
+        300,
+        vec![b(100), b(120), b(140), b(160)],
+        &mut dropped,
+    );
+    assert!(q.run_audio_done());
+    let mut looped = Vec::new();
+    for now in (320..500).step_by(20) {
+        looped.extend(tick(&mut q, now, Vec::new(), &mut dropped));
+    }
+    assert!(looped.iter().any(|e| e.stream == B), "{looped:?}");
+}
+
+/// Review finding: End stream during a rebuild whose program keyframe never comes
+/// leaves the loop, so the queued program sound drains and the stream can end.
+#[test]
+fn ending_during_a_rebuild_drains_without_the_program_keyframe() {
+    let mut q = queue(1_000, 1_000, 1 << 30);
+    let mut dropped = Vec::with_capacity(1_000);
+    safe_with_run(&mut q, &mut dropped);
+    assert!(q.back_to_program(ms(220), Duration::ZERO, &mut |_| {}));
+    // Program sound only: the keyframe at or after 220 never arrives.
+    tick(&mut q, 300, vec![audio(220), audio(240)], &mut dropped);
+    q.end_at(ms(240));
+    tick(&mut q, 1_300, Vec::new(), &mut dropped);
+    assert!(q.is_empty(), "{:?}", q.status());
 }
