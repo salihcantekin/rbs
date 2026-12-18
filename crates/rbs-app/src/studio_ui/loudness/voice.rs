@@ -12,7 +12,13 @@ use rbs_api::request::{
 };
 use rbs_app::loudness_settings::PRESETS;
 use rbs_app::studio_host::Update;
+use rbs_ui::text::Message as Msg;
 use slint::{ModelRc, SharedString, VecModel};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::super::{StudioUi, rec_state, st_state, strings};
 use crate::ui::{Globals, VoiceCheckData, VoiceLine};
@@ -120,14 +126,17 @@ fn filter_line(f: &req::VoiceSuggestedFilter) -> VoiceLine {
     let value = match f.type_id.as_str() {
         noise::NOISE_SUPPRESSION => {
             let pauses = s.get("voice_gate").and_then(serde_json::Value::as_bool) == Some(true);
-            let up_to = format!("Up to {:.0} dB", number(s, "max_reduction"));
-            if pauses {
-                format!("{up_to}, quiet pauses")
+            let db = format!("{:.0}", number(s, "max_reduction"));
+            t(&if pauses {
+                Msg::app_vc_up_to_pauses(db)
             } else {
-                up_to
-            }
+                Msg::app_vc_up_to(db)
+            })
         }
-        equaliser::EQUALISER => format!("Low cut {:.0} Hz", number(s, "low_cut_freq")),
+        equaliser::EQUALISER => t(&Msg::app_vc_low_cut(format!(
+            "{:.0}",
+            number(s, "low_cut_freq")
+        ))),
         gain::GAIN => {
             let g = number(s, "gain");
             if g > 0.0 {
@@ -136,12 +145,11 @@ fn filter_line(f: &req::VoiceSuggestedFilter) -> VoiceLine {
                 level(g, "dB")
             }
         }
-        compressor::COMPRESSOR => format!(
-            "{:.1}:1 above {}",
-            number(s, "ratio"),
-            level(number(s, "threshold"), "dB")
-        ),
-        limiter::LIMITER => format!("Ceiling {}", level(number(s, "ceiling"), "dB")),
+        compressor::COMPRESSOR => t(&Msg::app_vc_ratio(
+            format!("{:.1}", number(s, "ratio")),
+            level(number(s, "threshold"), "dB"),
+        )),
+        limiter::LIMITER => t(&Msg::app_vc_ceiling(level(number(s, "ceiling"), "dB"))),
         _ => String::new(),
     };
     // The first reason only: a row's help stays one short line (ADR-0094).
@@ -346,11 +354,8 @@ impl StudioUi {
             .view
             .as_ref()
             .map_or(PRESETS[0].lufs, |v| v.target);
-        let targets = std::iter::once(format!(
-            "As the Loudness card ({})",
-            level(card_target, "LUFS")
-        ))
-        .chain(PRESETS.iter().map(|p| p.label.to_owned()));
+        let targets = std::iter::once(t(&Msg::app_vc_as_card(level(card_target, "LUFS"))))
+            .chain(PRESETS.iter().map(|p| p.label.to_owned()));
         let live = self.rec_state == rec_state::RECORDING || self.st_state == st_state::LIVE;
         let mut data = VoiceCheckData {
             sources: strings(voice.sources.iter().map(|(_, n)| n.clone())),
@@ -374,11 +379,11 @@ impl StudioUi {
             VoiceCheckState::Waiting => (1, "Opening the microphone…".into(), 0),
             VoiceCheckState::Quiet { progress } => {
                 data.seconds = seconds_left(*progress, phases.quiet);
-                (1, format!("Stay quiet… {} %", percent(*progress)), 0)
+                (1, t(&Msg::app_vc_stay_quiet(percent(*progress))), 0)
             }
             VoiceCheckState::Speak { progress } => {
                 data.seconds = seconds_left(*progress, phases.speak);
-                let text = format!("Read the text aloud… {} %", percent(*progress));
+                let text = t(&Msg::app_vc_read_aloud(percent(*progress)));
                 (2, text, 0)
             }
             VoiceCheckState::Analysing => (3, "Working out the suggestion…".into(), 0),
@@ -472,11 +477,10 @@ impl StudioUi {
         data.predicted = if applied {
             "Applied as one step. Undo brings the old filters back.".into()
         } else {
-            format!(
-                "Your voice ends up at about {}, its loudest peak at about {}. One step you can undo.",
+            t(&Msg::app_vc_predicted(
                 level(s.predicted.speech_lufs, "LUFS"),
                 level(s.predicted.true_peak, "dBTP"),
-            )
+            ))
             .into()
         };
         data.can_apply = !applied;

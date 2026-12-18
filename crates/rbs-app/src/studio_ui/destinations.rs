@@ -16,6 +16,11 @@ use rbs_app::stream_services::{self, Service};
 use rbs_core::log::{Area, Level};
 use rbs_ui::text::Message;
 
+/// `message` in the window's words.
+fn t(message: Message) -> String {
+    rbs_app::host_text::text(&message)
+}
+
 /// The canvas a Settings canvas picks.
 pub(crate) fn role(c: OutputCanvas) -> Canvas {
     match c {
@@ -52,8 +57,8 @@ pub(crate) fn label(d: &Destination) -> String {
     }
     match service_of(d) {
         Some(s) => s.name.clone(),
-        None if d.is_first() => "Stream".to_owned(),
-        None => format!("Destination {}", d.id),
+        None if d.is_first() => t(Message::app_dest_stream()),
+        None => t(Message::app_dest_numbered(d.id)),
     }
 }
 
@@ -68,26 +73,26 @@ fn note(r: &Resolved, stream: &Encoding) -> (String, bool) {
     let mut warn = false;
     match &parsed {
         None => {
-            parts.push("No server yet".to_owned());
+            parts.push(t(Message::app_no_server()));
             warn = true;
         }
         Some(server) => {
             parts.push(server.protocol.label().to_owned());
             if server.protocol.needs_key() {
                 if d.key_saved {
-                    parts.push("Key saved".to_owned());
+                    parts.push(t(Message::app_dest_key_saved()));
                 } else {
-                    parts.push("No key yet".to_owned());
+                    parts.push(t(Message::app_dest_no_key()));
                     warn = true;
                 }
             }
         }
     }
     parts.push(match &d.encoding {
-        DestinationEncoding::Shared => "Same as the stream".to_owned(),
+        DestinationEncoding::Shared => t(Message::app_dest_same()),
         DestinationEncoding::Own { encoding, .. } => {
             let _ = stream;
-            format!("Own settings: {}", encoding.video_summary())
+            t(Message::app_dest_own(encoding.video_summary()))
         }
     });
     (parts.join(" · "), warn)
@@ -147,12 +152,12 @@ pub(crate) fn notes(
             let mbps = total.div_ceil(1000);
             let shared = n - own;
             let how = match (shared, own) {
-                (_, 0) => "one encode shared by all".to_owned(),
-                (0, o) => format!("{o} encodes"),
-                (_, 1) => "one encode shared, one of its own".to_owned(),
-                (_, o) => format!("one encode shared, {o} of their own"),
+                (_, 0) => Message::app_dest_how_shared_all(),
+                (0, o) => Message::app_dest_how_own(o),
+                (_, 1) => Message::app_dest_how_one_own(),
+                (_, o) => Message::app_dest_how_some_own(o),
             };
-            format!("Upload needed: about {mbps} Mbit/s for {n} destinations ({how}).")
+            t(Message::app_dest_upload(mbps, n, how))
         }
     };
     (upload, warnings)
@@ -363,7 +368,7 @@ pub(crate) fn can_add(all: &Destinations, canvas: Canvas, stream: &StreamProfile
 /// "3 of 6": the existing destinations.
 pub(crate) fn count(all: &Destinations, canvas: Canvas, stream: &StreamProfile) -> String {
     let n = all.of(canvas, stream, "").len();
-    format!("{n} of {MAX_DESTINATIONS_PER_CANVAS}")
+    t(Message::app_dest_count(n, MAX_DESTINATIONS_PER_CANVAS))
 }
 
 /// The line over the list while more than one destination is on: they all stream at
@@ -371,7 +376,7 @@ pub(crate) fn count(all: &Destinations, canvas: Canvas, stream: &StreamProfile) 
 pub(crate) fn together(rows: &[Row]) -> String {
     match rows.iter().filter(|r| r.on).count() {
         0 | 1 => String::new(),
-        n => format!("Go live sends to all {n} at the same time."),
+        n => t(Message::app_dest_all_at_once(n)),
     }
 }
 
@@ -803,9 +808,9 @@ impl super::StudioUi {
         g.outputs.set_st_ed_problem(e.problem.as_str().into());
         g.outputs.set_st_ed_title(
             if e.id.is_none() {
-                "Add destination".to_owned()
+                t(Message::app_dest_add())
             } else {
-                format!("Edit {}", label(&e.draft))
+                t(Message::app_dest_edit(label(&e.draft)))
             }
             .into(),
         );
@@ -855,19 +860,23 @@ pub(crate) fn live_rows(rows: &[(LiveDestination, Instant)], now: Instant) -> Ve
             };
             let drops = match d.dropped {
                 0 => String::new(),
-                n => format!(" · {n} dropped"),
+                n => t(Message::app_dest_dropped(n)),
             };
             let (state, detail) = match d.state {
-                DestinationState::Connecting => ("Connecting".to_owned(), String::new()),
-                DestinationState::Live => ("Live".to_owned(), format!("{}{drops}", clock(on_air))),
-                DestinationState::Reconnecting => (
-                    format!("Reconnecting, try {}", d.reconnect_attempts.max(1)),
+                DestinationState::Connecting => (t(Message::app_dest_connecting()), String::new()),
+                DestinationState::Live => (
+                    t(Message::app_dest_live()),
                     format!("{}{drops}", clock(on_air)),
                 ),
-                DestinationState::Failed => {
-                    ("Failed".to_owned(), d.error.clone().unwrap_or_default())
-                }
-                DestinationState::Stopped => ("Stopped".to_owned(), String::new()),
+                DestinationState::Reconnecting => (
+                    t(Message::app_dest_reconnecting(d.reconnect_attempts.max(1))),
+                    format!("{}{drops}", clock(on_air)),
+                ),
+                DestinationState::Failed => (
+                    t(Message::app_dest_failed()),
+                    d.error.clone().unwrap_or_default(),
+                ),
+                DestinationState::Stopped => (t(Message::app_dest_stopped()), String::new()),
             };
             LiveRow {
                 id: d.id,

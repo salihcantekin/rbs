@@ -106,6 +106,7 @@ use rbs_ui::frame::DropPlace;
 use rbs_ui::layout::{Axis, Edge, Rect};
 use rbs_ui::session::CommandError;
 use rbs_ui::store::{StoreError, WorkspaceStore};
+use rbs_ui::text::Message;
 use rbs_ui::workspace::WindowContent;
 use rbs_ui::{LayoutCommand, LayoutSession, LiveStatus, Origin, PanelId, Toast, builtin};
 use section_keys::section_key;
@@ -788,7 +789,9 @@ impl App {
         self.bg.warn_silent = on;
         self.studio.warn_silent = on;
         if let Err(e) = background::save(&self.config, &self.bg) {
-            self.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+            self.show_error(UiError::Other(host_text::text(
+                &rbs_ui::text::Message::app_setting_not_saved(e.to_string()),
+            )));
         }
     }
 
@@ -1060,21 +1063,41 @@ impl App {
             ),
             Ask::Entry(kind, op) => {
                 let (what, current) = match kind {
-                    EntryKind::Profile => ("output profile", self.studio.user.profile_name.clone()),
-                    EntryKind::Collection => {
-                        ("scene collection", self.studio.user.collection_name.clone())
-                    }
+                    EntryKind::Profile => (
+                        Message::app_what_profile(),
+                        self.studio.user.profile_name.clone(),
+                    ),
+                    EntryKind::Collection => (
+                        Message::app_what_collection(),
+                        self.studio.user.collection_name.clone(),
+                    ),
                 };
+                let say = |m: Message| host_text::text(&m);
                 match op {
-                    EntryOp::New => (format!("New {what}"), "Create", String::new(), true),
-                    EntryOp::Duplicate => (
-                        format!("Duplicate {what}"),
-                        "Duplicate",
-                        format!("{current} copy"),
+                    EntryOp::New => (
+                        say(Message::app_entry_new(what)),
+                        "Create",
+                        String::new(),
                         true,
                     ),
-                    EntryOp::Rename => (format!("Rename {what}"), "Rename", current, true),
-                    _ => (format!("Delete {current}?"), "Delete", String::new(), false),
+                    EntryOp::Duplicate => (
+                        say(Message::app_entry_duplicate(what)),
+                        "Duplicate",
+                        say(Message::app_entry_copy(current.as_str())),
+                        true,
+                    ),
+                    EntryOp::Rename => (
+                        say(Message::app_entry_rename(what)),
+                        "Rename",
+                        current,
+                        true,
+                    ),
+                    _ => (
+                        say(Message::app_entry_delete(current.as_str())),
+                        "Delete",
+                        String::new(),
+                        false,
+                    ),
                 }
             }
         };
@@ -2089,7 +2112,7 @@ impl Ctx {
                     outputs: std::iter::once(if connected {
                         host
                     } else {
-                        format!("{host} not connected")
+                        host_text::text(&Message::app_output_not_connected(host))
                     })
                     .chain(rec.map(|(_, file)| file))
                     .collect(),
@@ -2356,20 +2379,18 @@ impl Ctx {
             format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
         };
         let mut status = match (app.studio.streaming_for(), app.studio.recording_for()) {
-            (Some((d, host, _)), _) => format!("Live on {host}, {}", clock(d)),
-            (None, Some((d, _))) => {
-                if app.studio.record_button_audio() {
-                    format!("Recording audio, {}", clock(d))
-                } else {
-                    format!("Recording, {}", clock(d))
-                }
-            }
-            (None, None) => "Not live".to_owned(),
+            (Some((d, host, _)), _) => host_text::text(&Message::app_tray_live(host, clock(d))),
+            (None, Some((d, _))) => host_text::text(&if app.studio.record_button_audio() {
+                Message::app_tray_recording_audio(clock(d))
+            } else {
+                Message::app_tray_recording(clock(d))
+            }),
+            (None, None) => host_text::text(&Message::app_tray_not_live()),
         };
         if app.bg_state.problem {
-            status.push_str(" - a problem needs your attention");
+            status.push_str(&host_text::text(&Message::app_tray_problem()));
         }
-        let tooltip = format!("RBS: {status}");
+        let tooltip = host_text::text(&Message::app_tray_tooltip(status.as_str()));
         (status, tooltip)
     }
 
@@ -2524,7 +2545,9 @@ impl Ctx {
         }
         app.bg.experience = Some(level);
         if let Err(e) = background::save(&app.config, &app.bg) {
-            app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+            app.show_error(UiError::Other(host_text::text(
+                &rbs_ui::text::Message::app_setting_not_saved(e.to_string()),
+            )));
         }
         Self::push_experience(app);
     }
@@ -3515,18 +3538,17 @@ fn show_from_system() {
 fn crash_notice(unclean: &[rbs_crash::Unclean]) -> Option<String> {
     unclean.last()?;
     // A shutdown that ran past its budget (ADR-0156 decision 6) says so: the take may be cut short.
-    let mut text = String::from(if unclean.iter().any(|u| u.unfinished.is_some()) {
-        "RBS did not finish closing last time. The last recording may be cut short; a Matroska recording stays playable up to that moment."
+    let notice = if unclean.iter().any(|u| u.unfinished.is_some()) {
+        Message::app_crash_unfinished()
     } else {
-        "RBS closed unexpectedly last time. Your scenes were kept as last saved, and a Matroska recording stays playable up to that moment."
-    });
-    if let Some(report) = unclean.iter().rev().find_map(|u| u.report.as_ref()) {
-        text.push_str(&format!(
-            " A report was saved at {} (it may contain file names).",
-            report.display()
-        ));
-    }
-    Some(text)
+        Message::app_crash_unclean()
+    };
+    Some(host_text::text(
+        &match unclean.iter().rev().find_map(|u| u.report.as_ref()) {
+            Some(report) => Message::app_crash_report(notice, report),
+            None => notice,
+        },
+    ))
 }
 
 /// The real Windows light or dark setting, on every open window. Menus then follow
@@ -3571,7 +3593,7 @@ fn reset_appearance(config: &Path) -> Option<String> {
     };
     result
         .err()
-        .map(|why| format!("The appearance could not be reset: {why}"))
+        .map(|why| host_text::text(&Message::app_appearance_not_reset(why)))
 }
 
 /// Slots of `appearance.toml` that name a deleted theme take a built-in theme

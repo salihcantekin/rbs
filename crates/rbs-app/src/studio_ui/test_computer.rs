@@ -10,6 +10,12 @@ use rbs_api::types::{
     CalibrationStop,
 };
 use rbs_app::studio_host::CalibrationView;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::*;
 
@@ -55,12 +61,12 @@ fn codec_name(codec: &str) -> String {
 /// "1080p over 60 fps".
 fn class_text(c: &CalibrationClass) -> String {
     let size = match c.size.strip_prefix("above-") {
-        Some(lines) => format!("over {lines}p"),
-        None => format!("{}p", c.size),
+        Some(lines) => t(&Msg::app_tc_over_lines(lines)),
+        None => t(&Msg::app_tc_lines(c.size.as_str())),
     };
     match c.fps.strip_prefix("above-") {
-        Some(fps) => format!("{size} over {fps} fps"),
-        None => format!("{size}{}", c.fps),
+        Some(fps) => t(&Msg::app_tc_size_over_fps(size, fps)),
+        None => t(&Msg::app_tc_size_fps(size, c.fps.as_str())),
     }
 }
 
@@ -68,20 +74,19 @@ fn class_text(c: &CalibrationClass) -> String {
 /// test did not reach the end of (no cap found, time, cancel, an error) is a lower
 /// bound.
 fn encoder_line(e: &CalibrationEncoder, name_of: &dyn Fn(&str) -> String) -> (String, String) {
-    let what = format!(
-        "{}, {} {}",
+    let what = t(&Msg::app_tc_encoder_what(
         name_of(&e.adapter),
         codec_name(&e.class.codec),
-        class_text(&e.class)
-    );
+        class_text(&e.class),
+    ));
     let exact = matches!(
         e.stopped_by,
         CalibrationStop::Refused | CalibrationStop::Late
     );
     let value = if exact {
-        format!("{} at once", e.sessions)
+        t(&Msg::app_tc_at_once(e.sessions))
     } else {
-        format!("{} or more at once", e.sessions)
+        t(&Msg::app_tc_or_more_at_once(e.sessions))
     };
     (what, value)
 }
@@ -89,15 +94,15 @@ fn encoder_line(e: &CalibrationEncoder, name_of: &dyn Fn(&str) -> String) -> (St
 /// One export class: the graphics card's time for one separate video file a frame.
 fn export_line(x: &CalibrationExport) -> (String, String, bool) {
     let size = match x.size.strip_prefix("above-") {
-        Some(lines) => format!("over {lines}p"),
-        None => format!("{}p", x.size),
+        Some(lines) => t(&Msg::app_tc_over_lines(lines)),
+        None => t(&Msg::app_tc_lines(x.size.as_str())),
     };
-    let what = format!("Graphics card, one {size} separate file");
+    let what = t(&Msg::app_tc_export_what(size));
     if x.kept_up {
         let ms = x.time_us as f64 / 1000.0;
-        (what, format!("{ms:.1} ms a frame"), false)
+        (what, t(&Msg::app_tc_ms_a_frame(format!("{ms:.1}"))), false)
     } else {
-        (what, "Too slow to keep up".to_owned(), true)
+        (what, t(&Msg::app_tc_too_slow()), true)
     }
 }
 
@@ -105,9 +110,9 @@ fn export_line(x: &CalibrationExport) -> (String, String, bool) {
 fn speed_text(bytes_per_second: u64) -> String {
     let mb = bytes_per_second as f64 / 1_000_000.0;
     if mb >= 100.0 {
-        format!("{mb:.0} MB/s")
+        t(&Msg::app_tc_mb_s(format!("{mb:.0}")))
     } else {
-        format!("{mb:.1} MB/s")
+        t(&Msg::app_tc_mb_s(format!("{mb:.1}")))
     }
 }
 
@@ -119,14 +124,14 @@ pub(super) fn card(
     date: &dyn Fn(u64) -> String,
 ) -> TestCard {
     let mut card = TestCard {
-        summary: "Not tested yet".to_owned(),
+        summary: t(&Msg::app_tc_not_tested()),
         ..TestCard::default()
     };
     let Some(view) = view else {
         return card;
     };
     if let Some(at) = view.measured_at {
-        card.summary = format!("Last tested {}", date(at));
+        card.summary = t(&Msg::app_tc_last_tested(date(at)));
     }
     match &view.state {
         CalibrationState::Running {
@@ -139,13 +144,13 @@ pub(super) fn card(
             card.running = true;
             card.cancelling = *cancelling;
             let what = match (part, adapter) {
-                _ if *cancelling => "Stopping the test".to_owned(),
-                (CalibrationPart::Export, _) => "Testing the graphics card".to_owned(),
-                (CalibrationPart::Write, _) => "Testing the recording folder".to_owned(),
-                (_, Some(a)) => format!("Testing {}", name_of(a)),
-                (_, None) => "Testing the encoders".to_owned(),
+                _ if *cancelling => Msg::app_tc_stopping(),
+                (CalibrationPart::Export, _) => Msg::app_tc_testing_gpu(),
+                (CalibrationPart::Write, _) => Msg::app_tc_testing_folder(),
+                (_, Some(a)) => Msg::app_tc_testing_encoder(name_of(a)),
+                (_, None) => Msg::app_tc_testing_encoders(),
             };
-            card.status = format!("{what}… step {} of {}", (*step).max(1), (*steps).max(1));
+            card.status = t(&Msg::app_tc_step(what, (*step).max(1), (*steps).max(1)));
         }
         CalibrationState::Done {
             partial,
@@ -157,24 +162,15 @@ pub(super) fn card(
             ..
         } => {
             let (status, tone) = if !saved {
-                (
-                    "The results could not be saved. They count until RBS quits.",
-                    2,
-                )
+                (Msg::app_tc_not_saved(), 2)
             } else if *cancelled {
-                ("Cancelled. What was measured before is kept.", 0)
+                (Msg::app_tc_cancelled(), 0)
             } else if *partial {
-                (
-                    "Done. Some parts stopped early, so they show at least what ran.",
-                    1,
-                )
+                (Msg::app_tc_partial(), 1)
             } else {
-                (
-                    "Done. Recordings and separate files now use these numbers.",
-                    1,
-                )
+                (Msg::app_tc_done(), 1)
             };
-            card.status = status.to_owned();
+            card.status = t(&status);
             card.tone = tone;
             card.lines = encoders
                 .iter()
@@ -183,11 +179,11 @@ pub(super) fn card(
                     (what, value, false)
                 })
                 .chain(exports.iter().map(export_line))
-                .chain(write_speed.map(|s| ("Recording folder".to_owned(), speed_text(s), false)))
+                .chain(write_speed.map(|s| (t(&Msg::app_tc_folder()), speed_text(s), false)))
                 .collect();
         }
         CalibrationState::Failed { message, .. } => {
-            card.status = format!("The test did not finish: {message}.");
+            card.status = t(&Msg::app_tc_failed(message.as_str()));
             card.tone = 2;
         }
         _ => {}
