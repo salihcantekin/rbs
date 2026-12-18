@@ -84,27 +84,27 @@ pub enum Tone {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     /// The kind's name.
-    pub label: &'static str,
+    pub label: String,
     /// The status line under it.
     pub status: String,
     /// How the status reads.
     pub tone: Tone,
     /// The value shown when there is no button.
-    pub value: &'static str,
+    pub value: String,
     /// The button.
     pub action: Action,
 }
 
 /// The kind's name on the page.
-pub fn label(kind: PermissionKind) -> &'static str {
-    match kind {
-        PermissionKind::Camera => "Camera",
-        PermissionKind::Microphone => "Microphone",
-        PermissionKind::Screen => "Screen and windows",
-        PermissionKind::SystemSound => "System and app sound",
-        PermissionKind::InputMonitoring => "Input monitoring",
-        PermissionKind::LocalNetwork => "Local network",
-    }
+pub fn label(kind: PermissionKind) -> String {
+    t(&match kind {
+        PermissionKind::Camera => Msg::app_pt_label_camera(),
+        PermissionKind::Microphone => Msg::app_pt_label_microphone(),
+        PermissionKind::Screen => Msg::app_pt_label_screen(),
+        PermissionKind::SystemSound => Msg::app_pt_label_system_sound(),
+        PermissionKind::InputMonitoring => Msg::app_pt_label_input(),
+        PermissionKind::LocalNetwork => Msg::app_pt_label_local_network(),
+    })
 }
 
 /// The number the page uses for a kind (`PermissionRowData.kind`).
@@ -150,42 +150,47 @@ pub fn row(
     };
     let (status, tone, value, action) = if waiting {
         (
-            "Waiting for your answer to the system's question.".to_owned(),
+            t(&Msg::app_pt_waiting_answer()),
             Tone::Warning,
-            "Waiting",
+            t(&Msg::app_pt_value_waiting()),
             Action::None,
         )
     } else {
         match info.status {
-            S::Allowed => (String::new(), Tone::Plain, "Allowed", Action::None),
-            S::NotNeeded => (
-                "No permission needed on this computer.".to_owned(),
+            S::Allowed => (
+                String::new(),
                 Tone::Plain,
-                "Not needed",
+                t(&Msg::app_pt_value_allowed()),
+                Action::None,
+            ),
+            S::NotNeeded => (
+                t(&Msg::app_pt_not_needed()),
+                Tone::Plain,
+                t(&Msg::app_pt_value_not_needed()),
                 Action::None,
             ),
             S::AskedEachTime => (
-                "The system asks each time you choose a screen or window.".to_owned(),
+                t(&Msg::app_pt_asked_each()),
                 Tone::Plain,
-                "Asked each time",
+                t(&Msg::app_pt_value_asked_each()),
                 Action::None,
             ),
             S::Managed => (
-                "Managed by your organization. Only an administrator can change it.".to_owned(),
+                t(&Msg::app_pt_managed()),
                 Tone::Problem,
-                "Managed",
+                t(&Msg::app_pt_value_managed()),
                 Action::None,
             ),
             S::Blocked => (
                 t(&Msg::app_pt_blocked(restart.as_str())),
                 Tone::Problem,
-                "Blocked",
+                t(&Msg::app_pt_value_blocked()),
                 open,
             ),
             S::NotAsked if info.can_prompt => (
                 t(&Msg::app_pt_not_asked_prompt(restart.as_str())),
                 Tone::Warning,
-                "Not asked yet",
+                t(&Msg::app_pt_value_not_asked()),
                 Action::Allow,
             ),
             S::NotAsked => {
@@ -196,15 +201,20 @@ pub fn row(
                     (Os::Mac, None) => Msg::app_pt_not_asked_start(restart.as_str()),
                     _ => Msg::app_pt_not_asked(restart.as_str()),
                 };
-                (t(&how), Tone::Warning, "Not asked yet", open)
+                (
+                    t(&how),
+                    Tone::Warning,
+                    t(&Msg::app_pt_value_not_asked()),
+                    open,
+                )
             }
             S::Unknown => (
-                "The system asks the first time it is used.".to_owned(),
+                t(&Msg::app_pt_asked_first()),
                 Tone::Plain,
-                "Asked on first use",
+                t(&Msg::app_pt_value_asked_first()),
                 open,
             ),
-            S::Unavailable => (String::new(), Tone::Plain, "", Action::None),
+            S::Unavailable => (String::new(), Tone::Plain, String::new(), Action::None),
         }
     };
     Row {
@@ -252,7 +262,7 @@ fn input_note(info: Option<PermissionInfo>, waiting: bool, what: &str) -> Option
     };
     let text = match i.status {
         S::Allowed | S::NotNeeded | S::AskedEachTime | S::Unavailable => return None,
-        _ if waiting => "Waiting for your answer to the system's question.".to_owned(),
+        _ if waiting => t(&Msg::app_pt_waiting_answer()),
         S::NotAsked => t(&Msg::app_pt_cannot_see_until(what)),
         S::Managed => t(&Msg::app_pt_cannot_see_managed(what)),
         S::Blocked | S::Unknown => t(&Msg::app_pt_cannot_see_blocked(what, restart.as_str())),
@@ -292,12 +302,9 @@ pub fn holder(id: &AppIdentity, os: Os) -> Holder {
                         value: id.bundle_id().unwrap_or_else(|| "RBS".to_owned()),
                         path: shown(bundle),
                         note: if dev {
-                            "This build is signed for this computer only, so macOS may ask \
-                             again after a rebuild. Another copy of RBS is a different app \
-                             to macOS."
-                                .to_owned()
+                            t(&Msg::app_pt_holder_dev())
                         } else {
-                            "macOS gives these permissions to this copy of RBS.".to_owned()
+                            t(&Msg::app_pt_holder_copy())
                         },
                         warn: dev,
                     }
@@ -309,26 +316,23 @@ pub fn holder(id: &AppIdentity, os: Os) -> Holder {
                     warn: true,
                 },
                 (None, None) => Holder {
-                    value: "Plain program".to_owned(),
+                    value: t(&Msg::app_pt_holder_plain_value()),
                     path: shown(&id.exe),
-                    note: "RBS runs as a plain program, so macOS gives permissions to the \
-                           app that started it."
-                        .to_owned(),
+                    note: t(&Msg::app_pt_holder_plain_note()),
                     warn: true,
                 },
             }
         }
         Os::Windows => Holder {
-            value: "All desktop apps".to_owned(),
+            value: t(&Msg::app_pt_holder_windows_value()),
             path: shown(&id.exe),
-            note: "The Windows camera and microphone switches apply to all desktop apps."
-                .to_owned(),
+            note: t(&Msg::app_pt_holder_windows_note()),
             warn: false,
         },
         Os::Other => Holder {
             value: "RBS".to_owned(),
             path: shown(&id.exe),
-            note: "Screens and windows are chosen in the system's dialog each time.".to_owned(),
+            note: t(&Msg::app_pt_holder_other_note()),
             warn: false,
         },
     }

@@ -94,10 +94,15 @@ struct Line {
     host_picture: bool,
 }
 
+/// The share is live and reports what it sends (ADR-0244 decision 9).
+fn is_sending(r: &rbs_api::request::GuestShareRow) -> bool {
+    r.state == GuestState::Live && (r.fps_num.is_some() || r.send_kbps.is_some())
+}
+
 /// A share's picture in words: while live what is sent (ADR-0244 decision 9), before
 /// that the planned size and bitrate.
 fn share_picture_text(r: &rbs_api::request::GuestShareRow) -> String {
-    if r.state == GuestState::Live && (r.fps_num.is_some() || r.send_kbps.is_some()) {
+    if is_sending(r) {
         rbs_app::guests_panel::sending_text(
             (r.width, r.height),
             rbs_app::guests_panel::Connection {
@@ -117,8 +122,8 @@ fn host_line(shares: &[rbs_api::request::GuestShareRow]) -> String {
     shares
         .iter()
         .find(|r| r.state == GuestState::Live)
+        .filter(|r| is_sending(r))
         .map(share_picture_text)
-        .filter(|t| t.starts_with("Sending"))
         .unwrap_or_default()
 }
 

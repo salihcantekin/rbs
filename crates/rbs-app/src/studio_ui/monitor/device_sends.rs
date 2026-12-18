@@ -9,6 +9,13 @@ use rbs_api::Command;
 use rbs_api::request::{self as req, DeviceSendCommand, DeviceSendStatus, SettingField};
 use rbs_app::setting_fields::Lists;
 use rbs_app::studio_host::Update;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use rbs_ui::fader;
 use serde_json::{Map, Value, json};
 use slint::{ModelRc, SharedString, VecModel};
@@ -82,38 +89,32 @@ pub struct SendView {
 }
 
 fn status_of(s: &DeviceSendStatus, name: &dyn Fn(u32) -> String) -> (String, i32) {
-    let mut words = if !s.enabled {
-        ("Off".to_owned(), 0)
+    // Every sentence is one message with its own full stop; they follow each other.
+    let extra = s.enabled && (!s.feedback.is_empty() || s.same_as_monitor);
+    let (base, tone) = if !s.enabled {
+        (Msg::app_ds_off(), 0)
     } else if s.playing {
-        let latency = s
-            .latency_ms
-            .map(|ms| format!(" · {ms} ms"))
-            .unwrap_or_default();
-        (format!("Playing{latency}"), 1)
+        let base = match (s.latency_ms, extra) {
+            (Some(ms), false) => Msg::app_ds_playing_ms(ms),
+            (Some(ms), true) => Msg::app_ds_playing_ms_stop(ms),
+            (None, false) => Msg::app_ds_playing(),
+            (None, true) => Msg::app_ds_playing_stop(),
+        };
+        (base, 1)
     } else if let Some(e) = &s.error {
-        (format!("Not playing: {e}. Trying again."), 2)
+        (Msg::app_ds_not_playing(e.as_str()), 2)
     } else {
-        ("Starting…".to_owned(), 0)
+        (Msg::app_ds_starting(), 0)
     };
-    // Each sentence after the first starts after a full stop.
-    let end = |w: &mut String| {
-        if !w.ends_with(['.', '…']) {
-            w.push('.');
-        }
-    };
+    let mut parts = vec![base];
     if s.enabled && !s.feedback.is_empty() {
-        end(&mut words.0);
         let names: Vec<String> = s.feedback.iter().map(|id| name(*id)).collect();
-        words.0.push_str(&format!(
-            " Left out on its own, because it records this device: {}.",
-            names.join(", ")
-        ));
+        parts.push(Msg::app_ds_left_out(names.join(", ")));
     }
     if s.enabled && s.same_as_monitor {
-        end(&mut words.0);
-        words.0.push_str(" The monitor plays on this device too.");
+        parts.push(Msg::app_ds_monitor_too());
     }
-    words
+    (Msg::joined(parts).map(|m| t(&m)).unwrap_or_default(), tone)
 }
 
 impl DeviceSendUi {
@@ -125,11 +126,11 @@ impl DeviceSendUi {
             heard
                 .iter()
                 .find(|(i, _)| *i == id)
-                .map_or_else(|| format!("Source {id}"), |(_, n)| n.clone())
+                .map_or_else(|| t(&Msg::app_ds_source_n(id)), |(_, n)| n.clone())
         };
         (1..=self.max)
             .map(|n| {
-                let title = format!("Send {n}");
+                let title = t(&Msg::app_ds_send_n(n));
                 let Some(s) = self.sends.iter().find(|s| s.send == n) else {
                     let mut values = Map::new();
                     values.insert(ENABLED.into(), json!(false));

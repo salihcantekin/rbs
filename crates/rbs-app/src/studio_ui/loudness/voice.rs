@@ -101,21 +101,21 @@ fn number(settings: &std::collections::BTreeMap<String, serde_json::Value>, key:
         .unwrap_or(0.0) as f32
 }
 
-fn reason_text(r: VoiceReason) -> &'static str {
+fn reason_text(r: VoiceReason) -> String {
     match r {
-        VoiceReason::NoiseAudible => "The background noise can be heard behind your voice.",
-        VoiceReason::NoiseRequested => "You asked for noise removal.",
-        VoiceReason::QuietRoom => "The room is quiet enough without it.",
-        VoiceReason::NoiseOff => "You turned noise removal off.",
-        VoiceReason::RateUnsupported => "It works only at 48 kHz.",
-        VoiceReason::LowCut => "Cuts rumble below the voice.",
-        VoiceReason::Rumble => "Low rumble was heard, so it cuts a little higher.",
-        VoiceReason::ToTarget => "Brings your voice to the loudness goal.",
-        VoiceReason::CompressNatural => "Evens out the loudest words, gently.",
-        VoiceReason::CompressEven => "Keeps quiet and loud words close together.",
-        VoiceReason::KeyCleared => "Its sidechain is cleared: it follows your voice.",
-        VoiceReason::PeakLimit => "Keeps peaks under the true-peak limit.",
-        _ => "",
+        VoiceReason::NoiseAudible => t(&Msg::app_vc_reason_noise_audible()),
+        VoiceReason::NoiseRequested => t(&Msg::app_vc_reason_noise_requested()),
+        VoiceReason::QuietRoom => t(&Msg::app_vc_reason_quiet_room()),
+        VoiceReason::NoiseOff => t(&Msg::app_vc_reason_noise_off()),
+        VoiceReason::RateUnsupported => t(&Msg::app_vc_reason_rate()),
+        VoiceReason::LowCut => t(&Msg::app_vc_reason_low_cut()),
+        VoiceReason::Rumble => t(&Msg::app_vc_reason_rumble()),
+        VoiceReason::ToTarget => t(&Msg::app_vc_reason_to_target()),
+        VoiceReason::CompressNatural => t(&Msg::app_vc_reason_compress_natural()),
+        VoiceReason::CompressEven => t(&Msg::app_vc_reason_compress_even()),
+        VoiceReason::KeyCleared => t(&Msg::app_vc_reason_key_cleared()),
+        VoiceReason::PeakLimit => t(&Msg::app_vc_reason_peak_limit()),
+        _ => String::new(),
     }
 }
 
@@ -172,18 +172,14 @@ fn filter_name(type_id: &str) -> String {
         .map_or_else(|| type_id.to_owned(), |t| t.name().to_owned())
 }
 
-fn failure_text(f: VoiceCheckFailure) -> &'static str {
+fn failure_text(f: VoiceCheckFailure) -> String {
     match f {
-        VoiceCheckFailure::NoSound => {
-            "No sound came from the microphone. Check that it is plugged in and allowed."
-        }
-        VoiceCheckFailure::NoSpeech => {
-            "No voice was heard above the room. Speak closer to the microphone and check again."
-        }
-        VoiceCheckFailure::SourceChanged => "The microphone changed during the check.",
-        VoiceCheckFailure::StudioRestarted => "The studio restarted during the check.",
-        VoiceCheckFailure::Cancelled => "",
-        _ => "The check could not be finished.",
+        VoiceCheckFailure::NoSound => t(&Msg::app_vc_fail_no_sound()),
+        VoiceCheckFailure::NoSpeech => t(&Msg::app_vc_fail_no_speech()),
+        VoiceCheckFailure::SourceChanged => t(&Msg::app_vc_fail_source_changed()),
+        VoiceCheckFailure::StudioRestarted => t(&Msg::app_vc_fail_restarted()),
+        VoiceCheckFailure::Cancelled => String::new(),
+        _ => t(&Msg::app_vc_fail_other()),
     }
 }
 
@@ -376,7 +372,7 @@ impl StudioUi {
         };
         let phases = rbs_voice_check::Phases::CHECK;
         let (phase, status, tone): (i32, String, i32) = match &last.state {
-            VoiceCheckState::Waiting => (1, "Opening the microphone…".into(), 0),
+            VoiceCheckState::Waiting => (1, t(&Msg::app_vc_opening()), 0),
             VoiceCheckState::Quiet { progress } => {
                 data.seconds = seconds_left(*progress, phases.quiet);
                 (1, t(&Msg::app_vc_stay_quiet(percent(*progress))), 0)
@@ -386,9 +382,9 @@ impl StudioUi {
                 let text = t(&Msg::app_vc_read_aloud(percent(*progress)));
                 (2, text, 0)
             }
-            VoiceCheckState::Analysing => (3, "Working out the suggestion…".into(), 0),
+            VoiceCheckState::Analysing => (3, t(&Msg::app_vc_analysing()), 0),
             VoiceCheckState::Done { .. } => (4, String::new(), 1),
-            VoiceCheckState::Failed { reason } => (5, failure_text(*reason).into(), 2),
+            VoiceCheckState::Failed { reason } => (5, failure_text(*reason), 2),
             _ => (0, String::new(), 0),
         };
         data.phase = phase;
@@ -414,35 +410,35 @@ impl StudioUi {
         // gates itself, not a quiet room.
         let silent = m.noise_dbfs <= rbs_voice_check::SILENT_DBFS + 0.05;
         let noise = match m.noise_lufs {
-            Some(_) => "Heard behind your voice.",
-            None if silent => "The microphone sent silence: it may gate itself.",
-            None => "Too quiet to hear.",
+            Some(_) => t(&Msg::app_vc_noise_heard()),
+            None if silent => t(&Msg::app_vc_noise_silence()),
+            None => t(&Msg::app_vc_noise_quiet()),
         };
         let mut measured = vec![
             VoiceLine {
-                label: "Your voice".into(),
-                detail: "Its loudness while you read, before any filter.".into(),
+                label: t(&Msg::app_vc_label_voice()).into(),
+                detail: t(&Msg::app_vc_detail_voice()).into(),
                 value: level(m.speech_lufs, "LUFS").into(),
             },
             VoiceLine {
-                label: "Room noise".into(),
+                label: t(&Msg::app_vc_label_noise()).into(),
                 detail: noise.into(),
                 value: if silent {
-                    "Silent".into()
+                    t(&Msg::app_vc_value_silent()).into()
                 } else {
                     level(m.noise_dbfs, "dBFS").into()
                 },
             },
             VoiceLine {
-                label: "Loudest peak".into(),
+                label: t(&Msg::app_vc_label_peak()).into(),
                 detail: SharedString::new(),
                 value: level(m.true_peak, "dBTP").into(),
             },
         ];
         if m.clipped > 0 {
             measured.push(VoiceLine {
-                label: "Clipped samples".into(),
-                detail: "The microphone's input was too high at times.".into(),
+                label: t(&Msg::app_vc_label_clipped()).into(),
+                detail: t(&Msg::app_vc_detail_clipped()).into(),
                 value: m.clipped.to_string().into(),
             });
         }
@@ -450,24 +446,12 @@ impl StudioUi {
         filters.extend(s.off.iter().filter(|o| o.exists).map(|o| VoiceLine {
             label: filter_name(&o.type_id).into(),
             detail: reason_text(o.reason).into(),
-            value: "Turned off".into(),
+            value: t(&Msg::app_vc_value_off()).into(),
         }));
         let advice = s.advice.iter().filter_map(|a| match a {
-            VoiceAdvice::RaiseInput => Some(
-                "Your microphone is very quiet. Raise its input level in the system or on \
-                 the interface, then check again."
-                    .to_owned(),
-            ),
-            VoiceAdvice::LowerInput => Some(
-                "Your microphone clipped. Lower its input level in the system or on the \
-                 interface, then check again."
-                    .to_owned(),
-            ),
-            VoiceAdvice::FaderNotZero => Some(
-                "The microphone's fader is not at 0 dB, so the program will be quieter \
-                 than predicted."
-                    .to_owned(),
-            ),
+            VoiceAdvice::RaiseInput => Some(t(&Msg::app_vc_advice_raise())),
+            VoiceAdvice::LowerInput => Some(t(&Msg::app_vc_advice_lower())),
+            VoiceAdvice::FaderNotZero => Some(t(&Msg::app_vc_advice_fader())),
             _ => None,
         });
         data.measured = lines(measured);
@@ -475,7 +459,7 @@ impl StudioUi {
         data.advice = strings(advice);
         let applied = self.loudness.voice.applied;
         data.predicted = if applied {
-            "Applied as one step. Undo brings the old filters back.".into()
+            t(&Msg::app_vc_applied()).into()
         } else {
             t(&Msg::app_vc_predicted(
                 level(s.predicted.speech_lufs, "LUFS"),

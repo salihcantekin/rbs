@@ -57,6 +57,7 @@ macro_rules! messages {
 pub mod app_add_ons;
 pub mod app_automation;
 pub mod app_destinations;
+pub mod app_device_send;
 pub mod app_filters;
 pub mod app_guests;
 pub mod app_main;
@@ -118,6 +119,7 @@ pub mod general {
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_device_send::ENTRIES,
     app_studio_misc::ENTRIES,
     app_misc::ENTRIES,
     app_studio_notes::ENTRIES,
@@ -170,6 +172,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
     app_add_ons::ENTRIES,
+    app_device_send::ENTRIES,
     app_studio_misc::ENTRIES,
     app_misc::ENTRIES,
     app_studio_notes::ENTRIES,
