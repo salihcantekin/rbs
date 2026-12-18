@@ -17,6 +17,13 @@ impl Studio {
             .map(|e| {
                 let health = self.health_of(e);
                 SourceState {
+                    // A media source's probe chooses its adapter on the first run
+                    // (ADR-0108 decision 3).
+                    adapter: self
+                        .media_controls
+                        .get(&e.source)
+                        .and_then(rbs_nodes::MediaControl::adapter)
+                        .unwrap_or_else(|| e.state.adapter.clone()),
                     failed: health.failed.map(Cow::into_owned),
                     fault: health.fault,
                     retrying: health.retrying,
@@ -173,13 +180,26 @@ impl Studio {
                 }
             }
         }
+        // A media file whose background open failed says why; the source opens it
+        // again by itself after the ADR-0024 back-off (ADR-0108 decisions 3 and 7).
+        let mut media_retrying = false;
+        if state.failed.is_none()
+            && let Some(text) = self
+                .media_controls
+                .get(&e.source)
+                .and_then(rbs_nodes::MediaControl::open_failure)
+        {
+            state.failed = Some(Cow::Owned(text));
+            media_retrying = true;
+        }
         // The engine's back-off prepares the node again by itself (ADR-0024): a host
         // waits for that before it watches for the target's return (ADR-0264).
-        state.retrying = state.failed.is_some()
-            && self
-                .engine
-                .fault(e.state.node)
-                .is_some_and(|f| f.waiting && f.retry_at.is_some());
+        state.retrying = media_retrying
+            || (state.failed.is_some()
+                && self
+                    .engine
+                    .fault(e.state.node)
+                    .is_some_and(|f| f.waiting && f.retry_at.is_some()));
         state
     }
 }
