@@ -25,6 +25,8 @@ fn row(id: i32, name: &str, head: bool) -> SourceData {
         group_open: true,
         group_id: 7,
         group_name: "Pair".into(),
+        // A row is selected and removed by its placement (ADR-0189).
+        item_id: id + 100,
         ..SourceData::default()
     }
 }
@@ -88,16 +90,16 @@ fn a_member_row_selects_and_removes_only_that_member() {
     slint::platform::update_timers_and_animations();
 
     let group = find(&w, &calls, "group 7");
-    let member = find(&w, &calls, "source 2");
+    let member = find(&w, &calls, "source 102");
     assert!(member.y > group.y, "the member sits under its group's row");
 
     click(&w, member);
-    assert_eq!(*calls.borrow(), ["source 2"], "the member alone");
+    assert_eq!(*calls.borrow(), ["source 102"], "the member alone");
     // Delete asks on the row; Return confirms it for that member only.
     key(&w, Key::Delete);
     key(&w, Key::Return);
-    assert_eq!(*calls.borrow(), ["source 2", "remove 2"]);
+    assert_eq!(*calls.borrow(), ["source 102", "remove 102"]);
 
     click(&w, group);
-    assert_eq!(*calls.borrow(), ["source 2", "remove 2", "group 7"]);
+    assert_eq!(*calls.borrow(), ["source 102", "remove 102", "group 7"]);
 }

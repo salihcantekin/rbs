@@ -465,12 +465,17 @@ export component SourceSettingsWindow inherits Window {
             if root.display {
                 Sources.set-display-chrome(d.id, false, 0, 0, 0, 0, root.chrome-fill);
             }
+            if root.capture-kind && d.has-item {
+                // The clear and the crop are one write on the kept placement (ADR-0189).
+                Sources.set-source-area(d.id, true, 0, 0, 0, 0, root.crop-l(), root.crop-t(), root.crop-r(), root.crop-b());
+                return;
+            }
             if root.capture-kind {
                 Sources.set-source-capture-region(d.id, true, 0, 0, 0, 0);
             }
         }
         if root.crop-changed() {
-            Sources.set-source-crop(d.id, root.crop-l(), root.crop-t(), root.crop-r(), root.crop-b(), 0);
+            Sources.set-settings-crop(d.id, root.crop-l(), root.crop-t(), root.crop-r(), root.crop-b());
         }
     }
     keys := FocusScope {

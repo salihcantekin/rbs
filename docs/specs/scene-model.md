@@ -171,7 +171,7 @@ A `Look` is a preset: an `id` (`builtin:<slug>` for built-in ones), a `name`, a 
 
 Applying a look is a composition of ordinary edits, made by the application, not a new `SceneCollection` method: the style replaces the item's style on the edited canvas; a filter of a named type already on the source has its settings replaced and is enabled, otherwise the filter is appended; filters not named are untouched. Nothing refers to the look afterwards, so the saved collection and the control API do not change. The application validates all values first, rolls back on failure, and records one undo step. `rbs-scene` does not depend on the filter catalogue; a test in `rbs-sources` checks every built-in look against it.
 
-### Proposed placement addressing (ADR-0189; not implemented)
+### Placement addressing (ADR-0189)
 
 The model already separates a shared `SourceId` from each placement's `ItemId`;
 ADR-0189 changes no model type, invariant, document field or format. It fixes

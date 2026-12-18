@@ -137,6 +137,7 @@ impl Dialog {
                 scene: None,
                 canvas: OutputCanvas::default(),
                 groups: Some(groups),
+                item: self.view.item.map(|i| i.get()),
             }));
         }
         let items: Vec<_> = self

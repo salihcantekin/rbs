@@ -7,23 +7,62 @@ use rbs_api::Command as C;
 use rbs_api::request as rq;
 use rbs_api::types::OutputCanvas;
 
-use rbs_app::studio_host::{ApiReply, TransformOp};
+use rbs_app::studio_host::{ApiReply, SourceRow, TransformOp};
 
 use super::StudioUi;
 
 impl StudioUi {
-    /// The item of source `id` in the scene being edited: the Sources row's.
-    pub(super) fn row_item(&self, id: i32) -> Option<u32> {
+    /// The placement of source `id` an edit acts on (ADR-0189): the selected
+    /// placement when it places `id`, else the source's first row in the scene being
+    /// edited (a source named from outside the selection).
+    pub(crate) fn placement_item(&self, id: i32) -> Option<u32> {
+        self.placement_row(id).map(|r| r.item.get())
+    }
+
+    /// The Sources row of [`Self::placement_item`].
+    pub(super) fn placement_row(&self, id: i32) -> Option<&SourceRow> {
+        let picked = self.selected_item();
         self.rows
             .iter()
-            .find(|r| r.id.get() == id as u32)
-            .map(|r| r.item.get())
+            .find(|r| r.id.get() == id as u32 && r.item.get() as i32 == picked && picked >= 0)
+            .or_else(|| self.rows.iter().find(|r| r.id.get() == id as u32))
+    }
+
+    /// The selected placement's item id (-1 none): the one picked with the selected
+    /// source while it still places it, else that source's first row (a selection
+    /// made by source, such as a menu or a just-added source).
+    pub(crate) fn selected_item(&self) -> i32 {
+        if self.selected < 0 {
+            return -1;
+        }
+        let of_selected = |r: &&SourceRow| r.id.get() as i32 == self.selected;
+        self.rows
+            .iter()
+            .filter(of_selected)
+            .find(|r| r.item.get() as i32 == self.picked.item())
+            .or_else(|| self.rows.iter().find(of_selected))
+            .map_or(-1, |r| r.item.get() as i32)
+    }
+
+    /// The source a Sources row's item belongs to (-1 when no row has it).
+    pub(crate) fn source_of_item(&self, item: i32) -> i32 {
+        self.rows
+            .iter()
+            .find(|r| r.item.get() as i32 == item)
+            .map_or(-1, |r| r.id.get() as i32)
+    }
+
+    /// Selects placement `item` alone (a Sources row, ADR-0189); -1 clears.
+    pub(crate) fn select_placement(&mut self, item: i32) {
+        let source = self.source_of_item(item);
+        self.select_one(source);
+        self.picked.set_item(if source >= 0 { item } else { -1 });
     }
 
     /// Pause (0), Resume (1) or Restart (2) of a source's scroll on the canvas
     /// Properties edits: live, not an undo step (`item.scroll_*`).
     pub fn scroll_live(&mut self, id: i32, action: i32) {
-        let Some(item) = self.row_item(id) else {
+        let Some(item) = self.placement_item(id) else {
             return;
         };
         let at = rq::ScrollItem {
@@ -37,35 +76,26 @@ impl StudioUi {
         });
     }
 
+    /// Locks or unlocks the selected placement of source `id`.
     pub fn set_source_locked(&mut self, id: i32, locked: bool) {
-        self.set_source_locked_in(id, locked, 0);
-    }
-
-    /// As [`Self::set_source_locked`], part of `gesture`'s one undo step (0: its own).
-    pub(super) fn set_source_locked_in(&mut self, id: i32, locked: bool, gesture: u64) {
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemSetLocked(rq::SetItemLocked {
                 item,
                 locked,
-                gesture,
+                gesture: 0,
             }));
         }
     }
 
     /// Show or hide a source in the program scene (the Sources row's eye button).
     pub fn set_source_visible(&mut self, id: i32, visible: bool) {
-        self.set_source_visible_in(id, visible, 0);
-    }
-
-    /// As [`Self::set_source_visible`], part of `gesture`'s one undo step (0: its own).
-    pub(super) fn set_source_visible_in(&mut self, id: i32, visible: bool, gesture: u64) {
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemSetVisible(rq::SetItemVisible {
                 item,
                 visible,
-                gesture,
+                gesture: 0,
             }));
         }
     }
@@ -73,28 +103,12 @@ impl StudioUi {
     /// One layer up (drawn over the source above it in the list) or down.
     pub fn move_source(&mut self, id: i32, direction: rq::LayerDirection) {
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemMove(rq::MoveItem {
                 item,
                 direction: Some(direction),
                 to_item: None,
             }));
-        }
-    }
-
-    /// Puts source `id` where source `to` is in the layer order (a row dragged onto
-    /// another). A place in another scene (a global source) changes nothing.
-    pub fn move_source_to(&mut self, id: i32, to: i32) {
-        self.deleted.clear();
-        if let (Some(item), Some(to)) = (self.row_item(id), self.row_item(to)) {
-            self.call_as(
-                C::ItemMove(rq::MoveItem {
-                    item,
-                    direction: None,
-                    to_item: Some(to),
-                }),
-                ApiReply::QuietIf(rbs_api::ErrorKind::InvalidParams),
-            );
         }
     }
 
@@ -109,7 +123,7 @@ impl StudioUi {
             _ => return,
         };
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemSetShownRegion(rq::SetItemShownRegion {
                 item,
                 region,
@@ -124,7 +138,7 @@ impl StudioUi {
             return;
         }
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemFitTextBox(rq::FitTextBox {
                 item,
                 canvas: OutputCanvas::Main,
@@ -135,7 +149,7 @@ impl StudioUi {
     /// Turns a colour source's fill on or off. Off leaves the inside empty.
     pub fn set_source_filled(&mut self, id: i32, on: bool) {
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemSetFilled(rq::SetItemFilled {
                 item,
                 on,
@@ -149,7 +163,7 @@ impl StudioUi {
     pub fn transform_source(&mut self, id: i32, op: TransformOp, canvas: Option<OutputCanvas>) {
         use rbs_scene::{CenterAxis, FitMode};
         self.deleted.clear();
-        let Some(item) = self.row_item(id) else {
+        let Some(item) = self.placement_item(id) else {
             return;
         };
         let canvas = canvas.unwrap_or_else(|| self.props_target(id));
@@ -208,7 +222,7 @@ impl StudioUi {
     /// of them at a time is with the studio (`drag_pace`).
     pub fn set_source_rotation(&mut self, id: i32, degrees: f32, gesture: i32) {
         self.deleted.clear();
-        let Some(item) = self.row_item(id) else {
+        let Some(item) = self.placement_item(id) else {
             return;
         };
         let gesture = super::ui_gesture(gesture);
@@ -230,7 +244,7 @@ impl StudioUi {
     /// at a time is with the studio (`drag_pace`).
     pub fn set_source_opacity(&mut self, id: i32, opacity: f32, gesture: i32) {
         self.deleted.clear();
-        let Some(item) = self.row_item(id) else {
+        let Some(item) = self.placement_item(id) else {
             return;
         };
         let gesture = super::ui_gesture(gesture);
@@ -246,10 +260,92 @@ impl StudioUi {
         }
     }
 
-    /// Remove from scene (ADR-0065): the Sources row's remove button and Delete key.
+    /// The Sources row's eye on its own placement (ADR-0189), selected or not.
+    pub fn row_visible(&mut self, item: i32, visible: bool) {
+        self.deleted.clear();
+        if let Ok(item) = u32::try_from(item) {
+            self.call(C::ItemSetVisible(rq::SetItemVisible {
+                item,
+                visible,
+                gesture: 0,
+            }));
+        }
+    }
+
+    /// The Sources row's lock on its own placement (ADR-0189).
+    pub fn row_locked(&mut self, item: i32, locked: bool) {
+        self.deleted.clear();
+        if let Ok(item) = u32::try_from(item) {
+            self.call(C::ItemSetLocked(rq::SetItemLocked {
+                item,
+                locked,
+                gesture: 0,
+            }));
+        }
+    }
+
+    /// Alt+Up or Alt+Down on a Sources row: that placement one layer up or down.
+    pub fn row_move(&mut self, item: i32, direction: rq::LayerDirection) {
+        self.deleted.clear();
+        if let Ok(item) = u32::try_from(item) {
+            self.call(C::ItemMove(rq::MoveItem {
+                item,
+                direction: Some(direction),
+                to_item: None,
+            }));
+        }
+    }
+
+    /// A Sources row dragged onto another: placement `item` takes the place of row
+    /// `to`, or of its picture when `to` is an open sound row (ADR-0173).
+    pub fn row_move_to(&mut self, item: i32, to: i32) {
+        self.deleted.clear();
+        let to = self.picture_row_of(to);
+        if let (Ok(item), Ok(to)) = (u32::try_from(item), u32::try_from(to)) {
+            if item == to {
+                return;
+            }
+            self.call_as(
+                C::ItemMove(rq::MoveItem {
+                    item,
+                    direction: None,
+                    to_item: Some(to),
+                }),
+                ApiReply::QuietIf(rbs_api::ErrorKind::InvalidParams),
+            );
+        }
+    }
+
+    /// The item of the picture row a sound row `item` is nested under, else `item`.
+    fn picture_row_of(&self, item: i32) -> i32 {
+        use slint::Model as _;
+        let rows: Vec<_> = self.sources.iter().collect();
+        let Some(at) = rows.iter().position(|d| d.item_id == item) else {
+            return item;
+        };
+        if !rows[at].nested {
+            return item;
+        }
+        let parent = rows[at].parent;
+        rows[..at]
+            .iter()
+            .rev()
+            .find(|d| !d.nested && d.id == parent)
+            .map_or(item, |d| d.item_id)
+    }
+
+    /// Remove from scene of one placement: the confirmed Sources row's own item.
+    pub fn row_remove(&mut self, item: i32) {
+        self.deleted.clear();
+        if let Ok(item) = u32::try_from(item) {
+            self.call(C::ItemRemove(rq::ItemRef { item, gesture: 0 }));
+        }
+    }
+
+    /// Remove from scene (ADR-0065) by source: the selected placement of `id`.
     pub fn remove_from_scene(&mut self, id: i32) {
         self.deleted.clear();
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemRemove(rq::ItemRef { item, gesture: 0 }));
         }
     }
@@ -309,7 +405,7 @@ impl StudioUi {
 impl StudioUi {
     /// `item.set_style` for the row's item on the canvas Properties edits.
     pub(super) fn send_style(&self, id: i32, style: &rbs_scene::model::ItemStyle, gesture: u64) {
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemSetStyle(rq::SetItemStyle {
                 item,
                 style: rbs_app::studio_host::style_for_api(style),
@@ -327,7 +423,7 @@ impl StudioUi {
         scroll: Option<&rbs_scene::model::Scroll>,
         gesture: u64,
     ) {
-        if let Some(item) = self.row_item(id) {
+        if let Some(item) = self.placement_item(id) {
             self.call(C::ItemSetScroll(rq::SetItemScroll {
                 item,
                 scroll: scroll.map(rbs_app::studio_host::scroll_for_api),

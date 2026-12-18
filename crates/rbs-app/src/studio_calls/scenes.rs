@@ -83,9 +83,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
             app.studio.set_scene_transition(id, kind, duration);
         }
     );
-    on!(sources.on_move_source, |app, id: i32, up: bool| {
+    on!(sources.on_move_source, |app, item: i32, up: bool| {
         use rbs_api::request::LayerDirection::*;
-        app.studio.move_source(id, if up { Up } else { Down });
+        app.studio.row_move(item, if up { Up } else { Down });
     });
     on!(on_move_scene, |app, id: i32, up: bool| {
         use rbs_api::request::LayerDirection::*;
@@ -110,7 +110,7 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
             || data.plain_text().ok().and_then(|t| panel(&t)).is_some(),
         )
     });
-    on!(sources.on_move_source_to, |app, id: i32, to: i32| {
-        app.studio.move_source_to(id, to);
+    on!(sources.on_move_source_to, |app, item: i32, to: i32| {
+        app.studio.row_move_to(item, to);
     });
 }

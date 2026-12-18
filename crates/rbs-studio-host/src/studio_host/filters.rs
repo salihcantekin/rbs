@@ -12,7 +12,7 @@ use rbs_filters::{FilterType, Values};
 use rbs_graph::node::NodeTypeId;
 use rbs_params::{Curve, Field, FieldKind, Schema, Value, color_text, parse_color};
 use rbs_scene::SceneCollection;
-use rbs_scene::model::{Filter, FilterId, Settings, Source, SourceId};
+use rbs_scene::model::{Filter, FilterId, ItemId, Settings, Source, SourceId};
 use rbs_sources::{filter_settings, filter_values, filter_values_lenient};
 
 use super::{Host, Refusal, SourceKind};

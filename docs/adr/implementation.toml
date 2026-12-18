@@ -378,7 +378,7 @@
 # Scenes cannot contain scenes
 "0188" = "done"
 # Address source placements independently
-"0189" = "not started"
+"0189" = "done"
 # Simple group Show and group Scroll resources
 "0193" = "partial: built; the before/after measurements, hot-path review and human approval are still to do"
 # A member row in the Sources list selects that member

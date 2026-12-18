@@ -43,11 +43,23 @@ impl Click {
 }
 
 /// The selected sources when there are several (the primary one included), then the
-/// groups of the Sources list that are open (ADR-0182).
+/// groups of the Sources list that are open (ADR-0182), then the placement picked
+/// with the primary source (ADR-0189; it counts only while it places that source,
+/// read it with `StudioUi::selected_item`).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(crate) struct Picked(BTreeSet<i32>, BTreeSet<i32>);
+pub(crate) struct Picked(BTreeSet<i32>, BTreeSet<i32>, Option<u32>);
 
 impl Picked {
+    /// The picked placement's item id, or -1.
+    pub(crate) fn item(&self) -> i32 {
+        self.2.map_or(-1, |i| i as i32)
+    }
+
+    /// Picks placement `item` (-1 for none).
+    pub(crate) fn set_item(&mut self, item: i32) {
+        self.2 = u32::try_from(item).ok();
+    }
+
     /// Whether `id` is one of several selected sources.
     pub(super) fn has(&self, id: i32) -> bool {
         self.0.contains(&id)
@@ -144,14 +156,22 @@ impl super::StudioUi {
         self.refresh_marks();
     }
 
-    /// The sources selected together (two or more) when the main picture shows the
-    /// marks; empty for a single selection.
+    /// The placements selected together (two or more) when the main picture shows
+    /// the marks, as the picture panel keys them (item ids, ADR-0189): every row of
+    /// each selected source. Empty for a single selection.
     fn group_ids(&self) -> Vec<i32> {
         if self.marks_on() != OutputCanvas::Main {
             return Vec::new();
         }
         let ids = self.picked.ids(self.selected);
-        if ids.len() > 1 { ids } else { Vec::new() }
+        if ids.len() < 2 {
+            return Vec::new();
+        }
+        self.rows
+            .iter()
+            .filter(|r| ids.contains(&(r.id.get() as i32)))
+            .map(|r| r.item.get() as i32)
+            .collect()
     }
 
     /// A press on the main picture: a drag of the covering box while several sources
@@ -181,7 +201,7 @@ impl super::StudioUi {
     pub(super) fn nudge_edit(&mut self, placed: &[Placed], dx: f32, dy: f32) -> Effect {
         let several = self.group_ids();
         if several.is_empty() {
-            self.edit.nudge(placed, self.selected, dx, dy)
+            self.edit.nudge(placed, self.selected_item(), dx, dy)
         } else {
             self.edit.nudge_group(placed, &several, dx, dy)
         }
@@ -192,7 +212,7 @@ impl super::StudioUi {
         let several = self.group_ids();
         if several.is_empty() {
             self.edit
-                .marks(self.canvas_px(), placed, self.selected, buf);
+                .marks(self.canvas_px(), placed, self.selected_item(), buf);
         } else {
             self.edit
                 .group_marks(self.canvas_px(), placed, &several, buf);
@@ -224,15 +244,24 @@ impl super::StudioUi {
         self.selected = id;
     }
 
-    /// A press on a picture hit `id` (or nothing, -1): a group member selects its
-    /// whole group (ADR-0182 decision 9), unless that member is already selected
-    /// alone, which then stays the selection (ADR-0194 decision 3).
-    pub(crate) fn select_on_picture(&mut self, id: i32) {
-        let alone = self.selected == id && self.picked.0.is_empty();
-        if self.group_of(id).is_some() && !alone {
+    /// A press on a picture hit placement `item` (or nothing, -1): a group member
+    /// selects its whole group (ADR-0182 decision 9), unless that member is already
+    /// selected alone, which then stays the selection (ADR-0194 decision 3).
+    pub(crate) fn select_on_picture(&mut self, item: i32) {
+        let id = self.source_of_item(item);
+        let alone = self.selected_item() == item && item >= 0 && self.picked.0.is_empty();
+        // The group of that placement's own row: a second placement of a source may
+        // be in no group, or in another.
+        let grouped = self
+            .rows
+            .iter()
+            .find(|r| r.item.get() as i32 == item)
+            .is_some_and(|r| r.group.is_some());
+        if grouped && !alone {
             self.select_block(id);
+            self.picked.set_item(item);
         } else {
-            self.select_one(id);
+            self.select_placement(item);
         }
     }
 

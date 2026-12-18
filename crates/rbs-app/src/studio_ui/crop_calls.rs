@@ -17,16 +17,16 @@ use super::{StudioUi, VERTICAL_SEQ};
 pub(super) const EDIT_TICKET: u64 = 1 << 60;
 
 impl StudioUi {
-    /// Crops source `id`'s item on `canvas`; `seq` names the answer.
+    /// Crops placement `item` on `canvas`; `seq` names the answer.
     pub(super) fn send_crop(
         &mut self,
         seq: u64,
-        id: i32,
+        item: Option<u32>,
         crop: [u32; 4],
         gesture: u64,
         canvas: OutputCanvas,
     ) {
-        let Some(item) = self.row_item(id) else {
+        let Some(item) = item else {
             // The row went: nothing to crop.
             self.crop_placed(seq, false);
             return;
@@ -61,6 +61,12 @@ impl StudioUi {
         // A refusal is on the error bar already (`ApiReply::Ticket` shows it).
         let _ = out;
         self.crop_placed(seq, result.is_ok());
+    }
+
+    /// A box that could not be sent (its row went): the drag goes on as after a
+    /// refusal.
+    pub(super) fn crop_placed_seq(&mut self, seq: u64) {
+        self.crop_placed(seq, false);
     }
 
     fn crop_placed(&mut self, seq: u64, ok: bool) {

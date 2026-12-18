@@ -1226,12 +1226,10 @@ impl Host {
                 source,
                 item,
                 paste,
-            } => {
-                match self.attributes_view(source, item, paste) {
-                    Ok(view) => notify(Update::Attributes(view)),
-                    Err(e) => notify(Update::Error(e.message().clone())),
-                }
-            }
+            } => match self.attributes_view(source, item, paste) {
+                Ok(view) => notify(Update::Attributes(view)),
+                Err(e) => notify(Update::Error(e.message().clone())),
+            },
             // A click in the Scenes panel: on air, or in studio mode into preview.
             Command::SwitchScene(id) => {
                 let call = if self.preview().is_some() {

@@ -95,9 +95,9 @@ Source rows carry `kind` `image` and `color` for those picture sources. A client
 - **On air.** `scope: "scene"` is checked by its item like `item.set_crop`; a call that writes the region (`scope: "source"` or a `source_part`) is also refused while the item's source is on air without the irreversible-actions permission, like `source.set_region`.
 - `source.set_region`, `source.get_region`, `item.set_crop` and `item.set_shown_region` stay and answer as before. A 1.125 server answers `method_not_found` for the two new methods.
 
-### Planned protocol 1.160: address source placements (ADR-0189)
+### Protocol 1.160: address source placements (ADR-0189)
 
-**Proposed; not implemented.** ADR-0189 (rewritten 2026-12-18 after the need check) is Proposed; do not advertise 1.160 until it is accepted and built.
+Implemented (ADR-0189, accepted 2026-12-18). Covered by `crates/rbs-api/tests/protocol_1_160.rs` and `crates/rbs-studio-host/tests/studio/scenes/placements.rs`.
 
 - **Optional `item`** on six requests whose placement part the studio window uses: `item.set_box {source, item?, position, size, gesture?, seq?, canvas?}`, `look.apply {source, look, item?}`, `source.duplicate {source, item?, scene?}`, `source.copy_attributes {source, item?, scene?, canvas?}`, `source.reset {source, item?, scene?, canvas?, groups?}` and `source.fit_chrome {source, item?}`. Answers do not change.
 - **Effect.** With `item`, the placement part acts on exactly that item: the box, the look's style (its filters still go to the shared source), the item groups copied or reset (source groups still act on the source), where the copy is placed (directly above the named item), the box fitted to the chrome. Without `item`, each method resolves its item as before: the first item of the source in the edited scene (or in `scene` when given), else its global item.
