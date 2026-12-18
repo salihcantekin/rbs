@@ -285,3 +285,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0268](0268-edit-apply-runs-api-requests-as-one-undo-step.md) | `edit.apply` runs existing edit requests as one undo step | Accepted |
 | [0269](0269-quit-does-not-ask-about-a-recording-that-is-stopping.md) | Quit does not ask about a recording that is already stopping | Accepted |
 | [0270](0270-stream-delay-joins-keep-sound-on-the-picture.md) | Stream delay joins keep sound on the picture | Accepted |
+| [0272](0272-group-opacity-rotation-and-show-motion.md) | Groups get opacity, rotation and their own Show and hide motion | Proposed |

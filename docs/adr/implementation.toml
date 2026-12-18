@@ -528,3 +528,5 @@
 # Quit does not ask about a recording that is already stopping
 "0269" = "done"
 "0270" = "done"
+# Groups get opacity, rotation and their own Show and hide motion
+"0272" = "not started"
