@@ -30,6 +30,7 @@ mod status_chips;
 mod theme_tokens_render;
 mod toasts;
 mod toolbar_still;
+mod translator;
 mod ui_patterns;
 mod window_fit;
 mod winit_delegate;
