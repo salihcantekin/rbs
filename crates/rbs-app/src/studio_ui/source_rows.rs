@@ -161,7 +161,8 @@ impl StudioUi {
             chrome_fill: r.chrome_fill as i32,
             has_work_rect: r.has_work_rect,
             show_for_ms: r.show_for_ms as i32,
-            cue_remaining_ms: self.live.cue_left(r.item),
+            cue_remaining_ms: self.live.cue_left(r.item).0,
+            cue_leaving: self.live.cue_left(r.item).1,
             ..source_look::base_data(r)
         };
         let d = show_style::with_show_style(d, r.show_style.as_ref());

@@ -146,6 +146,30 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(sources.on_group_show, |app| {
         app.studio.group_show();
     });
+    on!(sources.on_group_set_opacity, |app, v: f32, gesture: i32| {
+        app.studio.group_set_opacity(v, gesture);
+    });
+    on!(sources.on_group_rotate, |app, degrees: f32| {
+        app.studio.group_rotate(degrees);
+    });
+    on!(sources.on_group_flip, |app, horizontal: bool| {
+        app.studio.group_flip(horizontal);
+    });
+    on!(
+        sources.on_group_set_show_style,
+        |app,
+         ik: i32,
+         ims: i32,
+         idir: i32,
+         iease: i32,
+         ok: i32,
+         oms: i32,
+         odir: i32,
+         oease: i32| {
+            app.studio
+                .group_set_show_style([ik, ims, idir, iease], [ok, oms, odir, oease]);
+        }
+    );
     on!(
         sources.on_group_set_box,
         |app, x: f32, y: f32, w: f32, h: f32, gesture: i32| {

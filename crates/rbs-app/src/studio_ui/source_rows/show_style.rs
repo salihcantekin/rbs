@@ -27,6 +27,14 @@ fn motion_fields(m: Option<&ShowMotion>) -> [i32; 4] {
     ]
 }
 
+/// The Appear and Disappear fields of `style`: kind, ms, direction and easing each.
+pub(in crate::studio_ui) fn style_fields(style: Option<&ShowStyle>) -> ([i32; 4], [i32; 4]) {
+    (
+        motion_fields(style.map(|s| &s.enter)),
+        motion_fields(style.map(|s| &s.exit)),
+    )
+}
+
 /// Fills the Appear and Disappear fields of a source row.
 pub(in crate::studio_ui) fn with_show_style(
     mut d: crate::ui::SourceData,

@@ -198,9 +198,9 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0179](0179-camera-background-removal.md) | Camera background removal: key and reference-frame options first, a person-segmentation port later | Accepted; amended or superseded in part by ADR-0199 |
 | [0180](0180-the-toolbar-row-is-the-title-bar-on-macos.md) | The toolbar row is the title bar on macOS too, as on Windows | Accepted |
 | [0181](0181-one-rbs-at-a-time.md) | One RBS at a time, on every system | Accepted |
-| [0182](0182-source-groups.md) | Sources can be grouped, and a group moves, resizes and hides as one | Accepted; amended or superseded in part by ADR-0186, ADR-0184, ADR-0194 |
+| [0182](0182-source-groups.md) | Sources can be grouped, and a group moves, resizes and hides as one | Accepted; amended or superseded in part by ADR-0186, ADR-0184, ADR-0194, ADR-0272 |
 | [0183](0183-background-removal-picture-and-mask-in-step.md) | Background removal draws each picture with its own mask (Exact), the newest picture stays an option (Fast) | Accepted |
-| [0184](0184-group-properties-batch-to-members.md) | Group Properties target the group and batch to its members | Accepted; amended or superseded in part by ADR-0185 |
+| [0184](0184-group-properties-batch-to-members.md) | Group Properties target the group and batch to its members | Accepted; amended or superseded in part by ADR-0185, ADR-0272 |
 | [0185](0185-scroll-a-group-as-one-picture.md) | Scroll a group as one picture | Accepted; amended or superseded in part by ADR-0188, ADR-0187, ADR-0193 |
 | [0186](0186-do-not-regroup-grouped-items.md) | Do not regroup items already in a group | Accepted |
 | [0187](0187-version-group-scroll-settings.md) | Version group Scroll settings for run identity | Accepted |
@@ -267,7 +267,7 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0248](0248-virtual-cable-sides-pair-on-windows.md) | Both sides of a virtual cable pair on Windows | Accepted |
 | [0249](0249-hide-the-cursor-while-the-cursor-track-is-on.md) | Hide the cursor while the cursor track is on | Accepted |
 | [0251](0251-scenes-panel-grid-view.md) | Scenes panel grid view with scene thumbnails | Accepted |
-| [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted; superseded in part by ADR-0261 |
+| [0252](0252-timed-show-and-eye-motion.md) | Timed show and the eye with enter and exit motion | Accepted; superseded in part by ADR-0261, ADR-0272 |
 | [0250](0250-stream-delay-with-safe-cut.md) | Stream delay with a safe cut | Accepted; amended in part by ADR-0270 |
 | [0254](0254-status-bar-items-from-one-registry.md) | Status bar items come from one registry, in priority order, with timeouts and a "+N" popover | Accepted |
 | [0255](0255-keep-only-the-two-videos-after-the-cursor-layer.md) | Keep only the two videos after the cursor layer is made, in a folder of their own | Accepted |
@@ -286,4 +286,5 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0269](0269-quit-does-not-ask-about-a-recording-that-is-stopping.md) | Quit does not ask about a recording that is already stopping | Accepted |
 | [0270](0270-stream-delay-joins-keep-sound-on-the-picture.md) | Stream delay joins keep sound on the picture | Accepted |
 | [0271](0271-the-leveler-carries-its-own-target-and-a-limiter-guards-its-peaks.md) | The leveler carries its own target, and a Limiter after it guards its peaks | Accepted |
+| [0272](0272-group-opacity-rotation-and-show-motion.md) | Groups get opacity, rotation and their own Show and hide motion | Accepted |
 | [0273](0273-ui-languages-load-po-files-at-run-time.md) | UI languages load `.po` files at run time, with English built in and more from Add-ons | Proposed |

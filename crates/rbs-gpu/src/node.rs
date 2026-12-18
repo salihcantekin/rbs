@@ -425,17 +425,20 @@ fn link_of(inputs: &Inputs<'_>, layer: &NodeLayer) -> Option<usize> {
 }
 
 /// The longest a compositor keeps drawing its list while a new one waits for a
-/// producer the schedule has not linked yet (ADR-0199 decision 5).
-const HOLD_LIMIT: Duration = Duration::from_secs(1);
+/// producer the schedule has not linked yet (ADR-0199 decision 5). The studio waits
+/// this long at most for the list that starts a Disappear (ADR-0252 decision 7).
+pub const HOLD_LIMIT: Duration = Duration::from_secs(1);
 
 /// Takes the newest layer list once the schedule that links it runs (ADR-0199 decision
 /// 6). The list is sent before its apply, and a joining node is prepared before the
 /// swap, so for a while the new list names a producer that is not linked yet: drawn,
 /// its layer would vanish. Until then the current list is drawn. A producer that was
 /// unlinked in the current list too (a source that failed) does not hold a list, and
-/// no list waits longer than [`HOLD_LIMIT`]. A list taken after waiting has its fades
-/// and slides moved later by the wait, so they play whole instead of jumping. Runs
-/// only when a list is waiting; no allocation.
+/// no list waits longer than [`HOLD_LIMIT`]. A list taken after waiting has the fades
+/// and slides of its joining layers moved later by the wait, so they play whole
+/// instead of jumping; a layer the current list already draws keeps its motion, so a
+/// running Appear or Disappear is not replayed (ADR-0252 decision 7). Runs only when a
+/// list is waiting; no allocation.
 fn take_list(
     layers: &mut ParamReceiver<LayerList>,
     held: &mut Option<Timestamp>,
@@ -445,37 +448,50 @@ fn take_list(
     taken_at: &ListTaken,
 ) -> bool {
     let mut all_linked = true;
-    let taken = layers.update_when(|current, next| {
+    let taken = layers.update_with(|current, next| {
         let since = *held.get_or_insert(now);
+        let waited = now.saturating_since(since);
         all_linked = linked(inputs, current, next, capacity);
-        all_linked || now.saturating_since(since) >= HOLD_LIMIT
+        let take = all_linked || waited >= HOLD_LIMIT;
+        if take {
+            delay_joining(current, next, waited);
+        }
+        take
     });
     if taken {
-        if let Some(since) = held.take() {
-            delay(layers.get_mut(), now.saturating_since(since));
-        }
+        *held = None;
         // Only when a list is taken (ADR-0250 decision 8): three stores.
         taken_at.record(layers.get().generation, now, all_linked);
     }
     taken
 }
 
-/// Moves the fade and slide starts of `list` later by `by`.
+/// Moves the fade and slide starts of the layers of `next` that `current` does not
+/// draw later by `by`, and those of a group span none of whose members it draws
+/// (ADR-0252 decision 7). Only such layers can have held the list; the others were
+/// drawn all along, so their motion keeps its time. Runs once per taken list that
+/// waited, under the exchange lock: no allocation, layers times current layers.
 #[inline(never)]
-fn delay(list: &mut LayerList, by: Duration) {
+fn delay_joining(current: &LayerList, next: &mut LayerList, by: Duration) {
     if by.is_zero() {
         return;
     }
-    for layer in &mut list.layers {
+    let drawn = |producer: NodeId| current.layers.iter().any(|c| c.producer == producer);
+    let LayerList { layers, spans, .. } = next;
+    for span in spans.iter_mut() {
+        let members = layers.get(span.first as usize..span.end()).unwrap_or(&[]);
+        if members.iter().any(|m| drawn(m.producer)) {
+            continue;
+        }
+        if let Some(slide) = &mut span.slide {
+            slide.start = slide.start + by;
+        }
+    }
+    for layer in layers.iter_mut().filter(|l| !drawn(l.producer)) {
         if let Some(fade) = &mut layer.fade {
             fade.start = fade.start + by;
         }
         if let Some(slide) = &mut layer.slide {
-            slide.start = slide.start + by;
-        }
-    }
-    for span in &mut list.spans {
-        if let Some(slide) = &mut span.slide {
             slide.start = slide.start + by;
         }
     }
@@ -1515,6 +1531,53 @@ mod tests {
         graph
             .add_node(Arc::new(compositor_descriptor()))
             .expect("an empty graph takes a node")
+    }
+
+    fn faded(producer: NodeId, start: Timestamp) -> NodeLayer {
+        let mut layer = NodeLayer::new(producer, 0, 0.0, 0.0, 10.0, 10.0);
+        layer.fade = Some(Fade {
+            from: 1.0,
+            start,
+            duration: Duration::from_millis(300),
+            easing: Easing::Linear,
+        });
+        layer.slide = Some(Slide {
+            from: Affine2::rect(0.0, 0.0, 10.0, 10.0),
+            start,
+            duration: Duration::from_millis(300),
+            easing: Easing::Linear,
+            from_crop: None,
+        });
+        layer
+    }
+
+    #[test]
+    fn a_waited_list_delays_only_its_joining_layers() {
+        // ADR-0252 decision 7: a running Disappear on a layer already drawn keeps its
+        // time while a joining source held the list; the joining layer's Appear waits.
+        let mut graph = rbs_graph::description::GraphDescription::new();
+        let mut add = || {
+            graph
+                .add_node(Arc::new(compositor_descriptor()))
+                .expect("a graph takes a node")
+        };
+        let (leaving, joining) = (add(), add());
+        let current = LayerList {
+            layers: vec![faded(leaving, ms(100))],
+            ..LayerList::default()
+        };
+        let mut next = LayerList {
+            layers: vec![faded(leaving, ms(100)), faded(joining, ms(150))],
+            ..LayerList::default()
+        };
+        delay_joining(&current, &mut next, Duration::from_millis(400));
+        let starts = |l: &NodeLayer| (l.fade.unwrap().start, l.slide.unwrap().start);
+        assert_eq!(starts(&next.layers[0]), (ms(100), ms(100)), "not replayed");
+        assert_eq!(starts(&next.layers[1]), (ms(550), ms(550)), "plays whole");
+        // No wait: nothing moves.
+        let before = next.clone();
+        delay_joining(&current, &mut next, Duration::ZERO);
+        assert_eq!(next, before);
     }
 
     #[test]

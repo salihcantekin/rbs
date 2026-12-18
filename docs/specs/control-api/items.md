@@ -135,7 +135,7 @@ a `seq` map. A countdown alone (`remaining_ms`) publishes nothing; a cue start,
 restart or end does.
 
 - **Read.** `group.get {scene, group, canvas?}` needs `read` and answers
-  `{scene, group, name, items, members, canvas, bounds, scroll_bounds, scroll, run, render_failures}`. `items` is the
+  `{scene, group, name, items, members, canvas, bounds, scroll_bounds, scroll, run, render_failures, opacity, show_style}`. `items` is the
   current member item ids, top first as in `group.list`; `canvas` is `"main"` or
   `"vertical"`, default `"main"`. `members` is in the same order and has one
   `{item, visible, locked, show_for_ms, cued, remaining_ms, has_picture}` for each source
@@ -172,6 +172,10 @@ restart or end does.
   the old mappings, runs and ids. The
   number is distinct from a scene, group or canvas id and is not saved. This is
   the edited scene's state, never a held program copy.
+  `opacity` (protocol 1.169, ADR-0272) is the group's own opacity `0..=1`,
+  multiplied with each member's at compose time; `show_style` is the group's own
+  Show and hide, an `item.set_show_style` style object, or `null` when the
+  members use their own.
   An unknown scene or group is `not_found`; the existing canvas editing rules
   apply. The window derives mixed values from `members`, never an arbitrary
   primary member.
@@ -215,6 +219,19 @@ restart or end does.
     `ramp_ms` with `item.set_scroll`'s ranges and defaults. Group runs end when
     no rendered snapshot uses them (ADR-0185 decision 3), so `on_return` is not
     a group Scroll field. Unknown fields, including `on_return`, are refused.
+  - Protocol 1.169 ([ADR-0272](../../adr/0272-group-opacity-rotation-and-show-motion.md)):
+    `{type: "set_opacity", opacity}` stores the group's opacity, `0..=1`, which
+    multiplies every member's own on both canvases; a locked member does not
+    refuse it. `{type: "rotate", degrees}` turns every picture member clockwise
+    by `degrees` (`-360..=360`), adding to its own angle and moving its centre
+    about the centre of `scroll_bounds`; members without a picture stay put and a
+    locked member refuses it, as for move. `{type: "set_show_style", show_style:
+    S|null}` sets or clears the group's Show and hide (the field is required;
+    `null` clears). While set, the members enter and leave as one about the
+    group's Scroll window and their own styles are not used; cues stay per
+    member. It is refused with `conflict` while the group has a Scroll on any
+    canvas, and `set_scroll` with a Scroll is refused while it has a style. Like
+    `item.set_show_style`, it is allowed while the scene is on air.
   - `{type: "scroll_pause"}`, `{type: "scroll_resume"}`,
     `{type: "scroll_restart"}` and `{type: "scroll_speed", speed}` change only
     the selected group's live run; `speed` is 1 to 4000, as for

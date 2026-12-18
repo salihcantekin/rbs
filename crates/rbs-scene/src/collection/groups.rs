@@ -8,7 +8,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{NextIds, Op, SceneCollection, SceneError, Undo, allowed_on, check_name, issue};
-use crate::model::{CanvasId, Group, GroupId, GroupScroll, ItemId, Scene, SceneId, SceneItem};
+use crate::model::{
+    CanvasId, Group, GroupId, GroupScroll, ItemId, Scene, SceneId, SceneItem, ShowStyle,
+};
 
 /// Copies a scene's groups under fresh ids and points the copied `items` at them
 /// (ADR-0182: a copy never shares a group with the original).
@@ -26,6 +28,8 @@ pub(super) fn copy_groups(
             id,
             name: g.name.clone(),
             scrolls: g.scrolls.clone(),
+            opacity: g.opacity,
+            show_style: g.show_style.clone(),
         });
     }
     for i in items {
@@ -98,6 +102,16 @@ pub(super) fn validate_scene(scene: &Scene) -> Result<(), SceneError> {
         {
             return Err(SceneError::InvalidShowStyle);
         }
+        // A group style and a group Scroll refuse each other (ADR-0272 decision 5).
+        if !g.scrolls.is_empty() && g.show_style.is_some() {
+            return Err(SceneError::InvalidShowStyle);
+        }
+        if g.show_style.as_ref().is_some_and(|st| !st.is_valid()) {
+            return Err(SceneError::InvalidShowStyle);
+        }
+        if !Group::opacity_is_valid(g.opacity) {
+            return Err(SceneError::InvalidLayout);
+        }
         if at[at.len() - 1] - at[0] + 1 != at.len() {
             return Err(SceneError::GroupNotContiguous(g.id));
         }
@@ -119,6 +133,46 @@ impl SceneCollection {
             }
         }
         Ok(())
+    }
+
+    /// The group whose Show and hide style `item` uses: its own group, when that group
+    /// has a style (ADR-0272 decision 4). `None` otherwise.
+    pub fn show_group(&self, item: ItemId) -> Option<(SceneId, GroupId)> {
+        let (scene, found) = self.item(item)?;
+        let group = found.group?;
+        self.scenes
+            .get(&scene)?
+            .groups
+            .iter()
+            .any(|g| g.id == group && g.show_style.is_some())
+            .then_some((scene, group))
+    }
+
+    /// The one resolver of an item's effective Show and hide style (ADR-0272
+    /// decision 4): its group's when the group has one, else the item's own. Every
+    /// path that starts or ends a show motion uses it.
+    pub fn effective_show_style(&self, item: ItemId) -> Option<&ShowStyle> {
+        let (scene, found) = self.item(item)?;
+        found
+            .group
+            .and_then(|g| {
+                self.scenes
+                    .get(&scene)?
+                    .groups
+                    .iter()
+                    .find(|x| x.id == g)?
+                    .show_style
+                    .as_ref()
+            })
+            .or(found.show_style.as_ref())
+    }
+
+    /// True when some item or group stores a Show and hide style.
+    pub fn any_show_style(&self) -> bool {
+        self.scenes.values().any(|s| {
+            s.items.iter().any(|i| i.show_style.is_some())
+                || s.groups.iter().any(|g| g.show_style.is_some())
+        })
     }
 
     /// The groups of `scene`, in creation order.
@@ -199,6 +253,62 @@ impl SceneCollection {
                 new,
             },
         ]))
+    }
+
+    /// Sets the group's opacity (ADR-0272 decision 1) in one undoable edit.
+    /// `InvalidLayout` outside `0.0..=1.0`.
+    pub fn set_group_opacity(
+        &mut self,
+        scene: SceneId,
+        group: GroupId,
+        expected_members: &[ItemId],
+        opacity: f32,
+    ) -> Result<Undo, SceneError> {
+        if !Group::opacity_is_valid(opacity) {
+            return Err(SceneError::InvalidLayout);
+        }
+        self.edit_group(scene, group, expected_members, |g| g.opacity = opacity)
+    }
+
+    /// Sets or clears the group's Show and hide style (ADR-0272 decision 4) in one
+    /// undoable edit. `InvalidShowStyle` for an invalid style or a group with Scroll.
+    pub fn set_group_show_style(
+        &mut self,
+        scene: SceneId,
+        group: GroupId,
+        expected_members: &[ItemId],
+        show_style: Option<ShowStyle>,
+    ) -> Result<Undo, SceneError> {
+        if show_style.as_ref().is_some_and(|s| !s.is_valid()) {
+            return Err(SceneError::InvalidShowStyle);
+        }
+        self.edit_group(scene, group, expected_members, |g| {
+            g.show_style = show_style
+        })
+    }
+
+    /// One group's fields changed by `change` as a `SetGroups` record.
+    fn edit_group(
+        &mut self,
+        scene: SceneId,
+        group: GroupId,
+        expected_members: &[ItemId],
+        change: impl FnOnce(&mut Group),
+    ) -> Result<Undo, SceneError> {
+        let s = self.get_scene(scene)?;
+        let expected = s.groups.clone();
+        let mut new = expected.clone();
+        let target = new
+            .iter_mut()
+            .find(|g| g.id == group)
+            .ok_or(SceneError::UnknownGroup(group))?;
+        check_members(s, group, expected_members)?;
+        change(target);
+        self.apply(Op::SetGroups {
+            scene,
+            expected,
+            new,
+        })
     }
 
     /// Groups ungrouped `items` of `scene` (ADR-0186), including uniquely placed

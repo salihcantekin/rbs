@@ -9,7 +9,7 @@ import { CommandMenu } from "context_menu.slint";
 import { SendLevelsAnchor } from "send_levels.slint";
 import { Section, BrowserFields, ActivityFields } from "browser_fields.slint";
 import { ReplayControls, ReplaySettings } from "replay.slint";
-import { SourceOptions, TimedShowOptions, ShowHideFields } from "source_options.slint";
+import { SourceOptions, TimedShowOptions, ShowHideFields, GroupShowHideFields } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
 import { ScenesGrid, TileSizePopover } from "scenes_grid.slint";
 import { FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
@@ -464,9 +464,9 @@ component SourceRowView inherits Rectangle {
                 }
             }
             // Eye = lasting hide/show (undoable). Hourglass = timed show (ADR-0105), its
-            // time left beside it.
-            if data.picture && data.show-for-ms > 0 && data.cue-remaining-ms > 0: Text {
-                text: Sources.cue-left-text(data.cue-remaining-ms);
+            // time left beside it, then "Leaving" while it disappears (ADR-0252).
+            if data.picture && (data.cue-leaving || (data.show-for-ms > 0 && data.cue-remaining-ms > 0)): Text {
+                text: data.cue-leaving ? @tr("Leaving") : Sources.cue-left-text(data.cue-remaining-ms);
                 color: Theme.text-secondary;
                 font-size: Tokens.type-caption-size;
                 vertical-alignment: center;
@@ -5691,6 +5691,72 @@ component SourceProperties inherits VerticalLayout {
     SourceOptions { data: data; options-max: root.height / 3; }
 }
 
+// The group's own opacity (ADR-0272 decision 1), multiplied with each member's: drag
+// sets it, one drag is one undo step. As `OpacityField`, the dragged value stays shown
+// until the group is read back with it (at most `delay.drag-settle`).
+component GroupOpacityField inherits Field {
+    in property <GroupPropsData> data;
+    property <int> spin: 0;
+    property <float> shown: -1;
+    property <float> from: 1;
+    property <bool> settling;
+    property <float> value: root.shown >= 0 ? root.shown : data.opacity;
+    property <bool> reached: root.shown < 0 || abs(data.opacity - root.shown) < 0.005;
+    changed reached => { if root.settling && root.reached { root.settled(); } }
+    function settled() { root.settling = false; root.shown = -1; }
+    property <int> opacity-of: data.group;
+    changed opacity-of => { root.settled(); }
+    Timer {
+        interval: Tokens.delay-drag-settle;
+        running: root.settling;
+        triggered => { root.settled(); }
+    }
+    label: @tr("Opacity");
+    HorizontalLayout {
+        spacing: Tokens.size-field-gap;
+        Slider {
+            horizontal-stretch: 1;
+            label: @tr("Opacity of {}", data.name);
+            value: root.value;
+            value-text: round(root.value * 100) + "%";
+            step: 0.01;
+            moved(v) => {
+                if root.spin == 0 {
+                    root.from = root.value;
+                    Studio.gesture-serial += 1;
+                    root.spin = Studio.gesture-serial;
+                }
+                root.settling = false;
+                root.shown = v;
+                Sources.group-set-opacity(v, root.spin);
+            }
+            released => {
+                root.spin = 0;
+                if root.reached { root.settled(); } else { root.settling = true; }
+            }
+            cancelled => {
+                if root.spin != 0 { Sources.group-set-opacity(root.from, root.spin); }
+                root.settled();
+                root.spin = 0;
+            }
+            reset => {
+                Studio.gesture-serial += 1;
+                Sources.group-set-opacity(1, Studio.gesture-serial);
+            }
+        }
+        Text {
+            horizontal-stretch: 0;
+            min-width: Tokens.size-control-lg;
+            text: round(root.value * 100) + "%";
+            color: Theme.text-primary;
+            font-size: Tokens.type-body-size;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
 // The Scroll of a whole group (ADR-0185): the group's picture moves as one. The same
 // fields as an item's Scroll, without When it comes back.
 component GroupScrollFields inherits FeatureSection {
@@ -5708,6 +5774,7 @@ component GroupScrollFields inherits FeatureSection {
     }
     if data.scroll-why == 1: Hint { text: @tr("A member has no picture, so the group cannot scroll."); }
     if data.scroll-why == 2: Hint { text: @tr("The group has no picture area to scroll."); }
+    if data.scroll-why == 3: Hint { text: @tr("The group has a Show and hide. Set both to Cut to let it scroll."); }
     Field {
         label: @tr("Direction");
         SegmentedControl {
@@ -5842,7 +5909,11 @@ component GroupScrollFields inherits FeatureSection {
 // with each member: Ctrl or Cmd+click a member to edit it alone.
 component GroupProperties inherits VerticalLayout {
     in property <GroupPropsData> data;
-    init => { Sources.properties-folds = "properties.position,properties.timed-show,properties.scroll"; }
+    // Remove from scene asks first, here.
+    property <bool> removing;
+    changed data => { if data.group != root.shown-group { root.removing = false; root.shown-group = data.group; } }
+    property <int> shown-group: -1;
+    init => { Sources.properties-folds = Experience.advanced ? "properties.position,properties.timed-show,properties.show-hide,properties.scroll" : "properties.position,properties.timed-show,properties.scroll"; }
     spacing: Tokens.size-section-gap;
     alignment: start;
     VerticalLayout {
@@ -5867,6 +5938,67 @@ component GroupProperties inherits VerticalLayout {
                 color: Theme.text-secondary;
                 font-size: Tokens.type-caption-size;
                 vertical-alignment: center;
+            }
+            // The Sources row's eye and lock, and Remove from scene (ADR-0272).
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: data.hidden ? IconName.eye-off : IconName.eye;
+                    name: data.hidden ? @tr("Show group {}", data.name) : @tr("Hide group {}", data.name);
+                    checked: data.hidden;
+                    clicked => { Sources.set-group-visible(data.group, data.hidden); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: data.locked ? IconName.lock : IconName.unlock;
+                    name: data.locked ? @tr("Unlock group {}", data.name) : @tr("Lock group {}", data.name);
+                    checked: data.locked;
+                    clicked => { Sources.set-group-locked(data.group, !data.locked); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: IconName.trash;
+                    name: @tr("Remove group {} from this scene", data.name);
+                    clicked => { root.removing = true; }
+                }
+            }
+        }
+        if root.removing: Rectangle {
+            background: Theme.surface-sunken;
+            border-radius: Tokens.radius-md;
+            border-width: Tokens.size-border;
+            border-color: Theme.border-subtle;
+            VerticalLayout {
+                padding: Tokens.space-2;
+                spacing: Tokens.size-field-gap;
+                Text {
+                    text: @tr("Remove all of {} from this scene?", data.name);
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-body-size;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: Tokens.size-field-gap;
+                    alignment: end;
+                    Button {
+                        text: @tr("Cancel");
+                        dense: true;
+                        clicked => { root.removing = false; }
+                    }
+                    Button {
+                        text: @tr("Remove");
+                        kind: "danger";
+                        dense: true;
+                        clicked => {
+                            root.removing = false;
+                            Sources.remove-group(data.group);
+                        }
+                    }
+                }
             }
         }
         Hint { text: @tr("Changes here apply to every member. Ctrl or Cmd+click a member to edit it alone."); }
@@ -5934,6 +6066,48 @@ component GroupProperties inherits VerticalLayout {
                 edited(v) => { Sources.group-set-box(data.x, data.y, data.w, v, self.gesture); }
             }
         }
+        Field {
+            label: @tr("Flip and rotate");
+            HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    background: Theme.surface-sunken;
+                    border-radius: Tokens.radius-md;
+                    border-width: Tokens.size-border;
+                    border-color: Theme.border-subtle;
+                    HorizontalLayout {
+                        padding: Tokens.space-1 / 2;
+                        spacing: Tokens.space-1;
+                        alignment: start;
+                        IconButton {
+                            icon: IconName.flip-h;
+                            name: @tr("Flip {} horizontally", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-flip(true); }
+                        }
+                        IconButton {
+                            icon: IconName.flip-v;
+                            name: @tr("Flip {} vertically", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-flip(false); }
+                        }
+                        IconButton {
+                            icon: IconName.rotate-ccw;
+                            name: @tr("Rotate {} 90 degrees counter-clockwise", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-rotate(-90); }
+                        }
+                        IconButton {
+                            icon: IconName.rotate-cw;
+                            name: @tr("Rotate {} 90 degrees clockwise", data.name);
+                            enabled: data.box-why == 0;
+                            clicked => { Sources.group-rotate(90); }
+                        }
+                    }
+                }
+            }
+        }
+        GroupOpacityField { data: data; }
     }
     Section {
         title: @tr("Timed show");
@@ -5973,6 +6147,7 @@ component GroupProperties inherits VerticalLayout {
         if data.show-why == 1: Hint { text: @tr("Every member is shown already."); }
         if data.show-why == 2: Hint { text: @tr("A hidden member has no show duration. Set one first."); }
     }
+    if Experience.advanced: GroupShowHideFields { data: data; }
     GroupScrollFields { data: data; }
 }
 

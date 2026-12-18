@@ -1208,9 +1208,13 @@ fn later(found: u32, keys: &'static str, since: u32) -> BodyError {
 
 impl Document for SceneCollection {
     const KIND: &'static str = "scene-collection";
-    const FORMAT: u32 = 38;
+    const FORMAT: u32 = 39;
 
     fn write_format(&self) -> u32 {
+        // An older build refuses a group's `opacity` and `show_style` (ADR-0272).
+        if groups::needs_39(self) {
+            return 39;
+        }
         // An older build refuses a canvas's `master_filters` (ADR-0092 decision 6a).
         if buses::needs_38(self) {
             return 38;
@@ -1401,6 +1405,7 @@ impl Document for SceneCollection {
         buses::refuse_before_29(from, body)?;
         buses::refuse_before_36(from, body)?;
         show_style::refuse_before_37(from, body)?;
+        groups::refuse_before_39(from, body)?;
         buses::refuse_before_38(from, body)?;
         let inactive = body
             .get("scenes")
@@ -1431,7 +1436,7 @@ impl Document for SceneCollection {
         if from < 35 && border_motion::has_border_key(body, &["anim", "anim_speed"]) {
             return Err(later(from, "border `anim`/`anim_speed`", 35));
         }
-        if (28..=37).contains(&from) {
+        if (28..=38).contains(&from) {
             return Ok(());
         }
         let direct = body
