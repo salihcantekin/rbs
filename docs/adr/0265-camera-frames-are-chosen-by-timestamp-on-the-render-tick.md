@@ -92,3 +92,16 @@ Independent AI session, 2026-12-17, round 2: **approve with minor changes**. All
 ### Owner approval
 
 Salih approved the decision and its hot-path cost on 2026-12-17 (23:21 UTC, decision card): accept the ADR, merge after the SC-PC Cam Link device check.
+
+### Device check (SC-PC, 2026-12-18)
+
+Cam Link 4K with a 50p HDMI input, Media Foundation, read at 30 fps for 30 s per mode by the ignored device probe `rbs-capture-mf/tests/pacing_hw.rs` (release build, commit 16cfb09):
+
+| Camera mode asked | Newest at tick: repeated ticks | Paced: repeated ticks |
+| --- | --- | --- |
+| 30 fps (the device converts 50p to 30), run 1 | 224 of 900 (24.9%) | 0 of 900, 0 dropped |
+| 30 fps, run 2 | 269 of 900 (29.9%) | 0 of 900, 0 dropped |
+| 50 fps, two runs | 0 | 0 |
+| 60 fps (default mode, the device converts) | 0 | 0 |
+
+The hardware conformance suite passed with paced reads.
