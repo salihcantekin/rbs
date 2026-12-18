@@ -140,6 +140,7 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
       - Resolve takes the highest version whose `.complete` marker matches, found by listing `org.rbs.language.*` on disk.
       - `addon.list` lists languages after the catalog's entries, sorted by id, so catalog entries keep their places and their `addon.changed` state keys. `StateKey.object` is a `u32`, so each language gets a number after the catalog's places when it first appears in this run, and that number is never reused in the run.
       - Each language entry's fields: `kind` `language`, `name` its own name, `summary` empty, `unpacked_size` equal to `size`, `available` true.
+      - A shipped language counts as installed at its file's `X-RBS-Pack-Version`, for its status and for `addon.update`. A higher listed version shows `update_available`, and `addon.update` installs it as a pack. Only packs can be removed: `addon.remove` and `clean` never touch the shipped file. With no pack, `remove` is `invalid_params` with `data.reason` `shipped`.
       - A language that is installed but not in a list fetched in this run has `size` and `unpacked_size` `null` and status `installed`. It never shows `update_available`.
       - `remove` and `clean` work without a list. `clean` keeps the highest version and the one before it. The start-up `.clean-pending` check also covers the installed `org.rbs.language.*` ids, so an update cleanup interrupted by a quit finishes.
       - `install` and `addon.update` (the Update action) need the list fetched in this run. Without it they answer `invalid_params` with `data.reason` `list_not_fetched`.
@@ -182,8 +183,8 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
   - `tools/package` and `bundle.sh` (the `translations` folder)
   - `docs/platform-parity.md` (same on all platforms)
   - the add-ons spec (`language` kind, remote list, storage name)
-  - the control API `sources.md` (`addon.list` kinds, order, fields and state keys; `addon.check`)
-  - the control API `items.md` (`addon.update` installs the listed version for a language)
+  - the control API `sources.md` (`addon.list` kinds, order, fields and state keys, and the status of shipped languages; `addon.check`; `remove` of a shipped language)
+  - the control API `items.md` (`addon.update` installs the listed version for a language, shipped or not)
   - `.github/CODEOWNERS` (`translations/`)
 
 ## Alternatives considered
@@ -236,6 +237,10 @@ Round 4. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes re
 1. A string id cannot be a state key (`StateKey.object` is `u32`). Resolved: a `u32` per language per run, after the catalog's places, never reused.
 2. Shipped languages and the list contradicted each other. Resolved: every language has versioned files and an index entry with `shipped`, and the package copies the newest shipped version. Fixes to shipped languages reach users as Updates, and the tests cover the versioned files.
 3. (Not blocking) The `.clean-pending` start check is per catalog entry. Resolved: it also covers installed language ids.
+
+Round 5. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes requested. Round-4 resolutions confirmed, and no other self-contradiction found. Concern:
+
+1. A shipped language had no defined status. Resolved as the reviewer proposed: the shipped file's version counts as installed for status and Update, only packs can be removed, and the `sources.md` and `items.md` follow-ups name it.
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
 
