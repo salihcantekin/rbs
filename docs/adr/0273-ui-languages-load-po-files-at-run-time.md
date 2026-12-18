@@ -129,7 +129,12 @@ The Add-ons spec today has one kind (`runtime`), a catalog compiled into the app
       The list and the file come from the same origin, so the hash catches a broken or cut transfer, not a hostile repository. Repository review is the trust boundary.
       - `translations/` has a CODEOWNERS line for the owner.
       - CLAUDE.md ("The gate") says a change under `translations/` merges only with the owner's own approval on its pull request.
-      - The owner turns on "Require review from Code Owners" in the `main` ruleset, so GitHub enforces the rule for agents and outside contributors alike (owner, 2026-12-18).
+      - The owner chose GitHub enforcement as well (2026-12-18). It cannot be used as it stands:
+        - Agents open pull requests under the owner's own account, and GitHub never lets an author approve their own pull request.
+        - "Require review from Code Owners" applies to every CODEOWNERS path, so it would block every ADR, spec and hot-path pull request.
+        - A per-path required reviewer in a ruleset needs a team, and a personal repository has none.
+        
+        Until RBS has an organization or a bot account, the CLAUDE.md rule is what binds. The CODEOWNERS line still requests the owner's review automatically.
     - **A language needs no catalog entry once installed.** The `language` kind gets its own rules in the add-ons spec:
       - Resolve takes the highest version whose `.complete` marker matches, found by listing `org.rbs.language.*` on disk.
       - `addon.list` lists installed packs from disk.
@@ -212,7 +217,7 @@ Round 2. Reviewer: independent AI session. Date: 2026-12-18. Verdict: changes re
 1. An installed pack had no catalog entry after a restart. Resolved in decision 10: `language` kind rules (resolve from disk, list from disk, remove and clean without a list, install and update need the list).
 2. Redirects are followed within `hosts`, not refused. Fixed.
 3. Two sources for the decimal separator, and `set_locale` is "testing only". Resolved: a table-equals-Slint test, the risk noted in decision 4, and the `1.5` case defined in decision 8.
-4. The trust boundary cited a merge rule that is not in CLAUDE.md. Resolved: the owner chose both measures (2026-12-18). This change adds the CLAUDE.md rule and the CODEOWNERS line, and the owner turns on code-owner review in the ruleset (decision 10).
+4. The trust boundary cited a merge rule that is not in CLAUDE.md. Resolved: the owner chose both measures (2026-12-18). This change adds the CLAUDE.md rule and the CODEOWNERS line. GitHub enforcement is not possible while pull requests are opened under the owner's account (decision 10).
 5. "Five UI crates" was left in Alternatives. Fixed.
 
 Need check (rule 21): independent AI session, 2026-12-18. Verdict: build smaller, ship translations with the program, downloads later (`/mnt/project-files/ui-languages/need-check.md` in the project).
