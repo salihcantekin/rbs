@@ -35,6 +35,7 @@ mod pointer_zoom_shots;
 mod properties_redesign_shots;
 mod quit_prompt_shots;
 mod readme_shots;
+mod region_zoom_shots;
 mod remote_token_shots;
 mod replay_shots;
 mod restart_studio_shots;

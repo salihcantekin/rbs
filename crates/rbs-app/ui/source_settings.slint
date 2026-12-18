@@ -4,7 +4,7 @@
 // keeps the window; OK sends it and closes; Cancel closes. The choice is a draft until
 // then. The preview and the main window stay usable while it is open.
 import { Theme, Tokens } from "tokens.slint";
-import { Button, DialogActions, Select, Toggle, OverlayHost, NumberField, SettingRow, SegmentedControl } from "components.slint";
+import { Button, DialogActions, Select, Toggle, OverlayHost, NumberField, SettingRow, SegmentedControl, Slider, ValueReadout } from "components.slint";
 import { SettingsCard } from "settings.slint";
 import { BrowserFields } from "browser_fields.slint";
 import { Studio, SourceSettingsData, WindowAreaData, IconName } from "base/types.slint";
@@ -400,6 +400,47 @@ export component SourceSettingsWindow inherits Window {
         root.cap-b = d.pic-h - h - root.cap-t;
         if root.scope == 0 { root.chrome-on = false; }
     }
+    // Zoom of the region (ADR-0242 decision 4), Everywhere only: a view of the draft
+    // rectangle, not a stored value. The slider resizes the frame around its centre and
+    // keeps its shape (both read once when a drag starts, so rounding cannot drift);
+    // dragging the frame on the preview moves the centre. Pending until Apply.
+    property <float> zoom-drag: -1;
+    property <float> zoom-aspect: 0;
+    property <float> zoom-cx: 0.5;
+    property <float> zoom-cy: 0.5;
+    out property <bool> zoom-offered: root.cap-has && root.scope == 0 && d.pic-w > 0 && d.pic-h > 0;
+    out property <float> region-zoom: root.zoom-drag >= 1
+        ? root.zoom-drag
+        : max(1, Sources.area-zoom-of(d.pic-w, d.pic-h, root.cap-l, root.cap-t, root.cap-r, root.cap-b));
+    function zoom-start() {
+        if root.zoom-drag >= 1 || d.pic-w <= 0 || d.pic-h <= 0 { return; }
+        let w = d.pic-w - root.cap-l - root.cap-r;
+        let h = d.pic-h - root.cap-t - root.cap-b;
+        root.zoom-aspect = w > 0 && h > 0 ? w / h : 0;
+        root.zoom-cx = w > 0 ? (root.cap-l + w / 2) / d.pic-w : 0.5;
+        root.zoom-cy = h > 0 ? (root.cap-t + h / 2) / d.pic-h : 0.5;
+    }
+    function set-zoom(z: float) {
+        let q = Sources.area-zoom(d.pic-w, d.pic-h, root.zoom-aspect, z, root.zoom-cx, root.zoom-cy);
+        if q.length != 4 { return; }
+        root.cap-l = q[0];
+        root.cap-t = q[1];
+        root.cap-r = q[2];
+        root.cap-b = q[3];
+        root.forget-picks();
+    }
+    // One step of a slider drag, and its end (public for the headless tests).
+    public function zoom-move(z: float) {
+        root.zoom-start();
+        root.zoom-drag = max(1, min(8, z));
+        root.set-zoom(root.zoom-drag);
+    }
+    public function zoom-release() { root.zoom-drag = -1; }
+    function reset-zoom() {
+        root.zoom-drag = -1;
+        root.zoom-start();
+        root.set-zoom(1);
+    }
     public function switch-scope(to: int) {
         if to == root.scope { return; }
         root.forget-picks();
@@ -720,6 +761,25 @@ export component SourceSettingsWindow inherits Window {
                                     clicked => { root.forget-picks(); Sources.list-windows(d.id); }
                                 }
                             }
+                        }
+                        if root.zoom-offered: SettingRow {
+                            label: @tr("Zoom");
+                            summary: @tr("Around the frame's centre");
+                            hint: @tr("Makes the frame smaller around its centre and keeps its shape. Drag the frame on the preview to choose the centre. 1x is the whole picture, or the largest frame of that shape. Nothing is written until Apply.");
+                            changed: root.region-zoom > 1.005;
+                            default-text: @tr("1x");
+                            reset => { root.reset-zoom(); }
+                            Slider {
+                                horizontal-stretch: 1;
+                                label: @tr("Zoom of {}", d.name);
+                                value: ln(root.region-zoom) / ln(8);
+                                value-text: @tr("{}x", round(root.region-zoom * 10) / 10);
+                                moved(v) => { root.zoom-move(exp(v * ln(8))); }
+                                released => { root.zoom-release(); }
+                                cancelled => { root.zoom-release(); }
+                                reset => { root.reset-zoom(); }
+                            }
+                            ValueReadout { text: @tr("{}x", round(root.region-zoom * 10) / 10); }
                         }
                         if root.cap-has && d.windows-note != "": Text {
                             text: d.windows-note;

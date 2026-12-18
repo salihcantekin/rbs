@@ -402,7 +402,7 @@
 # Short guest pairing codes
 "0203" = "done"
 # One visible area for the source region and the item crop
-"0204" = "partial: one geometry type, resolver and API built; decision 4 superseded in part by ADR-0242 (a Zoom row in Properties); the shared `AreaEditor` (step 3) is not built"
+"0204" = "partial: one geometry type, resolver and API built; the Source settings Region editor has the Applies to switch (Everywhere / This scene), Preset size, Crop to window (ADR-0210) and the Everywhere Zoom row (ADR-0242); decision 4 superseded in part by ADR-0242 (a Zoom row in Properties); a shared `AreaEditor` component for both editors is parked (owner, 2026-12-18)"
 # A guest share follows its canvas, up to 4K
 "0205" = "done"
 # A return feed to the guest: the host's sound without the guest's own, and optionally a picture
@@ -414,7 +414,7 @@
 # The guest feature is off unless it is turned on
 "0209" = "done"
 # Crop a display to the area of a window
-"0210" = "partial: capture side built; the `AreaEditor` draft it writes into (ADR-0204 step 3) is not built"
+"0210" = "partial: built (port method, capability, Windows and macOS adapters, Crop to window row in the Source settings Region editor); missing the device check on two displays (docs/ui/owner-checks.md)"
 # B-frames in hardware encoder sessions (NVENC first)
 "0211" = "partial: NVENC and AMF H.264 use B-frames; QSV and VideoToolbox still declare reorder depth 0 (VideoToolbox tried, no gain on Apple silicon, not used)"
 # An Application source on macOS, and windows on other Spaces in the window list
@@ -480,7 +480,7 @@
 # Keep inlined Slint components small instead of splitting window crates further
 "0241" = "done"
 # Zoom is a control of the Visible area
-"0242" = "partial: pure zoom functions, area.set zoom and area.get source_zoom/scene_zoom (protocol 1.145) and the Properties > Crop Zoom row are built; the Zoom slider in the Source settings Region editor is not built"
+"0242" = "partial: pure zoom functions, area.set zoom and area.get source_zoom/scene_zoom (protocol 1.145) and the Properties > Crop Zoom row are built; the Zoom row in the Source settings Region editor is built for Everywhere only (owner, 2026-12-18: This scene zooms in Properties); dragging the frame moves the centre"
 # Guest connection robustness: optional relay, Responsive guest threads, automatic jitter target, faster clock jump
 "0243" = "partial: built decisions 1 (TURN relay client, code version 3, guest.status 1.146; the Settings > Guests > Relay server card is built but hidden by the owner on 2026-12-12, so no relay is used), 2, 3 and 4. Not built: the Automatic/Fixed jitter row on the guest source card; decision 5 is a later ADR. Open: device checks with a real TURN server"
 # The host sets a guest's picture limit, the guest says what it sends, and both sides show a connection line
