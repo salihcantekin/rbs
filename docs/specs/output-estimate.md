@@ -231,7 +231,14 @@ Nothing runs unless the caller asks. The function is called by the control threa
 - D1: *Test this computer* (`calibration.run`, `calibration.cancel`, `calibration.status`, topic `calibration.state`, control API 1.55): the encoder sessions and the folder write speed (done; see "Calibration run").
 - D2: the export time per size class and format in a throwaway GPU context (ADR-0087 decisions 4 and 9, control API 1.57, done; see "Calibration run"). `iso_render_share` stays unknown until E. The native-surface path is measured with ADR-0086 step 4's acceptance.
 - E: the render partition's previous-tick time published for the estimate (hot path: measurements and sign-off).
-- F: the meter, the sentence, the button and the start confirmation in the desktop app.
+- F: built smaller (owner, 2026-12-18, after a need check): the *Test this computer* card and the left-out note, below. The meter, the sentence of decision 3 and the start confirmation of decision 6 are parked, with E.
+
+## In the desktop app
+
+- **The card.** Settings › Recording › *Test this computer* (last on the page, hidden for a sound-only recording; card id `settings.recording.test`, search key `recording.test-computer`). Its row names when this computer was last measured (the newest `measured_at` in `calibration.toml`) or "Not tested yet". *Test* sends `calibration.run {profile, canvas}` for the profile in use on the canvas Settings shows; it is greyed while a recording or stream runs, and the host's `conflict` (virtual camera, replay buffer) shows in the error bar. While a test runs the button reads *Cancel* (`calibration.cancel`) and a status line names the part and step ("Testing NVIDIA NVENC… step 3 of 9"). When it ends the card lists each encoder series (adapter name, codec and class, "3 at once", or "3 or more at once" for a lower bound: `stopped_by` other than `refused` or `late`), each export class ("1.2 ms a frame", or "Too slow to keep up" as a warning) and the folder's write speed, with "Done", "Cancelled", a partial note or "could not be saved".
+- **How it learns.** The host sends `Update::Calibration { state, measured_at }` once at the start and after each change of `calibration.state`, from the control loop's round (a flag check while nothing changed); the window keeps no timer (P13).
+- **The left-out note.** A recording whose start skipped video files of marked sources with reason `limit` (decision 7's older-request rule, which the window's Record uses) shows a problem note in Live controls and the status bar: "Recording. 2 separate video files were left out: this computer cannot record that many at once. Test this computer in Settings › Recording measures what it can take." (`RecordingUpdate::Started::left_out`).
+- **Refusal words.** The gate's refusals of a request with the new parameters (`recording.refused-heavy`, `recording.refused-over-limit`, `recording.refused-hardware-limit`) say what is too much for this computer, what to change (mark fewer sources) and the parameter that accepts it, and point to *Test this computer* where it can help.
 
 ## Implementation status
 

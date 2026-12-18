@@ -220,6 +220,7 @@ use ui_routing::PendingUi;
 /// answers `deleted_sources` (ADR-0260).
 /// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
 /// 1.155 adds `item.set_opacity`.
+/// 1.158 adds `permissions.status` (ADR-0141 decision 13): the OS permissions, read only.
 /// 1.160: optional `item` on `item.set_box`, `look.apply`, `source.duplicate`,
 /// `source.copy_attributes`, `source.reset` and `source.fit_chrome`, and `item.move`
 /// moves the named item (ADR-0189).

@@ -8,6 +8,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 
 | New UI | How to open it | Commit | Date |
 | --- | --- | --- | --- |
+| Test this computer card (ADR-0087 decision 4) | Settings › Recording, last card: Test runs up to a minute (step line, Cancel), then lists each encoder's count, the separate-file export time and the folder speed, with the date in the row | `claude/project-thread-t7lrq8` | 2026-12-18 |
 
 ## Other device checks
 
@@ -29,4 +30,5 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 | Background removal on the studio GPU | SC-PC | Camera › Background removal › High while the iGPU is listed first: Task Manager › Performance shows the matte work on the RTX 4090 (the GPU named in the log's `adapter` line), not on the AMD iGPU | `claude/project-thread-l0pmap` |
 | Background removal guided edge | Mac (SC-PC fp16 and times done 2026-12-16) | Camera › Background removal › High: look at hair edges in Blur and Colour | `eaccb15` |
 | Stream delay after Restore | Mac or SC-PC | Delayed stream (10 s) to a local test server: Cut to safe to the safe scene, Restore delay, wait 20 s, End stream: the destination's `dropped` stays 0 through the rebuild and the countdown, no "losing frames" warning, sound in sync after the rebuild; with "While on hold" a scene, Cut to safe (still) shows that scene's picture, not black | ADR-0250 (`claude/project-thread-n2d4mr`) |
+| Test this computer on both machines | Mac, SC-PC | Settings › Recording › Test this computer › Test with nothing recording: the step line moves, it ends within about a minute with "Done" and the lines; Test while recording is greyed with "Stop recording and streaming first"; Cancel mid-test ends it with "Cancelled". Then mark 4+ sources Record separately and Record: if some files are left out, the recording note says how many and points to the card | ADR-0087 |
 | Camera pacing in the app | SC-PC (Mac: dropped count) | Cam Link camera source at 30 fps, record 1 min at 30 fps: no repeated frames; after closing RBS the log has a `camera pacing (…: delay up to … ms, … frames over the cap)` line with a delay of a few ms; camera picture and mic sound stay in sync. Mac: a camera for 1 min, the stop report's dropped count is near the camera-rate minus render-rate difference | ADR-0265 |

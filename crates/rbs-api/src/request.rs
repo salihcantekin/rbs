@@ -1574,6 +1574,8 @@ pub enum Command {
     ProtectionStatus,
     /// `system.info` (protocol 1.154, ADR-0262): a short description of this computer.
     SystemInfo,
+    /// `permissions.status` (protocol 1.158, ADR-0141 decision 13): the OS permissions.
+    PermissionsStatus,
     /// `calibration.run` (protocol 1.55, ADR-0087 decision 4): *Test this computer*.
     CalibrationRun(CalibrationRun),
     /// `calibration.cancel` (protocol 1.55).

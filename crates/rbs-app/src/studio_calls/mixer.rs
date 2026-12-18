@@ -63,6 +63,12 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(outputs.on_set_cursor_render, |app, on: bool| {
         app.studio.set_cursor_render(on);
     });
+    on!(outputs.on_test_computer, |app| {
+        app.studio.test_computer();
+    });
+    on!(outputs.on_cancel_test, |app| {
+        app.studio.cancel_test();
+    });
     on!(on_open_permission_settings, |app| {
         app.run_command("ui.settings.open?section=permissions");
     });

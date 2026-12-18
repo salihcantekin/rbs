@@ -329,6 +329,7 @@ fn requests_part_1() -> Vec<Request> {
         c(Command::ReplayStatus),
         c(Command::ProtectionStatus),
         c(Command::SystemInfo),
+        c(Command::PermissionsStatus),
         c(Command::SourceSetMonitor(SetSourceMonitor {
             source: 3,
             monitor: MonitorMode::Also,
