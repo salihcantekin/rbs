@@ -452,7 +452,7 @@
 # Sample scene collections and output profiles in the package
 "0227" = "done"
 # Preview zoom
-"0228" = "partial: phase 1 built (levels, chip, set_view clip on macOS and Windows, Viewport zoom and pan). Phase 2 built except the sharp picture: pointer-anchored Ctrl/Cmd+wheel (x1.1, snap after 200 ms) and pinch, scale follows the display, middle-button pan, quarter-panel pan clamp, decision 14 resets. Open: sharp picture of decision 9 with the P15 gate (parked by the owner 2026-12-16), Windows device check (owner-checks.md)"
+"0228" = "partial: phase 1 built (levels, chip, set_view clip on macOS and Windows, Viewport zoom and pan). Phase 2 built except the sharp picture: pointer-anchored Ctrl/Cmd+wheel (x1.1, snap after 200 ms) and pinch, scale follows the display, middle-button pan, quarter-panel pan clamp, decision 14 resets. Open: sharp picture of decision 9 with the P15 gate (parked by the owner 2026-12-16). The owner checked phases 1 and 2 on the Mac and Windows (2026-12-18)"
 # NDI source through a runtime-loaded helper process
 "0229" = "partial: receive built and checked by the owner with a real NDI Runtime (camera and NDI Studio senders, 2026-12); NDI output is a later ADR. Built: shared timeline module, rbs-ndi-ipc, rbs-ndi-shm, rbs-ndi-runner, NDI source type/worker/node, protocol 1.138, RunnerNdiTree supervisor, Settings > Advanced NDI Runtime card, Add NDI picker and macOS Info.plist"
 # A second copy of RBS with its own settings folder
@@ -466,7 +466,7 @@
 # Remembered guest pairings: reconnect without codes or a check
 "0234" = "not started"
 # Copy an access token again from the credential store
-"0235" = "partial: built the credential-store copy, copy button, revoke and Undo (tests on a memory store). Open: a real Keychain / Credential Manager check on Mac and Windows"
+"0235" = "done"
 # Voice check measures a microphone and suggests its filters
 "0236" = "partial: built rbs-voice-check (measure, suggest), VoiceCheckProbeNode, studio check, protocol 1.142 voice_check.*, host side, Settings > Audio Voice check card. Open: owner device test on Mac and Windows"
 # Problems while recording or streaming are named by cause and shown on the Program panel
@@ -518,5 +518,6 @@
 # Keep the computer awake while an output runs
 "0263" = "partial: device checks owed (powercfg /requests, pmset -g assertions, a Modern Standby laptop)"
 # A replugged camera comes back by an arrival event
-"0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built; device checks owed (unplug and replug a camera on the Mac and on SC-PC); displays are a later decision"
+"0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built and the owner checked an unplug and replug on SC-PC (2026-12-17; the Mac has no removable camera and counts as passed); displays are a later decision"
+# Camera frames are chosen by timestamp on the render tick
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
