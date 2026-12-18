@@ -55,7 +55,6 @@ macro_rules! messages {
 
 // One module per area, in `catalogue/`.
 pub mod app_add_ons;
-pub mod app_studio_notes;
 pub mod app_automation;
 pub mod app_destinations;
 pub mod app_filters;
@@ -65,6 +64,7 @@ pub mod app_pages;
 pub mod app_permissions;
 pub mod app_replay;
 pub mod app_studio;
+pub mod app_studio_notes;
 pub mod app_test_computer;
 pub mod app_vcam;
 pub mod app_voice_check;

@@ -22,7 +22,7 @@ messages! {
     /// Sn ai not started.
     app_sn_ai_not_started = "app-studio-notes.ai-not-started": "AI tools did not start: {why}", why: Detail;
     /// Sn ai renamed.
-    app_sn_ai_renamed = "app-studio-notes.ai-renamed": "Your access token named "AI tools" is now named "{name}". Its app reconnects by itself.", name: Name;
+    app_sn_ai_renamed = "app-studio-notes.ai-renamed": "Your access token named \"AI tools\" is now named \"{name}\". Its app reconnects by itself.", name: Name;
     /// Sn ai other kind.
     app_sn_ai_other_kind = "app-studio-notes.ai-other-kind": "The token file held a remote control token. RBS put an AI tools token there instead; the remote control token still works.";
     /// Sn ai settings unusable.
@@ -32,7 +32,7 @@ messages! {
     /// Sn ai none connected.
     app_sn_ai_none_connected = "app-studio-notes.ai-none-connected": "Started. No AI tool is connected yet.";
     /// Sn ai connected.
-    app_sn_ai_connected = "app-studio-notes.ai-connected": "Started. {n} AI tool connected.", n: Count;
+    app_sn_ai_connected = "app-studio-notes.ai-connected": "Started. {n} AI tool connected." / "Started. {n} AI tools connected.", n: Count;
     /// Sn ai no self.
     app_sn_ai_no_self = "app-studio-notes.ai-no-self": "RBS cannot find itself ({e}).", e: Detail;
     /// Sn cert own.
@@ -50,7 +50,7 @@ messages! {
     /// Sn no new key.
     app_sn_no_new_key = "app-studio-notes.no-new-key": "No new key was made: {why}. Try again.", why: Detail;
     /// Sn port unused.
-    app_sn_port_unused = "app-studio-notes.port-unused": "Port "{port}" was not used. {why}", port: Detail, why: Detail;
+    app_sn_port_unused = "app-studio-notes.port-unused": "Port \"{port}\" was not used. {why}", port: Detail, why: Detail;
     /// Sn token made not kept.
     app_sn_token_made_not_kept = "app-studio-notes.token-made-not-kept": "The access token was made, but it could not be kept in {place}: {e}.", place: Detail, e: Detail;
     /// Sn remote not saved.
