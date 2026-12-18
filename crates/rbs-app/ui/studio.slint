@@ -5027,8 +5027,9 @@ component TextFields inherits VerticalLayout {
             accepted(v) => { if v != t.target { Sources.set-text-countdown(t.id, true, v, t.minutes * 60 + t.seconds, 0); } }
         }
     }
-    if t.kind >= 1: TextFormatField { text: t; name: data.name; }
-    if t.kind == 2 || t.kind >= 4: Field {
+    // Kinds 1 to 5 are clock and timers; 6 is Keys pressed (ADR-0266), plain text.
+    if t.kind >= 1 && t.kind <= 5: TextFormatField { text: t; name: data.name; }
+    if t.kind == 2 || t.kind == 4 || t.kind == 5: Field {
         label: t.kind == 2 ? @tr("Text at zero") : @tr("Text while stopped");
         TextField {
             label: t.kind == 2 ? @tr("Text of {} at zero", data.name) : @tr("Text of {} while stopped", data.name);
@@ -5038,6 +5039,39 @@ component TextFields inherits VerticalLayout {
         }
     }
     if (t.kind == 2 && !t.until) || t.kind == 3: TimerButtons { text: t; name: data.name; }
+    // Keys pressed: how long a shortcut stays after its key is released, and why
+    // nothing shows where keys cannot be seen (ADR-0266 decisions 2 and 7).
+    if t.kind == 6: Field {
+        label: @tr("Shows for");
+        NumberField {
+            minimum: Sources.limit-min("text.keys_hold_ms");
+            maximum: Sources.limit-max("text.keys_hold_ms");
+            step: 100;
+            label: @tr("How long {} shows a shortcut after its key is released", data.name);
+            unit: @tr("ms");
+            value: t.keys-hold;
+            edited(v) => { Sources.set-text-number(t.id, "keys_hold_ms", round(v), self.gesture); }
+        }
+    }
+    if t.kind == 6 && t.keys-note != "": StatusLine {
+        tone: 2;
+        text: t.keys-note;
+        if t.keys-action == 1: Button {
+            text: @tr("Allow");
+            accessible-name: @tr("Allow Input monitoring for {}", data.name);
+            kind: "primary";
+            dense: true;
+            // 4: Input monitoring (`permission_text::kind_code`).
+            clicked => { Studio.permission-action(4, 1); }
+        }
+        if t.keys-action == 2: Button {
+            lead: IconName.lock;
+            text: @tr("Fix permission");
+            accessible-name: @tr("Fix permission for {}", data.name);
+            dense: true;
+            clicked => { Studio.open-permission-settings(); }
+        }
+    }
     // The font: the searchable picker of the installed families, the system font first.
     Field {
         label: @tr("Font");

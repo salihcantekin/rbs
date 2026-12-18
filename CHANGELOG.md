@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Keys pressed, a new Kind of Text source (Windows and macOS): shows the shortcut you press, such as Ctrl+Shift+S or ⌘K, for a set time after you let go, for tutorials and demos. Plain typing is never shown or kept.
 - Test this computer (Settings › Recording): measures how many recordings and separate files this computer's encoders and graphics card can take at once and how fast the recording folder writes, so separate files use real numbers instead of a fixed guess.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
 - The log now shows how many frames a camera delivered against the rate RBS asked for when it stops, and warns when it sent fewer than 90 % of them.

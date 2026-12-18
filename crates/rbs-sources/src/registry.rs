@@ -394,6 +394,8 @@ pub struct SourceTypes {
     text: Vec<Arc<dyn rbs_text::TextRenderer>>,
     /// Local wall time for live texts, from the composition root (ADR-0129 decision 11).
     text_clock: Option<Arc<dyn crate::text_worker::TextClock>>,
+    /// How `keys` texts write shortcuts: the host OS's convention (ADR-0266).
+    shortcut_style: crate::text_live::ShortcutStyle,
     /// The process's input monitor, lent to pointer filters (ADR-0165; `input.rs`).
     pub(crate) input: Option<rbs_input::InputMonitor>,
     /// Live decoders for guest sources (ADR-0139); the type is installed once complete.
@@ -543,6 +545,7 @@ impl SourceTypes {
             media: Registry::new(),
             text: Vec::new(),
             text_clock: None,
+            shortcut_style: crate::text_live::ShortcutStyle::Words,
             input: None,
             guest: crate::guest::GuestDecoding::default(),
             ndi: None,
@@ -579,6 +582,17 @@ impl SourceTypes {
     /// time zone). Without one, clocks read UTC.
     pub fn set_text_clock(&mut self, clock: Arc<dyn crate::text_worker::TextClock>) {
         self.text_clock = Some(clock);
+    }
+
+    /// How `keys` text sources write shortcuts (ADR-0266 decision 5): the host OS's
+    /// convention, chosen by the composition root. Default `Words`.
+    pub fn set_shortcut_style(&mut self, style: crate::text_live::ShortcutStyle) {
+        self.shortcut_style = style;
+    }
+
+    /// The style set with [`Self::set_shortcut_style`].
+    pub fn shortcut_style(&self) -> crate::text_live::ShortcutStyle {
+        self.shortcut_style
     }
 
     /// The local wall clock set with [`Self::set_text_clock`].

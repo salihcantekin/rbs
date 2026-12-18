@@ -853,7 +853,7 @@ impl StudioUi {
         g.sources.set_text_props(
             self.text_settings
                 .get(&shown)
-                .map(|s| text_props::text_data(shown, s))
+                .map(|s| text_props::text_data(shown, s, &self.permissions))
                 .unwrap_or_default(),
         );
         g.sources.set_browser_props(self.browser_data(shown));

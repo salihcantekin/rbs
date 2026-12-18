@@ -1,5 +1,5 @@
 //! The input port of RBS: what the user does with the mouse anywhere on the desktop
-//! (ADR-0165; keys arrive in phase 2).
+//! (ADR-0165), and the shortcuts pressed on the keyboard (ADR-0266).
 //!
 //! Every OS input API is an adapter implementing [`InputBackend`]. The port owns the
 //! shared [`InputMonitor`]: one OS listener per process, started by the first
@@ -20,6 +20,7 @@ mod cursor;
 mod error;
 mod event;
 mod foreground;
+mod keys;
 mod monitor;
 mod ring;
 
@@ -29,8 +30,12 @@ pub use event::{
     Button, DesktopPoint, EventMask, InputEvent, Permission, PointerSample, TimedEvent,
 };
 pub use foreground::{ForegroundSink, ForegroundWatch, RunningApp, Watch, sorted_apps};
+pub use keys::{
+    KeyCode, KeyPress, KeyVerdict, Modifiers, ShortcutFilter, ShortcutPolicy, is_printable,
+    is_shortcut,
+};
 pub use monitor::{
-    InputBackend, InputMonitor, InputReader, InputSink, MAX_SUBSCRIPTIONS, RunningInput,
-    Subscription,
+    InputBackend, InputMonitor, InputReader, InputSink, InputWake, MAX_SUBSCRIPTIONS, MAX_WAKERS,
+    RunningInput, Subscription,
 };
 pub use ring::{EVENT_RING, POINTER_HISTORY};

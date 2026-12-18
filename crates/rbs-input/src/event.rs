@@ -2,6 +2,8 @@
 
 use rbs_core::time::Timestamp;
 
+use crate::keys::{KeyCode, Modifiers};
+
 /// A point in the OS desktop space.
 ///
 /// Windows: physical pixels of the virtual screen (the process is per-monitor DPI aware
@@ -73,7 +75,8 @@ impl Button {
 
 /// A discrete input event. Pointer moves are not events; they go to the pointer history.
 ///
-/// Non-exhaustive: keys are added in ADR-0165 phase 2.
+/// Key events carry only shortcuts: the adapter drops every other key before the ring
+/// (ADR-0266 decision 3, [`ShortcutFilter`](crate::ShortcutFilter)).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InputEvent {
@@ -100,6 +103,20 @@ pub enum InputEvent {
         /// Vertical notches, positive away from the user.
         dy: f32,
     },
+    /// A shortcut's key went down.
+    KeyDown {
+        /// Which key (layout independent).
+        key: KeyCode,
+        /// The modifiers held.
+        mods: Modifiers,
+        /// The character the current layout gives the key without modifiers, if any.
+        base: Option<char>,
+    },
+    /// The key of a pushed [`InputEvent::KeyDown`] went up.
+    KeyUp {
+        /// Which key.
+        key: KeyCode,
+    },
 }
 
 impl InputEvent {
@@ -108,6 +125,7 @@ impl InputEvent {
         match self {
             InputEvent::ButtonDown { .. } | InputEvent::ButtonUp { .. } => EventMask::BUTTONS,
             InputEvent::Wheel { .. } => EventMask::WHEEL,
+            InputEvent::KeyDown { .. } | InputEvent::KeyUp { .. } => EventMask::KEYS,
         }
     }
 }
@@ -161,7 +179,7 @@ impl EventMask {
     pub const BUTTONS: EventMask = EventMask(1 << 1);
     /// Wheel.
     pub const WHEEL: EventMask = EventMask(1 << 2);
-    /// Keys. Named now, refused until ADR-0165 phase 2.
+    /// Shortcut keys (ADR-0266).
     pub const KEYS: EventMask = EventMask(1 << 3);
     /// Every mouse class.
     pub const MOUSE: EventMask = EventMask(1 | (1 << 1) | (1 << 2));
@@ -241,5 +259,7 @@ mod tests {
             dy: 1.0,
         };
         assert_eq!(wheel.class(), EventMask::WHEEL);
+        let up = InputEvent::KeyUp { key: KeyCode::F1 };
+        assert_eq!(up.class(), EventMask::KEYS);
     }
 }

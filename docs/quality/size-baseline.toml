@@ -35,5 +35,5 @@
 "crates/rbs-record/src/estimate.rs::rows_of" = 281
 "crates/rbs-record/src/studio/iso_video.rs::start_iso_video" = 278
 "crates/rbs-scene/tests/binder.rs::check_consistent" = 218
-"crates/rbs-studio-host/tests/studio/api.rs::a_control_api_client_adds_and_edits_a_text_source" = 225
+"crates/rbs-studio-host/tests/studio/api.rs::a_control_api_client_adds_and_edits_a_text_source" = 217
 "crates/rbs-studio-host/tests/studio/api.rs::a_control_api_client_drives_the_studio" = 598
