@@ -123,6 +123,7 @@ impl Studio {
                 size,
                 share,
                 owners,
+                bitrate,
             },
             Some((e, v)),
         ) = (video_plan, new_video)
@@ -158,6 +159,7 @@ impl Studio {
                 filtered_users: 0,
                 owners,
                 exclusive: own,
+                bitrate,
             });
         }
         let mut audio_chain = None;
@@ -630,7 +632,12 @@ impl Studio {
             hold: hold::Holds::joined(p.holdable, held, now),
             filtered_share,
             delay: p.delay,
+            adaptive: p.adaptive,
         });
+        // A joining output never takes a stream's lowered bitrate (ADR-0090 decision 5).
+        if video_shared && let Some(i) = video_slot {
+            self.restore_shared_bitrate(i);
+        }
         Ok((id, nodes))
     }
 

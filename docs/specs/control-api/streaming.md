@@ -88,6 +88,12 @@ While a vertical canvas exists, Record and Go live in the desktop app start and 
 
 ## Protocol notes
 
+### Protocol 1.159: adaptive stream bitrate (ADR-0090 decision 5)
+
+- **Setting** `adaptive_bitrate` (boolean, default `false`) in `stream` of `settings.get`, `settings.set` and `settings.changed`, per canvas. In a `settings.set` patch, absent leaves it unchanged. A live stream keeps what it started with; the next Go live uses a change. Saved in the output profile's stream section, omitted while off.
+- **State.** `protection.status` and `protection.changed` add `bitrate` to a stream's entry in `outputs`: `{configured_bps, current_bps}` while the stream follows the network, `{unavailable}` with `not_cbr`, `not_supported` or `shared` while it cannot (a client treats an unknown reason as unavailable). Absent for a recording and for a stream with the setting off. The rules are in the [recording protection spec](../recording-protection.md#adaptive-stream-bitrate-adr-0090-decision-5-protocol-1159).
+- **Older clients and servers.** A 1.158 server ignores the field in a patch and never sends `bitrate`; an older client's patch leaves the setting unchanged.
+
 ### Protocol 1.152: stream delay (ADR-0250)
 
 - **Settings** in `stream` of `settings.get`, `settings.set` and `settings.changed`, per canvas: `stream_delay` (whole seconds, 1 to 120; `null`: off, the default), `safe_cut_target` (`scene`, the default, or `still`) and `safe_scene` (a scene id, `null` while none is chosen). In a `settings.set` patch, absent leaves each unchanged and `null` clears `stream_delay` or `safe_scene`. A live stream keeps the delay it started with; the next Go live uses a change. Out of range is `invalid_params`. Saved in the output profile's stream section, each omitted at its default (optional keys: the section's format version stays). Go live with a delay and constant quality is refused with `invalid_params` ("A delayed stream needs CBR or VBR"); a destination with its own encoding in constant quality is skipped with that reason. Go live with a delay on a video encoder that cannot make a keyframe on request is refused ("Stream delay needs a video encoder that can make a keyframe on request"): a safe cut could never join.

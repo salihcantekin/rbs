@@ -303,7 +303,7 @@ pub fn frames_lost(p: &Progress, stream: bool) -> u64 {
 
 /// Rate of a cumulative counter, with the hysteresis of decision 4.
 #[derive(Debug, Clone, Default)]
-struct LagMeter {
+pub(super) struct LagMeter {
     last: Option<(Timestamp, u64)>,
     over_for: Duration,
     under_for: Duration,
@@ -311,7 +311,7 @@ struct LagMeter {
 }
 
 impl LagMeter {
-    fn step(&mut self, now: Timestamp, count: u64, s: &ProtectionSettings) {
+    pub(super) fn step(&mut self, now: Timestamp, count: u64, s: &ProtectionSettings) {
         let Some((then, before)) = self.last.replace((now, count)) else {
             return;
         };
@@ -336,6 +336,11 @@ impl LagMeter {
                 self.lagging = false;
             }
         }
+    }
+
+    /// Lagging now, after the hysteresis of decision 4.
+    pub(super) fn lagging(&self) -> bool {
+        self.lagging
     }
 
     fn level(&self) -> Level {

@@ -278,6 +278,16 @@ pub struct StreamProfile {
     /// The safe scene, by its id in the collection. Omitted while none is chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safe_scene: Option<u32>,
+    /// The video bitrate follows the network: lowered while the connection loses
+    /// data, raised back when it recovers (ADR-0090 decision 5). Only a CBR stream on
+    /// an encoder of its own adapts. Omitted while off, the default; the next Go live
+    /// uses a change.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub adaptive_bitrate: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// The longest stream delay the settings take, in seconds (ADR-0250 decision 2).
@@ -329,6 +339,7 @@ impl StreamProfile {
             stream_delay: None,
             safe_cut_target: SafeCutTarget::Scene,
             safe_scene: None,
+            adaptive_bitrate: false,
         }
     }
 
@@ -432,6 +443,7 @@ impl StreamProfile {
             stream_delay: self.stream_delay,
             safe_cut_target: self.safe_cut_target,
             safe_scene: self.safe_scene,
+            adaptive_bitrate: self.adaptive_bitrate,
         }
     }
 
@@ -466,6 +478,9 @@ impl StreamProfile {
         }
         if let Some(scene) = patch.safe_scene {
             p.safe_scene = scene;
+        }
+        if let Some(on) = patch.adaptive_bitrate {
+            p.adaptive_bitrate = on;
         }
         // Omitted or null stores the same as this stream's canvas (protocol 1.39).
         p.output_size = patch.output_size.map(|s| OutputSize {
@@ -689,6 +704,30 @@ mod tests {
     }
 
     #[test]
+    fn adaptive_bitrate_is_saved_only_when_on_and_patched_only_when_named() {
+        let mut p = StreamProfile::new();
+        let text = toml::to_string(&p).unwrap();
+        assert!(!text.contains("adaptive_bitrate"), "{text}");
+        assert!(!p.to_api().adaptive_bitrate);
+        p.adaptive_bitrate = true;
+        let text = toml::to_string(&p).unwrap();
+        assert!(text.contains("adaptive_bitrate = true"), "{text}");
+        assert!(
+            toml::from_str::<StreamProfile>(&text)
+                .unwrap()
+                .adaptive_bitrate
+        );
+        // A patch without it (an older client) leaves it; one with it changes it.
+        let api = p.to_api();
+        let mut patch: rbs_api::types::StreamSettingsPatch =
+            serde_json::from_value(serde_json::to_value(&api).unwrap()).unwrap();
+        patch.adaptive_bitrate = None;
+        assert!(p.with_api(&patch).unwrap().adaptive_bitrate);
+        patch.adaptive_bitrate = Some(false);
+        assert!(!p.with_api(&patch).unwrap().adaptive_bitrate);
+    }
+
+    #[test]
     fn the_hold_picture_is_saved_only_when_black() {
         let mut p = StreamProfile::new();
         let text = toml::to_string(&p).unwrap();
@@ -714,6 +753,7 @@ mod tests {
             stream_delay: None,
             safe_cut_target: None,
             safe_scene: None,
+            adaptive_bitrate: None,
         };
         assert_eq!(p.with_api(&patch).unwrap().hold_picture, HoldPicture::Black);
         patch.hold_picture = Some(HoldPicture::Freeze);
@@ -864,6 +904,7 @@ mod tests {
             stream_delay: None,
             safe_cut_target: None,
             safe_scene: None,
+            adaptive_bitrate: None,
         };
         patch.encoding.video_kbps = 9_000;
         let changed = p.with_api(&patch).unwrap();

@@ -265,7 +265,7 @@ pub(super) fn cut_to_safe_goes_to_the_live_safe_scene_and_restore_delay_rebuilds
 
 /// Waits for the next stream start, past the end and link updates of a stream
 /// stopped before it.
-fn started(rx: &Receiver<Update>) {
+pub(super) fn started(rx: &Receiver<Update>) {
     loop {
         match stream(rx) {
             StreamUpdate::Started { .. } => return,

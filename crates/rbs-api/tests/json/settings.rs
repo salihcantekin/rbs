@@ -39,6 +39,7 @@ pub(super) fn patch_rest() -> SettingsPatch {
             stream_delay: Some(Some(30)),
             safe_cut_target: Some(SafeCutTarget::Still),
             safe_scene: Some(None),
+            adaptive_bitrate: Some(true),
         })),
         loudness: Some(LoudnessSettings {
             target: -16.0,
@@ -166,6 +167,7 @@ fn stream_settings_are_a_minor_addition() {
             stream_delay: Some(Some(10)),
             safe_cut_target: Some(SafeCutTarget::Still),
             safe_scene: Some(Some(5)),
+            adaptive_bitrate: None,
         }
     );
     // Protocol 1.67: `null` clears the hold scene, absent leaves it.

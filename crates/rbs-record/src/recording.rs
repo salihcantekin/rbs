@@ -552,6 +552,7 @@ impl RecordSettings {
             more_tracks: Vec::new(),
             own_chain: None,
             delay: None,
+            adaptive_bitrate: false,
             reserved: None,
         }
     }

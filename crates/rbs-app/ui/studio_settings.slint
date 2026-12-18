@@ -1166,6 +1166,20 @@ export component StreamSettings inherits Rectangle {
                 }
                 if Outputs.st-auto-record: SettingsNotice { text: Outputs.st-auto-record-note; }
                 SettingRow {
+                    find: "stream.adaptive-bitrate";
+                    label: @tr("Lower bitrate when the network is slow");
+                    summary: @tr("Raised back when it recovers");
+                    hint: @tr("CBR only. Off while the recording shares the encoder. It applies to the next stream.");
+                    enabled: idle;
+                    fill: false;
+                    Toggle {
+                        label: @tr("Lower bitrate when the network is slow");
+                        checked: Outputs.st-adaptive-bitrate;
+                        enabled: idle;
+                        toggled(on) => { Outputs.set-adaptive-bitrate(on); }
+                    }
+                }
+                SettingRow {
                     find: "stream.hold-picture";
                     label: @tr("While on hold");
                     summary: @tr("What viewers see");
