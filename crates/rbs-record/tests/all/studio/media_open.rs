@@ -23,7 +23,9 @@ impl Drop for RemoveDir {
 }
 
 fn wait_for(studio: &mut Studio, mut ready: impl FnMut(&Studio) -> bool) {
-    for _ in 0..200_000 {
+    // Hang guard only: the condition is reached by events, never by elapsed time.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         let _ = studio.service();
         if ready(studio) {
             return;

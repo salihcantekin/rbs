@@ -746,10 +746,9 @@ impl MediaControl {
         player.settle(shared);
         let instant = Self::instant(shared, player.clock().now());
         let generation = shared.controls.newest().generation.wrapping_add(1);
-        // A worker still opening in the background reads the cursor after this
-        // command, so a position moves it as when no worker runs.
-        let no_worker =
-            player.phase == MediaPhase::Standby || player.released || player.is_opening();
+        // A worker still opening in the background applies this record (with its
+        // position) as newer than the one it started with.
+        let no_worker = player.phase == MediaPhase::Standby || player.released;
         if let (Some(position), true) = (position, no_worker) {
             // No worker reads the record: the next start begins here.
             shared.move_cursor(position);

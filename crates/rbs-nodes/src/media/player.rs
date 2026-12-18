@@ -23,7 +23,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use rbs_audio::AudioGraphConfig;
-use rbs_core::registry::{AdapterFactory, AdapterId};
+use rbs_core::registry::AdapterId;
 use rbs_core::time::Clock;
 use rbs_core::time::Timestamp;
 use rbs_graph::runtime::RestartPolicy;
@@ -387,9 +387,15 @@ impl Player {
             Some(factory) => (vec![Arc::clone(factory)], false),
             None => (self.candidates.clone(), true),
         };
+        // Read here, not by the worker: a previous worker still stopping writes the
+        // shared cursor until it returns.
+        let cursor = shared.cursor();
+        let command = shared.controls.newest();
         let job = Job {
             factories,
             probing,
+            cursor,
+            command,
             path: self.path.clone(),
             clock: Arc::clone(&self.clock),
             config: self.config,
@@ -459,16 +465,12 @@ impl Player {
     /// probe's choice is kept until `path` or `adapter` replaces the source.
     fn opened(&mut self, shared: &Shared, ready: Ready) {
         if self.factory.is_none()
-            && let Some(factory) = self.candidates.get(ready.chosen).cloned()
+            && let Some(chosen) = ready.chosen
+            && let Some(factory) = self.candidates.get(chosen).cloned()
         {
             // The candidates after it, tried in order when it cannot keep the file's
             // alpha as the stinger (ADR-0140 decision 2).
-            let after: Vec<_> = self
-                .candidates
-                .iter()
-                .skip(ready.chosen + 1)
-                .cloned()
-                .collect();
+            let after: Vec<_> = self.candidates.iter().skip(chosen + 1).cloned().collect();
             if let Ok(mut alternates) = shared.alpha_alternates.lock()
                 && alternates.is_empty()
             {
@@ -529,9 +531,16 @@ impl Player {
                 self.phase = MediaPhase::Playing;
                 self.open_failure = Some(text);
                 self.attempts = self.attempts.saturating_add(1);
-                let delay = RestartPolicy::default().delay(self.attempts);
-                self.retry_after = Some(delay);
-                self.retry_at = Some(self.clock.now() + delay);
+                if matches!(error, MediaNodeError::Invalid(_)) {
+                    // A refused file (no picture stream, too large) does not change by
+                    // itself: no retry until a command or a new `path`.
+                    self.retry_after = None;
+                    self.retry_at = None;
+                } else {
+                    let delay = RestartPolicy::default().delay(self.attempts);
+                    self.retry_after = Some(delay);
+                    self.retry_at = Some(self.clock.now() + delay);
+                }
             }
         }
     }

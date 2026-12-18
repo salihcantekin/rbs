@@ -41,7 +41,9 @@ fn background_pair(factory: &Arc<ScriptFactory>, clock: &Arc<TestClock>) -> Medi
 }
 
 fn wait_until(mut ready: impl FnMut() -> bool) {
-    for _ in 0..20_000_000 {
+    // Hang guard only: the condition is reached by events, never by elapsed time.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         if ready() {
             return;
         }

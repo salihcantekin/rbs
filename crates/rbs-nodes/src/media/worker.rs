@@ -91,9 +91,11 @@ impl Drop for NativeSlot {
 pub(crate) struct Ready {
     pub(crate) pictures: rtrb::Consumer<Pending>,
     pub(crate) returns: rtrb::Producer<Pending>,
-    /// Which of [`Job::factories`] opened the file: the probe's choice when the run
-    /// probed (ADR-0108 decision 3).
-    pub(crate) chosen: usize,
+    /// Which of [`Job::factories`] opened the file, when the run probed without
+    /// `keep_alpha` (ADR-0108 decision 3). A probe under `keep_alpha` (an armed
+    /// stinger) may pick an adapter only for its alpha, so it chooses nothing for the
+    /// source.
+    pub(crate) chosen: Option<usize>,
 }
 
 /// Counters the picture node reads.
@@ -116,6 +118,13 @@ pub(crate) struct Job {
     pub(crate) factories: Vec<Arc<dyn MediaDecoderFactory>>,
     /// The adapter is not known yet: the first candidate that yields a picture wins.
     pub(crate) probing: bool,
+    /// Where the run starts, read on the control path when it started. A previous
+    /// worker that is still stopping may write the shared cursor until it returns, so
+    /// the run never reads that.
+    pub(crate) cursor: Duration,
+    /// The newest command when the run started. A command written while the file
+    /// opens is newer, and the run applies it like any other (ADR-0108 decision 10).
+    pub(crate) command: Record,
     pub(crate) path: std::path::PathBuf,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) config: AudioGraphConfig,
@@ -159,11 +168,9 @@ pub(crate) fn run(job: Job) {
     }
     let _clear_thread = ClearThread(Arc::clone(&job.shared));
     let target = job.shared.decode_target();
-    // The command this run follows, read before the cursor: a command the control
-    // path writes while the file opens is newer, and the run applies it like any
-    // other (ADR-0108 decision 10). A run started paused shows its first picture and
-    // stops.
-    let command = job.shared.controls.newest();
+    // The command this run follows: a run started paused shows its first picture and
+    // stops (ADR-0108 decision 10).
+    let command = job.command;
     let opened = match open_first(&job, &target) {
         Ok(opened) => opened,
         Err(error) => {
@@ -259,7 +266,7 @@ pub(crate) fn run(job: Job) {
         .send(Ok(Ready {
             pictures: pictures_rx,
             returns: returns_tx,
-            chosen,
+            chosen: (!target.keep_alpha).then_some(chosen),
         }))
         .is_err()
     {
@@ -356,9 +363,8 @@ fn open_one(
     }
     let mut decoder = opened.map_err(refused)?;
     // The cursor inside the play range, and a range start past the end of the file
-    // clamped to its last picture (ADR-0108 decision 11). Read here, after the
-    // command, so a seek written while the file opened is not lost.
-    let cursor = clamp_into(job.shared.in_range(job.shared.cursor()), decoder.duration());
+    // clamped to its last picture (ADR-0108 decision 11).
+    let cursor = clamp_into(job.shared.in_range(job.cursor), decoder.duration());
     decoder.seek(cursor).map_err(refused)?;
     let mut pictures = PictureStream::new(cursor);
     let first = pictures
