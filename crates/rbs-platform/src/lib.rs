@@ -154,6 +154,10 @@ fn register_common(a: &mut RecordAdapters, note: &mut impl FnMut(Result<(), Dupl
     a.sources
         .register_text(Arc::new(rbs_text_parley::ParleyRenderer::system()));
     a.sources.set_text_clock(Arc::new(LocalTextClock));
+    // Pressed shortcuts are written the way this OS writes them (ADR-0266 decision 5).
+    #[cfg(target_os = "macos")]
+    a.sources
+        .set_shortcut_style(rbs_sources::text_live::ShortcutStyle::Symbols);
 }
 
 /// Capture, audio input and output, and the platform's audio encoder.
@@ -302,6 +306,11 @@ fn register_input(a: &mut RecordAdapters, options: &Options) {
     }
     let _ = (a, options);
 }
+
+/// Whether this platform's input adapter sees shortcut keys (`input.keys`, ADR-0266):
+/// Windows and macOS. Lets a window say why a `keys` text shows nothing before any
+/// monitor runs.
+pub const SEES_KEYS: bool = cfg!(any(windows, target_os = "macos"));
 
 /// The platform's foreground watch for `app-focus` automation rules (ADR-0200
 /// decision 7), `None` where there is none. Constructing it starts nothing. The macOS

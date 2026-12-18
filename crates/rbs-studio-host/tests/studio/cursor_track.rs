@@ -75,7 +75,7 @@ fn turning_the_cursor_track_on_tells_the_window_and_keeps_the_sources_setting() 
     let got = ok(&c.call("settings.get", json!({}))).clone();
     assert_eq!(
         got["data"]["cursor_track"],
-        json!({"enabled": false, "render_at_stop": true}),
+        json!({"enabled": false, "render_at_stop": true, "layer_size": 100}),
         "{got}"
     );
 
@@ -136,4 +136,46 @@ fn the_cursor_track_is_not_turned_on_while_input_monitoring_cannot_start() {
         let got = ok(&c.call("settings.get", json!({}))).clone();
         assert_eq!(got["data"]["cursor_track"]["enabled"], false, "{got}");
     }
+}
+
+/// Protocol 1.168: the cursor's size in the layer is kept apart from the switch, and
+/// `recording.render_cursor` refuses what it cannot make (ADR-0247 decisions 9 and
+/// 11).
+#[test]
+fn the_layer_size_is_kept_and_render_cursor_refuses_what_it_cannot_make() {
+    let Some((_host, _updates, _api, mut c)) = start_capturing(
+        Some(monitor(rbs_input::Permission::Granted)),
+        TokenStore::new(),
+        |_| None,
+        None,
+        Arc::new(TestCaptureFactory::new()),
+    ) else {
+        return;
+    };
+    ok(&c.call(
+        "settings.set",
+        json!({"cursor_track": {"enabled": false, "render_at_stop": true, "layer_size": 150}}),
+    ));
+    // A patch without the size keeps it.
+    ok(&set(&mut c, false));
+    let got = ok(&c.call("settings.get", json!({}))).clone();
+    assert_eq!(got["data"]["cursor_track"]["layer_size"], 150, "{got}");
+    let refused = c.call(
+        "settings.set",
+        json!({"cursor_track": {"enabled": false, "render_at_stop": true, "layer_size": 9000}}),
+    );
+    assert_eq!(kind(&refused), "invalid_params", "{refused}");
+
+    let bad_size = c.call(
+        "recording.render_cursor",
+        json!({"recording": "take", "size": 10}),
+    );
+    assert_eq!(kind(&bad_size), "invalid_params", "{bad_size}");
+    let outside = c.call("recording.render_cursor", json!({"recording": "../take"}));
+    assert_eq!(kind(&outside), "invalid_params", "{outside}");
+    let missing = c.call(
+        "recording.render_cursor",
+        json!({"recording": "no such take 2026-12-18.rbs.toml"}),
+    );
+    assert_eq!(kind(&missing), "not_found", "{missing}");
 }

@@ -4,7 +4,7 @@ use rbs_ui::command::{CommandId, CommandState, Disabled};
 use rbs_ui::projector::ProjectorCanvas;
 
 use crate::studio_host::OutputCanvas;
-use crate::studio_ui::filters::filter_types_for;
+use crate::studio_ui::filters::{bus_filter_types, filter_types_for};
 use crate::studio_ui::{VerticalOut, rec_state, st_state};
 use rbs_app::host_text::streaming_off;
 
@@ -113,6 +113,14 @@ impl Shown<'_> {
                 }
             }),
             "item.move" => self.enabled_item_move(id),
+            "filter.add" if id.param("bus").is_some() => {
+                self.running().and_then(|()| match id.param("type") {
+                    Some(t) if !bus_filter_types().iter().any(|(_, i)| i == t) => {
+                        Err("That filter type is not available for a track.".into())
+                    }
+                    _ => Ok(()),
+                })
+            }
             "filter.add" => self.running().and_then(|()| {
                 id.param("source").ok_or("No source is selected.")?;
                 let pointer = self.studio.takes_pointer_filters(self.source(id)?.id);

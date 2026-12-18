@@ -60,6 +60,14 @@
             "null"
           ]
         },
+        "leveler_gain": {
+          "description": "The gain of the first turned-on leveler in the master chain, dB, positive a\nboost (protocol 1.166, ADR-0092 decision 8, ADR-0271); absent without one.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "momentary": {
           "description": "Momentary loudness (400 ms), LUFS.",
           "format": "float",

@@ -159,3 +159,83 @@ fn parts_left_out_are_not_in_the_plan_and_are_reported() {
     assert!(p.secrets.stream_key.is_none());
     assert!(p.profile.unwrap().output.stream.unwrap().server.is_some());
 }
+
+/// ADR-0170 decision 14: OBS track 1 is `main`, every other track an output uses is a
+/// bus named after the track, and each source's track bits become its sends.
+#[test]
+fn obs_tracks_become_buses_and_each_source_sends_to_its_tracks() {
+    let ini = std::fs::read_to_string(fixture("advanced/basic.ini"))
+        .unwrap()
+        .replace(
+            "RecTracks=3",
+            "RecTracks=7\nTrack2Name=Voice\nTrack3Name=main",
+        )
+        .replace("TrackIndex=1", "TrackIndex=2");
+    // Desktop Audio on tracks 3 and 4 (off track 1), Mic/Aux on tracks 1 and 2.
+    let show = SHOW
+        .replacen("\"mixers\": 255", "\"mixers\": 12", 1)
+        .replacen("\"mixers\": 255", "\"mixers\": 3", 1);
+    let p = plan(
+        show.as_bytes(),
+        Some(&rbs_import_obs::ProfileFiles::from_ini(ini)),
+        &Mappers::builtin(),
+        &Every,
+        &OnWindows,
+        &Options::default(),
+    )
+    .unwrap();
+    let out = &p.profile.as_ref().unwrap().output;
+    assert_eq!(out.tracks.recording, vec![1, 2, 3]);
+    assert_eq!(
+        out.recording.as_ref().unwrap().audio_tracks,
+        vec!["main", "Voice", "main 2"],
+        "an OBS track named like main is renamed"
+    );
+    assert_eq!(
+        out.stream.as_ref().unwrap().audio_bus.as_deref(),
+        Some("Voice")
+    );
+
+    let c = &p.collection;
+    let canvas = c.canvases().next().unwrap();
+    let names: Vec<&str> = canvas.buses.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, ["Voice", "main 2"], "track 4 is used by no output");
+    let bus = |name: &str| canvas.buses.iter().find(|b| b.name == name).unwrap().id;
+    let source = |name: &str| c.sources().find(|s| s.name == name).unwrap().id;
+    let desktop = &canvas.sends[&source("Desktop Audio")];
+    assert_eq!(desktop.level(rbs_scene::model::BusId::MAIN), 0.0);
+    assert_eq!(desktop.level(bus("main 2")), 1.0);
+    assert_eq!(desktop.level(bus("Voice")), 0.0);
+    let mic = &canvas.sends[&source("Mic/Aux")];
+    assert_eq!(mic.level(rbs_scene::model::BusId::MAIN), 1.0);
+    assert_eq!(mic.level(bus("Voice")), 1.0);
+    assert_eq!(mic.level(bus("main 2")), 0.0);
+    let report = p.report.to_string();
+    assert!(!report.contains("one track"), "{report}");
+}
+
+#[test]
+fn without_a_profile_track_one_is_still_main() {
+    let show = SHOW.replacen("\"mixers\": 255", "\"mixers\": 2", 1);
+    let p = plan(
+        show.as_bytes(),
+        None,
+        &Mappers::builtin(),
+        &Every,
+        &OnWindows,
+        &Options::default(),
+    )
+    .unwrap();
+    let canvas = p.collection.canvases().next().unwrap();
+    assert!(canvas.buses.is_empty());
+    let desktop = p
+        .collection
+        .sources()
+        .find(|s| s.name == "Desktop Audio")
+        .unwrap()
+        .id;
+    assert_eq!(
+        canvas.sends[&desktop].level(rbs_scene::model::BusId::MAIN),
+        0.0
+    );
+}

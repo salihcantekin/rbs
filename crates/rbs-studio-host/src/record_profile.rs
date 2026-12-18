@@ -878,7 +878,16 @@ impl SeparateFiles {
 pub const CURSOR_TRACK_SECTION: &str = "recording.cursor";
 
 /// The section's own format version; a higher one was written by a newer RBS.
-pub const CURSOR_TRACK_FORMAT: u32 = 1;
+/// 2 added `layer_size` (2026-12-18); a format 1 section loads with its default.
+pub const CURSOR_TRACK_FORMAT: u32 = 2;
+
+/// The cursor's size in the layer when none is saved, in percent.
+pub const CURSOR_LAYER_SIZE_DEFAULT: u32 = 100;
+
+/// The cursor sizes the layer can draw, in percent (the renderer's 0.25 to 4); the
+/// control API takes any whole percent in it, Settings offers `option_lists`
+/// `CURSOR_SIZES`.
+pub const CURSOR_LAYER_SIZE_RANGE: std::ops::RangeInclusive<u32> = 25..=400;
 
 /// Cursor as a separate track (Settings › Recording): the main recording writes a
 /// cursor file, and the cursor layer is rendered when it stops.
@@ -893,6 +902,9 @@ pub struct CursorTrack {
     /// Render the cursor layer in the background when the recording stops (ADR-0247
     /// decision 6).
     pub render_at_stop: bool,
+    /// The cursor's size in the layer, in percent, scaled around its hot spot
+    /// (ADR-0247 decision 9). Format 2.
+    pub layer_size: u32,
 }
 
 impl Default for CursorTrack {
@@ -901,6 +913,7 @@ impl Default for CursorTrack {
             format_version: CURSOR_TRACK_FORMAT,
             enabled: false,
             render_at_stop: true,
+            layer_size: CURSOR_LAYER_SIZE_DEFAULT,
         }
     }
 }
@@ -910,7 +923,15 @@ impl CursorTrack {
     /// load, or was written by a newer RBS.
     pub fn from_section<E>(saved: Result<Option<Self>, E>) -> Self {
         match saved {
-            Ok(Some(s)) if s.format_version <= CURSOR_TRACK_FORMAT => s,
+            Ok(Some(s)) if s.format_version <= CURSOR_TRACK_FORMAT => Self {
+                format_version: CURSOR_TRACK_FORMAT,
+                layer_size: if CURSOR_LAYER_SIZE_RANGE.contains(&s.layer_size) {
+                    s.layer_size
+                } else {
+                    CURSOR_LAYER_SIZE_DEFAULT
+                },
+                ..s
+            },
             _ => Self::default(),
         }
     }

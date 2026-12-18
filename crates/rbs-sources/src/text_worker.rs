@@ -565,7 +565,8 @@ impl TextWorker {
         let rest = self.live.recording != inputs.recording
             || self.live.stream != inputs.stream
             || self.live.scene != inputs.scene
-            || self.live.language != inputs.language;
+            || self.live.language != inputs.language
+            || self.live.keys != inputs.keys;
         self.live.clone_from(inputs);
         if rest {
             self.live_stale(None);

@@ -260,6 +260,7 @@ impl Studio {
     /// Texts whose node runs no more are detached from the worker; the on-air set is
     /// recomputed.
     pub(super) fn sync_text(&mut self) {
+        self.sync_keys();
         let Some(worker) = self.text.as_mut() else {
             return;
         };
@@ -304,6 +305,7 @@ impl Studio {
 
     /// The text worker's control tick and its problems.
     pub(super) fn service_text(&mut self) {
+        self.service_keys();
         let Some(worker) = self.text.as_mut() else {
             return;
         };

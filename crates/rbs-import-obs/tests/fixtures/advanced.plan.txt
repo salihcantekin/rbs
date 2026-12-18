@@ -39,6 +39,10 @@ OutputFacts {
                     160,
                 ),
             },
+            audio_tracks: [
+                "main",
+                "Track 2",
+            ],
         },
     ),
     stream: Some(
@@ -77,6 +81,7 @@ OutputFacts {
                     160,
                 ),
             },
+            audio_bus: None,
         },
     ),
     replay: Some(
@@ -95,6 +100,21 @@ OutputFacts {
             ),
         },
     ),
+    tracks: TrackFacts {
+        recording: [
+            1,
+            2,
+        ],
+        stream: 1,
+        names: [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+        ],
+    },
 }
 stream key true
 shortcut record.pause_toggle Alt+P from OBSBasic.PauseRecording
@@ -102,7 +122,6 @@ shortcut record.toggle Ctrl+Alt+R from OBSBasic.StartRecording
 shortcut stream.toggle Ctrl+Shift+F9 from OBSBasic.StartStreaming
 shortcut replay.save Ctrl+F8 from ReplayBuffer.Save
 profile and hotkey report
-- approximated profile "Recording audio tracks": OBS recorded several audio tracks; RBS records the mix on one track.
 - approximated profile "Recording format": OBS's fragmented or hybrid file became a plain file of that container.
 - skipped profile "Stream sign-in": The server's user name is not in RBS and was not read.
 - skipped profile "Stream sign-in": The server's password is not in RBS and was not read.

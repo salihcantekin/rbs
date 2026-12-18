@@ -10,6 +10,7 @@ use rbs_graph::node::NodeTypeId;
 
 mod copies;
 mod error;
+pub use buses::FilterOwner;
 pub use error::SceneError;
 mod buses;
 mod canvas_ops;
@@ -658,6 +659,7 @@ impl SceneCollection {
             audio_from: AudioFrom::default(),
             order: Vec::new(),
             buses: Vec::new(),
+            master_filters: Vec::new(),
             sends: BTreeMap::new(),
         };
         let undo = self.apply_with(

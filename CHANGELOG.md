@@ -8,10 +8,16 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Keys pressed, a new Kind of Text source (Windows and macOS): shows the shortcut you press, such as Ctrl+Shift+S or ⌘K, for a set time after you let go, for tutorials and demos. Plain typing is never shown or kept.
+- Cursor layers: a Cursor size choice in Settings › Recording › Cursor as a separate track; the status bar shows how far a cursor layer is (and that it waits while you record or stream), offers to make layers that were not made (after Quit anyway or a crash), and layers asked for while one is made now wait their turn. Also `recording.render_cursor` in the control API. The layer is made at a low thread priority.
 - Automation: a Media ended trigger runs a rule when a media file or slide show plays to its end (Loop off), for example to switch to the next scene after an intro video. Also the `media.state` event in the control API.
 - Zoom in Source settings › Visible area: with Use a region on, a slider zooms the region 1x to 8x around the frame's centre and keeps its shape; drag the frame on the preview to choose the centre. Applies on Apply, to every scene.
 - AI tools can build a whole scene in one step (`scene_build` in `rbs-mcp`): a scene with its sources, settings and boxes, undone with one Undo, and nothing changes if any part is refused. Also `edit.apply` in the control API.
 - Lower bitrate when the network is slow (Settings › Stream › While live, off by default): a CBR stream lowers its video bitrate while the connection loses data and raises it back when the connection recovers. It stays at its bitrate while the recording shares its encoder.
+- Filters on audio tracks and on the master mix (Advanced level: Filters… in a track's or Master's menu in the Mixer): a compressor, limiter, EQ or other audio filter on one track changes only that track's recording and stream, and one on the master changes everything that hears the main mix. Also `filter.add` with `bus` in the control API.
+- Send levels… in a source's Mixer menu (Advanced level, with a track): one slider each for Master and every track, so music can be quieter in one track than in the stream. Send to tracks shows a partial level, as "Music · 50 %".
+- Leveler audio filter: put it on Master (Filters… in its Mixer menu) to keep the mix near a loudness target such as −14 LUFS, slowly and without pumping; add a Limiter after it to guard the peaks. `loudness.status` shows its gain as `leveler_gain`.
+- Import from OBS brings OBS's audio tracks: every track the OBS recording or stream used becomes an RBS track with OBS's name, each source goes to the tracks it was on in OBS, and the recording and stream use the same tracks.
 - Test this computer (Settings › Recording): measures how many recordings and separate files this computer's encoders and graphics card can take at once and how fast the recording folder writes, so separate files use real numbers instead of a fixed guess.
 - A source placed twice in one scene is selected and edited per placement: position, size, crop, rotation, opacity, shape, lock, eye and layer order change only the picked row or picture, while settings, filters and sound stay shared. Also an optional `item` on `item.set_box`, `look.apply`, `source.duplicate`, `source.copy_attributes`, `source.reset` and `source.fit_chrome` in the control API.
 - Opacity in Properties (Transform tab, under Position and size): make a source see-through, from 0 to 100 %. A locked source's Opacity is greyed out like its other rows. Also `item.set_opacity` in the control API.
@@ -50,6 +56,8 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 ### Fixed
 
 - A source's Disappear no longer jumps back or vanishes when another source comes up at the same moment, and its Sources row says "Leaving" while it disappears.
+- Add source › Existing source also lists a source the scene already shows, so it can be placed a second time with its own position and size.
+- Automation: a Media ended rule now runs when the video ends within 10 seconds of switching to its scene by hand (it waits for the hold to pass), the rule's Source list shows only media files and slide shows, and the Rule window warns when the chosen source has Loop on (which never ends) with a Turn off Loop button.
 - `filter.types` in the control API (used by AI tools and Stream Deck) now lists Background removal on computers that can run it, as Add filter does.
 - A source whose type this computer lacks (a macOS Application source opened on Windows, or an NDI source with no NDI Runtime) now says so in the Sources panel instead of looking idle, and a transition whose kind is not installed shows "Not installed, plays as a Cut" on the rail, in the scene's transition card and in Scene › Transition. Choosing any transition there, Cut included, replaces it.
 - Cameras no longer repeat one frame and skip the next when their frames arrive close to the render tick (seen on a Cam Link and a Logitech BRIO at 30 fps): each tick now shows the frame due by its timestamp, as OBS does.

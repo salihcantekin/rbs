@@ -217,7 +217,7 @@ fn full_ring_counts_drops_per_reader() {
 }
 
 #[test]
-fn keys_and_empty_masks_are_refused() {
+fn keys_without_the_capability_and_empty_masks_are_refused() {
     let (monitor, script) = monitor();
     assert!(matches!(
         monitor.subscribe(EventMask::KEYS),

@@ -156,8 +156,8 @@ pub mod keys {
     // Text source (ADR-0129 decisions 3 and 11; ranges in `rbs_text`). `width` and
     // `height` are the box, `color`, `color2` and `angle` the fill, `target` a
     // countdown's time of day.
-    /// Text, text: `text`, `clock`, `countdown`, `stopwatch`, `recording_time` or
-    /// `stream_time`. Default `text`.
+    /// Text, text: `text`, `clock`, `countdown`, `stopwatch`, `recording_time`,
+    /// `stream_time` or `keys` (pressed shortcuts, ADR-0266). Default `text`.
     pub const KIND: &str = "kind";
     /// Text, text: the text; `\n` breaks a line. At most 10 000 characters.
     pub const TEXT: &str = "text";
@@ -212,6 +212,9 @@ pub mod keys {
     pub const DURATION_MS: &str = "duration_ms";
     /// Text, text: shown when a countdown ends or a recording or stream is stopped.
     pub const END_TEXT: &str = "end_text";
+    /// Int, text: how long a pressed shortcut stays shown after its key is released,
+    /// in milliseconds, 300 to 10 000 (ADR-0266 decision 2). Default 1500.
+    pub const KEYS_HOLD_MS: &str = "keys_hold_ms";
 
     // NDI source (ADR-0229 decision 4; spec `ndi-source.md`).
     /// Text, NDI: full sender name (`MACHINE (Source)`), identity key.

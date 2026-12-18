@@ -36,10 +36,10 @@ const GLOBAL_SCENE_NAME: &str = "Global sources";
 
 /// Names unique ignoring case, as the app compares them.
 #[derive(Default)]
-struct Names(BTreeSet<String>);
+pub(crate) struct Names(BTreeSet<String>);
 
 impl Names {
-    fn unique(&mut self, wanted: &str, fallback: &str) -> String {
+    pub(crate) fn unique(&mut self, wanted: &str, fallback: &str) -> String {
         let base = match wanted.trim() {
             "" => fallback.to_owned(),
             w => w.to_owned(),
@@ -56,11 +56,13 @@ impl Names {
 
 /// A source that came across.
 #[derive(Clone)]
-struct Imported {
-    id: SourceId,
+pub(crate) struct Imported {
+    pub(crate) id: SourceId,
     native: Option<(u32, u32)>,
     region: Option<[u32; 4]>,
     audio_only: bool,
+    /// OBS's audio track bits (track 1 is bit 0), when the source has sound.
+    pub(crate) mixers: Option<u8>,
 }
 
 /// The group an item is placed in: its placement, size, shown and locked, and its
@@ -122,7 +124,7 @@ pub(crate) type PlannedScene = (usize, SceneId, String);
 
 pub(crate) fn build(
     root: &Value,
-    profile: Option<ObsProfileFacts>,
+    mut profile: Option<ObsProfileFacts>,
     mappers: &Mappers,
     catalogue: &dyn Catalogue,
     lookup: &dyn Lookup,
@@ -189,8 +191,7 @@ pub(crate) fn build(
             all.extend(a.iter().filter_map(ObsSource::parse));
         }
     }
-    let mut by_name = HashMap::new();
-    let mut by_uuid = HashMap::new();
+    let (mut by_name, mut by_uuid) = (HashMap::new(), HashMap::new());
     for (i, s) in all.iter().enumerate() {
         by_name.entry(s.name.clone()).or_insert(i);
         if let Some(u) = &s.uuid {
@@ -362,6 +363,7 @@ pub(crate) fn build(
         .or_else(|| scene_list.first().map(|(_, id, _)| *id));
     ctx.report.exact.scenes = scene_list.len() - renamed;
 
+    crate::tracks::apply(&mut canvas, profile.as_mut(), ctx.imported.values());
     let counters = counters(ctx.next_source, out_scenes.len(), ids.item, ctx.next_filter);
     let collection = SceneCollection::from_parts(
         vec![canvas],
@@ -639,6 +641,7 @@ impl Ctx<'_> {
             native: m.native,
             region,
             audio_only,
+            mixers: m.has_audio.then_some((src.audio_mixers & 0x3F) as u8),
         };
         self.imported.insert(src.name.clone(), imp.clone());
         Some(imp)
@@ -668,9 +671,6 @@ impl Ctx<'_> {
         if m.has_audio {
             if (src.balance - 0.5).abs() > 1e-6 {
                 notes.push(Message::import_left_right_balance_rbs());
-            }
-            if src.audio_mixers & 0x3F != 0x3F {
-                notes.push(Message::import_separate_audio_tracks_rbs_yet());
             }
             if src.push_to {
                 notes.push(Message::import_push_talk_push_mute_rbs());

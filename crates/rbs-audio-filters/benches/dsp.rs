@@ -178,6 +178,19 @@ fn limiter_benches(c: &mut Criterion) {
     );
 }
 
+/// The leveler (ADR-0092 decision 9, ADR-0271): a block of the default settings on
+/// whatever `bench_one` feeds it (K-weighting both channels and the gain ramp).
+fn leveler_benches(c: &mut Criterion) {
+    use rbs_audio_filters::leveler::Leveler;
+    let ty = &Leveler as &dyn AudioFilterType;
+    let values = Values::defaults(ty);
+    bench_one(
+        c,
+        "leveler",
+        &mut [ty.make(setup(), &values).expect("valid")],
+    );
+}
+
 /// The equaliser (ADR-0130 decision 11, budget 5 us per block): a typical voice setting
 /// (low cut and one band), every section on, and a sweep (coefficients every 32 frames).
 fn equaliser_benches(c: &mut Criterion) {
@@ -254,6 +267,7 @@ criterion_group!(
     benches,
     equaliser_benches,
     limiter_benches,
+    leveler_benches,
     dsp_benches,
     ducker_benches,
     noise_benches,

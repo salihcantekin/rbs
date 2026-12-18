@@ -624,3 +624,28 @@ fn a_new_profile_uses_b_frames_and_a_saved_one_keeps_its_value() {
     let back: RecordProfile = toml::from_str(&text).unwrap();
     assert_eq!(back.b_frames, 0);
 }
+
+/// Format 1 had no cursor size: it loads at 100 %, and a size the layer cannot draw
+/// falls back to it (ADR-0247 decision 9).
+#[test]
+fn a_cursor_section_from_format_one_loads_with_the_default_size() {
+    let old: CursorTrack = toml::from_str("format_version = 1\nenabled = true\n").unwrap();
+    let t = CursorTrack::from_section::<()>(Ok(Some(old)));
+    assert!(t.enabled);
+    assert_eq!(t.layer_size, CURSOR_LAYER_SIZE_DEFAULT);
+    assert_eq!(t.format_version, CURSOR_TRACK_FORMAT);
+    let odd = CursorTrack {
+        layer_size: 9000,
+        ..CursorTrack::default()
+    };
+    assert_eq!(
+        CursorTrack::from_section::<()>(Ok(Some(odd))).layer_size,
+        CURSOR_LAYER_SIZE_DEFAULT
+    );
+    let newer = CursorTrack {
+        format_version: CURSOR_TRACK_FORMAT + 1,
+        enabled: true,
+        ..CursorTrack::default()
+    };
+    assert!(!CursorTrack::from_section::<()>(Ok(Some(newer))).enabled);
+}

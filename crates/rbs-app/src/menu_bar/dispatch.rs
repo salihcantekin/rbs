@@ -11,9 +11,9 @@ use crate::studio_ui::stream_delay::DelayStep;
 use crate::title_bar::WindowCommand;
 
 use super::{
-    AddWhat, EXISTING, MixerBulk, Run, Shown, arrange, density_from_id, entry_op, heard_source,
-    open_settings, output_kind, panel_of, panel_ops, rail_at, scene_position, scenes_view, side,
-    size_of, view_menu,
+    AddWhat, EXISTING, MixerBulk, Run, Shown, TrackOp, arrange, density_from_id, entry_op,
+    heard_source, open_settings, output_kind, panel_of, panel_ops, rail_at, scene_position,
+    scenes_view, side, size_of, view_menu,
 };
 
 pub(super) fn run_picker(id: &CommandId, param: &str, state: &Shown<'_>) -> Option<Run> {
@@ -31,6 +31,9 @@ pub(super) fn run_picker(id: &CommandId, param: &str, state: &Shown<'_>) -> Opti
         "ui.workspace.select" => Run::Workspace(value),
         "ui.panel.select" => Run::Panel(value),
         "ui.panel.move" => Run::MovePanel(panel_of(id)?, value),
+        "filter.add" if id.param("bus").is_some() => {
+            Run::Track(TrackOp::AddFilter(id.param("bus")?.to_owned(), value))
+        }
         "filter.add" => Run::AddFilter(state.source(id).ok()?.id, value),
         "filter.flip_live" => {
             let (filter, key) = value.split_once(':')?;

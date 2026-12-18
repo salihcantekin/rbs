@@ -202,6 +202,16 @@
               "description": "The feature is on.",
               "type": "boolean"
             },
+            "layer_size": {
+              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.168);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "render_at_stop": {
               "description": "Make the cursor layer when the recording stops.",
               "type": "boolean"
@@ -1525,6 +1535,16 @@
               "description": "The feature is on.",
               "type": "boolean"
             },
+            "layer_size": {
+              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.168);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "render_at_stop": {
               "description": "Make the cursor layer when the recording stops.",
               "type": "boolean"
@@ -2411,6 +2431,16 @@
             "enabled": {
               "description": "The feature is on.",
               "type": "boolean"
+            },
+            "layer_size": {
+              "description": "The cursor's size in the layer in percent, 25 to 400 (protocol 1.168);\nabsent in `settings.set`: unchanged. An older server leaves it out.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "render_at_stop": {
               "description": "Make the cursor layer when the recording stops.",

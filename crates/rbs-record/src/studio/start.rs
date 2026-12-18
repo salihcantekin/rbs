@@ -154,10 +154,16 @@ pub(super) fn start_mixer(
             .with_master_meter(Arc::clone(&master)),
     );
     engine.adopt::<()>(parts.audio, mixer_id, Box::new(node))?;
-    let sink_id = meters::add_sink(engine, graph, mixer_id, parts.audio)?;
+    // Every mix ends in a bus out that its readers link (recording spec, "Bus filter
+    // chains"); an unread one is not scheduled.
+    let outs =
+        bus_chains::Outs::start(engine, graph, mixer_id, parts.audio, &settings.audio_graph)?;
+    essential.insert(outs.main(), "main bus out");
+    let sink_id = meters::add_sink(engine, graph, outs.main(), parts.audio)?;
     essential.insert(sink_id, "meter sink");
     Ok(Mixer {
         node: mixer_id,
+        outs,
         sinks: meters::Sinks::new(sink_id),
         params: MixSender::new(params, Arc::clone(&stats)),
         stats,

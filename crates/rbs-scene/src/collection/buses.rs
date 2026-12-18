@@ -11,9 +11,11 @@ use std::collections::BTreeSet;
 use super::{
     NextIds, Op, SceneCollection, SceneError, Undo, check_name, check_settings, check_type, issue,
 };
+use rbs_graph::node::NodeTypeId;
+
 use crate::model::{
-    Bus, BusId, Canvas, CanvasId, FilterId, LeftOut, MAIN_BUS_NAME, MAX_BUSES, MasterAudio, Sends,
-    SourceId,
+    Bus, BusId, Canvas, CanvasId, Filter, FilterId, LeftOut, MAIN_BUS_NAME, MAX_BUSES, MasterAudio,
+    Sends, SettingValue, Settings, SourceId,
 };
 
 /// One bus or send record.
@@ -30,7 +32,8 @@ pub(crate) enum BusOp {
         canvas: CanvasId,
         bus: BusId,
     },
-    /// Replaces a bus's name and filters; its `level` stays as it is (a live control).
+    /// Replaces a bus's name; its `level` and `filters` stay as they are (a live
+    /// control, and the chain has records of its own).
     Replace {
         canvas: CanvasId,
         expected: Bus,
@@ -56,6 +59,33 @@ pub(crate) enum BusOp {
         expected: LeftOut,
         new: LeftOut,
     },
+    /// Replaces one bus's filter chain (`main`: the canvas's master chain), and only
+    /// it. Each filter keeps its current live values (`SetFilterLive`).
+    SetFilters {
+        canvas: CanvasId,
+        bus: BusId,
+        expected: Vec<Filter>,
+        new: Vec<Filter>,
+    },
+    /// The live toggles of one bus filter (ADR-0202): a field edit whose record the
+    /// host drops, like a source filter's.
+    SetFilterLive {
+        canvas: CanvasId,
+        bus: BusId,
+        filter: FilterId,
+        expected: Settings,
+        new: Settings,
+    },
+}
+
+/// Who owns a filter of the collection: a source, or a bus of a canvas (`main` is
+/// [`BusId::MAIN`], the master chain).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterOwner {
+    /// A source's chain.
+    Source(SourceId),
+    /// A bus's chain.
+    Bus(CanvasId, BusId),
 }
 
 impl BusOp {
@@ -64,7 +94,7 @@ impl BusOp {
         match self {
             BusOp::SetLevel { new, .. } => new.is_valid(),
             BusOp::SetSend { new, .. } => Sends::level_is_valid(*new),
-            BusOp::SetLeftOut { .. } => true,
+            BusOp::SetLeftOut { .. } | BusOp::SetFilterLive { .. } => true,
             _ => false,
         }
     }
@@ -81,6 +111,9 @@ pub(super) fn counters_above(
         Ok(counter.max(id.checked_add(1).ok_or(SceneError::IdsExhausted)?))
     };
     let (mut bus, mut filter) = (bus, filter);
+    for f in &c.master_filters {
+        filter = above(filter, f.id.0)?;
+    }
     for b in &mut c.buses {
         b.name = b.name.trim().to_owned();
         bus = above(bus, b.id.0)?;
@@ -95,8 +128,10 @@ pub(super) fn counters_above(
 pub(super) fn keep_live(slot: &Canvas, expected: &mut Canvas, new: &mut Canvas) {
     expected.buses.clone_from(&slot.buses);
     expected.sends.clone_from(&slot.sends);
+    expected.master_filters.clone_from(&slot.master_filters);
     new.buses.clone_from(&slot.buses);
     new.sends.clone_from(&slot.sends);
+    new.master_filters.clone_from(&slot.master_filters);
 }
 
 impl SceneCollection {
@@ -279,6 +314,183 @@ impl SceneCollection {
             .unwrap_or_default()
     }
 
+    /// The filter chain of a bus of the canvas; [`BusId::MAIN`] is the master chain
+    /// (`Canvas::master_filters`, ADR-0092 decision 6a).
+    pub fn bus_filters(&self, canvas: CanvasId, bus: BusId) -> Result<&[Filter], SceneError> {
+        if bus == BusId::MAIN {
+            return Ok(&self.get_canvas(canvas)?.master_filters);
+        }
+        Ok(&self.bus(canvas, bus)?.filters)
+    }
+
+    /// Who owns `filter`: a source or a bus of a canvas; `None` for an unknown id.
+    pub fn filter_owner(&self, filter: FilterId) -> Option<FilterOwner> {
+        if let Some(s) = self
+            .sources
+            .values()
+            .find(|s| s.filters.iter().any(|f| f.id == filter))
+        {
+            return Some(FilterOwner::Source(s.id));
+        }
+        self.canvases.values().find_map(|c| {
+            if c.master_filters.iter().any(|f| f.id == filter) {
+                return Some(FilterOwner::Bus(c.id, BusId::MAIN));
+            }
+            c.buses
+                .iter()
+                .find(|b| b.filters.iter().any(|f| f.id == filter))
+                .map(|b| FilterOwner::Bus(c.id, b.id))
+        })
+    }
+
+    /// A filter of any chain of the collection, sources and buses.
+    pub fn any_filter(&self, filter: FilterId) -> Option<&Filter> {
+        self.sources
+            .values()
+            .flat_map(|s| s.filters.iter())
+            .chain(self.canvases.values().flat_map(|c| {
+                c.master_filters
+                    .iter()
+                    .chain(c.buses.iter().flat_map(|b| b.filters.iter()))
+            }))
+            .find(|f| f.id == filter)
+    }
+
+    /// Adds an enabled filter at the end of a bus's chain (`main`: the master chain);
+    /// one undo step. The model stores the settings it is given; callers check them
+    /// against the filter type first.
+    pub fn add_bus_filter(
+        &mut self,
+        canvas: CanvasId,
+        bus: BusId,
+        type_id: NodeTypeId,
+        settings: Settings,
+    ) -> Result<(FilterId, Undo), SceneError> {
+        let mut next = self.next.clone();
+        let id = FilterId(issue(&mut next.filter)?);
+        let expected = self.bus_filters(canvas, bus)?.to_vec();
+        let mut new = expected.clone();
+        new.push(Filter::new(id, type_id, settings));
+        let op = BusOp::SetFilters {
+            canvas,
+            bus,
+            expected,
+            new,
+        };
+        let undo = self.apply_with(Op::Bus(op), next)?;
+        Ok((id, undo))
+    }
+
+    /// Removes a bus filter; one undo step.
+    pub fn remove_bus_filter(
+        &mut self,
+        canvas: CanvasId,
+        bus: BusId,
+        id: FilterId,
+    ) -> Result<Undo, SceneError> {
+        self.edit_bus_chain(canvas, bus, id, |chain, i| {
+            chain.remove(i);
+            Ok(())
+        })
+    }
+
+    /// Enables or disables a bus filter; one undo step.
+    pub fn set_bus_filter_enabled(
+        &mut self,
+        canvas: CanvasId,
+        bus: BusId,
+        id: FilterId,
+        enabled: bool,
+    ) -> Result<Undo, SceneError> {
+        self.edit_bus_chain(canvas, bus, id, |chain, i| {
+            chain[i].enabled = enabled;
+            Ok(())
+        })
+    }
+
+    /// Moves a bus filter to position `index` in its chain; one undo step.
+    pub fn move_bus_filter(
+        &mut self,
+        canvas: CanvasId,
+        bus: BusId,
+        id: FilterId,
+        index: usize,
+    ) -> Result<Undo, SceneError> {
+        self.edit_bus_chain(canvas, bus, id, |chain, from| {
+            if index >= chain.len() {
+                return Err(SceneError::IndexOutOfRange(index));
+            }
+            let f = chain.remove(from);
+            chain.insert(index, f);
+            Ok(())
+        })
+    }
+
+    /// Replaces a bus filter's settings; one undo step. The model stores what it is
+    /// given; callers check them against the filter type first.
+    pub fn set_bus_filter_settings(
+        &mut self,
+        canvas: CanvasId,
+        bus: BusId,
+        id: FilterId,
+        settings: Settings,
+    ) -> Result<Undo, SceneError> {
+        self.edit_bus_chain(canvas, bus, id, |chain, i| {
+            chain[i].settings = settings;
+            Ok(())
+        })
+    }
+
+    /// Sets a live toggle of a bus filter (ADR-0202): a field edit, not an undo step
+    /// the host keeps.
+    pub fn set_bus_filter_live(
+        &mut self,
+        canvas: CanvasId,
+        bus: BusId,
+        filter: FilterId,
+        key: &str,
+        value: bool,
+    ) -> Result<Undo, SceneError> {
+        let expected = self
+            .bus_filters(canvas, bus)?
+            .iter()
+            .find(|f| f.id == filter)
+            .ok_or(SceneError::UnknownFilter(filter))?
+            .live
+            .clone();
+        let mut new = expected.clone();
+        new.insert(key.to_owned(), SettingValue::Bool(value));
+        self.apply(Op::Bus(BusOp::SetFilterLive {
+            canvas,
+            bus,
+            filter,
+            expected,
+            new,
+        }))
+    }
+
+    fn edit_bus_chain(
+        &mut self,
+        canvas: CanvasId,
+        bus: BusId,
+        id: FilterId,
+        edit: impl FnOnce(&mut Vec<Filter>, usize) -> Result<(), SceneError>,
+    ) -> Result<Undo, SceneError> {
+        let expected = self.bus_filters(canvas, bus)?.to_vec();
+        let index = expected
+            .iter()
+            .position(|f| f.id == id)
+            .ok_or(SceneError::UnknownFilter(id))?;
+        let mut new = expected.clone();
+        edit(&mut new, index)?;
+        self.apply(Op::Bus(BusOp::SetFilters {
+            canvas,
+            bus,
+            expected,
+            new,
+        }))
+    }
+
     fn bus(&self, canvas: CanvasId, bus: BusId) -> Result<&Bus, SceneError> {
         self.get_canvas(canvas)?
             .buses
@@ -349,6 +561,9 @@ impl SceneCollection {
                     .ok_or(SceneError::UnknownBus(new.id))?;
                 expected.level = slot.level;
                 new.level = slot.level;
+                // The chain has records of its own (`SetFilters`): a rename keeps it.
+                expected.filters.clone_from(&slot.filters);
+                new.filters.clone_from(&slot.filters);
                 if *slot != expected || expected.id != new.id {
                     return Err(SceneError::UndoConflict);
                 }
@@ -439,7 +654,80 @@ impl SceneCollection {
                     new: expected,
                 })
             }
+            op @ (BusOp::SetFilters { .. } | BusOp::SetFilterLive { .. }) => {
+                self.perform_bus_chain(op)
+            }
         }
+    }
+
+    /// The filter-chain records of [`BusOp`]; any other is refused as a conflict.
+    fn perform_bus_chain(&mut self, op: BusOp) -> Result<BusOp, SceneError> {
+        match op {
+            BusOp::SetFilters {
+                canvas,
+                bus,
+                mut expected,
+                mut new,
+            } => {
+                let issued = self.next.filter;
+                let chain = self.chain_mut(canvas, bus)?;
+                // Live toggles have records of their own: each filter keeps its current
+                // live values, so no chain record ever sees them.
+                for f in expected.iter_mut().chain(new.iter_mut()) {
+                    if let Some(now) = chain.iter().find(|g| g.id == f.id) {
+                        f.live.clone_from(&now.live);
+                    }
+                }
+                if *chain != expected || new.iter().any(|f| f.id.0 >= issued) {
+                    return Err(SceneError::UndoConflict);
+                }
+                chain.clone_from(&new);
+                Ok(BusOp::SetFilters {
+                    canvas,
+                    bus,
+                    expected: new,
+                    new: expected,
+                })
+            }
+            BusOp::SetFilterLive {
+                canvas,
+                bus,
+                filter,
+                expected,
+                new,
+            } => {
+                let chain = self.chain_mut(canvas, bus)?;
+                let f = chain
+                    .iter_mut()
+                    .find(|f| f.id == filter)
+                    .ok_or(SceneError::UnknownFilter(filter))?;
+                if f.live != expected {
+                    return Err(SceneError::UndoConflict);
+                }
+                f.live.clone_from(&new);
+                Ok(BusOp::SetFilterLive {
+                    canvas,
+                    bus,
+                    filter,
+                    expected: new,
+                    new: expected,
+                })
+            }
+            _ => Err(SceneError::UndoConflict),
+        }
+    }
+
+    /// The filter chain of a bus of the canvas, `main` included.
+    fn chain_mut(&mut self, canvas: CanvasId, bus: BusId) -> Result<&mut Vec<Filter>, SceneError> {
+        let c = self.canvas_mut(canvas)?;
+        if bus == BusId::MAIN {
+            return Ok(&mut c.master_filters);
+        }
+        c.buses
+            .iter_mut()
+            .find(|b| b.id == bus)
+            .map(|b| &mut b.filters)
+            .ok_or(SceneError::UnknownBus(bus))
     }
 
     /// The canvas master is the `main` bus's level (ADR-0081).
@@ -505,6 +793,13 @@ impl SceneCollection {
         for c in self.canvases.values() {
             if c.buses.len() >= MAX_BUSES {
                 return Err(SceneError::TooManyBuses);
+            }
+            for f in &c.master_filters {
+                if !filters.insert(f.id) {
+                    return Err(SceneError::DuplicateFilter(f.id));
+                }
+                check_type(&f.type_id)?;
+                check_settings(&f.settings)?;
             }
             let mut names = BTreeSet::from([MAIN_BUS_NAME]);
             let mut ids = BTreeSet::new();

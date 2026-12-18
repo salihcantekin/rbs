@@ -418,6 +418,12 @@ pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
     if overlays.get_scene_transition_open() {
         out.push(overlay(overlays.get_scene_transition_cover()));
     }
+    // Drawn only while it has rows (`main_window.slint`).
+    if overlays.get_send_levels_open()
+        && slint::Model::row_count(&window.global::<crate::ui::Mixer>().get_send_levels()) > 0
+    {
+        out.push(overlay(overlays.get_send_levels_cover()));
+    }
     if overlays.get_live_open() {
         out.push(overlay(overlays.get_live_cover()));
     }

@@ -75,6 +75,7 @@ fn install(ctx: &Ctx, app: &App) -> BarView {
         match id.as_str() {
             crate::studio_ui::status_notes::REC => w.global::<Outputs>().invoke_show_rec_file(),
             crate::studio_ui::status_notes::MARKERS => w.global::<Outputs>().invoke_add_marker(),
+            crate::studio_ui::status_notes::OWED => w.global::<Outputs>().invoke_make_owed_layers(),
             GUESTS => w.global::<Guests>().invoke_open_guest_settings(),
             AUTOMATION => w.global::<Automation>().invoke_show_panel(),
             _ => {}

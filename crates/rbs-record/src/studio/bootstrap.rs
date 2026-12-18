@@ -251,6 +251,7 @@ impl Studio {
             text_entering: Vec::new(),
             text_wait: None,
             text_late: 0,
+            keys: keys::KeysFeed::default(),
         };
         studio.finish_start(sources, report, strictness, recording)
     }

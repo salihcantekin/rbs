@@ -6,9 +6,8 @@
 use rbs_browser_ipc::control::Control;
 use rbs_core::log::Area;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
+use std::{rc::Rc, sync::Arc};
 
 use ai::unix_now;
 use rbs_api::types::{OutputKind, OutputTarget};
@@ -61,11 +60,10 @@ use rbs_user_data::EntryId;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::preview_edit::{Effect, Placed, PreviewEdit};
-use crate::ui::AttributesData;
 use crate::ui::{
-    EncoderData, EntryRow, Globals, KindData, LookData, MarkData, MeterRow, Outputs, SampleData,
-    ScaleMark, SceneData, SizeBand, SourceData, SourceSettingsData, SourceTargetData, StackData,
-    StatRow, SyncMeasureData, TokenRow, WindowAreaData,
+    AttributesData, EncoderData, EntryRow, Globals, KindData, LookData, MarkData, MeterRow,
+    Outputs, SampleData, ScaleMark, SceneData, SizeBand, SourceData, SourceSettingsData,
+    SourceTargetData, StackData, StatRow, SyncMeasureData, TokenRow, WindowAreaData,
 };
 
 pub use meter_pace::METER_PERIOD;
@@ -350,7 +348,7 @@ pub struct StudioUi {
     scenes: Rc<VecModel<SceneData>>,
     /// The Scenes grid's remembered pictures (ADR-0251).
     scene_pictures: scene_pictures::ScenePictures,
-    /// The sources of other scenes the scene on air does not have (Add source).
+    /// What Add source's "Existing source" offers (`picker_calls::existing_choices`).
     existing: Vec<(SourceId, String, Option<SourceKind>)>,
     /// The open Add source picker (ADR-0094 B1) and whether the dialog must be redrawn.
     pub(super) add_picker: Option<add_picker::AddPicker>,
@@ -858,7 +856,7 @@ impl StudioUi {
         g.sources.set_text_props(
             self.text_settings
                 .get(&shown)
-                .map(|s| text_props::text_data(shown, s))
+                .map(|s| text_props::text_data(shown, s, &self.permissions))
                 .unwrap_or_default(),
         );
         g.sources.set_browser_props(self.browser_data(shown));
@@ -1063,8 +1061,7 @@ impl StudioUi {
         self.kind_list.get(code as usize).copied()
     }
 
-    /// Whether another scene has a source the scene on air does not (Add source's
-    /// "Existing source").
+    /// Whether "Existing source" has anything to offer (Add source).
     pub fn has_existing_sources(&self) -> bool {
         !self.existing.is_empty()
     }
@@ -1613,12 +1610,7 @@ impl StudioUi {
         let Some(list) = &self.scene_list else {
             return;
         };
-        self.existing = list
-            .sources
-            .iter()
-            .filter(|s| s.placed && !s.global && !self.rows.iter().any(|r| r.id == s.id))
-            .map(|s| (s.id, s.name.clone(), s.kind))
-            .collect();
+        self.existing = picker_calls::existing_choices(&list.sources, &self.rows);
     }
 
     /// A video source's box on the canvas, in canvas pixels (the Properties fields;
@@ -4678,6 +4670,7 @@ impl StudioUi {
             Update::Vertical(v) => self.vertical_changed(v, &mut out),
             Update::MasterMeter(level) => self.set_master_meter(level),
             Update::Tracks(tracks) => self.set_tracks(tracks),
+            Update::BusChains(chains) => self.set_bus_chains(chains),
             Update::Scenes(list) => self.scenes_changed(list, &mut out),
             Update::AttributesClipboard(view) => self.attributes_clipboard = view,
             Update::Attributes(view) => {
@@ -4897,8 +4890,9 @@ impl StudioUi {
             .collect();
         self.browser_rows = browser_props::rows(&rows);
         self.rows = rows;
-        // The Source tab marks the source's own target: it may have changed.
+        // The Source tab's own target and the open Send levels card may have changed.
         self.refresh_source_targets();
+        self.refresh_send_levels();
     }
 
     /// A source refused access: its permission kind's page number and its fix action

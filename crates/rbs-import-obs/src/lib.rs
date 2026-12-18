@@ -18,6 +18,7 @@ pub mod mappers;
 pub mod obs;
 pub mod profile;
 pub mod report;
+mod tracks;
 pub mod transform;
 
 use rbs_ui::text::Message;
@@ -30,7 +31,7 @@ pub use env::{Catalogue, Lookup, LookupTarget, NoLookup};
 pub use hotkeys::{ImportedShortcut, merge_into as merge_shortcuts};
 pub use ini::VideoFacts;
 pub use mappers::Mappers;
-pub use profile::{ImportedSecrets, OutputFacts, StreamKey};
+pub use profile::{ImportedSecrets, OutputFacts, StreamKey, TrackFacts};
 pub use report::{Area, Counts, ImportReport, Outcome, ReportEntry};
 
 /// Largest OBS file read, in bytes.

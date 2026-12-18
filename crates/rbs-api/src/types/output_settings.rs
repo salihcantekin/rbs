@@ -92,6 +92,10 @@ pub struct CursorTrackSettings {
     pub enabled: bool,
     /// Make the cursor layer when the recording stops.
     pub render_at_stop: bool,
+    /// The cursor's size in the layer in percent, 25 to 400 (protocol 1.168);
+    /// absent in `settings.set`: unchanged. An older server leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_size: Option<u32>,
 }
 
 /// `settings.replay` (protocol 1.100): the replay buffer's settings. A change applies

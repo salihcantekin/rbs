@@ -108,13 +108,20 @@ fn starts_and_stops_through_the_monitor() {
     });
 }
 
+/// Keys are offered (ADR-0266): a keys-only subscription starts the tap where Input
+/// Monitoring is allowed and is refused as a permission otherwise (a CI runner); either
+/// way the last drop leaves nothing running.
 #[test]
-fn keys_are_refused() {
+fn keys_open_where_input_monitoring_is_allowed() {
     let (monitor, _) = monitor();
-    assert!(matches!(
-        monitor.subscribe(EventMask::KEYS),
-        Err(InputError::Unsupported(_))
-    ));
+    match monitor.subscribe(EventMask::KEYS) {
+        Ok(keys) => {
+            assert!(monitor.is_running());
+            drop(keys);
+        }
+        Err(InputError::PermissionDenied) => {}
+        Err(e) => panic!("keys refused for another reason: {e:?}"),
+    }
     assert!(!monitor.is_running());
 }
 

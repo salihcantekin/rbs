@@ -164,6 +164,7 @@ pub(super) fn family(command: &C) -> Family {
         | C::MarkerAdd(..)
         | C::MarkerRemove(..)
         | C::ProjectExport(..)
+        | C::RecordingRenderCursor(..)
         | C::RecordStatus(..)
         | C::StreamStart(..)
         | C::StreamStop(..)

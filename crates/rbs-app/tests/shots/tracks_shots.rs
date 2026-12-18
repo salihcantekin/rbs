@@ -10,8 +10,8 @@
 
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
 use rbs_app_ui::{
-    Experience, MeterRow, Mixer, MixerProbe, Outputs, ScaleMark, Sections, SettingsWindow, Studio,
-    Theme, Tokens,
+    Experience, MeterRow, Mixer, MixerProbe, Outputs, Overlays, ScaleMark, Sections, SendLevelRow,
+    SettingsWindow, Studio, Theme, Tokens,
 };
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -61,7 +61,39 @@ fn strings(items: &[&str]) -> ModelRc<SharedString> {
     ))
 }
 
+/// The Mixer with Music's Send levels card open, asked as Send levels... asks: the
+/// strip that shows source 3 places the card.
+fn mixer_send_levels(file: &TokenFile, columns: bool, name: &str, dir: &std::path::Path) {
+    mixer_with(file, Base::Dark, columns, name, dir, |w| {
+        let row = |bus: &str, title: &str, level: f32| SendLevelRow {
+            bus: bus.into(),
+            title: title.into(),
+            level,
+            text: format!("{} %", (level * 100.0).round() as i32).into(),
+        };
+        let m = w.global::<Mixer>();
+        m.set_send_levels(ModelRc::new(VecModel::from(vec![
+            row("main", "Master", 1.0),
+            row("No music", "No music", 0.0),
+            row("Voice only", "Voice only", 0.5),
+        ])));
+        m.set_send_levels_asked_source(3);
+        m.set_send_levels_asked(m.get_send_levels_asked() + 1);
+    });
+}
+
 fn mixer(file: &TokenFile, base: Base, columns: bool, name: &str, dir: &std::path::Path) {
+    mixer_with(file, base, columns, name, dir, |_| {});
+}
+
+fn mixer_with(
+    file: &TokenFile,
+    base: Base,
+    columns: bool,
+    name: &str,
+    dir: &std::path::Path,
+    more: impl FnOnce(&MixerProbe),
+) {
     let w = MixerProbe::new().expect("the probe");
     tokens(file, base, &w.global::<Theme>(), &w.global::<Tokens>());
     w.global::<Experience>().set_advanced(true);
@@ -108,9 +140,26 @@ fn mixer(file: &TokenFile, base: Base, columns: bool, name: &str, dir: &std::pat
     } else {
         slint::LogicalSize::new(360.0, 620.0)
     };
-    w.window().set_size(size);
+    if name.contains("send-levels") {
+        // The owner reviews at scale factor 2 (1x makes icons look hand-drawn).
+        w.window()
+            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+        w.window().set_size(slint::PhysicalSize::new(
+            (size.width * 2.0) as u32,
+            (size.height * 2.0) as u32,
+        ));
+    } else {
+        w.window().set_size(size);
+    }
     w.show().expect("show");
+    more(&w);
+    // The card is placed after the strips are laid out: one more frame.
+    let _ = w.window().take_snapshot();
+    let open = w.global::<Overlays>().get_send_levels_open();
     save(&w.window().take_snapshot().expect("a snapshot"), dir, name);
+    if name.contains("send-levels") {
+        assert!(open, "the strip of source 3 opened the card");
+    }
     w.hide().expect("hide");
 }
 
@@ -153,6 +202,8 @@ fn tracks_screenshots() {
     );
     slint::platform::set_platform(Box::new(backend)).expect("the testing platform");
     let file = TokenFile::built_in().unwrap();
+    mixer_send_levels(&file, true, "send-levels-columns-dark", &dir);
+    mixer_send_levels(&file, false, "send-levels-rows-dark", &dir);
     for (base, b) in [(Base::Dark, "dark"), (Base::Light, "light")] {
         mixer(&file, base, true, &format!("mixer-columns-{b}"), &dir);
         mixer(&file, base, false, &format!("mixer-rows-{b}"), &dir);

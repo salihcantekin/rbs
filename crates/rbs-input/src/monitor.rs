@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use rbs_core::capability::{CapabilityKey, CapabilitySet, CapabilityValue};
 use rbs_core::time::Timestamp;
@@ -17,6 +17,19 @@ use crate::ring::{EventRing, PointerHistory};
 
 /// Subscriptions one monitor holds at once.
 pub const MAX_SUBSCRIPTIONS: usize = 8;
+/// Distinct wakers one backend run keeps (ADR-0266 decision 5). A waker is kept until
+/// the backend stops, so a consumer passes the same one every time.
+pub const MAX_WAKERS: usize = 8;
+
+/// Told by the adapter's listener thread that an event was pushed for a subscription
+/// opened with [`InputMonitor::subscribe_waking`], so a consumer that sleeps with no
+/// timeout reads it (ADR-0266 decision 5). Called on the listener thread after each
+/// push into that subscription's ring: it must be wait-free (no allocation, lock, wait
+/// or log).
+pub trait InputWake: Send + Sync + 'static {
+    /// An event is waiting.
+    fn wake(&self);
+}
 
 /// An OS input API (the adapter).
 pub trait InputBackend: Send + Sync + 'static {
@@ -77,11 +90,19 @@ struct Channel {
     state: AtomicU32,
     /// Live handles: the `Subscription` and the `InputReader`. Free at 0.
     handles: AtomicU8,
+    /// The subscription's waker: its generation above the low byte, the index into
+    /// [`Shared::wakers`] plus one in it; 0 without a waker. Written before `state`, so
+    /// the producer, which reads `state` first, sees the waker of the generation it
+    /// pushed for, without a lock.
+    wake: AtomicU32,
 }
 
 struct Shared {
     channels: Box<[Channel]>,
     history: PointerHistory,
+    /// Wakers of this backend run, set once each and released only when the run ends
+    /// (the last `Arc<Shared>` drops), so the producer can call one without a lock.
+    wakers: Box<[OnceLock<Arc<dyn InputWake>>]>,
 }
 
 impl Shared {
@@ -92,10 +113,29 @@ impl Shared {
                     ring: EventRing::new(),
                     state: AtomicU32::new(0),
                     handles: AtomicU8::new(0),
+                    wake: AtomicU32::new(0),
                 })
                 .collect(),
             history: PointerHistory::new(),
+            wakers: (0..MAX_WAKERS).map(|_| OnceLock::new()).collect(),
         }
+    }
+
+    /// The index of `waker` in this run's table, adding it when it is new. Control
+    /// thread under the monitor's lock. `None` when the table is full.
+    fn waker_index(&self, waker: &Arc<dyn InputWake>) -> Option<usize> {
+        for (i, slot) in self.wakers.iter().enumerate() {
+            match slot.get() {
+                Some(w) if Arc::ptr_eq(w, waker) => return Some(i),
+                Some(_) => {}
+                None => {
+                    // Only the control thread sets slots, under the lock.
+                    let _ = slot.set(Arc::clone(waker));
+                    return Some(i);
+                }
+            }
+        }
+        None
     }
 }
 
@@ -113,13 +153,26 @@ impl InputSink {
         self.shared.history.write(&sample);
     }
 
-    /// Pushes an event to every subscription whose mask contains its class.
+    /// Pushes an event to every subscription whose mask contains its class, and wakes
+    /// the consumer of each one opened with a waker.
     pub fn event(&self, timed: TimedEvent) {
         let class = timed.event.class().bits();
         for channel in self.shared.channels.iter() {
             let state = channel.state.load(Ordering::Acquire);
-            if state as u8 & class != 0 {
-                channel.ring.push(&timed, state >> 8);
+            if state as u8 & class == 0 {
+                continue;
+            }
+            let generation = state >> 8;
+            if !channel.ring.push(&timed, generation) {
+                continue;
+            }
+            let wake = channel.wake.load(Ordering::Acquire);
+            let index = (wake & 0xff) as usize;
+            if index != 0
+                && wake >> 8 == generation
+                && let Some(waker) = self.shared.wakers.get(index - 1).and_then(OnceLock::get)
+            {
+                waker.wake();
             }
         }
     }
@@ -229,11 +282,28 @@ impl InputMonitor {
     /// Opens a subscription (control thread). The first one starts the backend; later
     /// ones widen its mask when they ask for more.
     pub fn subscribe(&self, mask: EventMask) -> Result<(Subscription, InputReader), InputError> {
+        self.open(mask, None)
+    }
+
+    /// [`subscribe`](Self::subscribe), and `waker` is told after each event pushed for
+    /// this subscription (ADR-0266 decision 5), for a consumer that sleeps with no
+    /// timeout. Pass the same waker every time: a backend run keeps [`MAX_WAKERS`]
+    /// distinct ones until it stops; more is `Busy`.
+    pub fn subscribe_waking(
+        &self,
+        mask: EventMask,
+        waker: Arc<dyn InputWake>,
+    ) -> Result<(Subscription, InputReader), InputError> {
+        self.open(mask, Some(waker))
+    }
+
+    fn open(
+        &self,
+        mask: EventMask,
+        waker: Option<Arc<dyn InputWake>>,
+    ) -> Result<(Subscription, InputReader), InputError> {
         if mask.is_empty() {
             return Err(InputError::Unsupported("an empty event mask"));
-        }
-        if mask.intersects(EventMask::KEYS) {
-            return Err(InputError::Unsupported("keys (ADR-0165 phase 2)"));
         }
         let offered = offered(&self.inner.backend.capabilities());
         if !offered.contains(mask) {
@@ -251,6 +321,10 @@ impl InputMonitor {
                         .is_none_or(|s| s.channels[i].handles.load(Ordering::Acquire) == 0)
             })
             .ok_or(InputError::Busy)?;
+        let known_waker = match (&waker, state.shared.as_ref()) {
+            (Some(w), Some(shared)) => Some(shared.waker_index(w).ok_or(InputError::Busy)?),
+            _ => None,
+        };
         let before = state.union();
         let existing = state.shared.clone();
         let shared = match (existing, state.running.as_mut()) {
@@ -273,6 +347,12 @@ impl InputMonitor {
                 shared
             }
         };
+        // A fresh run's table is empty, so only a running one can be full.
+        let waker = match (waker, known_waker) {
+            (_, Some(i)) => Some(i),
+            (Some(w), None) => shared.waker_index(&w),
+            (None, None) => None,
+        };
         let channel = &shared.channels[slot];
         // A push that read the previous subscription's state just before it ended can
         // still land after this reset; it carries that subscription's generation, and
@@ -280,6 +360,8 @@ impl InputMonitor {
         let generation = state.next_generation();
         channel.ring.reset();
         channel.handles.store(2, Ordering::Release);
+        let wake = waker.map_or(0, |i| generation << 8 | (i as u32 + 1));
+        channel.wake.store(wake, Ordering::Release);
         channel
             .state
             .store(u32::from(mask.bits()) | generation << 8, Ordering::Release);
@@ -314,6 +396,9 @@ fn offered(caps: &CapabilitySet) -> EventMask {
     }
     if flag(&caps::WHEEL) {
         mask = mask.union(EventMask::WHEEL);
+    }
+    if flag(&caps::KEYS) {
+        mask = mask.union(EventMask::KEYS);
     }
     mask
 }

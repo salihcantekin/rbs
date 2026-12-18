@@ -16,7 +16,7 @@ use rbs_ui::meter::{self, Meter};
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use super::{MeterSnap, StudioUi, due_readout, meter_snap_row, meter_view, write_meter_row};
-use crate::ui::{Globals, MeterRow, Outputs};
+use crate::ui::{Globals, MeterRow, Outputs, SendLevelRow};
 
 /// Most tracks: six buses with `main` (ADR-0170 decision 1).
 pub const MAX_TRACKS: usize = 5;
@@ -44,6 +44,10 @@ pub struct Strips {
     track_meters: Rc<VecModel<MeterRow>>,
     /// The tracks' accessible values, apart from the rows (see `meter_values`).
     track_values: Rc<VecModel<SharedString>>,
+    /// The source whose Send levels card is open, and its rows (Master, then each
+    /// track); empty while none is.
+    send_source: Option<i32>,
+    send_rows: Rc<VecModel<SendLevelRow>>,
 }
 
 struct TrackSlot {
@@ -68,6 +72,7 @@ impl Strips {
         g.set_master_meter(ModelRc::from(self.master_meter.clone()));
         g.set_track_meters(ModelRc::from(self.track_meters.clone()));
         g.set_track_meter_values(ModelRc::from(self.track_values.clone()));
+        g.set_send_levels(ModelRc::from(self.send_rows.clone()));
     }
 
     /// The studio has a mixer with a meter to refresh.
@@ -84,6 +89,8 @@ impl Strips {
         self.tracks.clear();
         self.track_meters.set_vec(Vec::new());
         self.track_values.set_vec(Vec::new());
+        self.send_source = None;
+        self.send_rows.set_vec(Vec::new());
     }
 
     /// The tracks' names, in order.
@@ -225,6 +232,7 @@ impl StudioUi {
             .collect();
         super::set_rows(&s.track_meters, rows);
         super::set_rows(&s.track_values, values);
+        self.refresh_send_levels();
     }
 
     /// Track `i`'s fader from its position (0 to 1, the strips' fader law).
@@ -289,9 +297,9 @@ impl StudioUi {
         &self.strips
     }
 
-    /// Send to tracks (`source.sends`): Master and each track, checked where the source
-    /// sends to it. Empty while the canvas has no track.
-    pub fn send_choices(&self, source: i32) -> Vec<(String, String, bool)> {
+    /// The source's sends as `(title, bus, level)`: Master, then each track. Empty
+    /// while the canvas has no track or the source is gone.
+    fn sends_of(&self, source: i32) -> Vec<(String, String, f32)> {
         if self.strips.tracks.is_empty() {
             return Vec::new();
         }
@@ -300,11 +308,71 @@ impl StudioUi {
         };
         std::iter::once(("Master".to_owned(), MAIN))
             .chain(self.strips.names().map(|n| (n.to_owned(), n)))
-            .map(|(title, bus)| {
-                let on = send_level(&row.sends, bus) > 0.0;
-                (title, bus.to_owned(), on)
+            .map(|(title, bus)| (title, bus.to_owned(), send_level(&row.sends, bus)))
+            .collect()
+    }
+
+    /// Send to tracks (`source.sends`): Master and each track, checked where the source
+    /// sends to it; a level between 0 and 100 % is in the title ("Music · 50 %").
+    /// Empty while the canvas has no track.
+    pub fn send_choices(&self, source: i32) -> Vec<(String, String, bool)> {
+        self.sends_of(source)
+            .into_iter()
+            .map(|(title, bus, level)| {
+                let title = if level > 0.0 && level < 1.0 {
+                    format!("{title} · {}", percent(level))
+                } else {
+                    title
+                };
+                (title, bus, level > 0.0)
             })
             .collect()
+    }
+
+    /// Opens the source's Send levels card: its rows follow the source and the tracks
+    /// until another source's card opens or the source is gone.
+    pub fn open_send_levels(&mut self, source: i32) {
+        self.strips.send_source = Some(source);
+        self.refresh_send_levels();
+    }
+
+    /// The open Send levels card's rows, again from the source's sends; none (the card
+    /// closes) once the source or every track is gone.
+    pub(super) fn refresh_send_levels(&mut self) {
+        let Some(source) = self.strips.send_source else {
+            return;
+        };
+        let rows: Vec<SendLevelRow> = self
+            .sends_of(source)
+            .into_iter()
+            .map(|(title, bus, level)| SendLevelRow {
+                bus: bus.into(),
+                title: title.into(),
+                level,
+                text: percent(level).into(),
+            })
+            .collect();
+        if rows.is_empty() {
+            self.strips.send_source = None;
+        }
+        super::set_rows(&self.strips.send_rows, rows);
+    }
+
+    /// Sets the source's send to `bus` (`main` or a track's name), live: a move of the
+    /// Send levels card's slider.
+    pub fn set_send_level(&self, source: i32, bus: &str, level: f32) {
+        let Ok(source) = u32::try_from(source) else {
+            return;
+        };
+        self.call(rbs_api::Command::Bus(BusCommand::SetSends(
+            SetSourceSends {
+                source,
+                sends: vec![SendLevel {
+                    bus: bus.to_owned(),
+                    level: level.clamp(0.0, 1.0),
+                }],
+            },
+        )));
     }
 
     /// Turns the source's send to `bus` on (level 1) or off (0).
@@ -446,6 +514,11 @@ impl StudioUi {
 
 /// A source's send level to `bus` from its row's sends (only the levels that differ
 /// from the default: 1 to `main`, 0 to any other bus).
+/// A send level in words: "50 %".
+fn percent(level: f32) -> String {
+    format!("{} %", (level * 100.0).round() as i32)
+}
+
 fn send_level(sends: &[(String, f32)], bus: &str) -> f32 {
     sends
         .iter()
@@ -456,6 +529,13 @@ fn send_level(sends: &[(String, f32)], bus: &str) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_send_level_reads_in_whole_percent() {
+        assert_eq!(percent(0.5), "50 %");
+        assert_eq!(percent(0.004), "0 %");
+        assert_eq!(percent(1.0), "100 %");
+    }
 
     #[test]
     fn a_send_not_listed_has_the_default_level() {

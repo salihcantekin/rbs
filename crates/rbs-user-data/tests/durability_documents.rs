@@ -649,6 +649,25 @@ fn show() -> SceneCollection {
     col.set_send(wide, screen, BusId::MAIN, 0.0).unwrap();
     col.set_left_out(wide, screen, LeftOut::of([1]).unwrap())
         .unwrap();
+    // A master chain (format 38) and a bus chain with a disabled filter.
+    let mut ceiling = Settings::new();
+    ceiling.insert("ceiling".to_owned(), SettingValue::Float(-2.0));
+    col.add_bus_filter(
+        wide,
+        BusId::MAIN,
+        NodeTypeId::new("org.rbs.audio-filter.limiter"),
+        ceiling,
+    )
+    .unwrap();
+    let (gain, _) = col
+        .add_bus_filter(
+            wide,
+            vod,
+            NodeTypeId::new("org.rbs.audio-filter.gain"),
+            Settings::new(),
+        )
+        .unwrap();
+    col.set_bus_filter_enabled(wide, vod, gain, false).unwrap();
     let (gone, _) = col.add_scene("Gone", SceneScope::Shared).unwrap();
     col.remove_scene(gone, &[]).unwrap();
     col
