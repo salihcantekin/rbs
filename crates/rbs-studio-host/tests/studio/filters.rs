@@ -616,7 +616,8 @@ fn the_properties_tabs_commands_edit_filters_and_the_sync_offset() {
 
     host.send(Command::Api {
         call: Box::new(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen.get(),
+            source: Some(screen.get()),
+            bus: None,
             type_id: "org.rbs.filter.sharpen".into(),
             settings: None,
         })),
@@ -1345,7 +1346,8 @@ fn the_first_pointer_filter_from_the_window_asks_for_input_monitoring_once() {
     let screen = add(&mut c, "screen", "Screen");
     let add_rings = || {
         crate::window_call(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: screen as u32,
+            source: Some(screen as u32),
+            bus: None,
             type_id: rbs_filters::CLICK_RINGS.to_owned(),
             settings: None,
         }))

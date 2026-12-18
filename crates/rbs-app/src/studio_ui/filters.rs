@@ -645,7 +645,8 @@ impl StudioUi {
         }
         self.deleted.clear();
         self.call(rbs_api::Command::FilterAdd(rbs_api::request::AddFilter {
-            source: source as u32,
+            source: Some(source as u32),
+            bus: None,
             type_id: type_id.to_owned(),
             settings: None,
         }));

@@ -125,9 +125,17 @@ pub fn rows(
     meter_of: impl Fn(FilterId) -> Option<Arc<rbs_audio_filters::FilterMeter>>,
     latency_of: impl Fn(FilterId) -> i64,
 ) -> Vec<FilterRow> {
+    rows_of(&source.filters, meter_of, latency_of)
+}
+
+/// The rows of a chain's filters (a source's or a bus's), in chain order.
+pub fn rows_of(
+    filters: &[Filter],
+    meter_of: impl Fn(FilterId) -> Option<Arc<rbs_audio_filters::FilterMeter>>,
+    latency_of: impl Fn(FilterId) -> i64,
+) -> Vec<FilterRow> {
     let mut seen: BTreeMap<&str, u32> = BTreeMap::new();
-    source
-        .filters
+    filters
         .iter()
         .map(|f| {
             let ty = AnyFilter::find(f.type_id.as_str());
@@ -402,15 +410,15 @@ fn invalid(e: &rbs_filters::ParamError) -> Refusal {
     Refusal::Invalid(crate::error_text::param_error(e))
 }
 
-impl Host {
-    /// The source that holds `filter`, and the filter.
-    pub(super) fn filter_owner(&self, filter: FilterId) -> Result<(SourceId, &Filter), Refusal> {
-        self.collection
-            .sources()
-            .find_map(|s| s.filters.iter().find(|f| f.id == filter).map(|f| (s.id, f)))
-            .ok_or_else(|| Refusal::NotFound(Message::filter_there_filter(filter.get())))
-    }
+/// A new filter's values from `filter.add`'s settings; missing keys take defaults.
+pub(super) fn values_of(
+    ty: AnyFilter,
+    settings: &BTreeMap<String, serde_json::Value>,
+) -> Result<Values, Refusal> {
+    Values::from_pairs(&ty, pairs(ty, settings)?).map_err(|e| invalid(&e))
+}
 
+impl Host {
     fn source_name(&self, id: SourceId) -> Result<String, Refusal> {
         self.collection
             .source(id)
@@ -420,9 +428,9 @@ impl Host {
 
     /// Refuses a key source (a `Source` field, ADR-0095) that is the filter's own source,
     /// does not exist or has a picture: only sound sources can be a key.
-    fn check_key_sources(
+    pub(super) fn check_key_sources(
         &self,
-        owner: SourceId,
+        owner: Option<SourceId>,
         ty: &AnyFilter,
         values: &Values,
     ) -> Result<(), Refusal> {
@@ -432,7 +440,7 @@ impl Host {
             }
             let Some(id) = values.source(i) else { continue };
             let key = SourceId::from_raw(id);
-            if key == owner {
+            if let Some(owner) = owner.filter(|o| *o == key) {
                 return Err(Refusal::Invalid(Message::filter_use_own_sound(
                     &(self.source_name(owner)?),
                     field.label.to_lowercase(),
@@ -481,8 +489,8 @@ impl Host {
                 Message::filter_picture_audio_filter(&name, ty.name())
             }));
         }
-        let values = Values::from_pairs(&ty, pairs(ty, settings)?).map_err(|e| invalid(&e))?;
-        self.check_key_sources(source, &ty, &values)?;
+        let values = values_of(ty, settings)?;
+        self.check_key_sources(Some(source), &ty, &values)?;
         self.check_pointer_source(source, &ty.type_id(), ty.name())?;
         self.check_one_mover(source, &ty.type_id())?;
         let (id, undo) = self
@@ -703,27 +711,19 @@ impl Host {
 
     /// Removes a filter (one undo step).
     pub(super) fn remove_filter(&mut self, filter: FilterId) -> Result<(), Refusal> {
-        let (source, _) = self.filter_owner(filter)?;
-        let name = self.source_name(source)?;
-        let undo = self
-            .collection
-            .remove_filter(source, filter)
-            .map_err(|e| Refusal::of(&e))?;
-        self.edits
-            .history
-            .record(EditKind::Filter, &name, 0, vec![undo]);
-        Ok(())
+        let (owner, _) = self.filter_owner(filter)?;
+        let canvas = self.canvas;
+        self.edit_chain(
+            owner,
+            |c, s| c.remove_filter(s, filter),
+            |c, b| c.remove_bus_filter(canvas, b, filter),
+        )
     }
 
     /// Moves a filter to `index` in its chain; `Ok(false)` when it is there already.
     pub(super) fn move_filter(&mut self, filter: FilterId, index: usize) -> Result<bool, Refusal> {
-        let (source, _) = self.filter_owner(filter)?;
-        let name = self.source_name(source)?;
-        let chain = &self
-            .collection
-            .source(source)
-            .map(|s| s.filters.clone())
-            .unwrap_or_default();
+        let (owner, _) = self.filter_owner(filter)?;
+        let chain = &self.owner_chain(owner);
         if index >= chain.len() {
             return Err(Refusal::Invalid(
                 Message::filter_chain_has_filters_position_past(chain.len(), index),
@@ -762,13 +762,12 @@ impl Host {
         if chain.get(index).is_some_and(|f| f.id == filter) {
             return Ok(false);
         }
-        let undo = self
-            .collection
-            .move_filter(source, filter, index)
-            .map_err(|e| Refusal::of(&e))?;
-        self.edits
-            .history
-            .record(EditKind::Filter, &name, 0, vec![undo]);
+        let canvas = self.canvas;
+        self.edit_chain(
+            owner,
+            |c, s| c.move_filter(s, filter, index),
+            |c, b| c.move_bus_filter(canvas, b, filter, index),
+        )?;
         Ok(true)
     }
 
@@ -778,18 +777,16 @@ impl Host {
         filter: FilterId,
         enabled: bool,
     ) -> Result<bool, Refusal> {
-        let (source, f) = self.filter_owner(filter)?;
+        let (owner, f) = self.filter_owner(filter)?;
         if f.enabled == enabled {
             return Ok(false);
         }
-        let name = self.source_name(source)?;
-        let undo = self
-            .collection
-            .set_filter_enabled(source, filter, enabled)
-            .map_err(|e| Refusal::of(&e))?;
-        self.edits
-            .history
-            .record(EditKind::Filter, &name, 0, vec![undo]);
+        let canvas = self.canvas;
+        self.edit_chain(
+            owner,
+            |c, s| c.set_filter_enabled(s, filter, enabled),
+            |c, b| c.set_bus_filter_enabled(canvas, b, filter, enabled),
+        )?;
         Ok(true)
     }
 
@@ -832,10 +829,10 @@ impl Host {
         filter: FilterId,
         values: Values,
     ) -> Result<bool, Refusal> {
-        let (source, f) = self.filter_owner(filter)?;
+        let (owner, f) = self.filter_owner(filter)?;
         let ty = AnyFilter::find(f.type_id.as_str())
             .ok_or_else(|| Refusal::Invalid(Message::filter_filter_available_version()))?;
-        self.check_key_sources(source, &ty, &values)?;
+        self.check_key_sources(owner.source(), &ty, &values)?;
         let (on_air, adjusted) = filter_values_lenient(&ty, &f.effective_settings());
         // Live toggles keep their current values: a full write never changes them
         // (ADR-0202 decision 5).
@@ -844,14 +841,7 @@ impl Host {
         if on_air == values && adjusted.is_empty() && settings == f.settings {
             return Ok(false);
         }
-        let name = self.source_name(source)?;
-        let undo = self
-            .collection
-            .set_filter_settings(source, filter, settings)
-            .map_err(|e| Refusal::of(&e))?;
-        self.edits
-            .history
-            .record(EditKind::Filter, &name, 0, vec![undo]);
+        self.set_settings_in(owner, filter, settings)?;
         Ok(true)
     }
 
@@ -863,7 +853,7 @@ impl Host {
         key: &str,
         value: Option<bool>,
     ) -> Result<bool, Refusal> {
-        let (source, f) = self.filter_owner(filter)?;
+        let (owner, f) = self.filter_owner(filter)?;
         let ty = AnyFilter::find(f.type_id.as_str())
             .ok_or_else(|| Refusal::Invalid(Message::filter_filter_available_version()))?;
         let index = ty
@@ -883,9 +873,7 @@ impl Host {
             return Ok(false);
         }
         // The record is dropped: a live value is no step of the shared undo stack.
-        self.collection
-            .set_filter_live(source, filter, key, wanted)
-            .map_err(|e| Refusal::of(&e))?;
+        self.set_live_in(owner, filter, key, wanted)?;
         Ok(true)
     }
 

@@ -654,6 +654,15 @@ impl SceneCollection {
                     new: expected,
                 })
             }
+            op @ (BusOp::SetFilters { .. } | BusOp::SetFilterLive { .. }) => {
+                self.perform_bus_chain(op)
+            }
+        }
+    }
+
+    /// The filter-chain records of [`BusOp`]; any other is refused as a conflict.
+    fn perform_bus_chain(&mut self, op: BusOp) -> Result<BusOp, SceneError> {
+        match op {
             BusOp::SetFilters {
                 canvas,
                 bus,
@@ -704,6 +713,7 @@ impl SceneCollection {
                     new: expected,
                 })
             }
+            _ => Err(SceneError::UndoConflict),
         }
     }
 

@@ -3,8 +3,15 @@
     "input_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "`filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain.",
+      "description": "`filter.add` (protocol 1.8, ADR-0062): a filter at the end of a source's chain, or\n(protocol 1.162) of a bus's chain. Exactly one of `source` and `bus`.",
       "properties": {
+        "bus": {
+          "description": "A bus of the main canvas, by name; `main` is the master chain (protocol 1.162).\nOnly audio filter types go on a bus.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "settings": {
           "additionalProperties": true,
           "description": "Settings by key; missing keys take their defaults. Numbers are JSON numbers,\ncolours `\"#rrggbb\"` or `\"#rrggbbaa\"`.",
@@ -18,7 +25,10 @@
           "format": "uint32",
           "maximum": 4294967295,
           "minimum": 0,
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "type": {
           "description": "The filter type, `org.rbs.filter.<name>` (see `filter.types`).",
@@ -26,7 +36,6 @@
         }
       },
       "required": [
-        "source",
         "type"
       ],
       "title": "AddFilter",

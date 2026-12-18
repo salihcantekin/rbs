@@ -345,6 +345,18 @@ impl Studio {
         self.mixer.as_ref()?.outs.own(filter)?.meter.as_ref()
     }
 
+    /// The latency of bus filter `filter`'s node in its own bus's chain, in frames.
+    pub(super) fn bus_filter_latency_frames(&self, filter: FilterId) -> Option<u64> {
+        Some(u64::from(
+            self.mixer
+                .as_ref()?
+                .outs
+                .own(filter)?
+                .stats
+                .latency_frames(),
+        ))
+    }
+
     /// Blocks a running bus filter dropped for a wrong format.
     pub(super) fn bus_filter_invalid_inputs(&self, filter: FilterId) -> Option<u64> {
         Some(

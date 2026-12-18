@@ -187,7 +187,7 @@
 # Per-scene audio levels: a scene can remember its own volumes and mutes
 "0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
 # Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
-"0092" = "partial: stage 1 metering and its UI built; per-recording measurement (stage 2) and the leveler (stage 3) not built"
+"0092" = "partial: stage 1 metering and its UI built; the master chain (decision 2, as Canvas::master_filters, scene format 38) built; per-recording measurement (stage 2) and the leveler (stage 3) not built"
 # A vertical (9:16) second canvas running at the same time as the main one
 "0093" = "partial: vertical canvas built; per-canvas visibility and order are not built (items and order are shared per scene)"
 # UI interaction patterns (info hints, feature sections, one menu system) and the Tabler icon set
@@ -197,7 +197,7 @@
 # "Capture audio too" companions and the camera's own microphone
 "0096" = "done"
 # Audio monitoring and buses
-"0097" = "partial: monitoring built; per-output mixes beyond the bus choice are not built (see ADR-0170)"
+"0097" = "partial: monitoring and bus filter chains (decision 6) built; per-output mixes beyond the bus choice are not built (see ADR-0170)"
 # Transition keeps the preview scene; swapping is a setting, off by default
 "0098" = "done"
 # Run the studio in its own process
@@ -340,7 +340,7 @@
 # The audio branch rests while nothing reads it
 "0169" = "done"
 # Multi-track recording and six buses
-"0170" = "partial: buses, sends and multi-track recording built; track filters, the send slider and OBS bus import open"
+"0170" = "partial: buses, sends, multi-track recording and bus filter chains (engine, scene format 38, protocol 1.162) built; the Filters window for tracks, the send slider and OBS bus import open"
 # Image slide show source
 "0171" = "done"
 # The Panels menu toggles, and a closed panel reopens where it was

@@ -28,6 +28,21 @@ pub struct SetMasterMuted {
 pub struct BusList {
     /// The buses.
     pub buses: Vec<BusRow>,
+    /// The master chain of `main` (protocol 1.162); absent while it has no filter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<BusChain>,
+}
+
+/// A bus's filter chain in [`BusList`] (protocol 1.162).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BusChain {
+    /// Its filters in chain order, as in `source.list` rows; absent when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filters: Vec<crate::types::FilterInfo>,
+    /// The chain's latency in milliseconds, not compensated; absent when 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_ms: Option<f64>,
 }
 
 /// One bus of [`BusList`].
@@ -40,6 +55,9 @@ pub struct BusRow {
     pub volume: f32,
     /// Muted.
     pub muted: bool,
+    /// Its filters and latency (protocol 1.162); both absent without filters.
+    #[serde(flatten)]
+    pub chain: BusChain,
 }
 
 /// `bus.add`: a new bus, silent until a source sends to it. One undo step.

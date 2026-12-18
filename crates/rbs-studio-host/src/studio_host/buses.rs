@@ -79,9 +79,10 @@ fn scene_refusal(e: &rbs_scene::SceneError) -> ApiError {
 }
 
 impl Host {
-    /// The `bus.list` answer: the main canvas's buses other than `main`, in order.
+    /// The `bus.list` answer: the main canvas's buses other than `main`, in order, with
+    /// their chains and the master chain (protocol 1.162).
     pub(super) fn bus_list(&self) -> BusList {
-        BusList {
+        let mut list = BusList {
             buses: self
                 .collection
                 .buses(self.canvas)
@@ -91,9 +92,13 @@ impl Host {
                     name: b.name.clone(),
                     volume: b.level.volume,
                     muted: b.level.muted,
+                    chain: Default::default(),
                 })
                 .collect(),
-        }
+            main: None,
+        };
+        self.add_bus_chains(&mut list);
+        list
     }
 
     /// A source's stored send levels on the main canvas, by bus name.

@@ -150,6 +150,7 @@ pub use canvas::AUDIO_REST_AFTER;
 mod picture_rest;
 pub use picture_rest::PICTURE_REST_AFTER;
 mod arrange;
+mod bus_filters;
 mod buses;
 pub use buses::TrackView;
 mod command;

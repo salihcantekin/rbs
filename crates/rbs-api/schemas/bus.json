@@ -32,9 +32,45 @@
     },
     "output_schema": {
       "$defs": {
+        "BusChain": {
+          "description": "A bus's filter chain in [`BusList`] (protocol 1.162).",
+          "properties": {
+            "filters": {
+              "description": "Its filters in chain order, as in `source.list` rows; absent when empty.",
+              "items": {
+                "$ref": "#/$defs/FilterInfo"
+              },
+              "type": "array"
+            },
+            "latency_ms": {
+              "description": "The chain's latency in milliseconds, not compensated; absent when 0.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
         "BusRow": {
           "description": "One bus of [`BusList`].",
           "properties": {
+            "filters": {
+              "description": "Its filters in chain order, as in `source.list` rows; absent when empty.",
+              "items": {
+                "$ref": "#/$defs/FilterInfo"
+              },
+              "type": "array"
+            },
+            "latency_ms": {
+              "description": "The chain's latency in milliseconds, not compensated; absent when 0.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
             "muted": {
               "description": "Muted.",
               "type": "boolean"
@@ -55,6 +91,38 @@
             "muted"
           ],
           "type": "object"
+        },
+        "FilterInfo": {
+          "description": "One filter of a source (protocol 1.8, ADR-0062).",
+          "properties": {
+            "enabled": {
+              "description": "Applied or not.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "Its id, unique in the collection.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "settings": {
+              "additionalProperties": true,
+              "description": "Its settings as it runs them on air (every field of a built-in type).",
+              "type": "object"
+            },
+            "type": {
+              "description": "Its type, `org.rbs.filter.<name>`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "enabled",
+            "settings"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -66,6 +134,17 @@
             "$ref": "#/$defs/BusRow"
           },
           "type": "array"
+        },
+        "main": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BusChain"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The master chain of `main` (protocol 1.162); absent while it has no filter."
         }
       },
       "required": [

@@ -497,7 +497,8 @@ fn requests_part_2() -> Vec<Request> {
         })),
         c(Command::FilterTypes(FilterTypesParams::default())),
         c(Command::FilterAdd(AddFilter {
-            source: 3,
+            source: Some(3),
+            bus: None,
             type_id: "org.rbs.filter.blur".into(),
             settings: Some(BTreeMap::from([("radius".to_owned(), json!(4.0))])),
         })),
