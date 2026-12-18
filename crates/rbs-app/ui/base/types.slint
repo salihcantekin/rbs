@@ -651,6 +651,8 @@ export global Overlays {
     in-out property <int> scene-transition-id: -1;
     in-out property <string> scene-transition-name;
     in-out property <int> scene-transition-kind: -1;
+    // The scene's own kind is not installed (ADR-0221); it plays as a Cut.
+    in-out property <bool> scene-transition-missing;
     in-out property <int> scene-transition-ms: -1;
     in-out property <length> scene-transition-x;
     in-out property <length> scene-transition-y;
@@ -1472,13 +1474,14 @@ export struct SourceData { id: int, name: string, kind: string, browser: bool, i
 // `live`: the scene on air; `preview`: the preview scene in studio mode (ADR-0061).
 // `own-levels`: the scene keeps its own volumes and mutes (Own levels, ADR-0091).
 // `transition-kind`: the scene's own transition into it (ADR-0135), -1 the collection's,
-// else the rail's index; `transition-ms` its own duration, -1 the kind's.
+// else the rail's index; `transition-missing`: that kind is not installed and plays as
+// its Cut stand-in (ADR-0221); `transition-ms` its own duration, -1 the kind's.
 // `sketch`: its layout sketch for the Scenes grid (ADR-0251), each visible picture
 // item's box as fractions of the canvas, bottom first, with the Sources row's icon name.
 // `picture`: its remembered picture when `has-picture` (the last time it was shown).
 export struct SceneSketchBox { x: float, y: float, w: float, h: float, icon: string }
 
-export struct SceneData { id: int, name: string, live: bool, preview: bool, number: int, own-levels: bool, active: bool, transition-kind: int, transition-ms: int, sketch: [SceneSketchBox], has-picture: bool, picture: image }
+export struct SceneData { id: int, name: string, live: bool, preview: bool, number: int, own-levels: bool, active: bool, transition-kind: int, transition-missing: bool, transition-ms: int, sketch: [SceneSketchBox], has-picture: bool, picture: image }
 
 // A source of the collection for Add source's "Existing source" list.
 // A look in the Library (ADR-0075): `group` 0 colour, 1 effect, 2 shape. A sample
@@ -1793,6 +1796,9 @@ export global Studio {
     // above; the others have their own. Fade may pass through an opaque colour; Swipe
     // and Slide have a direction (0 left, 1 right, 2 up, 3 down).
     in property <int> transition-kind: 2;
+    // The stored kind is not installed (ADR-0221): `transition-kind` is its Cut
+    // stand-in, and the rail's Select shows that no kind is chosen.
+    in property <bool> transition-missing;
     in property <int> fade-duration: 300;
     in property <int> fade-easing;
     in property <bool> fade-via;

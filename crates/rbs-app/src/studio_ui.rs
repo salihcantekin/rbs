@@ -814,7 +814,7 @@ impl StudioUi {
         g.set_glide_default_easing(EASING.index(glide_default.easing));
         let t = self.transition;
         g.set_transition_kind(TRANSITION_KINDS.index(t.kind));
-        g.set_scene_transition_options(option_choices::scene_transition_options(t.kind));
+        option_choices::push_transition_kinds(g, t.kind, self.transition_missing());
         g.set_fade_duration(t.fade.duration_ms as i32);
         g.set_fade_easing(EASING.index(t.fade.easing));
         g.set_fade_via(t.fade.via.is_some());
@@ -1563,25 +1563,6 @@ impl StudioUi {
             id: SourceId::from_raw(id as u32),
             volume: fader::volume_at(position),
         });
-    }
-
-    /// The transition kind from the rail (ADR-0128): `0` Cut, `1` Fade, `2` Move,
-    /// `3` Swipe, `4` Slide, `5` Stinger (ADR-0140).
-    pub fn set_transition_kind(&mut self, index: i32) {
-        let mut t = self.transition;
-        t.kind = TRANSITION_KINDS.at_or(index, rbs_scene::TransitionKind::Move);
-        if t != self.transition {
-            self.send_transition(t);
-        }
-    }
-
-    /// The kind a scene switch uses outside studio mode (Scene menu, ADR-0153).
-    pub fn set_direct_transition(&mut self, kind: rbs_scene::TransitionKind) {
-        let mut t = self.transition;
-        t.direct = kind;
-        if t != self.transition {
-            self.send_transition(t);
-        }
     }
 
     /// The duration of the rail's kind: Fade's, Swipe's and Slide's own, Move's is
@@ -4135,12 +4116,6 @@ impl StudioUi {
             .set_vec(rows(profiles, &self.user.profile_id));
         self.collection_rows
             .set_vec(rows(collections, &self.user.collection_id));
-    }
-
-    /// The collection's transition and the glide's duration in ms (Move's), for the
-    /// Scene menu's choice outside studio mode (ADR-0153).
-    pub fn direct_transition(&self) -> (rbs_scene::CollectionTransition, u32) {
-        (self.transition, self.glide.duration_ms)
     }
 
     /// The output profiles (`collection` false) or scene collections as last read,
