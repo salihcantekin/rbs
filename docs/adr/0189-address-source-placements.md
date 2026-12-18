@@ -65,13 +65,14 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
    audio, region, chrome, rename, delete) takes the source id from the
    selected item's row; a call that edits the placement names that item.
    `StudioUi::row_item` (first row of a source) must not be used to resolve a
-   selection. Three window-only `studio_host::Command`s that today resolve the
+   selection. Two window-only `studio_host::Command`s that today resolve the
    first placement carry the selected item too: `ApplyLook` (sent on as
-   `look.apply {item}`), `OpenAttributes` (its `AttributesView` is built for
-   that item and the Reset source dialog sends `source.reset {item}`), and
-   `ListWindowAreas` (picking a window of a window capture sets the region and
-   re-fits that item). These keep their `command_path.rs` classes; no command
-   variant is added.
+   `look.apply {item}`) and `OpenAttributes` (its `AttributesView` is built
+   for that item and the Reset source dialog sends `source.reset {item}`).
+   They keep their `command_path.rs` classes; no command variant is added.
+   The Source settings window keeps the item it was opened for: that item's
+   crop fills its crop fields, and Apply (region plus crop, including a Crop
+   to window choice) sends `area.set` for that item.
 
 3. **Optional `item` on six requests (protocol 1.160).** These requests gain
    an optional `item` (the item's numeric id). Every other field and every
@@ -168,11 +169,12 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
   `studio_ui.rs` (selection, added-source selection, `apply_look`),
   `studio_ui/item_calls.rs`, `source_calls.rs`, `crop_calls.rs`,
   `attributes.rs`, `multi_select.rs`, `properties_target.rs`,
-  `studio_calls/items.rs` and the other `studio_calls` taking a source `id`,
+  `studio_ui/updates.rs` (Source settings crop fields), `studio_calls/items.rs`
+  and the other `studio_calls` taking a source `id`,
   `preview_edit.rs`, `main.rs` (Show properties in every window),
-  `menu_bar.rs` (`Run::OpenSourceSettings`), and in the host
-  `studio_host/command.rs` (`ApplyLook`, `OpenAttributes`,
-  `ListWindowAreas`), `attributes.rs`, `pickers.rs`, `items.rs`,
+  `menu_bar.rs` (`Run::OpenSourceSettings`, `Run::OpenAttributes`), and in the host
+  `studio_host/command.rs` (`ApplyLook`, `OpenAttributes`),
+  `attributes.rs`, `items.rs`,
   `outputs.rs`, `sources.rs` (`move_source`) and `control_api/api_item*.rs`.
 - Specs to update in the build change: `control-api/items.md` and
   `control-api/sources.md` (the six request shapes, the 1.160 note,
@@ -184,7 +186,8 @@ on 2026-12-18: the window carries the item id so each placement edits itself;
   item in a scene that is not edited, unknown item, vertical canvas,
   `source.fit_chrome` refusing an unknown field); `item.move` of the second
   placement and of an item in a non-edited scene; Reset source dialog and
-  pick-a-window region for the second placement; and `rbs-app` tests that
+  Source settings Apply (region plus crop) for the second placement; an
+  unknown item with `scene` on a global source answering `not_found`; and `rbs-app` tests that
   selecting the second row or picture and editing Position, Crop and Opacity
   changes only that item, and that Add existing source into the same scene
   selects the new placement.
@@ -221,7 +224,14 @@ region paste open. This 2026-12-18 rewrite replaces it after the need check.
   (Reset dialog) commands still resolved the first placement; resolved in
   decision 2. Non-blocking, all taken: on-air classes stated per method and an
   error order added; region wording fixed (`source_part` form) and the
-  pick-a-window region path carries the item; `item.move` uses the item's own
+  region path carries the item; `item.move` uses the item's own
   index and its remote behaviour change is noted; the window file list
   completed (palette, Show properties, added-source selection); `global.add`
   behaviour written down and `source.duplicate`'s ignored `canvas` stated.
+- Independent AI session, 2026-12-18, round 2: changes requested. Blocking:
+  `ListWindowAreas` only lists windows and writes nothing; the real gap is
+  the Source settings window taking its crop fields and Apply's item from the
+  source's first row. Resolved: decision 2 now has that window keep the item
+  it was opened for; `ListWindowAreas` dropped. Non-blocking, all taken:
+  "a server before 1.160" wording, `scene` named in the without-`item` rule,
+  the error-order reorder named in Tests, `Run::OpenAttributes` listed.

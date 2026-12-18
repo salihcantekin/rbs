@@ -191,9 +191,10 @@ placements of one source are selected and highlighted on their own.
 Properties' placement controls (Position and size, Crop, Rotation, Opacity,
 Shape and border, Scroll, Timed show, lock, eye, order) edit the selected
 item only; Source settings, filters, audio, region and chrome edit the shared
-source and so every placement. A region change is sent as `area.set {item}` and
-picking a window of a window capture carries the item, so only the selected
-placement's box keeps its place and takes the new aspect. Reset source and
+source and so every placement. The Source settings window keeps the item it was
+opened for: its crop fields show that item's crop and Apply sends `area.set`
+for it, so only the selected placement's box keeps its place and takes the
+new aspect. Reset source and
 Apply look act on the selected placement's item groups and style. No new token, component or layout; the selected row and picture use
 the existing treatments.
 
