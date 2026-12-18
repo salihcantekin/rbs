@@ -168,7 +168,10 @@ impl ApiTarget<'_> {
             }
             C::SourceFitChrome(p) => {
                 if host
-                    .fit_display_chrome(SourceId::from_raw(p.source))
+                    .fit_display_chrome(
+                        SourceId::from_raw(p.source),
+                        p.item.map(ItemId::from_raw),
+                    )
                     .map_err(|e| refused(&e))?
                 {
                     host.apply(notify);

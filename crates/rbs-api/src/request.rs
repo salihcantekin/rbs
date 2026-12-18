@@ -381,6 +381,20 @@ pub struct SourceRef {
     pub source: u32,
 }
 
+/// `source.fit_chrome` (protocol 1.160, ADR-0189): places an item with the source's
+/// stored display chrome fill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct FitChrome {
+    /// The source's id.
+    pub source: u32,
+    /// The placement whose box is fitted: an item placing `source` in the scene being
+    /// edited or the canvas's global scene. Absent: the source's first item there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
+}
+
 /// `item.set_style` (protocol 1.3, ADR-0053): replaces the whole style of the item's
 /// layout on the studio's canvas.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -466,6 +480,11 @@ pub struct DuplicateScene {
 pub struct SourceInScene {
     /// The source's id.
     pub source: u32,
+    /// The placement to act on (protocol 1.160, ADR-0189): an item placing `source`,
+    /// in `scene` when given, else in the scene being edited or the canvas's global
+    /// scene. Absent: the source's first item there, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
     /// The scene; absent for the scene being edited. Not allowed for a global source.
     #[serde(default)]
     pub scene: Option<u32>,
@@ -481,6 +500,11 @@ pub struct SourceInScene {
 pub struct ResetSource {
     /// The source's id.
     pub source: u32,
+    /// The placement to act on (protocol 1.160, ADR-0189): an item placing `source`,
+    /// in `scene` when given, else in the scene being edited or the canvas's global
+    /// scene. Absent: the source's first item there, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
     /// The scene; absent for the scene being edited.
     #[serde(default)]
     pub scene: Option<u32>,
@@ -904,6 +928,11 @@ pub struct ApplyLook {
     pub source: u32,
     /// The look's id (`look.list`).
     pub look: String,
+    /// The placement whose style the look sets (protocol 1.160, ADR-0189): an item
+    /// placing `source` in the scene being edited or the canvas's global scene. Absent:
+    /// the source's first item there, as before. The filters go to the source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
 }
 
 /// `source.add_sample` (protocol 1.34, ADR-0075): a built-in sample picture.
@@ -922,6 +951,11 @@ pub struct AddSample {
 pub struct SetItemBox {
     /// The source's id. The box is the one on the scene being edited.
     pub source: u32,
+    /// The placement whose box changes (protocol 1.160, ADR-0189): an item placing
+    /// `source` in the scene being edited or the canvas's global scene. Absent: the
+    /// source's first item there, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
     /// Top-left corner, in canvas pixels.
     pub position: [f32; 2],
     /// Width and height, in canvas pixels. Zero, or a value that is not finite, is
@@ -1623,7 +1657,7 @@ pub enum Command {
     /// `source.get_chrome` (protocol 1.41).
     SourceGetChrome(SourceRef),
     /// `source.fit_chrome` (protocol 1.41): places the item with the stored fill.
-    SourceFitChrome(SourceRef),
+    SourceFitChrome(FitChrome),
     /// `source.reset_chrome` (protocol 1.41): copies insets from `work_rect`.
     /// A no-op when the adapter did not report one.
     SourceResetChrome(SourceRef),

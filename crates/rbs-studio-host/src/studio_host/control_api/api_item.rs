@@ -10,12 +10,13 @@ impl ApiTarget<'_> {
         match command {
             C::ItemSetBox(p) => {
                 let source = SourceId::from_raw(p.source);
+                let item = p.item.map(ItemId::from_raw);
                 let changed = match p.canvas {
                     OutputCanvas::Main => {
-                        host.set_source_box(source, p.position, p.size, p.gesture)
+                        host.set_source_box(source, item, p.position, p.size, p.gesture)
                     }
                     OutputCanvas::Vertical => {
-                        host.set_vertical_box(source, p.position, p.size, p.gesture)
+                        host.set_vertical_box(source, item, p.position, p.size, p.gesture)
                     }
                 }
                 .map_err(|e| refused(&e))?;

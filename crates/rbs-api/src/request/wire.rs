@@ -490,7 +490,7 @@ pub(crate) enum WireRequest {
     #[serde(rename = "source.get_chrome")]
     SourceGetChrome(SourceRef),
     #[serde(rename = "source.fit_chrome")]
-    SourceFitChrome(SourceRef),
+    SourceFitChrome(FitChrome),
     #[serde(rename = "source.reset_chrome")]
     SourceResetChrome(SourceRef),
     #[serde(rename = "scene.audio.get")]

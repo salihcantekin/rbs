@@ -632,6 +632,7 @@ impl Host {
     pub(super) fn set_vertical_box(
         &mut self,
         id: SourceId,
+        item: Option<ItemId>,
         position: [f32; 2],
         size: [f32; 2],
         gesture: u64,
@@ -649,7 +650,7 @@ impl Host {
         let canvas = self.vertical_edits().ok_or_else(|| {
             Refusal::Conflict(Message::output_vertical_canvas_shows_another_scene())
         })?;
-        let (_, item) = self.item_of(id)?;
+        let (_, item) = self.placement(id, item)?;
         if self
             .globals()
             .is_some_and(|g| self.scene_of(item.id) == Some(g))

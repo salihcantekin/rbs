@@ -1222,8 +1222,12 @@ impl Host {
     /// The window commands of this concern, routed by `Host::command`.
     pub(super) fn scene_command(&mut self, c: Command, notify: &dyn Fn(Update)) {
         match c {
-            Command::OpenAttributes { source, paste } => {
-                match self.attributes_view(source, paste) {
+            Command::OpenAttributes {
+                source,
+                item,
+                paste,
+            } => {
+                match self.attributes_view(source, item, paste) {
                     Ok(view) => notify(Update::Attributes(view)),
                     Err(e) => notify(Update::Error(e.message().clone())),
                 }

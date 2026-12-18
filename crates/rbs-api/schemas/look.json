@@ -5,6 +5,16 @@
       "additionalProperties": false,
       "description": "`look.apply` (protocol 1.34, ADR-0075): copy a built-in look onto a source.",
       "properties": {
+        "item": {
+          "description": "The placement whose style the look sets (protocol 1.160, ADR-0189): an item\nplacing `source` in the scene being edited or the canvas's global scene. Absent:\nthe source's first item there, as before. The filters go to the source.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "look": {
           "description": "The look's id (`look.list`).",
           "type": "string"

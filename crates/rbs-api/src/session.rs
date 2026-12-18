@@ -220,7 +220,10 @@ use ui_routing::PendingUi;
 /// answers `deleted_sources` (ADR-0260).
 /// 1.154 adds `system.info` (ADR-0262): OS, CPU cores, memory and the GPU adapter.
 /// 1.155 adds `item.set_opacity`.
-pub const PROTOCOL_VERSION: &str = "1.155";
+/// 1.160: optional `item` on `item.set_box`, `look.apply`, `source.duplicate`,
+/// `source.copy_attributes`, `source.reset` and `source.fit_chrome`, and `item.move`
+/// moves the named item (ADR-0189).
+pub const PROTOCOL_VERSION: &str = "1.160";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

@@ -355,6 +355,16 @@
           "default": "main",
           "description": "The canvas whose layout is read (`source.copy_attributes` only)."
         },
+        "item": {
+          "description": "The placement to act on (protocol 1.160, ADR-0189): an item placing `source`,\nin `scene` when given, else in the scene being edited or the canvas's global\nscene. Absent: the source's first item there, as before.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "scene": {
           "default": null,
           "description": "The scene; absent for the scene being edited. Not allowed for a global source.",
@@ -470,6 +480,16 @@
           "$ref": "#/$defs/OutputCanvas",
           "default": "main",
           "description": "The canvas whose layout is read (`source.copy_attributes` only)."
+        },
+        "item": {
+          "description": "The placement to act on (protocol 1.160, ADR-0189): an item placing `source`,\nin `scene` when given, else in the scene being edited or the canvas's global\nscene. Absent: the source's first item there, as before.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "scene": {
           "default": null,
@@ -653,8 +673,19 @@
   "source.fit_chrome": {
     "input_schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "`source.delete`.",
+      "additionalProperties": false,
+      "description": "`source.fit_chrome` (protocol 1.160, ADR-0189): places an item with the source's\nstored display chrome fill.",
       "properties": {
+        "item": {
+          "description": "The placement whose box is fitted: an item placing `source` in the scene being\nedited or the canvas's global scene. Absent: the source's first item there.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "source": {
           "description": "The source's id.",
           "format": "uint32",
@@ -666,7 +697,7 @@
       "required": [
         "source"
       ],
-      "title": "SourceRef",
+      "title": "FitChrome",
       "type": "object"
     },
     "output_schema": {
@@ -2435,6 +2466,16 @@
           },
           "type": [
             "array",
+            "null"
+          ]
+        },
+        "item": {
+          "description": "The placement to act on (protocol 1.160, ADR-0189): an item placing `source`,\nin `scene` when given, else in the scene being edited or the canvas's global\nscene. Absent: the source's first item there, as before.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         },

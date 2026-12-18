@@ -149,7 +149,11 @@ impl ApiTarget<'_> {
             })),
             C::LookApply(p) => {
                 let changed = host
-                    .apply_look(SourceId::from_raw(p.source), &p.look)
+                    .apply_look(
+                        SourceId::from_raw(p.source),
+                        p.item.map(ItemId::from_raw),
+                        &p.look,
+                    )
                     .map_err(|e| refused(&e))?;
                 if changed {
                     host.apply(notify);

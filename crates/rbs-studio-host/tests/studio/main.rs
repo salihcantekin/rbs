@@ -272,6 +272,7 @@ fn set_box(b: SetBox) -> rbs_studio_host::studio_host::Command {
     rbs_studio_host::studio_host::Command::Api {
         call: Box::new(rbs_api::Command::ItemSetBox(rbs_api::request::SetItemBox {
             source: b.id.get(),
+            item: None,
             position: b.position,
             size: b.size,
             gesture: b.gesture,

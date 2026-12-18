@@ -112,17 +112,20 @@ pub fn every_request() -> Vec<Request> {
         })),
         c(Command::SourceDuplicate(SourceInScene {
             source: 3,
+            item: Some(7),
             scene: Some(2),
             canvas: OutputCanvas::Main,
         })),
         c(Command::SourceReset(ResetSource {
             source: 3,
+            item: Some(7),
             scene: None,
             canvas: OutputCanvas::Vertical,
             groups: Some(vec!["crop".into(), "sound".into()]),
         })),
         c(Command::SourceCopyAttributes(SourceInScene {
             source: 3,
+            item: None,
             scene: None,
             canvas: OutputCanvas::Main,
         })),
@@ -221,12 +224,14 @@ fn requests_part_1() -> Vec<Request> {
         c(Command::LookApply(ApplyLook {
             source: 3,
             look: "builtin:warm".into(),
+            item: Some(7),
         })),
         c(Command::SourceAddSample(AddSample {
             sample: "aurora".into(),
         })),
         c(Command::ItemSetBox(SetItemBox {
             source: 3,
+            item: Some(7),
             position: [10.0, 20.0],
             size: [640.0, 360.0],
             gesture: 5,
@@ -443,7 +448,10 @@ fn requests_part_2() -> Vec<Request> {
             }),
         })),
         c(Command::SourceGetChrome(SourceRef { source: 3 })),
-        c(Command::SourceFitChrome(SourceRef { source: 3 })),
+        c(Command::SourceFitChrome(FitChrome {
+            source: 3,
+            item: Some(7),
+        })),
         c(Command::SourceResetChrome(SourceRef { source: 3 })),
         c(Command::SceneAudioGet(SceneRef { scene: 2 })),
         c(Command::SceneAudioSet(SetSceneLevel {

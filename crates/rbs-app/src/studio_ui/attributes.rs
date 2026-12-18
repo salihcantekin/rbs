@@ -268,6 +268,7 @@ mod tests {
         AttributesView {
             paste,
             source: SourceId::from_raw(2),
+            item: None,
             name: "Camera".into(),
             groups: AttributeGroup::ALL
                 .into_iter()

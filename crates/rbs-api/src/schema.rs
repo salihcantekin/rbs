@@ -749,7 +749,7 @@ fn second_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
         ),
         (
             "source.fit_chrome".into(),
-            pair::<SourceRef, Empty>(WireRequest::SourceFitChrome)?,
+            pair::<FitChrome, Empty>(WireRequest::SourceFitChrome)?,
         ),
         (
             "source.reset_chrome".into(),
