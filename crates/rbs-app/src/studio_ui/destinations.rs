@@ -311,7 +311,9 @@ impl Editor {
             return Err(self.problem.clone());
         }
         if self.draft.server.trim().is_empty() {
-            return Err("Enter the server first.".into());
+            return Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_enter_the_server_first(),
+            ));
         }
         let mut next = all.clone();
         let order = self
@@ -625,7 +627,9 @@ impl super::StudioUi {
     /// and the list changes once that worked ([`Self::dest_key_saved`]).
     fn remove_destination(&mut self, id: u32) -> Result<(), String> {
         if self.dest_pending.is_some() {
-            return Err("Wait until the last change is saved.".into());
+            return Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_wait_until_the_last_change_is_saved(),
+            ));
         }
         let canvas = role(self.settings_canvas);
         if !self
@@ -634,7 +638,9 @@ impl super::StudioUi {
             .iter()
             .any(|r| r.destination.id == id)
         {
-            return Err("That destination is no longer there.".into());
+            return Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_that_destination_is_no_longer_there(),
+            ));
         }
         self.dest_pending = Some(Pending::Remove(id));
         self.send(rbs_app::studio_host::Command::SaveDestinationKey(id, None));

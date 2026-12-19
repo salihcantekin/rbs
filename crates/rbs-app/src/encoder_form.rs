@@ -58,7 +58,7 @@ pub struct EncoderForm {
     /// CBR, VBR, constant quality: the modes the encoder has.
     pub rate_modes: Choices<RateMode>,
     /// The bitrate field's label: the CBR rate or the VBR target.
-    pub bitrate_label: &'static str,
+    pub bitrate_label: String,
     /// VBR peak: automatic (1.5 x the target) or a rate at least the target.
     pub peaks: Choices<Option<u32>>,
     /// Constant-quality levels.
@@ -72,7 +72,7 @@ pub struct EncoderForm {
     /// 0 up to the encoder's most B-frames.
     pub b_frames: Choices<u32>,
     /// Why B-frames cannot be changed, or `None`.
-    pub b_frames_note: Option<&'static str>,
+    pub b_frames_note: Option<String>,
     /// The encoder can pad CBR with filler data.
     pub padding_available: bool,
 }
@@ -151,7 +151,10 @@ impl EncoderForm {
         let keyframes =
             Choices::with_current(keyframes, profile.keyframe_seconds, |s| format!("{s} s"));
 
-        let mut profiles = vec![("Automatic".to_owned(), None)];
+        let mut profiles = vec![(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_automatic()).to_owned(),
+            None,
+        )];
         match profile.video_codec {
             VideoCodec::Hevc | VideoCodec::Av1 => {
                 profiles.push(("Main".to_owned(), Some("main".to_owned())));
@@ -186,9 +189,9 @@ impl EncoderForm {
         Self {
             rate_modes,
             bitrate_label: if profile.rate_control == RateMode::Vbr {
-                "Target bitrate"
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_target_bitrate())
             } else {
-                "Video bitrate"
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_video_bitrate())
             },
             peaks,
             qualities,
@@ -196,7 +199,9 @@ impl EncoderForm {
             profiles,
             presets,
             b_frames,
-            b_frames_note: (most == 0).then_some("This encoder makes no B-frames."),
+            b_frames_note: (most == 0).then_some(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_this_encoder_makes_no_b_frames(),
+            )),
             padding_available: options.cbr_padding,
         }
     }

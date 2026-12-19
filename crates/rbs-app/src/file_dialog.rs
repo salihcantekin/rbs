@@ -29,7 +29,10 @@ pub async fn open_json(title: &str) -> Result<Option<PathBuf>, String> {
 pub async fn open_png(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
-        .add_filter("Image", &["png", "jpg", "jpeg"])
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_image()),
+            &["png", "jpg", "jpeg"],
+        )
         .pick_file()
         .await
         .map(|f| f.path().to_owned()))
@@ -42,13 +45,16 @@ pub async fn open_media(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
         .add_filter(
-            "Media",
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_media()),
             &[
                 "mp4", "mkv", "webm", "mov", "m4v", "mp3", "wav", "flac", "aac", "gif", "png",
                 "apng", "webp",
             ],
         )
-        .add_filter("All files", &["*"])
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_all_files()),
+            &["*"],
+        )
         .pick_file()
         .await
         .map(|f| f.path().to_owned()))
@@ -69,8 +75,14 @@ pub async fn open_folder(title: &str) -> Result<Option<PathBuf>, String> {
 pub async fn open_text(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
-        .add_filter("Text", &["txt", "md", "csv", "log"])
-        .add_filter("All files", &["*"])
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_text()),
+            &["txt", "md", "csv", "log"],
+        )
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_all_files()),
+            &["*"],
+        )
         .pick_file()
         .await
         .map(|f| f.path().to_owned()))
@@ -82,8 +94,14 @@ pub async fn open_text(title: &str) -> Result<Option<PathBuf>, String> {
 pub async fn open_page(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
-        .add_filter("Web page", &["html", "htm", "svg"])
-        .add_filter("All files", &["*"])
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_web_page()),
+            &["html", "htm", "svg"],
+        )
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_all_files()),
+            &["*"],
+        )
         .pick_file()
         .await
         .map(|f| f.path().to_owned()))
@@ -102,44 +120,46 @@ pub async fn save(title: &str, file_name: &str) -> Result<Option<PathBuf>, Strin
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-const NONE: &str = "Import and export need a file dialog, which RBS does not have on this system yet. Copy the files in the profiles or scenes folder of the settings folder instead.";
+fn none() -> String {
+    rbs_ui::text::show(&rbs_ui::text::Message::app_w_import_and_export_need_a_file_dialog())
+}
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn open(_title: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn open_json(_title: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn open_png(_title: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn open_media(_title: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn open_folder(_title: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn open_text(_title: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn open_page(_title: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub async fn save(_title: &str, _file_name: &str) -> Result<Option<PathBuf>, String> {
-    Err(NONE.into())
+    Err(none())
 }

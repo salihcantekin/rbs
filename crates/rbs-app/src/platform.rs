@@ -278,11 +278,11 @@ use crate::studio_host::display_from_default_screen as main_display;
 /// The virtual camera adapter of this platform, or why there is none, in the words
 /// Settings › Virtual camera shows. `config` is the RBS settings folder, where the
 /// camera's symbolic link is kept in the file `rbs-cli vcam` uses too.
-pub fn virtual_camera(config: &std::path::Path) -> Result<VirtualCamera, &'static str> {
+pub fn virtual_camera(config: &std::path::Path) -> Result<VirtualCamera, String> {
     rbs_platform::virtual_camera(config).map_err(|why| match why {
         rbs_platform::VcamUnavailable::NotOnThisPlatform if cfg!(target_os = "macos") => {
-            "Not available on macOS yet"
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_available_on_macos_yet())
         }
-        _ => "Not available on Linux yet",
+        _ => rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_available_on_linux_yet()),
     })
 }

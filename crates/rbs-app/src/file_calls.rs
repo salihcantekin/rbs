@@ -48,7 +48,10 @@ fn ask_folder(done: impl FnOnce(&mut App, std::path::PathBuf) + 'static) {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_folder("Choose a folder of pictures").await;
+        let picked = file_dialog::open_folder(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_a_folder_of_pictures(),
+        ))
+        .await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),
@@ -86,7 +89,10 @@ pub fn pick_media() {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_media("Choose a media file").await;
+        let picked = file_dialog::open_media(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_a_media_file(),
+        ))
+        .await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),
@@ -109,7 +115,10 @@ fn change_media_file(id: i32) {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_media("Choose a media file").await;
+        let picked = file_dialog::open_media(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_a_media_file(),
+        ))
+        .await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),

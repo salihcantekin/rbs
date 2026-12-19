@@ -165,8 +165,13 @@ fn rows(app: &App, keep: impl Fn(PermissionKind) -> bool) -> Vec<PermissionRowDa
                 value: r.value.into(),
                 action: r.action.code(),
                 action_text: match r.action {
-                    Action::Allow => "Allow".into(),
-                    Action::OpenSettings => "Open system settings".into(),
+                    Action::Allow => {
+                        rbs_ui::text::show(&rbs_ui::text::Message::app_w_allow()).into()
+                    }
+                    Action::OpenSettings => {
+                        rbs_ui::text::show(&rbs_ui::text::Message::app_w_open_system_settings())
+                            .into()
+                    }
                     Action::None => "".into(),
                 },
             }

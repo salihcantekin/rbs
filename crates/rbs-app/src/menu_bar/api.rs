@@ -258,7 +258,7 @@ fn transform(
 }
 
 fn arrange_call(state: &Shown<'_>, op: ArrangeOp) -> Result<Command, ApiError> {
-    let refused = |reason: &str| ApiError::new(ErrorKind::Conflict, reason);
+    let refused = |reason: String| ApiError::new(ErrorKind::Conflict, reason);
     let scene = state.studio.scene_target(None);
     let canvas = state.studio.props_target(state.studio.selected);
     match op {

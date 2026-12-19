@@ -19,12 +19,21 @@ use rbs_sources::slideshow::{self, FIELDS};
 /// What the Folder row says under the path: how many pictures, or why there are none.
 fn note(tick: Option<&MediaTick>) -> String {
     match tick {
-        None => "The pictures are listed when the slide show is shown.".to_owned(),
-        Some(t) if t.state == 5 => "The folder cannot be read.".to_owned(),
-        Some(t) if t.state == 4 && t.count == 0 => {
-            "The pictures are listed when the slide show is shown.".to_owned()
+        None => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_pictures_are_listed_when_the_slide(),
+        )
+        .to_owned(),
+        Some(t) if t.state == 5 => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_folder_cannot_be_read()).to_owned()
         }
-        Some(t) if t.count == 0 => "No PNG or JPEG pictures in this folder.".to_owned(),
+        Some(t) if t.state == 4 && t.count == 0 => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_pictures_are_listed_when_the_slide(),
+        )
+        .to_owned(),
+        Some(t) if t.count == 0 => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_no_png_or_jpeg_pictures_in_this_folder(),
+        )
+        .to_owned(),
         Some(tick) => t(&Msg::app_sm_pictures(tick.count)),
     }
 }
@@ -79,7 +88,16 @@ pub(super) fn fill(
     };
     patch_live(&mut d, tick);
     let values = slideshow::values(settings);
-    d.slides_fields = models.slides_rows(d.id, field_data(FIELDS, &values, r.id, &[]));
+    d.slides_fields = models.slides_rows(
+        d.id,
+        field_data(
+            rbs_sources::types::SLIDESHOW_SOURCE,
+            FIELDS,
+            &values,
+            r.id,
+            &[],
+        ),
+    );
     d
 }
 

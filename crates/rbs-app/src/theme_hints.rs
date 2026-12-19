@@ -2,25 +2,57 @@
 
 /// What a length token shapes, in words, for its row in the theme editor: the user
 /// sees which parts of the window move when it changes. Empty when the label says it.
-pub fn shapes(name: &str) -> &'static str {
+pub fn shapes(name: &str) -> String {
     match name {
-        "radius.sm" => "Fields, drop-downs, checkboxes, list rows",
-        "radius.md" => "Switches, segmented controls, tabs, menus, selected rows",
-        "radius.lg" => "Settings cards and dialog cards",
-        "radius.button" => "Buttons with text; at most half the small control height",
-        "size.button.chip" => "The plate behind a button's icon",
-        "size.border" => "Outlines of fields and cards, and dividers",
-        "space.1" => "The smallest gaps inside controls",
-        "space.2" => "Gaps inside controls and rows",
-        "space.3" => "Gaps between the parts of a control",
-        "space.4" => "Gaps around groups of rows",
-        "space.6" | "space.8" => "Large gaps in pages and popups",
-        "size.panel.pad" => "Inside docked panels and Settings cards",
-        "size.section.gap" => "Between sections of the studio panels",
-        "size.field.gap" => "Between rows of fields",
-        "size.control.sm" => "Dense buttons, icon buttons, small fields",
-        "size.control.md" => "Buttons, fields, drop-downs, list rows",
-        "size.control.lg" => "Large rows and buttons",
-        _ => "",
+        "radius.sm" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_fields_drop_downs_checkboxes_list_rows(),
+        ),
+        "radius.md" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_switches_segmented_controls_tabs_menus_selected(),
+        ),
+        "radius.lg" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_settings_cards_and_dialog_cards())
+        }
+        "radius.button" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_buttons_with_text_at_most_half_the())
+        }
+        "size.button.chip" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_plate_behind_a_button_s_icon())
+        }
+        "size.border" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_outlines_of_fields_and_cards_and_dividers(),
+        ),
+        "space.1" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_smallest_gaps_inside_controls())
+        }
+        "space.2" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_gaps_inside_controls_and_rows())
+        }
+        "space.3" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_gaps_between_the_parts_of_a_control())
+        }
+        "space.4" => rbs_ui::text::show(&rbs_ui::text::Message::app_w_gaps_around_groups_of_rows()),
+        "space.6" | "space.8" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_large_gaps_in_pages_and_popups())
+        }
+        "size.panel.pad" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_inside_docked_panels_and_settings_cards(),
+        ),
+        "size.section.gap" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_between_sections_of_the_studio_panels(),
+        ),
+        "size.field.gap" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_between_rows_of_fields())
+        }
+        "size.control.sm" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_dense_buttons_icon_buttons_small_fields(),
+        ),
+        "size.control.md" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_buttons_fields_drop_downs_list_rows())
+        }
+        "size.control.lg" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_large_rows_and_buttons())
+        }
+        _ => String::new(),
     }
 }

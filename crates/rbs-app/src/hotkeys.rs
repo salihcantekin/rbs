@@ -17,7 +17,7 @@ pub enum Read {
     /// A chord.
     Chord(Chord),
     /// A key that cannot be in a chord, with the reason.
-    Unusable(&'static str),
+    Unusable(String),
 }
 
 const MODIFIER_KEYS: [SKey; 9] = [
@@ -63,7 +63,9 @@ fn special(c: char) -> Option<Key> {
 pub fn read_key(text: &str, mods: Mods) -> Read {
     let mut chars = text.chars();
     let (Some(c), None) = (chars.next(), chars.next()) else {
-        return Read::Unusable("This key cannot be used in a shortcut");
+        return Read::Unusable(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_this_key_cannot_be_used_in_a_shortcut(),
+        ));
     };
     if MODIFIER_KEYS.iter().any(|k| char::from(*k) == c) {
         return Read::Modifier;
@@ -80,7 +82,7 @@ pub fn read_key(text: &str, mods: Mods) -> Read {
     }
     match Chord::from_typed(c, mods) {
         Ok(chord) => Read::Chord(chord),
-        Err(why) => Read::Unusable(why),
+        Err(why) => Read::Unusable(why.to_owned()),
     }
 }
 
@@ -99,9 +101,15 @@ impl Refusal {
     /// The text the Settings page shows.
     pub fn text(&self) -> String {
         match self {
-            Refusal::TakenByOtherApp => "Another app uses this shortcut.".into(),
-            Refusal::Unsupported => "This key cannot be a global shortcut here.".into(),
-            Refusal::Other(why) => format!("The system refused this shortcut: {why}."),
+            Refusal::TakenByOtherApp => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_another_app_uses_this_shortcut())
+            }
+            Refusal::Unsupported => rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_this_key_cannot_be_a_global_shortcut_here(),
+            ),
+            Refusal::Other(why) => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_shortcut_refused(why))
+            }
         }
     }
 }
@@ -302,7 +310,9 @@ pub use os::system;
 /// No global shortcuts on this platform yet (ADR-0060).
 #[cfg(not(any(target_os = "macos", windows)))]
 pub fn system(_on_event: fn(u32, bool)) -> Result<Box<dyn GlobalKeys>, String> {
-    Err("Global shortcuts are not available on this system yet".into())
+    Err(rbs_ui::text::show(
+        &rbs_ui::text::Message::app_w_global_shortcuts_are_not_available_on_this(),
+    ))
 }
 
 #[cfg(test)]

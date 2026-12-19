@@ -35,4 +35,18 @@ messages! {
     app_installing = "app-add-ons.installing": "Installing…";
     /// The installed version.
     app_installed = "app-add-ons.installed": "Installed {version}", version: Detail;
+    /// A row's button: download the add-on.
+    app_action_download = "app-add-ons.action-download": "Download";
+    /// A row's button: cancel the running download.
+    app_action_cancel = "app-add-ons.action-cancel": "Cancel";
+    /// A row's button: remove every version.
+    app_action_remove = "app-add-ons.action-remove": "Remove";
+    /// A row's button: update to the catalog's version.
+    app_action_update = "app-add-ons.action-update": "Update";
+    /// A row's button: try again after a failure.
+    app_action_retry = "app-add-ons.action-retry": "Retry";
+    /// The built-in browser engine's name (`rbs-browser-cef/cef-pin.toml`).
+    app_browser_engine_name = "app-add-ons.browser-engine-name": "Browser engine";
+    /// The built-in browser engine's summary (`rbs-browser-cef/cef-pin.toml`).
+    app_browser_engine_summary = "app-add-ons.browser-engine-summary": "Lets browser sources show web pages.";
 }

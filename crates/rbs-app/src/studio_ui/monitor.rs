@@ -96,9 +96,12 @@ impl MonitorUi {
                 latency: String::new(),
                 volume: fader::position_of(1.0),
                 volume_text: fader::volume_text(1.0),
-                devices: vec!["System default".to_owned()],
+                devices: vec![
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_system_default()).to_owned(),
+                ],
                 device: 0,
-                device_name: "System default".to_owned(),
+                device_name: rbs_ui::text::show(&rbs_ui::text::Message::app_w_system_default())
+                    .to_owned(),
                 solo: String::new(),
             };
         };
@@ -117,9 +120,12 @@ impl MonitorUi {
                 // Not listed (yet, or unplugged): it stays chosen.
                 None => {
                     let label = if self.devices.is_empty() {
-                        "Saved device".to_owned()
+                        rbs_ui::text::show(&rbs_ui::text::Message::app_w_saved_device()).to_owned()
                     } else {
-                        "Saved device (not connected)".to_owned()
+                        rbs_ui::text::show(
+                            &rbs_ui::text::Message::app_w_saved_device_not_connected(),
+                        )
+                        .to_owned()
                     };
                     devices.push(label.clone());
                     (devices.len() as i32 - 1, label)
@@ -133,18 +139,24 @@ impl MonitorUi {
         let (tone, status) = if !s.available {
             (
                 2,
-                "No playback device can be used on this computer.".to_owned(),
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_no_playback_device_can_be_used_on(),
+                )
+                .to_owned(),
             )
         } else if let Some(e) = &s.error {
             (2, t(&Msg::app_sm_trying_again(e.as_str())))
         } else if s.playing {
             (1, t(&Msg::app_sm_playing(latency.as_str())))
         } else if s.wanted {
-            (0, "Opening the device…".to_owned())
+            (
+                0,
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_opening_the_device()).to_owned(),
+            )
         } else {
             (
                 0,
-                "Not in use. Turn on the monitor of a source in the Mixer to hear it here."
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_in_use_turn_on_the_monitor())
                     .to_owned(),
             )
         };

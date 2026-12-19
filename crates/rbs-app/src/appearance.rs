@@ -822,7 +822,7 @@ impl AppearanceUi {
                 };
                 TokenRow {
                     name: t.name,
-                    label: t.label,
+                    label: t.label.to_owned(),
                     value,
                     overridden: overridden || d.invalid.contains_key(t.name),
                     problem,
@@ -900,12 +900,15 @@ pub fn warnings_for(problems: &[ThemeProblem], token: &str) -> Vec<String> {
                 }
             }
             Some(ColorRule::LiveLook { token: t, .. }) if t == token => (
-                "Looks like the Live colour, so it may be taken for live. Pick a different colour."
-                    .to_owned(),
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_looks_like_the_live_colour_so_it(),
+                )
+                .to_owned(),
                 true,
             ),
             Some(ColorRule::LiveHue { token: t }) if t == token => (
-                "Its hue is close to the Live colour. Pick a different hue.".to_owned(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_its_hue_is_close_to_the_live())
+                    .to_owned(),
                 true,
             ),
             _ => continue,
@@ -962,7 +965,8 @@ pub enum RowValue {
 /// tables, with the effects notice as its warning.
 fn effects_row(file: &TokenFile, ed: &Editor) -> TokenRow {
     let disabled = if file.effects.is_none() {
-        "This build's token file has no effects.".to_owned()
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_build_s_token_file_has_no_effects())
+            .to_owned()
     } else {
         String::new()
     };
@@ -978,7 +982,7 @@ fn effects_row(file: &TokenFile, ed: &Editor) -> TokenRow {
     };
     TokenRow {
         name: EFFECTS_KEY,
-        label: "Effects",
+        label: rbs_ui::text::show(&rbs_ui::text::Message::app_w_effects()),
         value: RowValue::Effects {
             choice: ed.draft.effects_choice().index(),
             disabled,
@@ -996,7 +1000,7 @@ pub struct TokenRow {
     /// Token name.
     pub name: &'static str,
     /// Its label.
-    pub label: &'static str,
+    pub label: String,
     /// The value in use (the override, else the base's).
     pub value: RowValue,
     /// True when the theme sets it.

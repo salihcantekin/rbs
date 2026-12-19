@@ -37,6 +37,10 @@ messages! {
     app_sm_pictures = "app-studio-misc.pictures": "{n} picture" / "{n} pictures", n: Count;
     /// Sm default named.
     app_sm_default_named = "app-studio-misc.default-named": "Default ({name})", name: Detail;
+    /// A missing transition kind in words, as the transition Selects show it (their
+    /// placeholder in `main_window.slint` says the same): no kind is chosen, and
+    /// choosing any, Cut included, replaces the missing one (ADR-0221 decision 12).
+    app_sm_missing_kind = "app-studio-misc.missing-kind": "Not installed, plays as a Cut";
     /// Sm choose font.
     app_sm_choose_font = "app-studio-misc.choose-font": "Choose a font";
     /// Sm warn kbps.

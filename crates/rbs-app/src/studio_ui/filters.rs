@@ -11,10 +11,10 @@ use rbs_filters::Values;
 use rbs_params::{Curve, FieldKind, Schema, Value, color_text, parse_color};
 use rbs_scene::model::{FilterId, SourceId};
 use rbs_sources::permissions::PermissionKind;
+use rbs_ui::text::Message as Msg;
 use slint::{ModelRc, VecModel};
 
 use super::StudioUi;
-use rbs_ui::text::Message as Msg;
 
 /// `message` in the window's words.
 fn t(message: &Msg) -> String {
@@ -262,11 +262,13 @@ pub fn sound_sources(rows: &[SourceRow]) -> Vec<(u32, String)> {
 /// The rows of a schema's fields (a filter's, or a source type's such as the slide
 /// show's, ADR-0171); `own` and `sounds` fill a source picker.
 pub(super) fn field_data(
+    type_id: &str,
     fields: &[rbs_params::Field],
     values: &Values,
     own: SourceId,
     sounds: &[(u32, String)],
 ) -> Vec<FilterFieldData> {
+    use rbs_ui::text::{param_help, param_label, param_option};
     fields
         .iter()
         .zip(values.as_slice())
@@ -274,6 +276,14 @@ pub(super) fn field_data(
         .filter(|(_, (f, _))| shown(fields, values, f))
         .map(|(at, (f, v))| (at, f, v))
         .map(|(at, f, v)| {
+            // The schema's words in the language shown (ADR-0273 decision 7).
+            let label: slint::SharedString = param_label(type_id, &f.key, &f.label).into();
+            let help: slint::SharedString = if f.help.is_empty() {
+                slint::SharedString::default()
+            } else {
+                param_help(type_id, &f.key, &f.help).into()
+            };
+            let option = |key: &str, english: &str| param_option(type_id, &f.key, key, english);
             let mut row = match (&f.kind, *v) {
                 (
                     &FieldKind::Number {
@@ -295,8 +305,8 @@ pub(super) fn field_data(
                     FilterFieldData {
                         changed: shown != default_text,
                         default_text: default_text.into(),
-                        label: f.label.as_ref().into(),
-                        help: f.help.as_ref().into(),
+                        label: label.clone(),
+                        help: help.clone(),
                         log,
                         kind: 0,
                         position: position_of(n, min, max, log),
@@ -313,8 +323,8 @@ pub(super) fn field_data(
                 (&FieldKind::Color { default }, Value::Color(c)) => FilterFieldData {
                     changed: c != default,
                     default_text: color_text(default).into(),
-                    label: f.label.as_ref().into(),
-                    help: f.help.as_ref().into(),
+                    label: label.clone(),
+                    help: help.clone(),
                     kind: 1,
                     colour: color_text(c).into(),
                     swatch: slint::Color::from_argb_u8(c[3], c[0], c[1], c[2]),
@@ -333,15 +343,16 @@ pub(super) fn field_data(
                             .position(|s| s.0 == id)
                             .map_or(-1, |i| i as i32 + 1),
                     };
+                    let none = rbs_app::host_text::text(&Msg::app_none());
                     let options: Vec<slint::SharedString> =
-                        std::iter::once(slint::SharedString::from("None"))
+                        std::iter::once(slint::SharedString::from(none.as_str()))
                             .chain(others.iter().map(|s| s.1.as_str().into()))
                             .collect();
                     FilterFieldData {
                         changed: id.is_some(),
-                        default_text: "None".into(),
-                        label: f.label.as_ref().into(),
-                        help: f.help.as_ref().into(),
+                        default_text: none.into(),
+                        label: label.clone(),
+                        help: help.clone(),
                         kind: 3,
                         options: ModelRc::new(VecModel::from(options)),
                         choice,
@@ -351,17 +362,21 @@ pub(super) fn field_data(
                 // One of a fixed list (ADR-0130): a segmented control or a dropdown.
                 (FieldKind::Choice { options, .. }, Value::Choice(i)) => {
                     let default = f.kind.default_value();
-                    let labels: Vec<slint::SharedString> =
-                        options.iter().map(|(_, label)| label.into()).collect();
+                    let labels: Vec<slint::SharedString> = options
+                        .iter()
+                        .map(|(key, label)| option(key, label).into())
+                        .collect();
                     let default_text = match default {
-                        Value::Choice(d) => options.get(usize::from(d)).map_or("", |o| o.1),
-                        _ => "",
+                        Value::Choice(d) => options
+                            .get(usize::from(d))
+                            .map_or_else(String::new, |o| option(o.0, o.1)),
+                        _ => String::new(),
                     };
                     FilterFieldData {
                         changed: Value::Choice(i) != default,
                         default_text: default_text.into(),
-                        label: f.label.as_ref().into(),
-                        help: f.help.as_ref().into(),
+                        label: label.clone(),
+                        help: help.clone(),
                         kind: 4,
                         options: ModelRc::new(VecModel::from(labels)),
                         choice: i32::from(i),
@@ -373,15 +388,15 @@ pub(super) fn field_data(
                     // A live toggle is flipped, not reset: no Reset button (ADR-0202).
                     changed: on != default && !f.live,
                     default_text: if default { "on" } else { "off" }.into(),
-                    label: f.label.as_ref().into(),
-                    help: f.help.as_ref().into(),
+                    label: label.clone(),
+                    help: help.clone(),
                     kind: 5,
                     choice: i32::from(on),
                     ..FilterFieldData::default()
                 },
                 _ => FilterFieldData {
-                    label: f.label.as_ref().into(),
-                    help: f.help.as_ref().into(),
+                    label: label.clone(),
+                    help: help.clone(),
                     kind: 2,
                     ..FilterFieldData::default()
                 },
@@ -498,7 +513,9 @@ impl FilterUi {
             .enumerate()
             .map(|(i, f)| {
                 let mut fields = match (f.any(), &f.values) {
-                    (Some(ty), Some(values)) => field_data(ty.fields(), values, c.own, sounds),
+                    (Some(ty), Some(values)) => {
+                        field_data(f.type_id.as_str(), ty.fields(), values, c.own, sounds)
+                    }
                     _ => Vec::new(),
                 };
                 // Pointer zoom: how far the zoom stays sharp here (ADR-0202 decision 6),
@@ -525,14 +542,14 @@ impl FilterUi {
                         bar_position(v.number(1)),
                         // The ducker's hysteresis: 3 dB under its threshold.
                         bar_position(v.number(1) - 3.0),
-                        "Key level",
+                        rbs_app::host_text::text(&Msg::app_bar_key_level()),
                     ),
                     (Some(_), Some(v)) => (
                         bar_position(v.number(0)),
                         bar_position(v.number(1)),
-                        "Level",
+                        rbs_app::host_text::text(&Msg::app_bar_level()),
                     ),
-                    _ => (0.0, 0.0, ""),
+                    _ => (0.0, 0.0, String::new()),
                 };
                 let (latency_text, latency_warn) = if c.compensated {
                     latency_line(f.latency_ns, c.uncompensated_ns)
@@ -553,7 +570,14 @@ impl FilterUi {
                     open_pos,
                     close_pos,
                     id,
-                    name: f.name.as_str().into(),
+                    // A filter keeps its type's English name until renamed: that name
+                    // shows in the language shown.
+                    name: match f.any() {
+                        Some(t) if t.name() == f.name => {
+                            rbs_ui::text::param_name(f.type_id.as_str(), &f.name).into()
+                        }
+                        _ => f.name.as_str().into(),
+                    },
                     enabled: f.enabled,
                     known: f.any().is_some(),
                     can_up: room(&parts, i).0,
@@ -1034,18 +1058,23 @@ pub fn filter_types(audio: bool) -> Vec<(String, String)> {
 pub fn filter_types_for(audio: bool, pointer: bool) -> Vec<(String, String)> {
     if audio {
         // The voice chain first: four filters in one step (ADR-0130 decision 10).
-        std::iter::once(("Voice chain (4 filters)".to_owned(), VOICE_CHAIN.to_owned()))
-            .chain(
-                rbs_audio_filters::registry()
-                    .listed()
-                    .map(|t| (t.name().to_owned(), t.type_id().as_str().to_owned())),
-            )
-            .collect()
+        std::iter::once((
+            rbs_app::host_text::text(&Msg::app_voice_chain()),
+            VOICE_CHAIN.to_owned(),
+        ))
+        .chain(rbs_audio_filters::registry().listed().map(|t| {
+            let id = t.type_id().as_str().to_owned();
+            (rbs_ui::text::param_name(&id, t.name()), id)
+        }))
+        .collect()
     } else {
         rbs_filters::registry()
             .offered(served())
             .filter(|t| pointer || !t.needs().contains(rbs_filters::Needs::POINTER))
-            .map(|t| (t.name().to_owned(), t.type_id().as_str().to_owned()))
+            .map(|t| {
+                let id = t.type_id().as_str().to_owned();
+                (rbs_ui::text::param_name(&id, t.name()), id)
+            })
             .collect()
     }
 }

@@ -58,6 +58,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Turkish: panel titles, toolbar buttons, menus, command names, built-in workspace names, option lists, Add-ons rows and the remaining window texts no longer stay in English.
 - A source's Disappear no longer jumps back or vanishes when another source comes up at the same moment, and its Sources row says "Leaving" while it disappears.
 - Add source › Existing source also lists a source the scene already shows, so it can be placed a second time with its own position and size.
 - Automation: a Media ended rule now runs when the video ends within 10 seconds of switching to its scene by hand (it waits for the hold to pass), the rule's Source list shows only media files and slide shows, and the Rule window warns when the chosen source has Loop on (which never ends) with a Turn off Loop button.

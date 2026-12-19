@@ -52,16 +52,17 @@ impl Action {
         }
     }
 
-    /// The button's text.
-    pub fn text(self) -> &'static str {
-        match self {
-            Action::None => "",
-            Action::Download => "Download",
-            Action::Cancel => "Cancel",
-            Action::Remove => "Remove",
-            Action::Update => "Update",
-            Action::Retry => "Retry",
-        }
+    /// The button's text, in the language shown.
+    pub fn text(self) -> String {
+        let message = match self {
+            Action::None => return String::new(),
+            Action::Download => Msg::app_action_download(),
+            Action::Cancel => Msg::app_action_cancel(),
+            Action::Remove => Msg::app_action_remove(),
+            Action::Update => Msg::app_action_update(),
+            Action::Retry => Msg::app_action_retry(),
+        };
+        text(&message)
     }
 }
 
@@ -123,25 +124,37 @@ fn reason(r: AddOnFailReason) -> Msg {
     }
 }
 
+/// The words of a built-in add-on's name and summary, in the language shown, for the
+/// catalog's English; any other add-on's words stay as its catalog writes them.
+fn shown(english: &str, entries: &[&'static rbs_ui::text::Entry]) -> String {
+    entries
+        .iter()
+        .find(|e| e.template == english)
+        .map_or_else(|| english.to_owned(), |e| rbs_ui::text::show_entry(e))
+}
+
 /// The row of `info`.
 pub fn row(info: &AddOnInfo) -> Row {
+    use rbs_ui::text::catalogue::app_add_ons::entry as e;
+    let name = shown(&info.name, &[&e::app_browser_engine_name]);
+    let info_summary = shown(&info.summary, &[&e::app_browser_engine_summary]);
     let summary = |extra: &str| {
         if extra.is_empty() {
-            info.summary.clone()
+            info_summary.clone()
         } else {
-            text(&Msg::app_summary_extra(info.summary.as_str(), extra))
+            text(&Msg::app_summary_extra(info_summary.as_str(), extra))
         }
     };
     let mut r = Row {
         id: info.id.clone(),
-        label: info.name.clone(),
+        label: name,
         help: summary(&sizes(info)),
         problem: false,
         value: String::new(),
         action: Action::None,
     };
     if !info.available {
-        r.help = info.summary.clone();
+        r.help = info_summary.clone();
         r.value = text(&Msg::app_not_available());
         return r;
     }
@@ -160,7 +173,7 @@ pub fn row(info: &AddOnInfo) -> Row {
             r.action = Action::Cancel;
         }
         AddOnStatus::Installed { version } => {
-            r.help = info.summary.clone();
+            r.help = info_summary.clone();
             r.value = text(&Msg::app_installed(version));
             r.action = Action::Remove;
         }
