@@ -10016,72 +10016,8 @@ msgid "Opening the microphone…"
 msgstr "Mikrofon açılıyor…"
 
 msgctxt "VoiceCheckWindow"
-msgid "The suggestion aims at:"
-msgstr "Öneri şu hedeflere göre yapılır:"
-
-msgctxt "VoiceCheckWindow"
-msgid "Loudness goal"
-msgstr "Ses yüksekliği hedefi"
-
-msgctxt "VoiceCheckWindow"
-msgid "How loud your voice should end up"
-msgstr "Sesinizin ne kadar yüksek olacağı"
-
-msgctxt "VoiceCheckWindow"
-msgid "Streaming sites play at about −14 LUFS, podcasts at −16, TV at −23."
-msgstr "Yayın siteleri yaklaşık −14 LUFS, podcastler −16, TV −23 düzeyinde çalar."
-
-msgctxt "VoiceCheckWindow"
-msgid "Background noise"
-msgstr "Arka plan gürültüsü"
-
-msgctxt "VoiceCheckWindow"
-msgid "How hard to remove it"
-msgstr "Ne kadar güçlü bastırılsın"
-
-msgctxt "VoiceCheckWindow"
-msgid "Auto removes noise only when it can be heard. Strong also quiets the pauses."
-msgstr "Otomatik, gürültüyü yalnızca duyulduğunda giderir. Güçlü, aralardaki sessizliği de bastırır."
-
-msgctxt "VoiceCheckWindow"
-msgid "Auto"
-msgstr "Otomatik"
-
-msgctxt "VoiceCheckWindow"
-msgid "Off"
-msgstr "Kapalı"
-
-msgctxt "VoiceCheckWindow"
-msgid "Light"
-msgstr "Hafif"
-
-msgctxt "VoiceCheckWindow"
-msgid "Strong"
-msgstr "Güçlü"
-
-msgctxt "VoiceCheckWindow"
-msgid "Speech"
-msgstr "Konuşma"
-
-msgctxt "VoiceCheckWindow"
-msgid "How much the level may vary"
-msgstr "Düzeyin ne kadar değişebileceği"
-
-msgctxt "VoiceCheckWindow"
-msgid "Even compresses more, so quiet and loud words end up closer."
-msgstr "Dengeli daha çok sıkıştırır; sessiz ve yüksek sözcükler birbirine yaklaşır."
-
-msgctxt "VoiceCheckWindow"
-msgid "Natural"
-msgstr "Doğal"
-
-msgctxt "VoiceCheckWindow"
-msgid "Even"
-msgstr "Dengeli"
-
-msgctxt "VoiceCheckWindow"
-msgid "Then you read a short text aloud"
-msgstr "Sonra kısa bir metni yüksek sesle okuyacaksınız"
+msgid "Then read the text below aloud"
+msgstr "Sonra aşağıdaki metni yüksek sesle okuyun"
 
 msgctxt "VoiceCheckWindow"
 msgid "Do not speak or type. RBS listens to the room."
