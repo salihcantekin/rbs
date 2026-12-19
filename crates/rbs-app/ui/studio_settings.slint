@@ -2577,6 +2577,12 @@ export component AddOnsSettings inherits Rectangle {
                     enabled: !Studio.add-on-checking;
                     clicked => { Studio.add-on-check(); }
                 }
+                // A downloaded language is picked in Settings › General (owner, 2026-12-19).
+                Button {
+                    text: @tr("Choose language…");
+                    kind: "ghost";
+                    clicked => { Studio.add-on-choose-language(); }
+                }
             }
         }
     }

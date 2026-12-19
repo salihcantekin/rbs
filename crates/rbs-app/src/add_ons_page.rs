@@ -51,6 +51,10 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
     g.on_add_on_check(move || {
         entry::guard(|| c.update(|app| app.studio.check_languages()));
     });
+    let c = ctx.clone();
+    g.on_add_on_choose_language(move || {
+        entry::guard(|| c.update(|app| app.open_settings = Some(language_page::row_target())));
+    });
 }
 
 /// What the page knows of the language files on this computer.

@@ -6,6 +6,7 @@
 
 #![deny(unsafe_code)] // Not forbid: inline slint! code carries allow(unsafe_code).
 
+mod add_ons_language_link;
 mod ai_tools;
 mod command_line;
 mod command_registry;

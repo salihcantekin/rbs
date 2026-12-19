@@ -18,8 +18,8 @@ format = 1
 [[language]]
 tag = "tr"
 name = "Türkçe"
-version = 1
+version = 3
 shipped = true
-path = "translations/tr/1.po"
-size = 591973
-sha256 = "aa1d99b2d0f917aad71f8344013dcd683ee510765607b9f59119118abcd2b9a8"
+path = "translations/tr/3.po"
+size = 592047
+sha256 = "153799d0b344aef76dd35bae78babaaa1d846a7dcd5115edf9cd15d2dc08ff1c"
