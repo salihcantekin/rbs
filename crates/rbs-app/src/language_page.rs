@@ -13,9 +13,13 @@ use rbs_app::languages::{self, Choice, Language, Picked};
 use rbs_ui::text::Message;
 
 use super::{App, UiError};
+use crate::ui::GlobalsOf as _;
 use slint::{ComponentHandle as _, Model as _};
 
 use crate::ui::Studio;
+
+/// The row's key in the settings index, marked when another place leads here.
+const ROW: &str = "general.language";
 
 /// What this run offers and the system asks for.
 #[derive(Default)]
@@ -75,9 +79,22 @@ fn apply(app: &mut App) {
 /// the language now shown (menus, the command list, the settings search, this row).
 fn rebuild(app: &mut App) {
     app.menus.shown = None;
+    // The word lists pushed once per window (option lists, access levels).
+    crate::studio_ui::StudioUi::attach_texts(&app.main.globals());
+    if let Some(w) = &app.settings {
+        crate::studio_ui::StudioUi::attach_texts(&w.globals());
+    }
     OFFERED.with_borrow_mut(|o| o.pushed = None);
     super::Ctx::push_general(app);
     push(app);
+}
+
+/// Where Settings › Add-ons leads to pick a downloaded language: the Language row.
+pub(crate) fn row_target() -> (Option<i32>, Option<super::menu_bar::SettingsTarget>) {
+    (
+        Some(super::SECTION_GENERAL),
+        Some(super::menu_bar::SettingsTarget::Setting(ROW.into())),
+    )
 }
 
 /// The user picked entry `index` of the Language row.
@@ -134,4 +151,25 @@ pub(crate) fn push(app: &App) {
     let options: Vec<slint::SharedString> = row.options.iter().map(Into::into).collect();
     g.set_language_options(slint::ModelRc::new(slint::VecModel::from(options)));
     g.set_language_index(row.index);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::menu_bar::{SettingsTarget, settings_section};
+
+    #[test]
+    fn add_ons_leads_to_the_language_row() {
+        let (section, target) = super::row_target();
+        let Some(SettingsTarget::Setting(key)) = target else {
+            panic!("a setting is shown");
+        };
+        let places = rbs_ui::settings_index::find(&key).map_or(&[][..], |s| s.places);
+        assert!(!places.is_empty(), "{key} is in the settings index");
+        assert!(
+            places
+                .iter()
+                .any(|p| settings_section(p.section) == section),
+            "{key} is on the page shown"
+        );
+    }
 }

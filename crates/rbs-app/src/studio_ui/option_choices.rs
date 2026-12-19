@@ -9,7 +9,11 @@ use rbs_app::option_lists::{
 use slint::{ModelRc, SharedString};
 
 use super::strings;
-use rbs_ui::text::Message as Msg;
+use rbs_ui::text::{Message as Msg, param_option};
+
+/// The source type ids whose schema labels the fixed lists here use.
+const CAMERA: &str = rbs_sources::types::CAMERA_SOURCE;
+const TEXT: &str = rbs_sources::types::TEXT_SOURCE;
 
 /// `message` in the window's words.
 fn t(message: &Msg) -> String {
@@ -21,10 +25,10 @@ use crate::ui::Globals;
 /// The option lists from `rbs_app::option_lists` (ADR-0213 decision 7), once per window.
 pub(super) fn attach_option_lists(g: &Globals<'_>) {
     let labels = |l: &mut dyn Iterator<Item = &'static str>| strings(l.map(str::to_owned));
-    g.set_easing_options(labels(&mut EASING.labels()));
-    g.set_transition_kind_options(labels(&mut TRANSITION_KINDS.labels()));
-    g.set_swipe_direction_options(labels(&mut SWIPE_DIRECTIONS.labels()));
-    g.set_show_motion_options(labels(&mut option_lists::SHOW_MOTIONS.labels()));
+    g.set_easing_options(strings(EASING.shown_labels()));
+    g.set_transition_kind_options(strings(TRANSITION_KINDS.shown_labels()));
+    g.set_swipe_direction_options(strings(SWIPE_DIRECTIONS.shown_labels()));
+    g.set_show_motion_options(strings(option_lists::SHOW_MOTIONS.shown_labels()));
     g.set_show_motion_slide(
         option_lists::SHOW_MOTIONS
             .items()
@@ -33,37 +37,45 @@ pub(super) fn attach_option_lists(g: &Globals<'_>) {
             .and_then(|i| i32::try_from(i).ok())
             .unwrap_or(-1),
     );
-    g.set_scroll_direction_options(labels(&mut SCROLL_DIRECTIONS.labels()));
-    g.set_scroll_repeat_options(labels(&mut SCROLL_REPEATS.labels()));
-    g.set_scroll_start_options(labels(&mut SCROLL_STARTS.labels()));
-    g.set_scroll_return_options(labels(&mut SCROLL_RETURNS.labels()));
-    g.set_placed_run_options(labels(&mut option_lists::PLACED_RUNS.labels()));
-    g.set_media_run_options(labels(&mut option_lists::MEDIA_RUNS.labels()));
-    g.set_media_return_options(labels(&mut option_lists::MEDIA_RETURNS.labels()));
-    g.set_browser_return_options(labels(&mut option_lists::BROWSER_RETURNS.labels()));
-    g.set_linger_options(labels(&mut option_lists::LINGERS.labels()));
-    g.set_vertical_size_options(labels(
-        &mut option_lists::VERTICAL_SIZES
+    g.set_scroll_direction_options(strings(SCROLL_DIRECTIONS.shown_labels()));
+    g.set_scroll_repeat_options(strings(SCROLL_REPEATS.shown_labels()));
+    g.set_scroll_start_options(strings(SCROLL_STARTS.shown_labels()));
+    g.set_scroll_return_options(strings(SCROLL_RETURNS.shown_labels()));
+    g.set_placed_run_options(strings(option_lists::PLACED_RUNS.shown_labels()));
+    g.set_media_run_options(strings(option_lists::MEDIA_RUNS.shown_labels()));
+    g.set_media_return_options(strings(option_lists::MEDIA_RETURNS.shown_labels()));
+    g.set_browser_return_options(strings(option_lists::BROWSER_RETURNS.shown_labels()));
+    g.set_linger_options(strings(option_lists::LINGERS.shown_labels()));
+    g.set_vertical_size_options(strings(
+        option_lists::VERTICAL_SIZES
             .labels()
-            .chain([option_lists::CUSTOM_SIZE]),
+            .map(str::to_owned)
+            .chain([option_lists::custom_size_label()]),
     ));
-    g.set_log_detail_options(labels(&mut option_lists::LOG_DETAILS.labels()));
-    g.set_log_area_options(labels(
-        &mut std::iter::once(option_lists::LOG_AREA_SAME).chain(option_lists::LOG_DETAILS.labels()),
+    g.set_log_detail_options(strings(option_lists::LOG_DETAILS.shown_labels()));
+    g.set_log_area_options(strings(
+        std::iter::once(option_lists::log_area_same_label())
+            .chain(option_lists::LOG_DETAILS.shown_labels()),
     ));
-    // A camera's colour choices come from its settings schema (ADR-0213).
-    let choice = |c| labels(&mut rbs_sources::schema::choice_labels(c).into_iter());
-    g.set_color_matrix_options(choice(rbs_sources::schema::COLOR_MATRICES));
-    g.set_color_range_options(choice(rbs_sources::schema::COLOR_RANGES));
+    // A camera's colour choices come from its settings schema (ADR-0213): Automatic
+    // first, then the schema's options.
+    let choice = |key: &str, c: &'static [(&'static str, &'static str)]| {
+        strings(
+            std::iter::once(t(&Msg::menu_automatic()))
+                .chain(c.iter().map(|(o, l)| param_option(CAMERA, key, o, l))),
+        )
+    };
+    g.set_color_matrix_options(choice("color_matrix", rbs_sources::schema::COLOR_MATRICES));
+    g.set_color_range_options(choice("color_range", rbs_sources::schema::COLOR_RANGES));
     // A text's kinds and alignments, labels and stored names (ADR-0213 step d).
-    let names = |l: &'static [(&'static str, &'static str)]| {
+    let names = |key: &str, l: &'static [(&'static str, &'static str)]| {
         (
-            labels(&mut l.iter().map(|(_, label)| *label)),
+            strings(l.iter().map(|(o, label)| param_option(TEXT, key, o, label))),
             labels(&mut l.iter().map(|(name, _)| *name)),
         )
     };
-    g.set_text_kind_options(names(rbs_sources::text::KINDS).0);
-    let (align_labels, align_values) = names(rbs_sources::text::ALIGNS);
+    g.set_text_kind_options(names("kind", rbs_sources::text::KINDS).0);
+    let (align_labels, align_values) = names("align", rbs_sources::text::ALIGNS);
     g.set_text_align_options(align_labels);
     g.set_text_align_values(align_values);
 }
@@ -73,24 +85,16 @@ pub(super) fn scene_transition_options(
     collection: rbs_scene::TransitionKind,
     missing: bool,
 ) -> ModelRc<SharedString> {
-    let default = TRANSITION_KINDS
-        .items()
-        .iter()
-        .find(|(k, _)| *k == collection)
-        .map_or("Move", |(_, l)| *l);
     // A missing kind plays as its Cut stand-in (ADR-0221): Default says so.
     let default = if missing {
-        t(&Msg::app_sm_default_named(MISSING_KIND))
+        t(&Msg::app_sm_default_named(t(&Msg::app_sm_missing_kind())))
     } else {
-        t(&Msg::app_sm_default_named(default))
+        t(&Msg::app_sm_default_named(
+            TRANSITION_KINDS.shown_label(collection),
+        ))
     };
-    strings(std::iter::once(default).chain(TRANSITION_KINDS.labels().map(str::to_owned)))
+    strings(std::iter::once(default).chain(TRANSITION_KINDS.shown_labels()))
 }
-
-/// A missing kind in words, as the transition Selects show it (their placeholder in
-/// `main_window.slint` says the same): no kind is chosen, and choosing any, Cut
-/// included, replaces the missing one (ADR-0221 decision 12).
-pub(super) const MISSING_KIND: &str = "Not installed, plays as a Cut";
 
 /// The collection's kind as the rail and the scene card show it: whether it is
 /// missing, and the scene card's options, whose Default names it.

@@ -45,15 +45,17 @@ impl StudioUi {
         }
         self.ai_note.clear();
         if self.host.is_none() {
-            self.ai_failure =
-                Some("AI tools start once the studio runs. Try again in a moment.".into());
+            self.ai_failure = Some(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_ai_start_once_studio(),
+            ));
             return;
         }
         let lock = match rbs_remote_settings::try_lock(&self.config) {
             Ok(Some(lock)) => Some(lock),
             Ok(None) => {
-                self.ai_failure =
-                    Some("Another program (rbs-cli) is changing the settings. Try again.".into());
+                self.ai_failure = Some(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_another_program_rbs_cli_is_changing_the(),
+                ));
                 return;
             }
             Err(e) => {
@@ -88,10 +90,11 @@ impl StudioUi {
         self.ai_started = true;
         if self.remote_server.is_none() && !self.start_api() {
             self.ai_started = false;
-            self.ai_failure = self
-                .remote_failure
-                .take()
-                .or(Some("AI tools did not start.".into()));
+            self.ai_failure = self.remote_failure.take().or_else(|| {
+                Some(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_ai_did_not_start(),
+                ))
+            });
             return;
         }
         if let Some(why) = self.serve_ipc() {
@@ -187,8 +190,9 @@ impl StudioUi {
         let lock = match rbs_remote_settings::try_lock(&self.config) {
             Ok(Some(lock)) => Some(lock),
             Ok(None) => {
-                self.ai_note =
-                    "Another program (rbs-cli) is changing the settings. Try again.".into();
+                self.ai_note = rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_another_program_rbs_cli_is_changing_the(),
+                );
                 return;
             }
             Err(e) => {
@@ -292,8 +296,9 @@ impl StudioUi {
             if self.ai.tokens.is_empty() {
                 return (
                     1,
-                    "The AI tools token was revoked. Press New token to connect AI tools again."
-                        .into(),
+                    rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_the_ai_tools_token_was_revoked_press(),
+                    ),
                 );
             }
             let n = self.ai_forward.read().1.len();
@@ -309,7 +314,9 @@ impl StudioUi {
         (
             0,
             join(
-                "Stopped. AI tools cannot use RBS. Stopping is not a lock against other programs of your user account.",
+                &rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_stopped_ai_tools_cannot_use_rbs_stopping(),
+                ),
                 &self.ai_note,
             ),
         )
@@ -385,7 +392,11 @@ impl StudioUi {
                 time: time_text(a.at).into(),
                 method: a.method.into(),
                 allowed: a.refused.is_none(),
-                why: a.refused.map(ai_tools::refusal_text).unwrap_or("").into(),
+                why: a
+                    .refused
+                    .map(ai_tools::refusal_text)
+                    .unwrap_or_default()
+                    .into(),
             })
             .collect();
         g.set_ai_actions(ModelRc::new(VecModel::from(rows)));

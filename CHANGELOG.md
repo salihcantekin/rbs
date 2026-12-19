@@ -8,7 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
-- Settings › Add-ons › Check for languages: download more languages for RBS's windows from the RBS repository, update or remove them; installed languages appear in Settings › General › Language at once.
+- Settings › Add-ons › Check for languages: download more languages for RBS's windows from the RBS repository, update or remove them; installed languages appear in Settings › General › Language at once, and Choose language… leads there.
 - Settings › General › Language: choose the language of RBS's windows, or follow the system language (English when RBS does not have it). The change applies at once, without a restart.
 - Keys pressed, a new Kind of Text source (Windows and macOS): shows the shortcut you press, such as Ctrl+Shift+S or ⌘K, for a set time after you let go, for tutorials and demos. Plain typing is never shown or kept.
 - Cursor layers: a Cursor size choice in Settings › Recording › Cursor as a separate track; the status bar shows how far a cursor layer is (and that it waits while you record or stream), offers to make layers that were not made (after Quit anyway or a crash), and layers asked for while one is made now wait their turn. Also `recording.render_cursor` in the control API. The layer is made at a low thread priority.
@@ -59,6 +59,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 ### Fixed
 
 - Voice check window: it shows the loudness goal, background noise and speech settings the suggestion aims at before Start (changeable there), and then one step at a time in large type; the text to read aloud appears only when it is time to read.
+- Turkish: panel titles, toolbar buttons, menus, command names, built-in workspace names, option lists, Add-ons rows and the remaining window texts no longer stay in English.
 - A source's Disappear no longer jumps back or vanishes when another source comes up at the same moment, and its Sources row says "Leaving" while it disappears.
 - Add source › Existing source also lists a source the scene already shows, so it can be placed a second time with its own position and size.
 - Automation: a Media ended rule now runs when the video ends within 10 seconds of switching to its scene by hand (it waits for the hold to pass), the rule's Source list shows only media files and slide shows, and the Rule window warns when the chosen source has Loop on (which never ends) with a Turn off Loop button.

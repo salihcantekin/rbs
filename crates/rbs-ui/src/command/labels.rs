@@ -169,11 +169,13 @@ pub fn title(id: &CommandId, e: &Entry) -> String {
         ("ui.area.toggle", Some("bottom")) => show_entry(&t::command_area_toggle_bottom),
         _ => match (e.id, id.param("id").and_then(|p| PanelId::parse(p).ok())) {
             ("ui.panel.maximize", Some(p)) => {
-                let name = built_in(&p).map_or(p.as_str(), |i| i.title);
+                let name = built_in(&p).map_or_else(|| p.as_str().to_owned(), |i| i.title_text());
                 show(&Message::command_panel_maximize(name))
             }
             // One panel of the Panels picker, as a context menu offers it.
-            ("ui.panel.select", Some(p)) => built_in(&p).map_or(p.as_str(), |i| i.title).to_owned(),
+            ("ui.panel.select", Some(p)) => {
+                built_in(&p).map_or_else(|| p.as_str().to_owned(), |i| i.title_text())
+            }
             _ => e.title_text(),
         },
     }

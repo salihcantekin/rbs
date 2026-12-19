@@ -136,7 +136,11 @@ pub(crate) fn install_vertical_prompt(g: &Overlays<'_>, ctx: &Ctx) {
                         |v: f32| (64.0..=8192.0).contains(&v) && v.fract() == 0.0 && v % 2.0 == 0.0;
                     if !fits(w) || !fits(h) {
                         o.set_vertical_error(
-                            "Width and height must be even numbers from 64 to 8192.".into(),
+                            rbs_ui::text::show(
+                                &rbs_ui::text::Message::app_w_width_and_height_must_be_even_numbers(
+                                ),
+                            )
+                            .into(),
                         );
                         return;
                     }

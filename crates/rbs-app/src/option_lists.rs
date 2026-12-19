@@ -15,13 +15,15 @@ use rbs_scene::{
 /// Values of one kind with their labels, in display order.
 #[derive(Debug, Clone, Copy)]
 pub struct OptionList<T: 'static> {
+    /// The list's id in the translation contexts (`option.<id>.<label key>`).
+    id: &'static str,
     items: &'static [(T, &'static str)],
 }
 
 impl<T: Copy + PartialEq> OptionList<T> {
-    /// The list `items`, in display order. Must not be empty.
-    pub const fn new(items: &'static [(T, &'static str)]) -> Self {
-        Self { items }
+    /// The list `id` of `items`, in display order. Must not be empty.
+    pub const fn new(id: &'static str, items: &'static [(T, &'static str)]) -> Self {
+        Self { id, items }
     }
 
     /// The index of `value`; 0 (the first) for a value the list does not hold.
@@ -51,6 +53,22 @@ impl<T: Copy + PartialEq> OptionList<T> {
         self.items.iter().map(|(_, l)| *l)
     }
 
+    /// The labels as the window shows them, in the language shown (ADR-0273
+    /// decision 7), in display order.
+    pub fn shown_labels(&self) -> impl Iterator<Item = String> + '_ {
+        self.labels().map(|l| shown(self.id, l))
+    }
+
+    /// The label of `value` as the window shows it; the first label for a value the
+    /// list does not hold.
+    pub fn shown_label(&self, value: T) -> String {
+        let i = usize::try_from(self.index(value)).unwrap_or(0);
+        self.items
+            .get(i)
+            .map(|(_, l)| shown(self.id, l))
+            .unwrap_or_default()
+    }
+
     /// The values with their labels, in display order.
     pub fn items(&self) -> &'static [(T, &'static str)] {
         self.items
@@ -59,127 +77,187 @@ impl<T: Copy + PartialEq> OptionList<T> {
 
 /// The vertical canvas sizes offered by name (ADR-0093), tallest first; the window
 /// adds [`CUSTOM_SIZE`] after them for a size typed in.
-pub const VERTICAL_SIZES: OptionList<(u32, u32)> =
-    OptionList::new(&[((1080, 1920), "1080x1920"), ((720, 1280), "720x1280")]);
+pub const VERTICAL_SIZES: OptionList<(u32, u32)> = OptionList::new(
+    "vertical-sizes",
+    &[((1080, 1920), "1080x1920"), ((720, 1280), "720x1280")],
+);
 
 /// The last entry of the vertical size list: a size typed in.
 pub const CUSTOM_SIZE: &str = "Custom";
 
 /// How a glide or a transition moves (ADR-0100, ADR-0128).
-pub const EASING: OptionList<GlideEasing> = OptionList::new(&[
-    (GlideEasing::Linear, "Linear"),
-    (GlideEasing::EaseInOut, "Ease in-out"),
-]);
+pub const EASING: OptionList<GlideEasing> = OptionList::new(
+    "easing",
+    &[
+        (GlideEasing::Linear, "Linear"),
+        (GlideEasing::EaseInOut, "Ease in-out"),
+    ],
+);
 
 /// The transition kinds, in the rail's order (ADR-0128, ADR-0140, ADR-0153).
-pub const TRANSITION_KINDS: OptionList<TransitionKind> = OptionList::new(&[
-    (TransitionKind::Cut, "Cut"),
-    (TransitionKind::Fade, "Fade"),
-    (TransitionKind::Move, "Move"),
-    (TransitionKind::Swipe, "Swipe"),
-    (TransitionKind::Slide, "Slide"),
-    (TransitionKind::Stinger, "Stinger"),
-]);
+pub const TRANSITION_KINDS: OptionList<TransitionKind> = OptionList::new(
+    "transition-kinds",
+    &[
+        (TransitionKind::Cut, "Cut"),
+        (TransitionKind::Fade, "Fade"),
+        (TransitionKind::Move, "Move"),
+        (TransitionKind::Swipe, "Swipe"),
+        (TransitionKind::Slide, "Slide"),
+        (TransitionKind::Stinger, "Stinger"),
+    ],
+);
 
 /// The edge a Swipe or Slide moves towards (ADR-0128).
-pub const SWIPE_DIRECTIONS: OptionList<SwipeDirection> = OptionList::new(&[
-    (SwipeDirection::Left, "Left"),
-    (SwipeDirection::Right, "Right"),
-    (SwipeDirection::Up, "Up"),
-    (SwipeDirection::Down, "Down"),
-]);
+pub const SWIPE_DIRECTIONS: OptionList<SwipeDirection> = OptionList::new(
+    "swipe-directions",
+    &[
+        (SwipeDirection::Left, "Left"),
+        (SwipeDirection::Right, "Right"),
+        (SwipeDirection::Up, "Up"),
+        (SwipeDirection::Down, "Down"),
+    ],
+);
 
 /// How an item appears or disappears (ADR-0252), by the motion's type id. A type
 /// id the list does not hold shows as the first (Cut).
-pub const SHOW_MOTIONS: OptionList<&'static str> = OptionList::new(&[
-    (rbs_scene::SHOW_MOTION_CUT, "Cut"),
-    (rbs_scene::SHOW_MOTION_FADE, "Fade"),
-    (rbs_scene::SHOW_MOTION_SLIDE, "Slide"),
-    (rbs_scene::SHOW_MOTION_ZOOM, "Zoom"),
-]);
+pub const SHOW_MOTIONS: OptionList<&'static str> = OptionList::new(
+    "show-motions",
+    &[
+        (rbs_scene::SHOW_MOTION_CUT, "Cut"),
+        (rbs_scene::SHOW_MOTION_FADE, "Fade"),
+        (rbs_scene::SHOW_MOTION_SLIDE, "Slide"),
+        (rbs_scene::SHOW_MOTION_ZOOM, "Zoom"),
+    ],
+);
 
 /// The way a scrolling source moves (ADR-0150).
-pub const SCROLL_DIRECTIONS: OptionList<ScrollDirection> = OptionList::new(&[
-    (ScrollDirection::Left, "Left"),
-    (ScrollDirection::Right, "Right"),
-    (ScrollDirection::Up, "Up"),
-    (ScrollDirection::Down, "Down"),
-]);
+pub const SCROLL_DIRECTIONS: OptionList<ScrollDirection> = OptionList::new(
+    "scroll-directions",
+    &[
+        (ScrollDirection::Left, "Left"),
+        (ScrollDirection::Right, "Right"),
+        (ScrollDirection::Up, "Up"),
+        (ScrollDirection::Down, "Down"),
+    ],
+);
 
 /// Whether a scroll repeats (ADR-0150).
-pub const SCROLL_REPEATS: OptionList<ScrollRepeat> =
-    OptionList::new(&[(ScrollRepeat::Loop, "Loop"), (ScrollRepeat::Once, "Once")]);
+pub const SCROLL_REPEATS: OptionList<ScrollRepeat> = OptionList::new(
+    "scroll-repeats",
+    &[(ScrollRepeat::Loop, "Loop"), (ScrollRepeat::Once, "Once")],
+);
 
 /// Where a scroll starts (ADR-0150).
-pub const SCROLL_STARTS: OptionList<ScrollStart> = OptionList::new(&[
-    (ScrollStart::Inside, "Inside"),
-    (ScrollStart::Outside, "Outside"),
-]);
+pub const SCROLL_STARTS: OptionList<ScrollStart> = OptionList::new(
+    "scroll-starts",
+    &[
+        (ScrollStart::Inside, "Inside"),
+        (ScrollStart::Outside, "Outside"),
+    ],
+);
 
 /// What a scroll does when its source comes back (ADR-0152 phase 5).
-pub const SCROLL_RETURNS: OptionList<OnReturn> = OptionList::new(&[
-    (OnReturn::Restart, "Start over"),
-    (OnReturn::Continue, "Continue"),
-]);
+pub const SCROLL_RETURNS: OptionList<OnReturn> = OptionList::new(
+    "scroll-returns",
+    &[
+        (OnReturn::Restart, "Start over"),
+        (OnReturn::Continue, "Continue"),
+    ],
+);
 
 /// "Runs" of a web page, a display, window, application or camera (ADR-0152).
-pub const PLACED_RUNS: OptionList<Run> = OptionList::new(&[
-    (Run::Placed, "While in a scene"),
-    (Run::Shown, "While shown"),
-    (Run::OnAir, "Only on air"),
-]);
+pub const PLACED_RUNS: OptionList<Run> = OptionList::new(
+    "placed-runs",
+    &[
+        (Run::Placed, "While in a scene"),
+        (Run::Shown, "While shown"),
+        (Run::OnAir, "Only on air"),
+    ],
+);
 
 /// "Runs" of a media file (ADR-0152). `placed` is left out until a film that no shown
 /// scene draws is really kept open (the engine prepares only scheduled nodes); a film
 /// saved with it shows no choice.
-pub const MEDIA_RUNS: OptionList<Run> =
-    OptionList::new(&[(Run::Shown, "While shown"), (Run::OnAir, "Only on air")]);
+pub const MEDIA_RUNS: OptionList<Run> = OptionList::new(
+    "media-runs",
+    &[(Run::Shown, "While shown"), (Run::OnAir, "Only on air")],
+);
 
 /// "When it comes back" of a media file (ADR-0152).
-pub const MEDIA_RETURNS: OptionList<OnReturn> = OptionList::new(&[
-    (OnReturn::Restart, "Start over"),
-    (OnReturn::Resume, "Resume where it stopped"),
-    (OnReturn::Continue, "Continue as if it kept playing"),
-]);
+pub const MEDIA_RETURNS: OptionList<OnReturn> = OptionList::new(
+    "media-returns",
+    &[
+        (OnReturn::Restart, "Start over"),
+        (OnReturn::Resume, "Resume where it stopped"),
+        (OnReturn::Continue, "Continue as if it kept playing"),
+    ],
+);
 
 /// "When it comes back" of a web page (ADR-0152).
-pub const BROWSER_RETURNS: OptionList<OnReturn> = OptionList::new(&[
-    (OnReturn::Continue, "Continue"),
-    (OnReturn::Restart, "Reload"),
-]);
+pub const BROWSER_RETURNS: OptionList<OnReturn> = OptionList::new(
+    "browser-returns",
+    &[
+        (OnReturn::Continue, "Continue"),
+        (OnReturn::Restart, "Reload"),
+    ],
+);
 
 /// "Keep running for", in seconds (ADR-0152 decision 3).
-pub const LINGERS: OptionList<u16> = OptionList::new(&[
-    (0, "Off"),
-    (5, "5 s"),
-    (10, "10 s"),
-    (30, "30 s"),
-    (60, "1 min"),
-    (300, "5 min"),
-]);
+pub const LINGERS: OptionList<u16> = OptionList::new(
+    "lingers",
+    &[
+        (0, "Off"),
+        (5, "5 s"),
+        (10, "10 s"),
+        (30, "30 s"),
+        (60, "1 min"),
+        (300, "5 min"),
+    ],
+);
 
 /// Settings › Advanced › Log detail (ADR-0158 decision 7), in [`LogDetail::ALL`] order.
-pub const LOG_DETAILS: OptionList<LogDetail> = OptionList::new(&[
-    (LogDetail::Errors, "Errors only"),
-    (LogDetail::Warnings, "Warnings"),
-    (LogDetail::Normal, "Normal"),
-    (LogDetail::Detailed, "Detailed"),
-    (LogDetail::Everything, "Everything"),
-]);
+pub const LOG_DETAILS: OptionList<LogDetail> = OptionList::new(
+    "log-details",
+    &[
+        (LogDetail::Errors, "Errors only"),
+        (LogDetail::Warnings, "Warnings"),
+        (LogDetail::Normal, "Normal"),
+        (LogDetail::Detailed, "Detailed"),
+        (LogDetail::Everything, "Everything"),
+    ],
+);
 
 /// Settings › Recording › Cursor size (ADR-0247 decision 9), in percent; every
 /// entry lies in `record_profile::CURSOR_LAYER_SIZE_RANGE`.
-pub const CURSOR_SIZES: OptionList<u32> = OptionList::new(&[
-    (50, "50 %"),
-    (75, "75 %"),
-    (100, "100 %"),
-    (150, "150 %"),
-    (200, "200 %"),
-    (300, "300 %"),
-]);
+pub const CURSOR_SIZES: OptionList<u32> = OptionList::new(
+    "cursor-sizes",
+    &[
+        (50, "50 %"),
+        (75, "75 %"),
+        (100, "100 %"),
+        (150, "150 %"),
+        (200, "200 %"),
+        (300, "300 %"),
+    ],
+);
 
 /// The first entry of an area's own log detail list: no level of its own.
 pub const LOG_AREA_SAME: &str = "Same as Log detail";
+
+/// `label` of list `id` in the language shown.
+fn shown(id: &str, label: &str) -> String {
+    rbs_ui::text::label(&format!("option.{id}.{}", label_key(label)), label)
+}
+
+/// [`CUSTOM_SIZE`] in the language shown.
+pub fn custom_size_label() -> String {
+    shown("vertical-sizes", CUSTOM_SIZE)
+}
+
+/// [`LOG_AREA_SAME`] in the language shown.
+pub fn log_area_same_label() -> String {
+    shown("log-areas", LOG_AREA_SAME)
+}
 
 /// Every label of every list here, for a translation catalogue (ADR-0213 decision 9).
 pub fn all_labels() -> Vec<&'static str> {
@@ -224,34 +302,30 @@ fn label_key(label: &str) -> String {
 /// context `option.<list id>.<label key>` (ADR-0273 decisions 1 and 7), sorted by
 /// context. The vertical sizes ("1080x1920") are not text and are left out.
 pub fn label_entries() -> Vec<rbs_params::labels::LabelEntry> {
-    fn list<T: Copy + PartialEq>(
-        out: &mut Vec<rbs_params::labels::LabelEntry>,
-        id: &str,
-        l: OptionList<T>,
-    ) {
+    fn list<T: Copy + PartialEq>(out: &mut Vec<rbs_params::labels::LabelEntry>, l: OptionList<T>) {
         for label in l.labels() {
             out.push(rbs_params::labels::LabelEntry::new(
-                format!("option.{id}.{}", label_key(label)),
+                format!("option.{}.{}", l.id, label_key(label)),
                 label,
             ));
         }
     }
     let mut out = Vec::new();
-    list(&mut out, "easing", EASING);
-    list(&mut out, "transition-kinds", TRANSITION_KINDS);
-    list(&mut out, "swipe-directions", SWIPE_DIRECTIONS);
-    list(&mut out, "show-motions", SHOW_MOTIONS);
-    list(&mut out, "scroll-directions", SCROLL_DIRECTIONS);
-    list(&mut out, "scroll-repeats", SCROLL_REPEATS);
-    list(&mut out, "scroll-starts", SCROLL_STARTS);
-    list(&mut out, "scroll-returns", SCROLL_RETURNS);
-    list(&mut out, "placed-runs", PLACED_RUNS);
-    list(&mut out, "media-runs", MEDIA_RUNS);
-    list(&mut out, "media-returns", MEDIA_RETURNS);
-    list(&mut out, "browser-returns", BROWSER_RETURNS);
-    list(&mut out, "lingers", LINGERS);
-    list(&mut out, "log-details", LOG_DETAILS);
-    list(&mut out, "cursor-sizes", CURSOR_SIZES);
+    list(&mut out, EASING);
+    list(&mut out, TRANSITION_KINDS);
+    list(&mut out, SWIPE_DIRECTIONS);
+    list(&mut out, SHOW_MOTIONS);
+    list(&mut out, SCROLL_DIRECTIONS);
+    list(&mut out, SCROLL_REPEATS);
+    list(&mut out, SCROLL_STARTS);
+    list(&mut out, SCROLL_RETURNS);
+    list(&mut out, PLACED_RUNS);
+    list(&mut out, MEDIA_RUNS);
+    list(&mut out, MEDIA_RETURNS);
+    list(&mut out, BROWSER_RETURNS);
+    list(&mut out, LINGERS);
+    list(&mut out, LOG_DETAILS);
+    list(&mut out, CURSOR_SIZES);
     out.push(rbs_params::labels::LabelEntry::new(
         "option.vertical-sizes.custom",
         CUSTOM_SIZE,

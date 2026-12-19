@@ -315,3 +315,41 @@ fn numbers_sizes_and_durations_use_the_language_separator() {
     // The control API form keeps the point in every language.
     assert_eq!(render::decimal_text(1250, 2), "12.50");
 }
+
+#[test]
+fn shown_text_is_in_the_chosen_language_and_english_without_one() {
+    // What every shell string (command titles, menus, keys, panel titles) goes through.
+    let tr = Catalogue::translated(
+        [translated(
+            "command.stream.toggle",
+            "Go live",
+            None,
+            &["Yayına başla"],
+        )],
+        |_| 0,
+    );
+    let go_live = Message::command_stream_toggle();
+    assert_eq!(show_in(&go_live, Some(&tr)), "Yayına başla");
+    assert_eq!(show_in(&go_live, None), "Go live");
+}
+
+#[test]
+fn a_label_is_found_by_context_and_english_or_stays_english() {
+    let po = "msgid \"\"\nmsgstr \"\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\n\
+              msgctxt \"option.easing.linear\"\nmsgid \"Linear\"\nmsgstr \"Doğrusal\"\n";
+    let tr = Translation::parse("tr", po).unwrap();
+    assert_eq!(
+        label_in(Some(&tr), "option.easing.linear", "Linear"),
+        "Doğrusal"
+    );
+    // Another context, reworded English, or no language: English.
+    assert_eq!(
+        label_in(Some(&tr), "option.other.linear", "Linear"),
+        "Linear"
+    );
+    assert_eq!(
+        label_in(Some(&tr), "option.easing.linear", "Straight"),
+        "Straight"
+    );
+    assert_eq!(label_in(None, "option.easing.linear", "Linear"), "Linear");
+}

@@ -421,7 +421,7 @@ impl CommandState for Shown<'_> {
                 .iter()
                 .map(|(n, _)| {
                     let current = rbs_ui::workspace::same_name(n, &self.workspace.name);
-                    (n.clone(), n.clone(), current)
+                    (rbs_ui::builtin::shown_name(n), n.clone(), current)
                 })
                 .collect(),
             "ui.panel.select" => self.panels.clone(),

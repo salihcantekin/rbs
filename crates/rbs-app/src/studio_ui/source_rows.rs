@@ -72,7 +72,13 @@ impl StudioUi {
             media_len_ms,
             id: r.id.get() as i32,
             name: r.name.as_str().into(),
-            kind: r.kind.map_or("Unknown type", SourceKind::label).into(),
+            kind: r
+                .kind
+                .map_or_else(
+                    || rbs_ui::text::show(&rbs_ui::text::Message::app_w_unknown_type()),
+                    |k| k.label().to_owned(),
+                )
+                .into(),
             browser: r.kind == Some(SourceKind::Browser),
             kind_code: r
                 .kind

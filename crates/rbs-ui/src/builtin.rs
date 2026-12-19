@@ -94,6 +94,21 @@ pub fn by_name(name: &str) -> Option<Workspace> {
     all().into_iter().find(|w| same_name(&w.name, name))
 }
 
+/// The words the window shows for workspace `name`: a built-in workspace's name in the
+/// language shown, any other name as the user wrote it.
+pub fn shown_name(name: &str) -> String {
+    use crate::text::catalogue::workspace::entry as w;
+    let entry = [
+        &w::workspace_edit,
+        &w::workspace_live,
+        &w::workspace_minimal,
+        &w::workspace_audio,
+    ]
+    .into_iter()
+    .find(|e| same_name(e.template, name));
+    entry.map_or_else(|| name.to_owned(), crate::text::show_entry)
+}
+
 /// Is `name` a built-in workspace name (case-insensitive)?
 pub fn is_built_in(name: &str) -> bool {
     NAMES.iter().any(|n| same_name(n, name))
@@ -103,6 +118,14 @@ pub fn is_built_in(name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::panel::{UpdateRate, needed_rate};
+
+    #[test]
+    fn every_built_in_name_has_shown_words() {
+        for name in NAMES {
+            assert_eq!(shown_name(name), name);
+        }
+        assert_eq!(shown_name("Recording"), "Recording");
+    }
 
     #[test]
     fn built_ins_are_valid_and_round_trip() {

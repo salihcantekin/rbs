@@ -22,7 +22,10 @@ impl App {
         let Some(dir) = samples::dir() else {
             if !quiet {
                 self.show_error(UiError::Notice(
-                    "This copy of RBS came without sample scenes.".to_owned(),
+                    rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_this_copy_of_rbs_came_without_sample_scenes(),
+                    )
+                    .to_owned(),
                 ));
             }
             return;
@@ -38,7 +41,10 @@ impl App {
         if todo.is_empty() {
             if !quiet {
                 self.show_error(UiError::Notice(
-                    "All sample scenes and profiles are already added.".to_owned(),
+                    rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_all_sample_scenes_and_profiles_are_already(),
+                    )
+                    .to_owned(),
                 ));
             }
             return;

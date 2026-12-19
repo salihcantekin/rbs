@@ -145,7 +145,7 @@ pub(super) fn free_collection_name(user: &UserSession, wanted: &str) -> String {
 
 /// One canvas tile. `title` is a broadcast name or "This display".
 pub(super) struct CanvasTile {
-    pub(super) title: &'static str,
+    pub(super) title: String,
     pub(super) detail: String,
     pub(super) width: u32,
     pub(super) height: u32,
@@ -177,7 +177,7 @@ impl StudioUi {
         let current = (self.canvas.width, self.canvas.height);
         if !tiles.iter().any(|tile| (tile.2, tile.3) == current) {
             tiles.push((
-                "Custom".to_owned(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_custom()).to_owned(),
                 format!("{} × {}", current.0, current.1),
                 current.0,
                 current.1,
@@ -458,44 +458,72 @@ pub fn stat_lines(stats: &Stats) -> Vec<StatLine> {
     };
     let mut lines = Vec::new();
     if let Some(o) = &stats.recording {
-        lines.push(heading("Recording"));
-        lines.push(line("Frames encoded", o.frames.to_string(), false));
-        lines.push(line("Frames dropped", dropped(o), o.dropped > 0));
-        lines.push(line("Packets written", o.packets.to_string(), false));
+        lines.push(heading(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_recording(),
+        )));
+        lines.push(line(
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_frames_encoded()),
+            o.frames.to_string(),
+            false,
+        ));
+        lines.push(line(
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_frames_dropped()),
+            dropped(o),
+            o.dropped > 0,
+        ));
+        lines.push(line(
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_packets_written()),
+            o.packets.to_string(),
+            false,
+        ));
     }
     if let Some(o) = &stats.stream {
-        lines.push(heading("Stream"));
+        lines.push(heading(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_stream(),
+        )));
         lines.push(line(
-            "Connection",
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_connection()),
             if o.connected {
-                "Live".to_owned()
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_live()).to_owned()
             } else {
-                "Not connected".to_owned()
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_connected()).to_owned()
             },
             !o.connected,
         ));
-        lines.push(line("Frames encoded", o.frames.to_string(), false));
-        lines.push(line("Frames dropped", dropped(o), o.dropped > 0));
         lines.push(line(
-            "Dropped while the connection was slow or down",
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_frames_encoded()),
+            o.frames.to_string(),
+            false,
+        ));
+        lines.push(line(
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_frames_dropped()),
+            dropped(o),
+            o.dropped > 0,
+        ));
+        lines.push(line(
+            &rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_dropped_while_the_connection_was_slow_or(),
+            ),
             o.transport_drops.to_string(),
             o.transport_drops > 0,
         ));
         lines.push(line(
-            "Reconnect attempts",
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_reconnect_attempts()),
             o.reconnect_attempts.to_string(),
             false,
         ));
     }
     if !lines.is_empty() {
-        lines.push(heading("Engine"));
+        lines.push(heading(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_engine(),
+        )));
         lines.push(line(
-            "Late render ticks",
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_late_render_ticks()),
             stats.late_render_ticks.to_string(),
             stats.late_render_ticks > 0,
         ));
         lines.push(line(
-            "Late audio ticks",
+            &rbs_ui::text::show(&rbs_ui::text::Message::app_w_late_audio_ticks()),
             stats.late_audio_ticks.to_string(),
             stats.late_audio_ticks > 0,
         ));
@@ -661,14 +689,13 @@ pub(super) fn source_target_rows(
             let heading = if group == last {
                 String::new()
             } else if group == 1 {
-                "Recent".to_owned()
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_recent()).to_owned()
             } else if group == 2 {
-                format!(
-                    "Same application: {}",
-                    current_app.as_deref().unwrap_or_default()
-                )
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_same_application(
+                    current_app.as_deref().unwrap_or_default(),
+                ))
             } else if any_grouped {
-                "Other".to_owned()
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_other()).to_owned()
             } else {
                 String::new()
             };
@@ -727,11 +754,15 @@ pub(super) fn slot_of(c: OutputCanvas) -> usize {
 }
 
 /// The Stream card's notice for a held stream whose hold scene fell back.
-pub(super) fn hold_note_text(hold: Option<StreamHold>) -> &'static str {
+pub(super) fn hold_note_text(hold: Option<StreamHold>) -> String {
     match hold.and_then(|h| h.note.filter(|_| h.held)) {
-        Some(HoldNote::Picture) => "The hold scene could not open: showing the last frame",
-        Some(HoldNote::Sound) => "The hold scene's sound failed: sending silence",
-        None => "",
+        Some(HoldNote::Picture) => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_hold_scene_could_not_open_showing(),
+        ),
+        Some(HoldNote::Sound) => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_hold_scene_s_sound_failed_sending(),
+        ),
+        None => String::new(),
     }
 }
 

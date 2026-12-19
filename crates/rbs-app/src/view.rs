@@ -11,14 +11,19 @@ use crate::ui::{
     EdgeTabData, HandleData, PanelEntry, RailData, StackData, TabData, WorkspaceEntry,
 };
 
-/// English title of a panel; unknown panels show their id.
+/// Title of a panel in the language shown; unknown panels show their id.
 pub fn title(id: &PanelId) -> String {
-    let base = built_in(id).map_or(id.as_str(), |p| p.title);
+    use rbs_ui::text::{Message, show, show_entry};
+    let Some(info) = built_in(id) else {
+        return id.as_str().to_owned();
+    };
     match id.param("canvas") {
         // The vertical canvas's picture is named by its canvas (ADR-0093 decision 7).
-        Some("vertical") if id.base() == "rbs.program" => "Vertical".to_owned(),
-        Some(c) if built_in(id).is_some() => format!("{base} ({c})"),
-        _ => base.to_owned(),
+        Some("vertical") if id.base() == "rbs.program" => {
+            show_entry(&rbs_ui::text::catalogue::panel::entry::panel_vertical)
+        }
+        Some(c) => show(&Message::panel_of_canvas(info.title_text(), c)),
+        None => info.title_text(),
     }
 }
 
@@ -252,7 +257,7 @@ pub fn workspace_entries(names: &[(String, bool)], current: &str) -> Vec<Workspa
     names
         .iter()
         .map(|(n, built_in)| WorkspaceEntry {
-            name: n.as_str().into(),
+            name: rbs_ui::builtin::shown_name(n).into(),
             built_in: *built_in,
             current: rbs_ui::workspace::same_name(n, current),
         })

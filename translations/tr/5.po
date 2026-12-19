@@ -9,7 +9,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-RBS-Pack-Version: 2\n"
+"X-RBS-Pack-Version: 5\n"
 
 msgctxt "ItemRow"
 msgid "{}: {}"
@@ -19764,3 +19764,1497 @@ msgstr "Genişlik"
 msgctxt "param.org.rbs.source.window.width.help"
 msgid "The size asked of the device; absent asks for the canvas size or its own."
 msgstr "Cihazdan istenen boyut; boş bırakılırsa tuval boyutu veya cihazın kendi boyutu istenir."
+
+msgctxt "TransitionCaption"
+msgid "Fade\n{} ms"
+msgstr "Solma\n{} ms"
+
+msgctxt "TransitionCaption"
+msgid "Swipe\n{} ms"
+msgstr "Silme\n{} ms"
+
+msgctxt "TransitionCaption"
+msgid "Slide\n{} ms"
+msgstr "Kayma\n{} ms"
+
+msgctxt "TransitionCaption"
+msgid "Stinger\n{} ms"
+msgstr "Stinger\n{} ms"
+
+msgctxt "TransitionCaption"
+msgid "Move\n{} ms"
+msgstr "Taşıma\n{} ms"
+
+msgctxt "app-add-ons.action-download"
+msgid "Download"
+msgstr "İndir"
+
+msgctxt "app-add-ons.action-cancel"
+msgid "Cancel"
+msgstr "İptal"
+
+msgctxt "app-add-ons.action-remove"
+msgid "Remove"
+msgstr "Kaldır"
+
+msgctxt "app-add-ons.action-update"
+msgid "Update"
+msgstr "Güncelle"
+
+msgctxt "app-add-ons.action-retry"
+msgid "Retry"
+msgstr "Yeniden dene"
+
+msgctxt "app-add-ons.browser-engine-name"
+msgid "Browser engine"
+msgstr "Tarayıcı motoru"
+
+msgctxt "app-add-ons.browser-engine-summary"
+msgid "Lets browser sources show web pages."
+msgstr "Tarayıcı kaynaklarının web sayfalarını göstermesini sağlar."
+
+msgctxt "app-studio-misc.missing-kind"
+msgid "Not installed, plays as a Cut"
+msgstr "Kurulu değil, Kes olarak oynar"
+
+msgctxt "app-words.none"
+msgid "None"
+msgstr "Yok"
+
+msgctxt "app-words.bar-level"
+msgid "Level"
+msgstr "Seviye"
+
+msgctxt "app-words.bar-key-level"
+msgid "Key level"
+msgstr "Anahtar seviyesi"
+
+msgctxt "app-words.voice-chain"
+msgid "Voice chain (4 filters)"
+msgstr "Ses zinciri (4 filtre)"
+
+msgctxt "app-words.save-logs"
+msgid "Save logs"
+msgstr "Günlükleri kaydet"
+
+msgctxt "app-words.saving-the-logs"
+msgid "Saving the logs…"
+msgstr "Günlükler kaydediliyor…"
+
+msgctxt "app-words.this-system-has-no-logs-folder"
+msgid "This system has no logs folder."
+msgstr "Bu sistemde günlük klasörü yok."
+
+msgctxt "app-words.zip-archive"
+msgid "Zip archive"
+msgstr "Zip arşivi"
+
+msgctxt "app-words.it-asked-for-more-than-this-token-holds"
+msgid "It asked for more than this token holds."
+msgstr "Bu erişim anahtarının izin verdiğinden fazlasını istedi."
+
+msgctxt "app-words.it-cannot-be-undone-and-allow-actions"
+msgid "It cannot be undone, and Allow actions that cannot be undone is off."
+msgstr "Geri alınamıyor ve \"Geri alınamayan işlemlere izin ver\" kapalı."
+
+msgctxt "app-words.it-could-reach-another-computer"
+msgid "It could reach another computer."
+msgstr "Başka bir bilgisayara ulaşabilirdi."
+
+msgctxt "app-words.it-would-change-what-is-on-air"
+msgid "It would change what is on air."
+msgstr "Yayında olanı değiştirirdi."
+
+msgctxt "app-words.other"
+msgid "Other"
+msgstr "Diğer"
+
+msgctxt "app-words.paste-into-claude-desktop-config-json"
+msgid "Paste into claude_desktop_config.json"
+msgstr "claude_desktop_config.json dosyasına yapıştırın"
+
+msgctxt "app-words.paste-into-mcp-json-vs-code-user"
+msgid "Paste into mcp.json (VS Code user settings, or .vscode in a project)"
+msgstr "mcp.json dosyasına yapıştırın (VS Code kullanıcı ayarları veya bir projedeki .vscode)"
+
+msgctxt "app-words.paste-into-mcp-json-in-cursor"
+msgid "Paste into mcp.json (in .cursor)"
+msgstr "mcp.json dosyasına yapıştırın (.cursor içinde)"
+
+msgctxt "app-words.run-in-powershell"
+msgid "Run in PowerShell"
+msgstr "PowerShell'de çalıştırın"
+
+msgctxt "app-words.run-in-a-terminal"
+msgid "Run in a terminal"
+msgstr "Bir terminalde çalıştırın"
+
+msgctxt "app-words.the-command-that-starts-the-mcp-server-stdio"
+msgid "The command that starts the MCP server (stdio)"
+msgstr "MCP sunucusunu başlatan komut (stdio)"
+
+msgctxt "app-words.effects"
+msgid "Effects"
+msgstr "Efektler"
+
+msgctxt "app-words.its-hue-is-close-to-the-live"
+msgid "Its hue is close to the Live colour. Pick a different hue."
+msgstr "Tonu Canlı rengine yakın. Farklı bir ton seçin."
+
+msgctxt "app-words.looks-like-the-live-colour-so-it"
+msgid "Looks like the Live colour, so it may be taken for live. Pick a different colour."
+msgstr "Canlı rengine benziyor, yayında sanılabilir. Farklı bir renk seçin."
+
+msgctxt "app-words.this-build-s-token-file-has-no-effects"
+msgid "This build's token file has no effects."
+msgstr "Bu sürümün token dosyasında efekt yok."
+
+msgctxt "app-words.colours"
+msgid "Colours"
+msgstr "Renkler"
+
+msgctxt "app-words.font"
+msgid "Font"
+msgstr "Yazı tipi"
+
+msgctxt "app-words.motion"
+msgid "Motion"
+msgstr "Hareket"
+
+msgctxt "app-words.no-font-on-this-computer-has-that"
+msgid "No font on this computer has that in its name."
+msgstr "Bu bilgisayarda adında bu geçen bir yazı tipi yok."
+
+msgctxt "app-words.nothing-matches"
+msgid "Nothing matches"
+msgstr "Eşleşen yok"
+
+msgctxt "app-words.shapes"
+msgid "Shapes"
+msgstr "Şekiller"
+
+msgctxt "app-words.spacing-and-size"
+msgid "Spacing and size"
+msgstr "Boşluk ve boyut"
+
+msgctxt "app-words.text"
+msgid "Text"
+msgstr "Metin"
+
+msgctxt "app-words.themes-are-not-available-the-token-file"
+msgid "Themes are not available: the token file cannot be read."
+msgstr "Temalar kullanılamıyor: token dosyası okunamıyor."
+
+msgctxt "app-words.add-an-action"
+msgid "Add an action."
+msgstr "Bir eylem ekleyin."
+
+msgctxt "app-words.an-action-has-no-command"
+msgid "An action has no command."
+msgstr "Bir eylemin komutu yok."
+
+msgctxt "app-words.any-command"
+msgid "Any command"
+msgstr "Herhangi bir komut"
+
+msgctxt "app-words.end-stream"
+msgid "End stream"
+msgstr "Yayını bitir"
+
+msgctxt "app-words.give-the-rule-a-name"
+msgid "Give the rule a name."
+msgstr "Kurala bir ad verin."
+
+msgctxt "app-words.go-live"
+msgid "Go live"
+msgstr "Yayına başla"
+
+msgctxt "app-words.hide-source"
+msgid "Hide source"
+msgstr "Kaynağı gizle"
+
+msgctxt "app-words.mute-source"
+msgid "Mute source"
+msgstr "Kaynağın sesini kapat"
+
+msgctxt "app-words.save-replay"
+msgid "Save replay"
+msgstr "Tekrarı kaydet"
+
+msgctxt "app-words.scene"
+msgid "Scene"
+msgstr "Sahne"
+
+msgctxt "app-words.show-source"
+msgid "Show source"
+msgstr "Kaynağı göster"
+
+msgctxt "app-words.source"
+msgid "Source"
+msgstr "Kaynak"
+
+msgctxt "app-words.start-recording"
+msgid "Start recording"
+msgstr "Kaydı başlat"
+
+msgctxt "app-words.stop-recording"
+msgid "Stop recording"
+msgstr "Kaydı durdur"
+
+msgctxt "app-words.switch-scene"
+msgid "Switch scene"
+msgstr "Sahneye geç"
+
+msgctxt "app-words.unmute-source"
+msgid "Unmute source"
+msgstr "Kaynağın sesini aç"
+
+msgctxt "app-words.it-stops-running-and-cannot-be-brought-back"
+msgid "It stops running and cannot be brought back."
+msgstr "Çalışmayı bırakır ve geri getirilemez."
+
+msgctxt "app-words.keep"
+msgid "Keep"
+msgstr "Kalsın"
+
+msgctxt "app-words.remove"
+msgid "Remove"
+msgstr "Kaldır"
+
+msgctxt "app-words.edit-rule"
+msgid "Edit rule"
+msgstr "Kuralı düzenle"
+
+msgctxt "app-words.new-rule"
+msgid "New rule"
+msgstr "Yeni kural"
+
+msgctxt "app-words.the-rule-window-cannot-be-opened"
+msgid "The Rule window cannot be opened."
+msgstr "Kural penceresi açılamıyor."
+
+msgctxt "app-words.automatic"
+msgid "Automatic"
+msgstr "Otomatik"
+
+msgctxt "app-words.target-bitrate"
+msgid "Target bitrate"
+msgstr "Hedef bit hızı"
+
+msgctxt "app-words.this-encoder-makes-no-b-frames"
+msgid "This encoder makes no B-frames."
+msgstr "Bu kodlayıcı B-kare üretmiyor."
+
+msgctxt "app-words.video-bitrate"
+msgid "Video bitrate"
+msgstr "Video bit hızı"
+
+msgctxt "app-words.create"
+msgid "Create"
+msgstr "Oluştur"
+
+msgctxt "app-words.delete"
+msgid "Delete"
+msgstr "Sil"
+
+msgctxt "app-words.duplicate"
+msgid "Duplicate"
+msgstr "Çoğalt"
+
+msgctxt "app-words.rename"
+msgid "Rename"
+msgstr "Yeniden adlandır"
+
+msgctxt "app-words.choose-a-folder-of-pictures"
+msgid "Choose a folder of pictures"
+msgstr "Bir resim klasörü seçin"
+
+msgctxt "app-words.choose-a-media-file"
+msgid "Choose a media file"
+msgstr "Bir medya dosyası seçin"
+
+msgctxt "app-words.all-files"
+msgid "All files"
+msgstr "Tüm dosyalar"
+
+msgctxt "app-words.image"
+msgid "Image"
+msgstr "Resim"
+
+msgctxt "app-words.import-and-export-need-a-file-dialog"
+msgid "Import and export need a file dialog, which RBS does not have on this system yet. Copy the files in the profiles or scenes folder of the settings folder instead."
+msgstr "İçe ve dışa aktarma bir dosya penceresi gerektirir; RBS'de bu sistem için henüz yok. Bunun yerine ayarlar klasöründeki profiles veya scenes klasörünün dosyalarını kopyalayın."
+
+msgctxt "app-words.media"
+msgid "Media"
+msgstr "Medya"
+
+msgctxt "app-words.web-page"
+msgid "Web page"
+msgstr "Web sayfası"
+
+msgctxt "app-words.choose-a-png-image"
+msgid "Choose a PNG image"
+msgstr "Bir PNG resmi seçin"
+
+msgctxt "app-words.choose-a-page-file"
+msgid "Choose a page file"
+msgstr "Bir sayfa dosyası seçin"
+
+msgctxt "app-words.choose-a-text-file"
+msgid "Choose a text file"
+msgstr "Bir metin dosyası seçin"
+
+msgctxt "app-words.choose-the-stinger-video"
+msgid "Choose the stinger video"
+msgstr "Stinger videosunu seç"
+
+msgctxt "app-words.compare-the-phrase"
+msgid "Compare the phrase"
+msgstr "İfadeyi karşılaştırın"
+
+msgctxt "app-words.connecting"
+msgid "Connecting…"
+msgstr "Bağlanıyor…"
+
+msgctxt "app-words.live"
+msgid "Live"
+msgstr "Canlı"
+
+msgctxt "app-words.not-connected"
+msgid "Not connected"
+msgstr "Bağlı değil"
+
+msgctxt "app-words.preparing"
+msgid "Preparing…"
+msgstr "Hazırlanıyor…"
+
+msgctxt "app-words.sharing-waiting-for-a-guest"
+msgid "Sharing: waiting for a guest"
+msgstr "Paylaşılıyor: konuk bekleniyor"
+
+msgctxt "app-words.the-guest-window-cannot-be-opened"
+msgid "The guest window cannot be opened."
+msgstr "Konuk penceresi açılamıyor."
+
+msgctxt "app-words.the-host-is-live"
+msgid "The host is live."
+msgstr "Ev sahibi canlı yayında."
+
+msgctxt "app-words.the-host-is-recording"
+msgid "The host is recording."
+msgstr "Ev sahibi kayıt yapıyor."
+
+msgctxt "app-words.the-studio-is-not-running"
+msgid "The studio is not running."
+msgstr "Stüdyo çalışmıyor."
+
+msgctxt "app-words.disconnecting"
+msgid "Disconnecting…"
+msgstr "Bağlantı kesiliyor…"
+
+msgctxt "app-words.this-slot"
+msgid "This slot"
+msgstr "Bu yer"
+
+msgctxt "app-words.enter-the-relay-s-password"
+msgid "Enter the relay's password."
+msgstr "Aktarma sunucusunun parolasını girin."
+
+msgctxt "app-words.the-credential-store-is-not-ready-yet"
+msgid "The credential store is not ready yet."
+msgstr "Kimlik bilgisi deposu henüz hazır değil."
+
+msgctxt "app-words.write-the-relay-as-turn-host-or"
+msgid "Write the relay as turn:host or turn:host:port (UDP, no IPv6 address) with a user name and password of up to 256 characters."
+msgstr "Aktarma sunucusunu turn:sunucu veya turn:sunucu:port olarak (UDP, IPv6 adresi olmadan), en fazla 256 karakterlik bir kullanıcı adı ve parolayla yazın."
+
+msgctxt "app-words.all-encoders-are-in-use"
+msgid "All encoders are in use."
+msgstr "Tüm kodlayıcılar kullanımda."
+
+msgctxt "app-words.four-guests-already-get-a-return-sound"
+msgid "Four guests already get a return sound."
+msgstr "Dört konuk zaten dönüş sesi alıyor."
+
+msgctxt "app-words.system-default"
+msgid "System default"
+msgstr "Sistem varsayılanı"
+
+msgctxt "app-words.the-check-was-skipped-so-nothing-is-sent"
+msgid "The check was skipped, so nothing is sent."
+msgstr "Denetim atlandı, bu yüzden hiçbir şey gönderilmiyor."
+
+msgctxt "app-words.the-choice-could-not-be-saved"
+msgid "The choice could not be saved."
+msgstr "Seçim kaydedilemedi."
+
+msgctxt "app-words.the-sound-could-not-be-sent"
+msgid "The sound could not be sent."
+msgstr "Ses gönderilemedi."
+
+msgctxt "app-words.this-guest-has-not-said-whether-they"
+msgid "This guest has not said whether they use headphones."
+msgstr "Bu konuk kulaklık kullanıp kullanmadığını belirtmedi."
+
+msgctxt "app-words.this-guest-is-not-connected-yet"
+msgid "This guest is not connected yet."
+msgstr "Bu konuk henüz bağlanmadı."
+
+msgctxt "app-words.this-guest-s-rbs-cannot-receive-a"
+msgid "This guest's RBS cannot receive a return sound."
+msgstr "Bu konuğun RBS'i dönüş sesi alamıyor."
+
+msgctxt "app-words.your-microphones-already-cancel-echo"
+msgid "Your microphones already cancel echo."
+msgstr "Mikrofonlarınız zaten yankıyı engelliyor."
+
+msgctxt "app-words.echo-cancellation-was-added-to-1-microphone"
+msgid "Echo cancellation was added to 1 microphone. Remove it from the microphone's Filters if you do not want it."
+msgstr "1 mikrofona yankı engelleme eklendi. İstemiyorsanız mikrofonun Filtreler bölümünden kaldırın."
+
+msgctxt "app-words.host-s-limit"
+msgid "Host's limit"
+msgstr "Ev sahibinin sınırı"
+
+msgctxt "app-words.not-started"
+msgid "Not started"
+msgstr "Başlamadı"
+
+msgctxt "app-words.pair-again"
+msgid "Pair again"
+msgstr "Yeniden eşleştir"
+
+msgctxt "app-words.pick-the-canvas-to-send"
+msgid "Pick the canvas to send."
+msgstr "Gönderilecek tuvali seçin."
+
+msgctxt "app-words.share-program"
+msgid "Share program"
+msgstr "Programı paylaş"
+
+msgctxt "app-words.disconnected"
+msgid "Disconnected"
+msgstr "Bağlantı kesildi"
+
+msgctxt "app-words.another-app-uses-this-shortcut"
+msgid "Another app uses this shortcut."
+msgstr "Bu kısayolu başka bir uygulama kullanıyor."
+
+msgctxt "app-words.global-shortcuts-are-not-available-on-this"
+msgid "Global shortcuts are not available on this system yet"
+msgstr "Genel kısayollar bu sistemde henüz kullanılamıyor"
+
+msgctxt "app-words.this-key-cannot-be-a-global-shortcut-here"
+msgid "This key cannot be a global shortcut here."
+msgstr "Bu tuş burada genel kısayol olamaz."
+
+msgctxt "app-words.this-key-cannot-be-used-in-a-shortcut"
+msgid "This key cannot be used in a shortcut"
+msgstr "Bu tuş bir kısayolda kullanılamaz"
+
+msgctxt "app-words.unknown-scancode"
+msgid "Unknown scancode"
+msgstr "Bilinmeyen tarama kodu"
+
+msgctxt "app-words.give-it-a-name"
+msgid "Give it a name."
+msgstr "Bir ad verin."
+
+msgctxt "app-words.dark"
+msgid "Dark"
+msgstr "Koyu"
+
+msgctxt "app-words.light"
+msgid "Light"
+msgstr "Açık"
+
+msgctxt "app-words.save"
+msgid "Save"
+msgstr "Kaydet"
+
+msgctxt "app-words.save-as-new-workspace"
+msgid "Save as new workspace"
+msgstr "Yeni çalışma alanı olarak kaydet"
+
+msgctxt "app-words.the-settings-window-cannot-be-opened"
+msgid "The settings window cannot be opened."
+msgstr "Ayarlar penceresi açılamıyor."
+
+msgctxt "app-words.width-and-height-must-be-even-numbers"
+msgid "Width and height must be even numbers from 64 to 8192."
+msgstr "Genişlik ve yükseklik 64 ile 8192 arasında çift sayılar olmalı."
+
+msgctxt "app-words.choose-an-obs-scene-collection"
+msgid "Choose an OBS scene collection"
+msgstr "Bir OBS sahne koleksiyonu seçin"
+
+msgctxt "app-words.choose-at-least-one-scene"
+msgid "Choose at least one scene."
+msgstr "En az bir sahne seçin."
+
+msgctxt "app-words.no-obs-settings-were-found-on-this"
+msgid "No OBS settings were found on this computer. Choose a scene collection file: in OBS, Scene Collection › Export."
+msgstr "Bu bilgisayarda OBS ayarı bulunamadı. Bir sahne koleksiyonu dosyası seçin: OBS'te Scene Collection › Export."
+
+msgctxt "app-words.no-profile"
+msgid "No profile"
+msgstr "Profil yok"
+
+msgctxt "app-words.the-import-from-obs-window-cannot-be-opened"
+msgid "The Import from OBS window cannot be opened."
+msgstr "OBS'ten içe aktar penceresi açılamıyor."
+
+msgctxt "app-words.the-file-is-not-an-obs-scene"
+msgid "The file is not an OBS scene collection, or it has no scenes."
+msgstr "Dosya bir OBS sahne koleksiyonu değil ya da hiç sahnesi yok."
+
+msgctxt "app-words.allow"
+msgid "Allow"
+msgstr "İzin ver"
+
+msgctxt "app-words.open-system-settings"
+msgid "Open system settings"
+msgstr "Sistem ayarlarını aç"
+
+msgctxt "app-words.add-its-microphone-too"
+msgid "Add its microphone too"
+msgstr "Mikrofonunu da ekle"
+
+msgctxt "app-words.adds-the-sound-that-goes-with-the"
+msgid "Adds the sound that goes with the picture as its own audio source: a display's system sound without RBS's own sound, a window's application sound. Capturing the system sound and another app's sound can play the same audio twice."
+msgstr "Görüntüye eşlik eden sesi ayrı bir ses kaynağı olarak ekler: bir ekranın RBS'in kendi sesi olmadan sistem sesi, bir pencerenin uygulama sesi. Sistem sesini ve başka bir uygulamanın sesini birlikte yakalamak aynı sesi iki kez çalabilir."
+
+msgctxt "app-words.capture-audio-too"
+msgid "Capture audio too"
+msgstr "Sesi de yakala"
+
+msgctxt "app-words.connect-the-device-or-open-what-you"
+msgid "Connect the device or open what you want to capture, then look again."
+msgstr "Aygıtı bağlayın veya yakalamak istediğinizi açın, sonra yeniden bakın."
+
+msgctxt "app-words.looking-for-devices"
+msgid "Looking for devices..."
+msgstr "Aygıtlar aranıyor..."
+
+msgctxt "app-words.nothing-of-this-type-was-found"
+msgid "Nothing of this type was found"
+msgstr "Bu türden bir şey bulunamadı"
+
+msgctxt "app-words.reading-the-fonts"
+msgid "Reading the fonts..."
+msgstr "Yazı tipleri okunuyor..."
+
+msgctxt "app-words.try-another-word"
+msgid "Try another word."
+msgstr "Başka bir sözcük deneyin."
+
+msgctxt "app-words.not-available-on-linux-yet"
+msgid "Not available on Linux yet"
+msgstr "Linux'ta henüz kullanılamıyor"
+
+msgctxt "app-words.not-available-on-macos-yet"
+msgid "Not available on macOS yet"
+msgstr "macOS'ta henüz kullanılamıyor"
+
+msgctxt "app-words.host-view-closed-open-it-again-in"
+msgid "Host view closed. Open it again in Settings › Guests."
+msgstr "Ev sahibi görünümü kapandı. Ayarlar › Konuklar bölümünden yeniden açın."
+
+msgctxt "app-words.all-sample-scenes-and-profiles-are-already"
+msgid "All sample scenes and profiles are already added."
+msgstr "Tüm örnek sahneler ve profiller zaten eklendi."
+
+msgctxt "app-words.this-copy-of-rbs-came-without-sample-scenes"
+msgid "This copy of RBS came without sample scenes."
+msgstr "Bu RBS kopyası örnek sahneler olmadan geldi."
+
+msgctxt "app-words.choose"
+msgid "Choose"
+msgstr "Seçin"
+
+msgctxt "app-words.choose-a-running-app"
+msgid "Choose a running app"
+msgstr "Çalışan bir uygulama seçin"
+
+msgctxt "app-words.choose-a-scene"
+msgid "Choose a scene"
+msgstr "Bir sahne seçin"
+
+msgctxt "app-words.choose-a-source"
+msgid "Choose a source"
+msgstr "Bir kaynak seçin"
+
+msgctxt "app-words.mon"
+msgid "Mon"
+msgstr "Pzt"
+
+msgctxt "app-words.tue"
+msgid "Tue"
+msgstr "Sal"
+
+msgctxt "app-words.wed"
+msgid "Wed"
+msgstr "Çar"
+
+msgctxt "app-words.thu"
+msgid "Thu"
+msgstr "Per"
+
+msgctxt "app-words.fri"
+msgid "Fri"
+msgstr "Cum"
+
+msgctxt "app-words.sat"
+msgid "Sat"
+msgstr "Cmt"
+
+msgctxt "app-words.sun"
+msgid "Sun"
+msgstr "Paz"
+
+msgctxt "app-words.running-apps"
+msgid "Running apps"
+msgstr "Çalışan uygulamalar"
+
+msgctxt "app-words.suggestions"
+msgid "Suggestions"
+msgstr "Öneriler"
+
+msgctxt "app-words.keep-own-levels"
+msgid "Keep own levels"
+msgstr "Kendi seviyelerini koru"
+
+msgctxt "app-words.use-shared-levels"
+msgid "Use shared levels"
+msgstr "Paylaşılan seviyeleri kullan"
+
+msgctxt "app-words.all"
+msgid "All"
+msgstr "Tümü"
+
+msgctxt "app-words.command"
+msgid "Command"
+msgstr "Komut"
+
+msgctxt "app-words.control"
+msgid "Control"
+msgstr "Kontrol"
+
+msgctxt "app-words.option"
+msgid "Option"
+msgstr "Seçenek"
+
+msgctxt "app-words.in-another-scene-collection-runs-nothing-until"
+msgid "In another scene collection: runs nothing until it is in use."
+msgstr "Başka bir sahne koleksiyonunda: kullanımda olana kadar hiçbir şey çalıştırmaz."
+
+msgctxt "app-words.its-global-shortcut-starts-or-ends-the"
+msgid "Its global shortcut starts or ends the stream without asking."
+msgstr "Genel kısayolu yayını sormadan başlatır veya bitirir."
+
+msgctxt "app-words.its-global-shortcut-starts-or-stops-the"
+msgid "Its global shortcut starts or stops the recording without asking."
+msgstr "Genel kısayolu kaydı sormadan başlatır veya durdurur."
+
+msgctxt "app-words.not-available-no-command-has-this-id"
+msgid "Not available: no command has this id in this version."
+msgstr "Kullanılamıyor: bu sürümde bu kimliğe sahip komut yok."
+
+msgctxt "app-words.not-found-this-choice-does-not-exist-now"
+msgid "Not found: this choice does not exist now."
+msgstr "Bulunamadı: bu seçim artık yok."
+
+msgctxt "app-words.shortcuts-run-commands-while-an-rbs-window"
+msgid "Shortcuts run commands while an RBS window is in front. Global shortcuts also work while another app is in front, or RBS has no window open; they start and stop outputs without asking."
+msgstr "Kısayollar, bir RBS penceresi öndeyken komutları çalıştırır. Genel kısayollar başka bir uygulama öndeyken veya RBS'in açık penceresi yokken de çalışır; çıkışları sormadan başlatır ve durdurur."
+
+msgctxt "app-words.streaming-is-off"
+msgid "Streaming is off"
+msgstr "Yayın kapalı"
+
+msgctxt "app-words.the-second-copy-of-rbs-is-already-running"
+msgid "The second copy of RBS is already running."
+msgstr "RBS'in ikinci kopyası zaten çalışıyor."
+
+msgctxt "app-words.automatic-best-available"
+msgid "Automatic (best available)"
+msgstr "Otomatik (en iyisi)"
+
+msgctxt "app-words.canvas-height-must-be-a-whole-number"
+msgid "Canvas height must be a whole number of pixels."
+msgstr "Tuval yüksekliği tam sayı piksel olmalı."
+
+msgctxt "app-words.canvas-width-must-be-a-whole-number"
+msgid "Canvas width must be a whole number of pixels."
+msgstr "Tuval genişliği tam sayı piksel olmalı."
+
+msgctxt "app-words.custom"
+msgid "Custom"
+msgstr "Özel"
+
+msgctxt "app-words.end-the-stream-before-changing-the-canvas"
+msgid "End the stream before changing the canvas."
+msgstr "Tuvali değiştirmeden önce yayını bitirin."
+
+msgctxt "app-words.long-side-must-be-a-whole-number-of-pixels"
+msgid "Long side must be a whole number of pixels."
+msgstr "Uzun kenar tam sayı piksel olmalı."
+
+msgctxt "app-words.no-server-yet"
+msgid "No server yet"
+msgstr "Henüz sunucu yok"
+
+msgctxt "app-words.not-running"
+msgid "Not running"
+msgstr "Çalışmıyor"
+
+msgctxt "app-words.scene-collections-can-be-switched-once-the"
+msgid "Scene collections can be switched once the studio runs."
+msgstr "Sahne koleksiyonları stüdyo çalışınca değiştirilebilir."
+
+msgctxt "app-words.set-up-the-vertical-stream-in-settings"
+msgid "Set up the vertical stream in Settings, Stream."
+msgstr "Dikey yayını Ayarlar, Yayın bölümünden kurun."
+
+msgctxt "app-words.stop-the-recording-before-changing-the-canvas"
+msgid "Stop the recording before changing the canvas."
+msgstr "Tuvali değiştirmeden önce kaydı durdurun."
+
+msgctxt "app-words.the-canvas-can-be-changed-once-the"
+msgid "The canvas can be changed once the studio runs."
+msgstr "Tuval, stüdyo çalışınca değiştirilebilir."
+
+msgctxt "app-words.the-folder-must-be-a-full-path"
+msgid "The folder must be a full path, for example C:\\Videos."
+msgstr "Klasör tam bir yol olmalı, örneğin C:\\Videos."
+
+msgctxt "app-words.the-only-output-profile-cannot-be-deleted"
+msgid "The only output profile cannot be deleted. Make another first."
+msgstr "Tek çıkış profili silinemez. Önce başka bir tane oluşturun."
+
+msgctxt "app-words.the-stream-did-not-start-no-stream"
+msgid "The stream did not start: no stream key is saved. Enter it in Settings, Stream."
+msgstr "Yayın başlamadı: kayıtlı yayın anahtarı yok. Ayarlar, Yayın bölümünden girin."
+
+msgctxt "app-words.the-studio-is-still-restarting"
+msgid "The studio is still restarting."
+msgstr "Stüdyo hâlâ yeniden başlıyor."
+
+msgctxt "app-words.this-canvas-has-no-other-prepared-size"
+msgid "This canvas has no other prepared size."
+msgstr "Bu tuvalin hazırlanmış başka boyutu yok."
+
+msgctxt "app-words.this-display"
+msgid "This display"
+msgstr "Bu ekran"
+
+msgctxt "app-words.all-fonts"
+msgid "All fonts"
+msgstr "Tüm yazı tipleri"
+
+msgctxt "app-words.choose-the-ndi-source-on-your-local-network"
+msgid "Choose the NDI source on your local network."
+msgstr "Yerel ağınızdaki NDI kaynağını seçin."
+
+msgctxt "app-words.choose-the-application-to-capture-all-its"
+msgid "Choose the application to capture: all its windows, menus and pop-ups. For a single window, Window capture is lighter."
+msgstr "Yakalanacak uygulamayı seçin: tüm pencereleri, menüleri ve açılır pencereleri. Tek bir pencere için Pencere yakalama daha hafiftir."
+
+msgctxt "app-words.choose-the-application-to-hear"
+msgid "Choose the application to hear."
+msgstr "Duyulacak uygulamayı seçin."
+
+msgctxt "app-words.choose-the-camera-to-add"
+msgid "Choose the camera to add."
+msgstr "Eklenecek kamerayı seçin."
+
+msgctxt "app-words.choose-the-microphone-or-input-to-add"
+msgid "Choose the microphone or input to add."
+msgstr "Eklenecek mikrofonu veya girişi seçin."
+
+msgctxt "app-words.choose-the-screen-to-capture"
+msgid "Choose the screen to capture."
+msgstr "Yakalanacak ekranı seçin."
+
+msgctxt "app-words.choose-the-sound-output-to-capture"
+msgid "Choose the sound output to capture."
+msgstr "Yakalanacak ses çıkışını seçin."
+
+msgctxt "app-words.choose-the-window-to-capture"
+msgid "Choose the window to capture."
+msgstr "Yakalanacak pencereyi seçin."
+
+msgctxt "app-words.choose-what-to-add"
+msgid "Choose what to add."
+msgstr "Ne ekleneceğini seçin."
+
+msgctxt "app-words.current"
+msgid "Current"
+msgstr "Geçerli"
+
+msgctxt "app-words.default"
+msgid "Default"
+msgstr "Varsayılan"
+
+msgctxt "app-words.full-screen"
+msgid "Full screen"
+msgstr "Tam ekran"
+
+msgctxt "app-words.has-a-microphone"
+msgid "Has a microphone"
+msgstr "Mikrofonu var"
+
+msgctxt "app-words.main"
+msgid "Main"
+msgstr "Ana"
+
+msgctxt "app-words.mic"
+msgid "Mic"
+msgstr "Mikrofon"
+
+msgctxt "app-words.not-shown"
+msgid "Not shown"
+msgstr "Gösterilmiyor"
+
+msgctxt "app-words.opens-the-system-s-picker"
+msgid "Opens the system's picker"
+msgstr "Sistemin seçicisini açar"
+
+msgctxt "app-words.other-windows"
+msgid "Other windows"
+msgstr "Diğer pencereler"
+
+msgctxt "app-words.place-a-source-that-other-scenes-already-use"
+msgid "Place a source that other scenes already use."
+msgstr "Başka sahnelerin zaten kullandığı bir kaynağı yerleştirin."
+
+msgctxt "app-words.system-font"
+msgid "System font"
+msgstr "Sistem yazı tipi"
+
+msgctxt "app-words.the-text-is-drawn-in-the-font-you-pick"
+msgid "The text is drawn in the font you pick."
+msgstr "Metin, seçtiğiniz yazı tipiyle çizilir."
+
+msgctxt "app-words.used-recently"
+msgid "Used recently"
+msgstr "Son kullanılan"
+
+msgctxt "app-words.another-program-rbs-cli-is-changing-the"
+msgid "Another program (rbs-cli) is changing the settings. Try again."
+msgstr "Başka bir program (rbs-cli) ayarları değiştiriyor. Yeniden deneyin."
+
+msgctxt "app-words.stopped-ai-tools-cannot-use-rbs-stopping"
+msgid "Stopped. AI tools cannot use RBS. Stopping is not a lock against other programs of your user account."
+msgstr "Durduruldu. Yapay zekâ araçları RBS'i kullanamaz. Durdurmak, kullanıcı hesabınızdaki diğer programlara karşı bir kilit değildir."
+
+msgctxt "app-words.the-ai-tools-token-was-revoked-press"
+msgid "The AI tools token was revoked. Press New token to connect AI tools again."
+msgstr "Yapay zekâ araçlarının erişim anahtarı iptal edildi. Yapay zekâ araçlarını yeniden bağlamak için Yeni erişim anahtarı'na basın."
+
+msgctxt "app-words.none-of-the-checked-sources-takes-this"
+msgid "None of the checked sources takes this."
+msgstr "İşaretli kaynakların hiçbiri bunu almıyor."
+
+msgctxt "app-words.not-undone-by-undo"
+msgid "Not undone by Undo."
+msgstr "Geri al ile geri alınmaz."
+
+msgctxt "app-words.not-undone-by-undo-in-a-scene"
+msgid "Not undone by Undo. In a scene with its own levels, the scene's level is heard."
+msgstr "Geri al ile geri alınmaz. Kendi seviyeleri olan bir sahnede sahnenin seviyesi duyulur."
+
+msgctxt "app-words.the-source-opens-again-with-these-options"
+msgid "The source opens again with these options."
+msgstr "Kaynak bu seçeneklerle yeniden açılır."
+
+msgctxt "app-words.this-source-has-none"
+msgid "This source has none."
+msgstr "Bu kaynakta yok."
+
+msgctxt "app-words.enter-the-server-first"
+msgid "Enter the server first."
+msgstr "Önce sunucuyu girin."
+
+msgctxt "app-words.that-destination-is-no-longer-there"
+msgid "That destination is no longer there."
+msgstr "O hedef artık yok."
+
+msgctxt "app-words.wait-until-the-last-change-is-saved"
+msgid "Wait until the last change is saved."
+msgstr "Son değişiklik kaydedilene kadar bekleyin."
+
+msgctxt "app-words.connection"
+msgid "Connection"
+msgstr "Bağlantı"
+
+msgctxt "app-words.dropped-while-the-connection-was-slow-or"
+msgid "Dropped while the connection was slow or down"
+msgstr "Bağlantı yavaşken veya kopukken düşen"
+
+msgctxt "app-words.engine"
+msgid "Engine"
+msgstr "Motor"
+
+msgctxt "app-words.frames-dropped"
+msgid "Frames dropped"
+msgstr "Düşen kareler"
+
+msgctxt "app-words.frames-encoded"
+msgid "Frames encoded"
+msgstr "Kodlanan kareler"
+
+msgctxt "app-words.late-audio-ticks"
+msgid "Late audio ticks"
+msgstr "Geciken ses adımları"
+
+msgctxt "app-words.late-render-ticks"
+msgid "Late render ticks"
+msgstr "Geciken çizim adımları"
+
+msgctxt "app-words.packets-written"
+msgid "Packets written"
+msgstr "Yazılan paketler"
+
+msgctxt "app-words.recent"
+msgid "Recent"
+msgstr "Son kullanılanlar"
+
+msgctxt "app-words.reconnect-attempts"
+msgid "Reconnect attempts"
+msgstr "Yeniden bağlanma denemeleri"
+
+msgctxt "app-words.recording"
+msgid "Recording"
+msgstr "Kayıt"
+
+msgctxt "app-words.stream"
+msgid "Stream"
+msgstr "Yayın"
+
+msgctxt "app-words.the-hold-scene-could-not-open-showing"
+msgid "The hold scene could not open: showing the last frame"
+msgstr "Bekleme sahnesi açılamadı: son kare gösteriliyor"
+
+msgctxt "app-words.the-hold-scene-s-sound-failed-sending"
+msgid "The hold scene's sound failed: sending silence"
+msgstr "Bekleme sahnesinin sesi başarısız oldu: sessizlik gönderiliyor"
+
+msgctxt "app-words.the-output-profile-is-still-loading"
+msgid "The output profile is still loading."
+msgstr "Çıkış profili hâlâ yükleniyor."
+
+msgctxt "app-words.no-playback-device-can-be-used-on"
+msgid "No playback device can be used on this computer."
+msgstr "Bu bilgisayarda kullanılabilecek bir oynatma aygıtı yok."
+
+msgctxt "app-words.not-in-use-turn-on-the-monitor"
+msgid "Not in use. Turn on the monitor of a source in the Mixer to hear it here."
+msgstr "Kullanımda değil. Burada duymak için Mikser'de bir kaynağın dinlemesini açın."
+
+msgctxt "app-words.opening-the-device"
+msgid "Opening the device…"
+msgstr "Aygıt açılıyor…"
+
+msgctxt "app-words.saved-device"
+msgid "Saved device"
+msgstr "Kayıtlı aygıt"
+
+msgctxt "app-words.saved-device-not-connected"
+msgid "Saved device (not connected)"
+msgstr "Kayıtlı aygıt (bağlı değil)"
+
+msgctxt "app-words.leave-out"
+msgid "Leave out"
+msgstr "Dışarıda bırak"
+
+msgctxt "app-words.select-three-or-more-sources-with-a"
+msgid "Select three or more sources with a picture first (Ctrl or Cmd+click)."
+msgstr "Önce görüntüsü olan üç veya daha fazla kaynak seçin (Ctrl veya Cmd+tıklama)."
+
+msgctxt "app-words.select-two-or-more-sources-with-a"
+msgid "Select two or more sources with a picture first (Ctrl or Cmd+click)."
+msgstr "Önce görüntüsü olan iki veya daha fazla kaynak seçin (Ctrl veya Cmd+tıklama)."
+
+msgctxt "app-words.global-sources-cannot-be-grouped"
+msgid "Global sources cannot be grouped."
+msgstr "Genel kaynaklar gruplanamaz."
+
+msgctxt "app-words.select-two-or-more-sources-first-ctrl"
+msgid "Select two or more sources first (Ctrl or Cmd+click)."
+msgstr "Önce iki veya daha fazla kaynak seçin (Ctrl veya Cmd+tıklama)."
+
+msgctxt "app-words.the-selected-source-is-not-in-a-group"
+msgid "The selected source is not in a group."
+msgstr "Seçili kaynak bir grupta değil."
+
+msgctxt "app-words.these-sources-are-a-group-already"
+msgid "These sources are a group already."
+msgstr "Bu kaynaklar zaten bir grup."
+
+msgctxt "app-words.another-program-rbs-cli-is-changing-the-2"
+msgid "Another program (rbs-cli) is changing the remote control settings. Try again."
+msgstr "Başka bir program (rbs-cli) uzaktan kontrol ayarlarını değiştiriyor. Yeniden deneyin."
+
+msgctxt "app-words.no-png-or-jpeg-pictures-in-this-folder"
+msgid "No PNG or JPEG pictures in this folder."
+msgstr "Bu klasörde PNG veya JPEG resim yok."
+
+msgctxt "app-words.the-folder-cannot-be-read"
+msgid "The folder cannot be read."
+msgstr "Klasör okunamıyor."
+
+msgctxt "app-words.the-pictures-are-listed-when-the-slide"
+msgid "The pictures are listed when the slide show is shown."
+msgstr "Resimler, slayt gösterisi gösterildiğinde listelenir."
+
+msgctxt "app-words.access-denied"
+msgid "Access denied"
+msgstr "Erişim reddedildi"
+
+msgctxt "app-words.application-not-running"
+msgid "Application not running"
+msgstr "Uygulama çalışmıyor"
+
+msgctxt "app-words.audio-output-not-found"
+msgid "Audio output not found"
+msgstr "Ses çıkışı bulunamadı"
+
+msgctxt "app-words.camera-access-denied"
+msgid "Camera access denied"
+msgstr "Kamera erişimi reddedildi"
+
+msgctxt "app-words.camera-in-use-by-another-app"
+msgid "Camera in use by another app"
+msgstr "Kamera başka bir uygulama tarafından kullanılıyor"
+
+msgctxt "app-words.camera-unplugged"
+msgid "Camera unplugged"
+msgstr "Kamera çıkarıldı"
+
+msgctxt "app-words.display-disconnected"
+msgid "Display disconnected"
+msgstr "Ekran bağlantısı kesildi"
+
+msgctxt "app-words.in-use-by-another-app"
+msgid "In use by another app"
+msgstr "Başka bir uygulama kullanıyor"
+
+msgctxt "app-words.microphone-access-denied"
+msgid "Microphone access denied"
+msgstr "Mikrofon erişimi reddedildi"
+
+msgctxt "app-words.microphone-not-found"
+msgid "Microphone not found"
+msgstr "Mikrofon bulunamadı"
+
+msgctxt "app-words.not-available"
+msgid "Not available"
+msgstr "Kullanılamıyor"
+
+msgctxt "app-words.not-shown-closed"
+msgid "Not shown, closed"
+msgstr "Gösterilmiyor, kapalı"
+
+msgctxt "app-words.running"
+msgid "Running"
+msgstr "Çalışıyor"
+
+msgctxt "app-words.source-not-found"
+msgid "Source not found"
+msgstr "Kaynak bulunamadı"
+
+msgctxt "app-words.this-source-s-type-is-not-installed"
+msgid "This source's type is not installed. Its settings are kept."
+msgstr "Bu kaynağın türü kurulu değil. Ayarları korunuyor."
+
+msgctxt "app-words.window-closed"
+msgid "Window closed"
+msgstr "Pencere kapandı"
+
+msgctxt "app-words.unknown-type"
+msgid "Unknown type"
+msgstr "Bilinmeyen tür"
+
+msgctxt "app-words.this-system-does-not-let-apps-see"
+msgid "This system does not let apps see the keys you press."
+msgstr "Bu sistem, uygulamaların bastığınız tuşları görmesine izin vermiyor."
+
+msgctxt "app-words.master-is-the-main-mix-choose-another-name"
+msgid "Master is the main mix: choose another name."
+msgstr "Ana, ana karışımdır: başka bir ad seçin."
+
+msgctxt "app-words.no-window-is-on-this-display"
+msgid "No window is on this display."
+msgstr "Bu ekranda pencere yok."
+
+msgctxt "app-words.between-rows-of-fields"
+msgid "Between rows of fields"
+msgstr "Alan satırları arasında"
+
+msgctxt "app-words.between-sections-of-the-studio-panels"
+msgid "Between sections of the studio panels"
+msgstr "Stüdyo panellerinin bölümleri arasında"
+
+msgctxt "app-words.buttons-with-text-at-most-half-the"
+msgid "Buttons with text; at most half the small control height"
+msgstr "Metinli düğmeler; en fazla küçük denetim yüksekliğinin yarısı"
+
+msgctxt "app-words.buttons-fields-drop-downs-list-rows"
+msgid "Buttons, fields, drop-downs, list rows"
+msgstr "Düğmeler, alanlar, açılır listeler, liste satırları"
+
+msgctxt "app-words.dense-buttons-icon-buttons-small-fields"
+msgid "Dense buttons, icon buttons, small fields"
+msgstr "Sık düğmeler, simge düğmeleri, küçük alanlar"
+
+msgctxt "app-words.fields-drop-downs-checkboxes-list-rows"
+msgid "Fields, drop-downs, checkboxes, list rows"
+msgstr "Alanlar, açılır listeler, onay kutuları, liste satırları"
+
+msgctxt "app-words.gaps-around-groups-of-rows"
+msgid "Gaps around groups of rows"
+msgstr "Satır gruplarının çevresindeki boşluklar"
+
+msgctxt "app-words.gaps-between-the-parts-of-a-control"
+msgid "Gaps between the parts of a control"
+msgstr "Bir denetimin parçaları arasındaki boşluklar"
+
+msgctxt "app-words.gaps-inside-controls-and-rows"
+msgid "Gaps inside controls and rows"
+msgstr "Denetimlerin ve satırların içindeki boşluklar"
+
+msgctxt "app-words.inside-docked-panels-and-settings-cards"
+msgid "Inside docked panels and Settings cards"
+msgstr "Yerleşik panellerin ve Ayarlar kartlarının içi"
+
+msgctxt "app-words.large-gaps-in-pages-and-popups"
+msgid "Large gaps in pages and popups"
+msgstr "Sayfalarda ve açılır pencerelerde büyük boşluklar"
+
+msgctxt "app-words.large-rows-and-buttons"
+msgid "Large rows and buttons"
+msgstr "Büyük satırlar ve düğmeler"
+
+msgctxt "app-words.outlines-of-fields-and-cards-and-dividers"
+msgid "Outlines of fields and cards, and dividers"
+msgstr "Alanların ve kartların kenarlıkları ile ayırıcılar"
+
+msgctxt "app-words.settings-cards-and-dialog-cards"
+msgid "Settings cards and dialog cards"
+msgstr "Ayarlar kartları ve iletişim kartları"
+
+msgctxt "app-words.switches-segmented-controls-tabs-menus-selected"
+msgid "Switches, segmented controls, tabs, menus, selected rows"
+msgstr "Anahtarlar, bölümlü denetimler, sekmeler, menüler, seçili satırlar"
+
+msgctxt "app-words.the-plate-behind-a-button-s-icon"
+msgid "The plate behind a button's icon"
+msgstr "Bir düğme simgesinin arkasındaki zemin"
+
+msgctxt "app-words.the-smallest-gaps-inside-controls"
+msgid "The smallest gaps inside controls"
+msgstr "Denetimlerin içindeki en küçük boşluklar"
+
+msgctxt "app-words.the-measure-sync-offset-window-cannot-be"
+msgid "The Measure sync offset window cannot be opened."
+msgstr "Senkron farkını ölç penceresi açılamıyor."
+
+msgctxt "app-words.the-source-settings-window-cannot-be-opened"
+msgid "The source settings window cannot be opened."
+msgstr "Kaynak ayarları penceresi açılamıyor."
+
+msgctxt "app-words.this-window-cannot-be-opened"
+msgid "This window cannot be opened."
+msgstr "Bu pencere açılamıyor."
+
+msgctxt "app-words.the-filters-window-cannot-be-opened"
+msgid "The Filters window cannot be opened."
+msgstr "Filtreler penceresi açılamıyor."
+
+msgctxt "app-words.add"
+msgid "Add"
+msgstr "Ekle"
+
+msgctxt "app-words.add-track"
+msgid "Add track"
+msgstr "Kanal ekle"
+
+msgctxt "app-words.rename-track"
+msgid "Rename track"
+msgstr "Kanalı yeniden adlandır"
+
+msgctxt "app-words.add-the-virtual-camera-in-settings-virtual"
+msgid "Add the virtual camera in Settings, Virtual camera."
+msgstr "Sanal kamerayı Ayarlar, Sanal kamera bölümünden ekleyin."
+
+msgctxt "app-words.another-copy-of-rbs-is-already-using"
+msgid "Another copy of RBS is already using the virtual camera."
+msgstr "Sanal kamerayı başka bir RBS kopyası zaten kullanıyor."
+
+msgctxt "app-words.starting-the-virtual-camera"
+msgid "Starting the virtual camera…"
+msgstr "Sanal kamera başlatılıyor…"
+
+msgctxt "app-words.the-camera-is-not-added"
+msgid "The camera is not added."
+msgstr "Kamera eklenmedi."
+
+msgctxt "app-words.add-the-camera-first"
+msgid "Add the camera first."
+msgstr "Önce kamerayı ekleyin."
+
+msgctxt "app-words.added-apps-on-this-computer-can-list"
+msgid "Added: apps on this computer can list RBS Virtual Camera."
+msgstr "Eklendi: bu bilgisayardaki uygulamalar RBS Virtual Camera'yı listeleyebilir."
+
+msgctxt "app-words.adding-the-camera-windows-may-ask-for"
+msgid "Adding the camera… Windows may ask for administrator approval."
+msgstr "Kamera ekleniyor… Windows yönetici onayı isteyebilir."
+
+msgctxt "app-words.applies-when-the-app-using-the-camera-closes"
+msgid "Applies when the app using the camera closes."
+msgstr "Kamerayı kullanan uygulama kapanınca uygulanır."
+
+msgctxt "app-words.checking-the-camera"
+msgid "Checking the camera…"
+msgstr "Kamera denetleniyor…"
+
+msgctxt "app-words.not-added"
+msgid "Not added"
+msgstr "Eklenmedi"
+
+msgctxt "app-words.not-sending-apps-show-a-still-picture"
+msgid "Not sending: apps show a still picture."
+msgstr "Gönderilmiyor: uygulamalar durağan bir resim gösteriyor."
+
+msgctxt "app-words.removing-the-camera-from-windows-windows-asks"
+msgid "Removing the camera from Windows… Windows asks for administrator approval."
+msgstr "Kamera Windows'tan kaldırılıyor… Windows yönetici onayı istiyor."
+
+msgctxt "app-words.removing-the-camera"
+msgid "Removing the camera…"
+msgstr "Kamera kaldırılıyor…"
+
+msgctxt "app-words.starting"
+msgid "Starting…"
+msgstr "Başlıyor…"
+
+msgctxt "app-words.stop-sending-to-change-the-picture"
+msgid "Stop sending to change the picture."
+msgstr "Görüntüyü değiştirmek için göndermeyi durdurun."
+
+msgctxt "app-words.what-apps-get-rbs-scales-the-program"
+msgid "What apps get: RBS scales the program to this size."
+msgstr "Uygulamaların aldığı: RBS programı bu boyuta ölçekler."
+
+msgctxt "app-words.the-voice-check-window-cannot-be-opened"
+msgid "The Voice check window cannot be opened."
+msgstr "Ses denetimi penceresi açılamıyor."
+
+msgctxt "panel.scenes"
+msgid "Scenes"
+msgstr "Sahneler"
+
+msgctxt "panel.sources"
+msgid "Sources"
+msgstr "Kaynaklar"
+
+msgctxt "panel.preview"
+msgid "Preview"
+msgstr "Önizleme"
+
+msgctxt "panel.program"
+msgid "Program"
+msgstr "Program"
+
+msgctxt "panel.properties"
+msgid "Properties"
+msgstr "Özellikler"
+
+msgctxt "panel.mixer"
+msgid "Mixer"
+msgstr "Mikser"
+
+msgctxt "panel.live-controls"
+msgid "Live controls"
+msgstr "Canlı kontroller"
+
+msgctxt "panel.transition"
+msgid "Transition"
+msgstr "Geçiş"
+
+msgctxt "panel.library"
+msgid "Library"
+msgstr "Kitaplık"
+
+msgctxt "panel.outputs"
+msgid "Outputs"
+msgstr "Çıkışlar"
+
+msgctxt "panel.stats"
+msgid "Stats"
+msgstr "İstatistikler"
+
+msgctxt "panel.guests"
+msgid "Guests"
+msgstr "Konuklar"
+
+msgctxt "panel.automation"
+msgid "Automation"
+msgstr "Otomasyon"
+
+msgctxt "panel.status-bar"
+msgid "Status bar"
+msgstr "Durum çubuğu"
+
+msgctxt "panel.vertical"
+msgid "Vertical"
+msgstr "Dikey"
+
+msgctxt "panel.of-canvas"
+msgid "{panel} ({canvas})"
+msgstr "{panel} ({canvas})"
+
+msgctxt "workspace.edit"
+msgid "Edit"
+msgstr "Düzenle"
+
+msgctxt "workspace.live"
+msgid "Live"
+msgstr "Canlı"
+
+msgctxt "workspace.minimal"
+msgid "Minimal"
+msgstr "Sade"
+
+msgctxt "workspace.audio"
+msgid "Audio"
+msgstr "Ses"
+
+msgctxt "app-words.remove-rule"
+msgid "Remove the rule {name}?"
+msgstr "{name} kuralı kaldırılsın mı?"
+
+msgctxt "app-words.setting-not-saved"
+msgid "The setting was not saved: {why}"
+msgstr "Ayar kaydedilmedi: {why}"
+
+msgctxt "app-words.params-not-object"
+msgid "The parameters of {method} are not a JSON object."
+msgstr "{method} parametreleri bir JSON nesnesi değil."
+
+msgctxt "app-words.echo-added"
+msgid "Echo cancellation was added to {n} microphone. Remove it from the microphone's Filters if you do not want it."
+msgid_plural "Echo cancellation was added to {n} microphones. Remove it from a microphone's Filters if you do not want it."
+msgstr[0] "{n} mikrofona yankı engelleme eklendi. İstemiyorsanız mikrofonun Filtreler bölümünden kaldırın."
+msgstr[1] "{n} mikrofona yankı engelleme eklendi. İstemiyorsanız mikrofonların Filtreler bölümünden kaldırın."
+
+msgctxt "app-words.shortcut-refused"
+msgid "The system refused this shortcut: {why}."
+msgstr "Sistem bu kısayolu reddetti: {why}."
+
+msgctxt "app-words.stop-own-levels"
+msgid "Stop using own levels in {name}?"
+msgstr "{name} sahnesi kendi seviyelerini bıraksın mı?"
+
+msgctxt "app-words.studio-starting"
+msgid "The studio is starting."
+msgstr "Stüdyo başlıyor."
+
+msgctxt "app-words.no-answer"
+msgid "RBS is already running but did not respond. Try again in a moment."
+msgstr "RBS zaten çalışıyor ama yanıt vermedi. Birazdan yeniden deneyin."
+
+msgctxt "app-words.mac-shortcut-note"
+msgid "System shortcuts win over RBS, and global shortcuts pause while another app asks for a password. Letters of global shortcuts are the keys of a US keyboard."
+msgstr "Sistem kısayolları RBS’e baskın gelir; başka bir uygulama parola isterken genel kısayollar durur. Genel kısayollardaki harfler ABD klavyesinin tuşlarıdır."
+
+msgctxt "app-words.linux-shortcut-note"
+msgid "Global shortcuts are not available on Linux yet."
+msgstr "Genel kısayollar Linux’ta henüz kullanılamıyor."
+
+msgctxt "app-words.ai-start-once-studio"
+msgid "AI tools start once the studio runs. Try again in a moment."
+msgstr "Yapay zekâ araçları stüdyo çalışınca başlar. Birazdan yeniden deneyin."
+
+msgctxt "app-words.ai-did-not-start"
+msgid "AI tools did not start."
+msgstr "Yapay zekâ araçları başlamadı."
+
+msgctxt "app-words.ai-stopped-with-studio"
+msgid "AI tools stopped because the studio stopped."
+msgstr "Stüdyo durduğu için yapay zekâ araçları durdu."
+
+msgctxt "app-words.remote-settings-busy"
+msgid "another program (rbs-cli) was changing the remote control settings. Turn access from other computers off and on again"
+msgstr "başka bir program (rbs-cli) uzaktan denetim ayarlarını değiştiriyordu. Diğer bilgisayarlardan erişimi kapatıp yeniden açın"
+
+msgctxt "app-words.vcam-work-failed"
+msgid "RBS could not start the work on the camera."
+msgstr "RBS kamera üzerindeki işi başlatamadı."
+
+msgctxt "app-words.left-out-help"
+msgid "Sources the send does not play, such as the call itself, so the people on it do not hear themselves."
+msgstr "Gönderimin çalmadığı kaynaklar; örneğin görüşmenin kendisi, böylece görüşmedekiler kendilerini duymaz."
+
+msgctxt "app-words.token-file-unreadable"
+msgid "The token file {file} cannot be read: {why}"
+msgstr "{file} token dosyası okunamıyor: {why}"
+
+msgctxt "app-words.token-file-unused"
+msgid "The token file {file} is not used: {why}"
+msgstr "{file} token dosyası kullanılmıyor: {why}"
+
+msgctxt "app-words.same-application"
+msgid "Same application: {name}"
+msgstr "Aynı uygulama: {name}"
+
+msgctxt "app-words.cursor-track-not-saved"
+msgid "The Cursor as a separate track choice was not saved: {why}"
+msgstr "İmleci ayrı kanal olarak kaydetme seçimi kaydedilmedi: {why}"
+
+msgctxt "app-words.remote-did-not-start"
+msgid "Remote control did not start: {why}"
+msgstr "Uzaktan denetim başlamadı: {why}"
+
+msgctxt "app-words.not-running-why"
+msgid "Not running: {why}"
+msgstr "Çalışmıyor: {why}"
+
+msgctxt "app-words.on-display"
+msgid "On {display}"
+msgstr "{display} üzerinde"
+
+msgctxt "app-words.main-canvas-size"
+msgid "Main ({width} x {height})"
+msgstr "Ana ({width} x {height})"
+
+msgctxt "app-words.vertical-canvas-size"
+msgid "Vertical ({width} x {height})"
+msgstr "Dikey ({width} x {height})"
+
+msgctxt "app-words.scene-number"
+msgid "Scene {id}"
+msgstr "Sahne {id}"
+
+msgctxt "app-words.mic-found-hint"
+msgid "A microphone that belongs with a camera was found; the rows that have one show 'Mic'. Adds it as its own audio source with the camera."
+msgstr "Bir kameraya ait bir mikrofon bulundu; mikrofonu olan satırlarda 'Mikrofon' yazar. Kamerayla birlikte kendi ses kaynağı olarak ekler."
+
+msgctxt "app-words.track-name-taken"
+msgid "A track has this name."
+msgstr "Bu adda bir kanal var."
+
+msgctxt "app-words.send-source-gone"
+msgid "A source to send no longer exists."
+msgstr "Gönderilecek bir kaynak artık yok."
+
+msgctxt "app-words.own-levels-removed"
+msgid "The volumes and mutes set only for this scene are removed. Its sources play at their shared levels again. You can undo this."
+msgstr "Yalnızca bu sahne için ayarlanan ses düzeyleri ve sessize almalar kaldırılır. Kaynakları yeniden paylaşılan seviyelerinde çalar. Bunu geri alabilirsiniz."
+
+msgctxt "AddOnsSettings"
+msgid "Choose language…"
+msgstr "Dil seç…"

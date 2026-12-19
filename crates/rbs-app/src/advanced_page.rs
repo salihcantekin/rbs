@@ -64,7 +64,10 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
                 let _ = std::fs::create_dir_all(&dir);
                 crate::reveal::show_in_folder(&dir);
             }
-            None => app.show_error(UiError::Other("This system has no logs folder.".to_owned())),
+            None => app.show_error(UiError::Other(
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_system_has_no_logs_folder())
+                    .to_owned(),
+            )),
         }
     });
     on!(on_report_problem, |app| {
@@ -162,7 +165,11 @@ fn save(app: &mut App) {
     );
     let config = app.config.clone();
     let settings = toml::to_string(&app.bg).unwrap_or_default();
-    status(app, "Saving the logs…".to_owned(), 0);
+    status(
+        app,
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_saving_the_logs()).to_owned(),
+        0,
+    );
     let task = entry::spawn_local(async move {
         let picked = where_to_save(&name).await;
         let Some(out) = (match picked {
@@ -210,8 +217,11 @@ fn report(done: Result<Option<(PathBuf, usize)>, String>) {
 #[cfg(any(target_os = "macos", windows))]
 async fn where_to_save(name: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
-        .set_title("Save logs")
-        .add_filter("Zip archive", &["zip"])
+        .set_title(rbs_ui::text::show(&rbs_ui::text::Message::app_w_save_logs()))
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_zip_archive()),
+            &["zip"],
+        )
         .set_file_name(name)
         .save_file()
         .await
@@ -222,6 +232,8 @@ async fn where_to_save(name: &str) -> Result<Option<PathBuf>, String> {
 /// logs then shows.
 #[cfg(not(any(target_os = "macos", windows)))]
 async fn where_to_save(name: &str) -> Result<Option<PathBuf>, String> {
-    let dir = diag_log::folder().ok_or("This system has no logs folder.")?;
+    let dir = diag_log::folder().ok_or(rbs_ui::text::show(
+        &rbs_ui::text::Message::app_w_this_system_has_no_logs_folder(),
+    ))?;
     Ok(Some(dir.join(name)))
 }

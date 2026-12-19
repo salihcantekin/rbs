@@ -338,19 +338,16 @@ pub fn show(language: Option<&Language>) -> Result<(), ShowError> {
             return Err(ShowError::Load(e));
         }
     };
-    let catalogue = translation
-        .as_deref()
-        .map(rbs_ui::text::Catalogue::from_translation);
-    if let Err(e) = crate::translator::set_language(translation) {
+    if let Err(e) = crate::translator::set_language(translation.clone()) {
         english();
         return Err(ShowError::Toolkit(e));
     }
-    crate::host_text::set_catalogue(catalogue);
+    rbs_ui::text::set_language(translation);
     Ok(())
 }
 
 fn english() {
-    crate::host_text::set_catalogue(None);
+    rbs_ui::text::set_language(None);
     let _ = crate::translator::set_language(None);
 }
 

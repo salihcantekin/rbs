@@ -108,7 +108,7 @@ use rbs_ui::frame::DropPlace;
 use rbs_ui::layout::{Axis, Edge, Rect};
 use rbs_ui::session::CommandError;
 use rbs_ui::store::{StoreError, WorkspaceStore};
-use rbs_ui::text::Message;
+use rbs_ui::text::{Message, show};
 use rbs_ui::workspace::WindowContent;
 use rbs_ui::{LayoutCommand, LayoutSession, LiveStatus, Origin, PanelId, Toast, builtin};
 use section_keys::section_key;
@@ -1057,8 +1057,8 @@ impl App {
             Ask::SharedLevels(id) => return self.ask_shared_levels(id),
             Ask::RemoveRule(id) => return self.ask_remove_rule(id),
             Ask::Workspace | Ask::Track(_) => (
-                "Save as new workspace".to_owned(),
-                "Save",
+                show(&Message::app_w_save_as_new_workspace()),
+                show(&Message::app_w_save()),
                 String::new(),
                 true,
             ),
@@ -1925,9 +1925,9 @@ impl Ctx {
                 return;
             }
             let Ok(w) = SettingsWindow::new() else {
-                app.show_error(UiError::Other(
-                    "The settings window cannot be opened.".into(),
-                ));
+                app.show_error(UiError::Other(show(
+                    &Message::app_w_the_settings_window_cannot_be_opened(),
+                )));
                 return;
             };
             rbs_app::window_events::install(&w);
@@ -2751,7 +2751,7 @@ impl Ctx {
             menu_bar::set_rest_titles(&g, app.studio.record_button_audio());
             g.set_live_camera(live.camera);
             g.set_streaming(streaming);
-            g.set_workspace_name(ws.name.as_str().into());
+            g.set_workspace_name(builtin::shown_name(&ws.name).into());
             g.set_workspace_built_in(builtin::is_built_in(&ws.name));
             g.set_locked(ws.locked);
             g.set_can_undo(app.session.can_undo());

@@ -103,11 +103,13 @@ impl Camera {
     fn live_text(&self, v: &vcam_settings::View) -> String {
         match &self.page.sending {
             Some(s) => t(&Msg::app_vc_on(s.width, s.height, s.rate)),
-            None if self.page.starting => "Starting the virtual camera…".into(),
-            None if !v.available || self.page.state.is_none() => String::new(),
-            None if self.page.state != Some(InstallState::Installed) => {
-                "Add the virtual camera in Settings, Virtual camera.".into()
+            None if self.page.starting => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_starting_the_virtual_camera())
             }
+            None if !v.available || self.page.state.is_none() => String::new(),
+            None if self.page.state != Some(InstallState::Installed) => rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_add_the_virtual_camera_in_settings_virtual(),
+            ),
             None => String::new(),
         }
     }
@@ -327,8 +329,12 @@ fn camera_format(s: &VcamSettings) -> CameraFormat {
 fn words(e: &VcamError) -> String {
     match e {
         VcamError::Unsupported(why) | VcamError::PermissionDenied(why) => format!("{why}."),
-        VcamError::NotInstalled => "The camera is not added.".into(),
-        VcamError::Busy => "Another copy of RBS is already using the virtual camera.".into(),
+        VcamError::NotInstalled => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_camera_is_not_added())
+        }
+        VcamError::Busy => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_another_copy_of_rbs_is_already_using())
+        }
         e => format!("{e}."),
     }
 }
@@ -393,7 +399,9 @@ fn run(app: &mut App, work: Work) {
         });
     if started.is_err() {
         app.vcam.page.work = None;
-        app.vcam.page.note = Some("RBS could not start the work on the camera.".into());
+        app.vcam.page.note = Some(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_vcam_work_failed(),
+        ));
     }
 }
 

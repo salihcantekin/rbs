@@ -163,8 +163,9 @@ impl UpdateRate {
 pub struct PanelInfo {
     /// Base id, without parameters.
     pub id: &'static str,
-    /// English title from the glossary. The shell translates it.
-    pub title: &'static str,
+    /// Title from the glossary, as a catalogue entry: [`PanelInfo::title_text`] gives
+    /// the words the window shows.
+    pub title: &'static crate::text::Entry,
     /// Redraw need while visible.
     pub rate: UpdateRate,
     /// Closing it while live shows an undo toast (UI rule U21, "Safe while live").
@@ -175,59 +176,129 @@ pub struct PanelInfo {
 
 /// Built-in panels, in Panels menu order.
 pub const BUILT_IN_PANELS: &[PanelInfo] = &[
-    info("rbs.scenes", "Scenes", UpdateRate::OnChange, false, false),
-    info("rbs.sources", "Sources", UpdateRate::OnChange, false, false),
-    info("rbs.preview", "Preview", UpdateRate::Display, false, true),
-    info("rbs.program", "Program", UpdateRate::Display, true, true),
     info(
-        "rbs.properties",
-        "Properties",
+        "rbs.scenes",
+        &T::panel_scenes,
         UpdateRate::OnChange,
         false,
         false,
     ),
-    info("rbs.mixer", "Mixer", UpdateRate::Hz(30), true, false),
+    info(
+        "rbs.sources",
+        &T::panel_sources,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.preview",
+        &T::panel_preview,
+        UpdateRate::Display,
+        false,
+        true,
+    ),
+    info(
+        "rbs.program",
+        &T::panel_program,
+        UpdateRate::Display,
+        true,
+        true,
+    ),
+    info(
+        "rbs.properties",
+        &T::panel_properties,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.mixer",
+        &T::panel_mixer,
+        UpdateRate::Hz(30),
+        true,
+        false,
+    ),
     info(
         "rbs.live-controls",
-        "Live controls",
+        &T::panel_live_controls,
         UpdateRate::OnChange,
         true,
         false,
     ),
     info(
         "rbs.transition",
-        "Transition",
+        &T::panel_transition,
         UpdateRate::OnChange,
         false,
         false,
     ),
-    info("rbs.library", "Library", UpdateRate::OnChange, false, false),
-    info("rbs.outputs", "Outputs", UpdateRate::OnChange, false, false),
-    info("rbs.stats", "Stats", UpdateRate::Hz(1), false, false),
+    info(
+        "rbs.library",
+        &T::panel_library,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.outputs",
+        &T::panel_outputs,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.stats",
+        &T::panel_stats,
+        UpdateRate::Hz(1),
+        false,
+        false,
+    ),
     // Live control of remote guests (ADR-0208 rule 3b); listed only while the guest
     // feature is on (ADR-0209). Rows change a few times a minute, the meters not at all.
-    info("rbs.guests", "Guests", UpdateRate::OnChange, false, false),
+    info(
+        "rbs.guests",
+        &T::panel_guests,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
     // The automation rules of the collection in use (ADR-0200 phase 2); closed in every
     // built-in workspace. Rows change when a rule runs or is edited.
     info(
         "rbs.automation",
-        "Automation",
+        &T::panel_automation,
         UpdateRate::OnChange,
         false,
         false,
     ),
     info(
         "rbs.status-bar",
-        "Status bar",
+        &T::panel_status_bar,
         UpdateRate::Hz(1),
         false,
         false,
     ),
 ];
 
+use crate::text::catalogue::panel::entry as T;
+
+impl PanelInfo {
+    /// The title in the language the window shows (`crate::text::show`).
+    #[must_use]
+    pub fn title_text(&self) -> String {
+        crate::text::show_entry(self.title)
+    }
+
+    /// The English title (the glossary name).
+    #[must_use]
+    pub fn english_title(&self) -> &'static str {
+        self.title.template
+    }
+}
+
 const fn info(
     id: &'static str,
-    title: &'static str,
+    title: &'static crate::text::Entry,
     rate: UpdateRate,
     guarded_while_live: bool,
     per_canvas: bool,

@@ -15,7 +15,7 @@ impl StudioUi {
         g.set_rec_cursor_on(self.cursor_track.enabled);
         g.set_rec_cursor_render(self.cursor_track.render_at_stop);
         let sizes = rbs_app::option_lists::CURSOR_SIZES;
-        g.set_rec_cursor_sizes(strings(sizes.labels().map(str::to_owned)));
+        g.set_rec_cursor_sizes(strings(sizes.shown_labels()));
         g.set_rec_cursor_size(sizes.index(self.cursor_track.layer_size));
         self.push_test_computer(g);
         g.set_out_separate(separate_line(&self.rec_separate).into());
@@ -31,8 +31,14 @@ impl StudioUi {
         g.set_rec_unavailable(self.cannot_record.clone().unwrap_or_default().into());
         let canvases = match &self.vertical {
             Some(v) => vec![
-                format!("Main ({} x {})", self.canvas.width, self.canvas.height),
-                format!("Vertical ({} x {})", v.size.width, v.size.height),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_main_canvas_size(
+                    self.canvas.width.to_string(),
+                    self.canvas.height.to_string(),
+                )),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_vertical_canvas_size(
+                    v.size.width.to_string(),
+                    v.size.height.to_string(),
+                )),
             ],
             None => Vec::new(),
         };
