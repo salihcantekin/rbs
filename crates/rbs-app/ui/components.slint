@@ -1270,13 +1270,14 @@ export component CountdownClose inherits Rectangle {
     in property <string> time-label;
     callback clicked();
     property <length> box: Tokens.size-control-sm;
-    // The ring's centre and radius in the path's own units (logical pixels).
-    property <float> c: root.box / 1px / 2;
-    property <float> r: (root.box - Tokens.size-toast-rail) / 1px / 2;
+    // The ring's centre and radius in the path's own units: hundredths of a logical
+    // pixel, so the path text holds whole numbers only. Slint writes a float with the
+    // UI language's decimal separator ("4,22" in Turkish), which no path parser reads.
+    property <float> c: root.box / 1px * 50;
+    property <float> r: (root.box - Tokens.size-toast-rail) / 1px * 50;
     property <angle> turn: clamp(root.left, 0, 1) * 360deg;
     property <float> ex: root.c + root.r * sin(root.turn);
     property <float> ey: root.c - root.r * cos(root.turn);
-    property <int> large: root.left > 0.5 ? 1 : 0;
     width: root.box;
     height: root.box;
     accessible-role: none;
@@ -1293,15 +1294,16 @@ export component CountdownClose inherits Rectangle {
         height: root.box;
         viewbox-x: 0;
         viewbox-y: 0;
-        viewbox-width: root.box / 1px;
-        viewbox-height: root.box / 1px;
+        viewbox-width: root.box / 1px * 100;
+        viewbox-height: root.box / 1px * 100;
         fill: transparent;
         stroke: Theme.accent;
         stroke-width: Tokens.size-toast-rail;
-        // A full ring is two half arcs: one arc cannot end where it starts.
+        // A full ring is two half arcs: one arc cannot end where it starts. Every
+        // number is `round(...)`, a whole number, whatever the language (see `c`).
         commands: root.left >= 1
-            ? "M \{root.c} \{root.c - root.r} A \{root.r} \{root.r} 0 1 1 \{root.c} \{root.c + root.r} A \{root.r} \{root.r} 0 1 1 \{root.c} \{root.c - root.r}"
-            : "M \{root.c} \{root.c - root.r} A \{root.r} \{root.r} 0 \{root.large} 1 \{root.ex} \{root.ey}";
+            ? "M \{round(root.c)} \{round(root.c - root.r)} A \{round(root.r)} \{round(root.r)} 0 1 1 \{round(root.c)} \{round(root.c + root.r)} A \{round(root.r)} \{round(root.r)} 0 1 1 \{round(root.c)} \{round(root.c - root.r)}"
+            : "M \{round(root.c)} \{round(root.c - root.r)} A \{round(root.r)} \{round(root.r)} 0 " + (root.left > 0.5 ? "1" : "0") + " 1 \{round(root.ex)} \{round(root.ey)}";
         accessible-role: none;
     }
     IconButton {

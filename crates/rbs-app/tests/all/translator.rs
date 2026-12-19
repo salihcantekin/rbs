@@ -19,6 +19,10 @@ mod probe {
             out property <string> items: @tr("{n} item" | "{n} items" % n);
             out property <string> stale: @tr("Reworded text");
             out property <string> missing: @tr("Not in the file");
+            // Numbers written into machine text such as path commands.
+            in property <float> v: 4.2218;
+            out property <string> raw: "" + v;
+            out property <string> whole: "" + round(v * 100);
         }
     }
 }
@@ -132,4 +136,57 @@ fn slint_uses_the_decimal_separator_of_every_language_of_the_table() {
         assert_eq!(separator, rules.decimal_separator, "{}", rules.tag);
     }
     translator::set_language(None).expect("back to English");
+}
+
+/// Slint writes a float into text with the UI language's decimal separator, so a
+/// path built from floats broke in Turkish ("A 11 11 0 1 1 4,22 4,22"); whole numbers
+/// from `round(...)` read the same in every language.
+#[test]
+fn numbers_in_machine_text_stay_whole_in_turkish() {
+    i_slint_backend_testing::init_no_event_loop();
+    let p = probe::Probe::new().expect("a headless window");
+    let turkish = Translation::parse("tr", TURKISH).expect("a valid file");
+    translator::set_language(Some(Arc::new(turkish))).expect("set Turkish");
+    assert_eq!(p.get_raw(), "4,2218", "Slint follows the language");
+    assert_eq!(p.get_whole(), "422");
+    translator::set_language(None).expect("back to English");
+    assert_eq!(p.get_raw(), "4.2218");
+}
+
+/// Every path built in `.slint` writes its numbers through `round(...)`: a plain
+/// float would get the language's decimal comma and the path would not draw.
+#[test]
+fn slint_paths_write_only_whole_numbers() {
+    fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("ui folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "slint") {
+                out.push(path);
+            }
+        }
+    }
+    let mut all = Vec::new();
+    files(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui"),
+        &mut all,
+    );
+    assert!(!all.is_empty());
+    let mut bad = Vec::new();
+    for path in all {
+        let text = std::fs::read_to_string(&path).expect("readable");
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("commands:") {
+            let binding = &rest[at..];
+            let end = binding.find(';').unwrap_or(binding.len());
+            for (i, _) in binding[..end].match_indices("\\{") {
+                if !binding[i + 2..].starts_with("round(") {
+                    bad.push(format!("{}: {}", path.display(), &binding[..end.min(80)]));
+                }
+            }
+            rest = &binding[end..];
+        }
+    }
+    assert!(bad.is_empty(), "path numbers not rounded: {bad:#?}");
 }
