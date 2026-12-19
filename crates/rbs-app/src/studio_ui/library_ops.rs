@@ -101,7 +101,9 @@ impl StudioUi {
     fn can_switch_profile(&self, doing: Doing) -> Result<(), String> {
         self.idle_for(doing)?;
         if self.wait.loading {
-            return Err("The output profile is still loading.".into());
+            return Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_output_profile_is_still_loading(),
+            ));
         }
         Ok(())
     }
@@ -150,7 +152,9 @@ impl StudioUi {
             .profiles()
             .into_iter()
             .find(|(other, _)| *other != id)
-            .ok_or("The only output profile cannot be deleted. Make another first.")?;
+            .ok_or(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_only_output_profile_cannot_be_deleted(),
+            ))?;
         const DOING: Doing = Doing::DeleteProfile;
         self.can_switch_profile(DOING)?;
         let load = self.user.load_profile_later(&other.0);

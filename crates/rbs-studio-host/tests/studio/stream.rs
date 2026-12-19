@@ -360,25 +360,15 @@ fn next<T>(rx: &Receiver<Update>, mut pick: impl FnMut(Update) -> Option<T>) -> 
     }
 }
 
-/// Like [`next`], calling `step` between waits.
+/// Like [`next`], calling `step` before each short wait for an update; a hang names
+/// the wait ([`crate::watch::wait_while`]).
+#[track_caller]
 fn next_while<T>(
     rx: &Receiver<Update>,
-    mut step: impl FnMut(),
-    mut pick: impl FnMut(Update) -> Option<T>,
+    step: impl FnMut(),
+    pick: impl FnMut(Update) -> Option<T>,
 ) -> T {
-    let deadline = std::time::Instant::now() + LIMIT;
-    loop {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the host never answered"
-        );
-        step();
-        if let Ok(u) = rx.recv_timeout(Duration::from_millis(10))
-            && let Some(t) = pick(u)
-        {
-            return t;
-        }
-    }
+    crate::watch::wait_while(rx, LIMIT, step, pick)
 }
 
 fn stream(rx: &Receiver<Update>) -> StreamUpdate {

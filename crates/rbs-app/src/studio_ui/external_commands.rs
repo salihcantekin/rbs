@@ -32,7 +32,9 @@ impl StudioUi {
             Ok(started) => started,
             Err(e) => {
                 rbs_core::error!(Area::Remote, "did not start: {e}");
-                self.remote_failure = Some(format!("Remote control did not start: {e}"));
+                self.remote_failure = Some(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_remote_did_not_start(e.to_string()),
+                ));
                 return false;
             }
         };

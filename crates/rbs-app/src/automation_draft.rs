@@ -34,7 +34,7 @@ const KNOWN: [&str; 10] = [
 #[derive(Debug)]
 pub struct Curated {
     /// Its name in the action list.
-    pub name: &'static str,
+    pub name: &'static rbs_ui::text::Entry,
     /// The control API method it sends.
     pub method: &'static str,
     /// Its settings.
@@ -52,61 +52,61 @@ const ITEM: &[DocField] =
 /// The everyday actions, in list order (ADR-0200 phase 2 decision 4; glossary terms).
 pub const CURATED: &[Curated] = &[
     Curated {
-        name: "Switch scene",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_switch_scene,
         method: "scene.switch",
         fields: SCENE,
         fixed: None,
     },
     Curated {
-        name: "Start recording",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_start_recording,
         method: "record.start",
         fields: &[],
         fixed: None,
     },
     Curated {
-        name: "Stop recording",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_stop_recording,
         method: "record.stop",
         fields: &[],
         fixed: None,
     },
     Curated {
-        name: "Go live",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_go_live,
         method: "stream.start",
         fields: &[],
         fixed: None,
     },
     Curated {
-        name: "End stream",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_end_stream,
         method: "stream.stop",
         fields: &[],
         fixed: None,
     },
     Curated {
-        name: "Mute source",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_mute_source,
         method: "source.set_muted",
         fields: SOURCE,
         fixed: Some(("muted", true)),
     },
     Curated {
-        name: "Unmute source",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_unmute_source,
         method: "source.set_muted",
         fields: SOURCE,
         fixed: Some(("muted", false)),
     },
     Curated {
-        name: "Show source",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_show_source,
         method: "item.set_visible",
         fields: ITEM,
         fixed: Some(("visible", true)),
     },
     Curated {
-        name: "Hide source",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_hide_source,
         method: "item.set_visible",
         fields: ITEM,
         fixed: Some(("visible", false)),
     },
     Curated {
-        name: "Save replay",
+        name: &rbs_ui::text::catalogue::app_words::entry::app_w_save_replay,
         method: "replay.save",
         fields: &[],
         fixed: None,
@@ -114,7 +114,8 @@ pub const CURATED: &[Curated] = &[
 ];
 
 /// The name of the last entry of the action list, after [`CURATED`].
-pub const ANY_COMMAND: &str = "Any command";
+pub const ANY_COMMAND: &rbs_ui::text::Entry =
+    &rbs_ui::text::catalogue::app_words::entry::app_w_any_command;
 
 /// A trigger or a condition: its type and settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -213,7 +214,10 @@ impl ActionDraft {
             None => {
                 let method = self.method.trim();
                 if method.is_empty() {
-                    return Err("An action has no command.".to_owned());
+                    return Err(rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_an_action_has_no_command(),
+                    )
+                    .to_owned());
                 }
                 let text = self.params_text.trim();
                 let params = if text.is_empty() {
@@ -222,8 +226,8 @@ impl ActionDraft {
                     match serde_json::from_str::<Value>(text) {
                         Ok(Value::Object(m)) => m,
                         _ => {
-                            return Err(format!(
-                                "The parameters of {method} are not a JSON object."
+                            return Err(rbs_ui::text::show(
+                                &rbs_ui::text::Message::app_w_params_not_object(method),
                             ));
                         }
                     }
@@ -347,10 +351,14 @@ impl Draft {
     pub fn write(&self) -> Result<Map<String, Value>, String> {
         let name = self.name.trim();
         if name.is_empty() {
-            return Err("Give the rule a name.".to_owned());
+            return Err(
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_give_the_rule_a_name()).to_owned(),
+            );
         }
         if self.actions.is_empty() {
-            return Err("Add an action.".to_owned());
+            return Err(
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_add_an_action()).to_owned(),
+            );
         }
         let actions = self
             .actions
@@ -396,11 +404,13 @@ pub fn curated_fields(i: usize) -> Vec<SettingField> {
 }
 
 /// The action list's names: the curated ones, then Any command.
-pub fn action_names() -> Vec<&'static str> {
+/// In the language shown.
+pub fn action_names() -> Vec<String> {
     CURATED
         .iter()
         .map(|c| c.name)
         .chain(std::iter::once(ANY_COMMAND))
+        .map(rbs_ui::text::show_entry)
         .collect()
 }
 

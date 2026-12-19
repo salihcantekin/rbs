@@ -90,20 +90,23 @@ pub(crate) fn show(app: &App) {
 }
 
 fn save(app: &mut App, url: &str, user: &str, password: &str) -> Result<(), String> {
-    let keys = studio_start::keys().ok_or("The credential store is not ready yet.")?;
+    let keys = studio_start::keys().ok_or(rbs_ui::text::show(
+        &rbs_ui::text::Message::app_w_the_credential_store_is_not_ready_yet(),
+    ))?;
     let had = keys.read(RELAY_ACCOUNT).ok().flatten();
     let check = if password.is_empty() {
         had.as_ref()
             .map(|s| s.expose().to_owned())
-            .ok_or("Enter the relay's password.")?
+            .ok_or(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_enter_the_relay_s_password(),
+            ))?
     } else {
         password.to_owned()
     };
     if !relay_is_valid(url, user, &check) {
-        return Err(
-            "Write the relay as turn:host or turn:host:port (UDP, no IPv6 address) with a user name and password of up to 256 characters."
-                .into(),
-        );
+        return Err(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_write_the_relay_as_turn_host_or(),
+        ));
     }
     if !password.is_empty() {
         keys.write(RELAY_ACCOUNT, &Secret::new(password))

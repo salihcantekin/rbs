@@ -178,32 +178,39 @@ impl StudioUi {
 
     /// The items Group would group: the selected sources (two or more) of the scene
     /// being edited, unless they already are exactly one group.
-    pub fn group_items(&self) -> Result<Vec<u32>, &'static str> {
+    pub fn group_items(&self) -> Result<Vec<u32>, String> {
         let ids = self.picked.ids(self.selected);
         if ids.len() < 2 {
-            return Err("Select two or more sources first (Ctrl or Cmd+click).");
+            return Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_select_two_or_more_sources_first_ctrl(),
+            ));
         }
         let rows: Vec<&SourceRow> = ids
             .iter()
             .filter_map(|id| self.placement_row(*id))
             .collect();
         if rows.iter().any(|r| r.global) {
-            return Err("Global sources cannot be grouped.");
+            return Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_global_sources_cannot_be_grouped(),
+            ));
         }
         let first = rows.first().and_then(|r| r.group);
         if first.is_some() && rows.iter().all(|r| r.group == first) {
             let size = self.rows.iter().filter(|r| r.group == first).count();
             if size == rows.len() {
-                return Err("These sources are a group already.");
+                return Err(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_these_sources_are_a_group_already(),
+                ));
             }
         }
         Ok(rows.iter().map(|r| r.item.get()).collect())
     }
 
     /// The group Ungroup would dissolve: the selected source's.
-    pub fn ungroup_target(&self) -> Result<i32, &'static str> {
-        self.group_of(self.selected)
-            .ok_or("The selected source is not in a group.")
+    pub fn ungroup_target(&self) -> Result<i32, String> {
+        self.group_of(self.selected).ok_or(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_selected_source_is_not_in_a_group(),
+        ))
     }
 
     /// Group (`true`) or ungroup (`false`) the selected sources.

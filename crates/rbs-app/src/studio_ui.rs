@@ -138,7 +138,9 @@ pub mod stream_delay;
 mod test_computer;
 mod tracks;
 mod updates;
+mod window_texts;
 pub use tracks::MAX_TRACKS;
+use window_texts::vertical_setup;
 pub(crate) mod monitor;
 mod remote_ops;
 mod restart;
@@ -307,9 +309,6 @@ impl VerticalChip {
         format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
     }
 }
-
-/// Why "Go live vertical" cannot start without a server (the toast adds "Vertical canvas: ").
-const VERTICAL_SETUP: &str = "Set up the vertical stream in Settings, Stream.";
 
 /// A vertical output's problem as a toast says it.
 fn vertical_why(why: &str) -> String {
@@ -770,8 +769,6 @@ impl StudioUi {
             .set_attributes(ModelRc::from(self.attributes.clone()));
         self.global_models.attach(g);
         g.set_rc_default_port(remote_profile::DEFAULT_PORT.to_string().into());
-        g.set_rc_accesses(strings(Access::ALL.iter().map(|a| a.label().to_owned())));
-        g.set_rc_access_hints(strings(Access::ALL.iter().map(|a| a.hint().to_owned())));
         if let Some(m) = &g.mixer {
             m.set_meters(ModelRc::from(self.meters.clone()));
             m.set_hidden_meters(ModelRc::from(self.hidden_meters.clone()));
@@ -784,25 +781,7 @@ impl StudioUi {
         g.set_rc_tokens(ModelRc::from(self.tokens.clone()));
         g.set_profiles(ModelRc::from(self.profile_rows.clone()));
         g.set_collections(ModelRc::from(self.collection_rows.clone()));
-        option_choices::attach_option_lists(g);
-    }
-
-    /// The list filters of the Scenes and Sources lists (ADR-0195).
-    fn push_list_filters(&self, g: &Globals<'_>) {
-        g.set_show_inactive_scenes(self.filters.show_inactive_scenes);
-        g.sources
-            .set_show_hidden_sources(self.filters.show_hidden_sources);
-        g.sources
-            .set_source_category_shown(slint::ModelRc::new(slint::VecModel::from(
-                self.source_category_shown(),
-            )));
-        g.sources.set_sources_filtered(
-            !self.filters.show_hidden_sources || !self.filters.hidden_source_categories.is_empty(),
-        );
-        g.sources
-            .set_source_category_present(slint::ModelRc::new(slint::VecModel::from(
-                list_filter::categories_present(&self.rows, &self.filters),
-            )));
+        Self::attach_texts(g);
     }
 
     /// Pushes the scalar state into a window's `Studio` global.
@@ -2434,7 +2413,7 @@ impl StudioUi {
     fn encoder_data(&self, out: i32) -> EncoderData {
         let e = self.encoding_of(out);
         let form = self.form(out);
-        let mut encoders = vec!["Automatic (best available)".to_owned()];
+        let mut encoders = vec![host_text(&Msg::app_w_automatic_best_available()).to_owned()];
         encoders.extend(self.encoders.iter().map(|e| e.name.clone()));
         let video = Self::video_options(&e);
         let (rate_modes, rate_mode) = choices(&form.rate_modes);
@@ -2673,7 +2652,7 @@ impl StudioUi {
             self.record_form_mut().folder = folder;
             self.save_profile_form();
         } else {
-            self.profile_note = "The folder must be a full path, for example C:\\Videos.".into();
+            self.profile_note = host_text(&Msg::app_w_the_folder_must_be_a_full_path());
         }
         // The field shows the folder in use (also after a refused entry).
         self.folder_serial += 1;
@@ -2801,7 +2780,10 @@ impl StudioUi {
     pub fn set_output_long_side(&mut self, out: i32, long: f32) {
         let canvas = self.settings_canvas_size();
         let Some(long) = whole_side(long) else {
-            self.output_size_note(out, "Long side must be a whole number of pixels.".into());
+            self.output_size_note(
+                out,
+                host_text(&Msg::app_w_long_side_must_be_a_whole_number_of_pixels()),
+            );
             return;
         };
         if !long.is_multiple_of(2) {
@@ -2859,7 +2841,10 @@ impl StudioUi {
                 return;
             }
         }
-        self.output_size_note(out, "This canvas has no other prepared size.".into());
+        self.output_size_note(
+            out,
+            host_text(&Msg::app_w_this_canvas_has_no_other_prepared_size()),
+        );
     }
 
     fn store_output_size(&mut self, out: i32, picked: Option<OutputSize>) {
@@ -3068,7 +3053,7 @@ impl StudioUi {
             OutputCanvas::Main => (&self.stream, Canvas::Main),
             OutputCanvas::Vertical => match &self.vertical_stream {
                 Some(p) => (p, Canvas::Vertical),
-                None => return Err((VERTICAL_SETUP.to_owned(), true)),
+                None => return Err((vertical_setup(), true)),
             },
         };
         if let Some(why) = p.problem() {
@@ -3130,7 +3115,7 @@ impl StudioUi {
         }
         match self.stream_request(OutputCanvas::Vertical) {
             Ok(_) => {}
-            Err((_, true)) => return Err(vertical_why(VERTICAL_SETUP)),
+            Err((_, true)) => return Err(vertical_why(&vertical_setup())),
             Err((why, false)) => return Err(vertical_why(&why)),
         }
         self.vertical_st = VerticalOut::Starting;
@@ -3225,7 +3210,7 @@ impl StudioUi {
     }
 
     /// The Stream card's notice while a scene hold of the main stream fell back.
-    fn hold_note(&self) -> &'static str {
+    fn hold_note(&self) -> String {
         hold_note_text(self.st_hold[0].map(|(h, _)| h))
     }
 
@@ -3449,7 +3434,7 @@ impl StudioUi {
         g.set_st_summary(summary.into());
         match &parsed {
             None => {
-                g.set_st_kind("No server yet".into());
+                g.set_st_kind(host_text(&Msg::app_w_no_server_yet()).into());
                 g.set_st_where(String::new().into());
                 g.set_st_encoder_name(String::new().into());
                 g.set_st_video_line(String::new().into());
@@ -3517,9 +3502,7 @@ impl StudioUi {
                 // The store has none (removed outside RBS): the settings say so too.
                 self.stream.key_saved = false;
                 self.save_stream();
-                self.st_note =
-                    "The stream did not start: no stream key is saved. Enter it in Settings, Stream."
-                        .into();
+                self.st_note = host_text(&Msg::app_w_the_stream_did_not_start_no_stream());
                 self.st_bad = true;
                 self.st_setup_note = true;
             }
@@ -3623,7 +3606,8 @@ impl StudioUi {
             .iter()
             .map(|&(w, h)| {
                 let (width, height) = if portrait { (h, w) } else { (w, h) };
-                let title = canvas_profile::broadcast_name(width, height).unwrap_or("Custom");
+                let title = canvas_profile::broadcast_name(width, height)
+                    .map_or_else(|| host_text(&Msg::app_w_custom()), str::to_owned);
                 let detail = match display {
                     Some((size, percent)) if size == (width, height) => match percent {
                         Some(percent) => host_text(&Msg::app_tile_display_percent(
@@ -3657,7 +3641,7 @@ impl StudioUi {
                 None => host_text(&Msg::app_tile_size(i64::from(width), i64::from(height))),
             };
             tiles.push(CanvasTile {
-                title: "This display",
+                title: host_text(&Msg::app_w_this_display()),
                 detail,
                 width,
                 height,
@@ -3670,11 +3654,11 @@ impl StudioUi {
     /// the studio restarts: the old studio's preview ends with it.
     pub fn set_canvas_sides(&mut self, width: f32, height: f32, close_preview: impl FnOnce()) {
         let Some(width) = whole_side(width) else {
-            self.canvas_note = "Canvas width must be a whole number of pixels.".into();
+            self.canvas_note = host_text(&Msg::app_w_canvas_width_must_be_a_whole_number());
             return;
         };
         let Some(height) = whole_side(height) else {
-            self.canvas_note = "Canvas height must be a whole number of pixels.".into();
+            self.canvas_note = host_text(&Msg::app_w_canvas_height_must_be_a_whole_number());
             return;
         };
         let next = CanvasProfile {
@@ -3711,11 +3695,12 @@ impl StudioUi {
             return;
         }
         if self.rec_state != rec_state::OFF {
-            self.canvas_note = "Stop the recording before changing the canvas.".into();
+            self.canvas_note =
+                host_text(&Msg::app_w_stop_the_recording_before_changing_the_canvas());
             return;
         }
         if self.st_state != st_state::OFF {
-            self.canvas_note = "End the stream before changing the canvas.".into();
+            self.canvas_note = host_text(&Msg::app_w_end_the_stream_before_changing_the_canvas());
             return;
         }
         if let Some(why) = next.problem() {
@@ -3724,7 +3709,7 @@ impl StudioUi {
         }
         if self.state != 1 || self.host.is_none() {
             // The canvas is part of the scene collection, which the studio keeps.
-            self.canvas_note = "The canvas can be changed once the studio runs.".into();
+            self.canvas_note = host_text(&Msg::app_w_the_canvas_can_be_changed_once_the());
             return;
         }
         self.canvas = next;
@@ -4365,10 +4350,12 @@ impl StudioUi {
     pub(super) fn can_switch_collection(&self) -> Result<(), String> {
         self.idle_for(Doing::SwitchCollections)?;
         if self.state != 1 || self.host.is_none() {
-            return Err("Scene collections can be switched once the studio runs.".into());
+            return Err(host_text(
+                &Msg::app_w_scene_collections_can_be_switched_once_the(),
+            ));
         }
         if self.switching.is_some() || self.canvas_restarting || self.wait.loading {
-            return Err("The studio is still restarting.".into());
+            return Err(host_text(&Msg::app_w_the_studio_is_still_restarting()));
         }
         Ok(())
     }
@@ -4530,13 +4517,15 @@ impl StudioUi {
         let restarting = self.switching.is_some() || self.canvas_restarting;
         match (collection, op) {
             (_, "import" | "export") => Ok(()),
-            (true, "rename") if restarting => Err("The studio is still restarting.".into()),
+            (true, "rename") if restarting => {
+                Err(host_text(&Msg::app_w_the_studio_is_still_restarting()))
+            }
             (_, "rename") => Ok(()),
             (false, "delete") => {
                 if self.user.profiles().len() < 2 {
-                    return Err(
-                        "The only output profile cannot be deleted. Make another first.".into(),
-                    );
+                    return Err(host_text(
+                        &Msg::app_w_the_only_output_profile_cannot_be_deleted(),
+                    ));
                 }
                 self.idle_for(Doing::DeleteProfile)
             }
@@ -4949,7 +4938,7 @@ impl StudioUi {
                     volume_text: if live {
                         fader::volume_text(heard.volume).into()
                     } else {
-                        "Not running".into()
+                        host_text(&Msg::app_w_not_running()).into()
                     },
                     name: r.name.as_str().into(),
                     icon: source_icon(r.kind).into(),

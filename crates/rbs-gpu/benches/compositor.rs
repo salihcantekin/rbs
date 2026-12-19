@@ -139,7 +139,6 @@ fn bench(c: &mut Criterion) {
             },
         );
         gradient_cases(&mut group, &ctx, &pool, &mut comp, canvas, &styled, count);
-        background_cases(&mut group, &ctx, &pool, &mut comp, canvas, &styled, count);
     }
     single_cases(&mut group, &ctx, &mut pool, &mut comp, [canvas, src]);
     // NV12 conversion alone: two planes vs one NV12 texture (software: staged copy path).
@@ -682,7 +681,7 @@ fn spans(c: &mut Criterion) {
 
 /// The styled tiles with a border gradient (ADR-0214): every styled tile
 /// ("composite_gradient") and every other one ("composite_gradient_mixed", which switches
-/// between the solid and the gradient pipeline).
+/// between the solid and the gradient pipeline), then [`background_cases`].
 fn gradient_cases(
     group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
     ctx: &GpuContext,
@@ -717,6 +716,7 @@ fn gradient_cases(
             });
         });
     }
+    background_cases(group, ctx, pool, comp, canvas, styled, count);
 }
 
 /// The styled tiles with an item background (ADR-0274): a solid one on every tile

@@ -364,10 +364,8 @@ impl StudioUi {
                     .collect();
                 let left_out = SettingFieldData {
                     key: "left_out".into(),
-                    label: "Leave out".into(),
-                    help: "Sources the send does not play, such as the call itself, so the \
-                           people on it do not hear themselves."
-                        .into(),
+                    label: rbs_ui::text::show(&rbs_ui::text::Message::app_w_leave_out()).into(),
+                    help: rbs_ui::text::show(&rbs_ui::text::Message::app_w_left_out_help()).into(),
                     control: 4,
                     options: strings(v.sources.iter().map(|(_, n)| n.clone()).collect()),
                     picked: ModelRc::new(VecModel::from(v.left_out.clone())),

@@ -19,7 +19,10 @@ pub(crate) fn pick_png() {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_png("Choose a PNG image").await;
+        let picked = file_dialog::open_png(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_a_png_image(),
+        ))
+        .await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),
@@ -37,7 +40,10 @@ pub(crate) fn pick_stinger() {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_media("Choose the stinger video").await;
+        let picked = file_dialog::open_media(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_the_stinger_video(),
+        ))
+        .await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),
@@ -55,7 +61,10 @@ pub(crate) fn pick_page_file(id: i32) {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_page("Choose a page file").await;
+        let picked = file_dialog::open_page(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_a_page_file(),
+        ))
+        .await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),
@@ -73,7 +82,10 @@ pub(crate) fn pick_text_file(id: i32) {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_text("Choose a text file").await;
+        let picked = file_dialog::open_text(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_a_text_file(),
+        ))
+        .await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),

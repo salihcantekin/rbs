@@ -120,10 +120,18 @@ impl App {
         let tracks = self.studio.tracks();
         let (title, confirm, value) = match track {
             Some(i) => match tracks.name(i) {
-                Some(name) => ("Rename track", "Rename", name.to_owned()),
+                Some(name) => (
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_rename_track()),
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_rename()),
+                    name.to_owned(),
+                ),
                 None => return,
             },
-            None => ("Add track", "Add", tracks.next_name()),
+            None => (
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_add_track()),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_add()),
+                tracks.next_name(),
+            ),
         };
         let o = self.main.global::<Overlays>();
         o.set_name_error("".into());

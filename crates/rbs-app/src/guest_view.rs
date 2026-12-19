@@ -579,14 +579,14 @@ impl Session {
             view(self.flow, &self.status)
         };
         if self.repair.is_some() && v.page == Page::Invite {
-            v.title = "Pair again".into();
+            v.title = rbs_ui::text::show(&rbs_ui::text::Message::app_w_pair_again());
         }
         if self.choosing {
             v.page = Page::Choose;
-            v.title = "Share program".into();
-            v.hint = "Pick the canvas to send.".into();
+            v.title = rbs_ui::text::show(&rbs_ui::text::Message::app_w_share_program());
+            v.hint = rbs_ui::text::show(&rbs_ui::text::Message::app_w_pick_the_canvas_to_send());
             v.steps = [Mark::Todo; 3];
-            v.badge = "Not started".into();
+            v.badge = rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_started());
             v.tone = 0;
             v.paste_enabled = false;
         }

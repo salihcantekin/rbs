@@ -251,7 +251,10 @@ impl StudioUi {
             match result {
                 Ok(list) => {
                     row.windows_note = if list.is_empty() {
-                        "No window is on this display.".into()
+                        rbs_ui::text::show(
+                            &rbs_ui::text::Message::app_w_no_window_is_on_this_display(),
+                        )
+                        .into()
                     } else {
                         SharedString::default()
                     };

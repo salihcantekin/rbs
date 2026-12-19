@@ -19,7 +19,9 @@ impl StudioUi {
         if self.ai_started && !host {
             // AI tools stop with the studio; they start again with it while "Start
             // when RBS opens" is on.
-            self.ai_stopped_by("AI tools stopped because the studio stopped.");
+            self.ai_stopped_by(&rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_ai_stopped_with_studio(),
+            ));
         }
         let want_ws = self.remote.enabled && host;
         let want_api = want_ws || (self.ai_started && host);
@@ -106,9 +108,9 @@ impl StudioUi {
         let lock = match remote_profile::try_lock(&self.config) {
             Ok(Some(lock)) => Some(lock),
             Ok(None) => {
-                self.network_failure = Some(
-                    "another program (rbs-cli) was changing the remote control settings. Turn access from other computers off and on again".into(),
-                );
+                self.network_failure = Some(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_remote_settings_busy(),
+                ));
                 return None;
             }
             Err(e) => {
@@ -423,9 +425,9 @@ impl StudioUi {
         match remote_profile::try_lock(&self.config) {
             Ok(Some(lock)) => Ok(Some(lock)),
             Ok(None) => {
-                self.remote_note =
-                    "Another program (rbs-cli) is changing the remote control settings. Try again."
-                        .into();
+                self.remote_note = rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_another_program_rbs_cli_is_changing_the_2(),
+                );
                 Err(Busy)
             }
             Err(e) => {

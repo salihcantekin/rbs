@@ -11,15 +11,27 @@ use crate::ui::{Overlays, PickerRow};
 /// Fills the overlays from `view` and opens the picker.
 pub fn show(o: &Overlays<'_>, view: PickerView) {
     let (status, empty_title, empty_text) = match view.status {
-        Status::Looking if view.fonts => ("Reading the fonts...", "", ""),
-        Status::Looking => ("Looking for devices...", "", ""),
-        Status::Nothing => (
-            "",
-            "Nothing of this type was found",
-            "Connect the device or open what you want to capture, then look again.",
+        Status::Looking if view.fonts => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_reading_the_fonts()),
+            String::new(),
+            String::new(),
         ),
-        Status::NoMatch => ("", "Nothing matches", "Try another word."),
-        Status::Ready => ("", "", ""),
+        Status::Looking => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_looking_for_devices()),
+            String::new(),
+            String::new(),
+        ),
+        Status::Nothing => (
+            String::new(),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_nothing_of_this_type_was_found()),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_connect_the_device_or_open_what_you()),
+        ),
+        Status::NoMatch => (
+            String::new(),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_nothing_matches()),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_try_another_word()),
+        ),
+        Status::Ready => (String::new(), String::new(), String::new()),
     };
     let rows: Vec<PickerRow> = view
         .rows
@@ -43,16 +55,16 @@ pub fn show(o: &Overlays<'_>, view: PickerView) {
         .collect();
     let (label, hint) = if view.offers_audio {
         (
-            "Capture audio too",
-            "Adds the sound that goes with the picture as its own audio source: a display's system sound without RBS's own sound, a window's application sound. Capturing the system sound and another app's sound can play the same audio twice.",
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_capture_audio_too()),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_adds_the_sound_that_goes_with_the()),
         )
     } else if view.offers_mic {
         (
-            "Add its microphone too",
-            "A microphone that belongs with a camera was found; the rows that have one show 'Mic'. Adds it as its own audio source with the camera.",
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_add_its_microphone_too()),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_mic_found_hint()),
         )
     } else {
-        ("", "")
+        (String::new(), String::new())
     };
     o.set_picker_title(view.title.into());
     o.set_picker_icon(view.icon.into());

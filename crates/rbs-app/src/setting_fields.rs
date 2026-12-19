@@ -127,14 +127,14 @@ pub enum Edit {
 }
 
 /// The day keys of a weekdays field and their labels.
-const DAYS: [(&str, &str); 7] = [
-    ("mon", "Mon"),
-    ("tue", "Tue"),
-    ("wed", "Wed"),
-    ("thu", "Thu"),
-    ("fri", "Fri"),
-    ("sat", "Sat"),
-    ("sun", "Sun"),
+const DAYS: [(&str, &rbs_ui::text::Entry); 7] = [
+    ("mon", &rbs_ui::text::catalogue::app_words::entry::app_w_mon),
+    ("tue", &rbs_ui::text::catalogue::app_words::entry::app_w_tue),
+    ("wed", &rbs_ui::text::catalogue::app_words::entry::app_w_wed),
+    ("thu", &rbs_ui::text::catalogue::app_words::entry::app_w_thu),
+    ("fri", &rbs_ui::text::catalogue::app_words::entry::app_w_fri),
+    ("sat", &rbs_ui::text::catalogue::app_words::entry::app_w_sat),
+    ("sun", &rbs_ui::text::catalogue::app_words::entry::app_w_sun),
 ];
 
 /// The value a field has: the stored one, else its default.
@@ -173,7 +173,7 @@ fn options(f: &SettingField, lists: &dyn Lists) -> Vec<(Value, String)> {
             .collect(),
         "weekdays" => DAYS
             .iter()
-            .map(|(k, l)| (json!(k), (*l).to_owned()))
+            .map(|(k, l)| (json!(k), rbs_ui::text::show_entry(l)))
             .collect(),
         _ => Vec::new(),
     }
@@ -192,10 +192,16 @@ fn control(kind: &str) -> Control {
 }
 
 /// The label and the unpicked text of a suggestion list.
-fn suggest_names(list: &str) -> (&'static str, &'static str) {
+fn suggest_names(list: &str) -> (String, String) {
     match list {
-        "running_apps" => ("Running apps", "Choose a running app"),
-        _ => ("Suggestions", "Choose"),
+        "running_apps" => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_running_apps()),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose_a_running_app()),
+        ),
+        _ => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_suggestions()),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose()),
+        ),
     }
 }
 
@@ -214,11 +220,11 @@ fn suggestions(f: &SettingField, lists: &dyn Lists) -> Vec<(String, String)> {
     }
 }
 
-fn placeholder(kind: &str) -> &'static str {
+fn placeholder(kind: &str) -> String {
     match kind {
-        "scene" => "Choose a scene",
-        "source" => "Choose a source",
-        _ => "Choose",
+        "scene" => rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose_a_scene()),
+        "source" => rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose_a_source()),
+        _ => rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose()),
     }
 }
 

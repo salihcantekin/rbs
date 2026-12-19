@@ -44,15 +44,15 @@ pub struct Page {
     timer: Rc<slint::Timer>,
 }
 
-fn label(g: rbs_ui::tokens::Group) -> &'static str {
+fn label(g: rbs_ui::tokens::Group) -> String {
     use rbs_ui::tokens::Group::*;
     match g {
-        Colours => "Colours",
-        Text => "Text",
-        Font => "Font",
-        SpacingAndSize => "Spacing and size",
-        Shapes => "Shapes",
-        Motion => "Motion",
+        Colours => rbs_ui::text::show(&rbs_ui::text::Message::app_w_colours()),
+        Text => rbs_ui::text::show(&rbs_ui::text::Message::app_w_text()),
+        Font => rbs_ui::text::show(&rbs_ui::text::Message::app_w_font()),
+        SpacingAndSize => rbs_ui::text::show(&rbs_ui::text::Message::app_w_spacing_and_size()),
+        Shapes => rbs_ui::text::show(&rbs_ui::text::Message::app_w_shapes()),
+        Motion => rbs_ui::text::show(&rbs_ui::text::Message::app_w_motion()),
     }
 }
 
@@ -507,7 +507,9 @@ pub fn opened(ctx: &Ctx, app: &mut App) {
                 }
             }
             None => {
-                page.note = "Themes are not available: the token file cannot be read.".into();
+                page.note = rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_themes_are_not_available_the_token_file(),
+                );
             }
         }
     }
@@ -640,7 +642,9 @@ pub fn reload(ctx: &Ctx, app: &mut App) {
     }
     let file = ctx.look.borrow().as_ref().map(|l| l.file.clone());
     let Some(file) = file else {
-        notes.push("Themes are not available: the token file cannot be read.".into());
+        notes.push(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_themes_are_not_available_the_token_file(),
+        ));
         app.show_error(super::UiError::Other(notes.join(" ")));
         return;
     };
@@ -1022,11 +1026,13 @@ fn fill_font_picker(ctx: &Ctx, filter: &str) {
         let o = w.global::<Overlays>();
         let (title, text) = if rows.is_empty() {
             (
-                "Nothing matches",
-                "No font on this computer has that in its name.",
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_nothing_matches()),
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_no_font_on_this_computer_has_that(),
+                ),
             )
         } else {
-            ("", "")
+            (String::new(), String::new())
         };
         o.set_picker_empty_title(title.into());
         o.set_picker_empty_text(text.into());

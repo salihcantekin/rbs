@@ -169,7 +169,9 @@ impl App {
         use menu_bar::{EntryKind, EntryOp};
         let name = name.trim();
         if matches!(op, EntryOp::New | EntryOp::Duplicate | EntryOp::Rename) && name.is_empty() {
-            return Err("Give it a name.".to_owned());
+            return Err(
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_give_it_a_name()).to_owned(),
+            );
         }
         let copy = op == EntryOp::Duplicate;
         match (kind, op) {

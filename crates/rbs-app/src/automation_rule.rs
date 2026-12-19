@@ -90,7 +90,9 @@ pub fn open(ctx: &Ctx, app: &mut App, rule: Option<Map<String, Value>>) {
     let asked = WINDOW.with(|w| w.borrow().is_some());
     if !asked {
         let Ok(w) = RuleWindow::new() else {
-            app.show_error(UiError::Other("The Rule window cannot be opened.".into()));
+            app.show_error(UiError::Other(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_rule_window_cannot_be_opened(),
+            )));
             return;
         };
         rbs_app::window_events::install(&w);
@@ -116,9 +118,9 @@ pub fn open(ctx: &Ctx, app: &mut App, rule: Option<Map<String, Value>>) {
         let g = w.global::<Rule>();
         g.set_title(
             if rule.as_ref().is_some_and(|r| r.contains_key("id")) {
-                "Edit rule"
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_edit_rule())
             } else {
-                "New rule"
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_new_rule())
             }
             .into(),
         );
@@ -600,7 +602,7 @@ fn push() {
         g.set_conditions(ModelRc::new(VecModel::from(conditions)));
         let names = draft::action_names();
         let shown = if advanced { names.len() } else { CURATED.len() };
-        let kinds: Vec<SharedString> = names[..shown].iter().map(|n| (*n).into()).collect();
+        let kinds: Vec<SharedString> = names[..shown].iter().map(|n| n.as_str().into()).collect();
         g.set_action_kinds(ModelRc::new(VecModel::from(kinds)));
         g.set_any_kind(i32::try_from(CURATED.len()).unwrap_or(0));
         let actions: Vec<RuleActionData> = d.actions.iter().map(action_data).collect();

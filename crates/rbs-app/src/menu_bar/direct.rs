@@ -19,7 +19,9 @@ pub(super) fn direct_choices(
     let kinds = rbs_app::option_lists::TRANSITION_KINDS
         .items()
         .iter()
-        .map(|&(k, name)| {
+        .map(|&(k, _)| {
+            let name = rbs_app::option_lists::TRANSITION_KINDS.shown_label(k);
+            let name = name.as_str();
             let ms = match k {
                 K::Fade => Some(t.fade.duration_ms),
                 K::Move => Some(glide_ms),

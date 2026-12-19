@@ -159,17 +159,25 @@ impl Dialog {
         }))
     }
 
-    fn help(&self, i: usize) -> &'static str {
+    fn help(&self, i: usize) -> String {
         let (g, _, _) = self.view.groups[i];
         match (self.available(i), self.view.paste, g) {
-            (false, true, _) => "None of the checked sources takes this.",
-            (false, false, _) => "This source has none.",
-            (true, _, AttributeGroup::Sound) => {
-                "Not undone by Undo. In a scene with its own levels, the scene's level is heard."
+            (false, true, _) => rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_none_of_the_checked_sources_takes_this(),
+            ),
+            (false, false, _) => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_source_has_none())
             }
-            (true, _, AttributeGroup::SyncOffset) => "Not undone by Undo.",
-            (true, _, AttributeGroup::Options) => "The source opens again with these options.",
-            _ => "",
+            (true, _, AttributeGroup::Sound) => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_undone_by_undo_in_a_scene())
+            }
+            (true, _, AttributeGroup::SyncOffset) => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_undone_by_undo())
+            }
+            (true, _, AttributeGroup::Options) => rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_source_opens_again_with_these_options(),
+            ),
+            _ => String::new(),
         }
     }
 

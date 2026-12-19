@@ -30,7 +30,7 @@ struct Recording {
     key: Option<Key>,
     global: bool,
     /// A key press that is not a chord: why.
-    unusable: Option<&'static str>,
+    unusable: Option<String>,
     /// The shortcut being edited (a double-click on its chip): Save replaces it.
     editing: Option<Chord>,
 }
@@ -42,7 +42,7 @@ struct RowSrc {
     command: String,
     title: String,
     /// A bound choice that no longer exists, or a command this build does not have.
-    missing: Option<&'static str>,
+    missing: Option<String>,
 }
 
 /// Shortcut state, shared by every window.
@@ -123,24 +123,37 @@ fn key_label(k: Key, platform: Platform) -> String {
 
 /// Modifier names in the order of `Mods` (Ctrl, Alt, Shift, Meta) as this platform
 /// calls them.
-fn mod_names(platform: Platform) -> [&'static str; 4] {
+fn mod_names(platform: Platform) -> [String; 4] {
     match platform {
-        Platform::MacOs => ["Command", "Option", "Shift", "Control"],
-        Platform::Windows => ["Ctrl", "Alt", "Shift", "Win"],
-        Platform::Linux => ["Ctrl", "Alt", "Shift", "Super"],
+        Platform::MacOs => [
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_command()),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_option()),
+            "Shift".to_owned(),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_control()),
+        ],
+        Platform::Windows => ["Ctrl", "Alt", "Shift", "Win"].map(str::to_owned),
+        Platform::Linux => ["Ctrl", "Alt", "Shift", "Super"].map(str::to_owned),
     }
 }
 
 fn hint(platform: Platform) -> String {
-    let mut s = String::from(
-        "Shortcuts run commands while an RBS window is in front. Global shortcuts also work while another app is in front, or RBS has no window open; they start and stop outputs without asking.",
+    let mut s = rbs_ui::text::show(
+        &rbs_ui::text::Message::app_w_shortcuts_run_commands_while_an_rbs_window(),
     );
     match platform {
-        Platform::MacOs => s.push_str(
-            " System shortcuts win over RBS, and global shortcuts pause while another app asks for a password. Letters of global shortcuts are the keys of a US keyboard.",
-        ),
+        Platform::MacOs => {
+            s.push(' ');
+            s.push_str(&rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_mac_shortcut_note(),
+            ));
+        }
         Platform::Windows => {}
-        Platform::Linux => s.push_str(" Global shortcuts are not available on Linux yet."),
+        Platform::Linux => {
+            s.push(' ');
+            s.push_str(&rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_linux_shortcut_note(),
+            ));
+        }
     }
     s
 }
@@ -222,7 +235,7 @@ impl Keys {
     }
 
     fn chord_of(&self, r: &Recording) -> Option<Result<Chord, String>> {
-        if let Some(why) = r.unusable {
+        if let Some(why) = &r.unusable {
             return Some(Err(t(&Msg::app_sc_unusable(why))));
         }
         let key = r.key?;
@@ -461,17 +474,21 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                     _ => command::title(&id, e),
                 },
                 missing: Some(if other_context(&id, &state.context(&id)) {
-                    "In another scene collection: runs nothing until it is in use."
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_in_another_scene_collection_runs_nothing_until())
                 } else {
-                    "Not found: this choice does not exist now."
+                    rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_not_found_this_choice_does_not_exist_now(),
+                    )
                 }),
                 command,
             },
             None => RowSrc {
-                group: "Other".to_owned(),
+                group: rbs_ui::text::show(&rbs_ui::text::Message::app_w_other()).to_owned(),
                 title: command.clone(),
                 command,
-                missing: Some("Not available: no command has this id in this version."),
+                missing: Some(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_not_available_no_command_has_this_id(),
+                )),
             },
         };
         out.push(row);
@@ -570,21 +587,21 @@ pub fn refresh(ctx: &Ctx, app: &App) {
                 .filter(|(c, _, _)| *c == r.command)
                 .map(|(_, chord, why)| format!("{}: {why}", chord.label(platform))),
         );
-        if let Some(m) = r.missing {
-            problems.insert(0, m.to_owned());
+        if let Some(m) = &r.missing {
+            problems.insert(0, m.clone());
         }
         let global = keys.keymap.of(&r.command).any(|b| b.scope == Scope::Global);
         // Streaming is off: the stream commands keep their keys, dimmed (ADR-0148).
         let off = streaming_off && crate::menu_bar::is_stream_item(&r.command);
         let note = match (global, r.command.as_str()) {
-            _ if off => "Streaming is off",
-            (true, "stream.toggle") => {
-                "Its global shortcut starts or ends the stream without asking."
-            }
-            (true, "record.toggle") => {
-                "Its global shortcut starts or stops the recording without asking."
-            }
-            _ => "",
+            _ if off => rbs_ui::text::show(&rbs_ui::text::Message::app_w_streaming_is_off()),
+            (true, "stream.toggle") => rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_its_global_shortcut_starts_or_ends_the(),
+            ),
+            (true, "record.toggle") => rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_its_global_shortcut_starts_or_stops_the(),
+            ),
+            _ => String::new(),
         };
         view.push(ShortcutRow {
             group: if r.group != last_group {
@@ -615,7 +632,7 @@ pub fn refresh(ctx: &Ctx, app: &App) {
     g.set_rows(ModelRc::new(VecModel::from(view)));
     g.set_hint(hint(platform).into());
     g.set_categories(ModelRc::new(VecModel::from(
-        std::iter::once("All".to_owned())
+        std::iter::once(rbs_ui::text::show(&rbs_ui::text::Message::app_w_all()).to_owned())
             .chain(Category::ALL.iter().map(|c| c.title()))
             .map(SharedString::from)
             .collect::<Vec<_>>(),
@@ -1002,6 +1019,7 @@ mod tests {
         assert!(
             find("scene.select?collection=c2&scene=3")
                 .missing
+                .as_deref()
                 .unwrap()
                 .starts_with("In another scene collection")
         );
@@ -1106,7 +1124,7 @@ mod tests {
         }
         assert_eq!(k.recorder_view(&title).1, 3);
         if let Some(r) = k.recording.as_mut() {
-            r.unusable = Some("nope");
+            r.unusable = Some("nope".into());
         }
         assert_eq!(k.recorder_view(&title).1, 3);
     }
