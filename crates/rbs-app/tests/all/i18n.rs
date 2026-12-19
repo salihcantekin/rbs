@@ -186,3 +186,58 @@ fn the_newest_file_of_each_language_covers_what_required_lists() {
         );
     }
 }
+
+/// The tags `translations/index.toml` marks `shipped = true`.
+fn shipped_tags() -> Vec<String> {
+    let index = read(&translations().join("index.toml"));
+    index
+        .split("[[language]]")
+        .skip(1)
+        .filter(|block| block.lines().any(|l| l.trim() == "shipped = true"))
+        .filter_map(|block| {
+            block.lines().find_map(|l| {
+                l.trim()
+                    .strip_prefix("tag = \"")
+                    .and_then(|t| t.strip_suffix('"'))
+                    .map(str::to_owned)
+            })
+        })
+        .collect()
+}
+
+/// A language the package carries is complete: every text of the template, from the
+/// Slint files and from the Rust catalogue, has a translation in its newest file. With
+/// `the_rust_part_of_the_template_is_current`, a new English sentence cannot reach
+/// `main` without its words in each shipped language.
+#[test]
+fn a_shipped_language_translates_every_text_of_the_template() {
+    let pot = entry_keys(&pot_text()).expect("rbs.pot is valid .pot");
+    let mut newest = std::collections::BTreeMap::new();
+    for (tag, n, path) in committed_po_files() {
+        newest.insert(tag, (n, path));
+    }
+    let shipped = shipped_tags();
+    assert!(!shipped.is_empty(), "index.toml ships no language");
+    for tag in shipped {
+        let (n, path) = newest
+            .get(&tag)
+            .unwrap_or_else(|| panic!("{tag} is shipped but has no file"));
+        let translation = Translation::parse(&tag, &read(path))
+            .unwrap_or_else(|e| panic!("{tag}/{n}.po is refused: {e}"));
+        let missing: Vec<String> = pot
+            .iter()
+            .filter(|k| {
+                translation
+                    .forms(k.context.as_deref(), &k.msgid, k.msgid_plural.as_deref())
+                    .is_none()
+            })
+            .map(ToString::to_string)
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "{tag}/{n}.po lacks {} texts of rbs.pot (add them in a new numbered file), such as {:?}",
+            missing.len(),
+            missing.iter().take(8).collect::<Vec<_>>()
+        );
+    }
+}

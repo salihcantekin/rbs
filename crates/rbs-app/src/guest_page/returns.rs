@@ -89,7 +89,7 @@ pub(crate) fn refusal_text(reason: &str) -> String {
         "too_many_returns" => rbs_ui::text::show(
             &rbs_ui::text::Message::app_w_four_guests_already_get_a_return_sound(),
         ),
-        "no_such_source" => "A source to send no longer exists.".to_owned(),
+        "no_such_source" => rbs_ui::text::show(&rbs_ui::text::Message::app_w_send_source_gone()),
         _ => rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_sound_could_not_be_sent()),
     }
 }
@@ -110,13 +110,7 @@ pub(crate) fn echo_text(added: u32) -> String {
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_your_microphones_already_cancel_echo())
                 .to_string()
         }
-        1 => rbs_ui::text::show(
-            &rbs_ui::text::Message::app_w_echo_cancellation_was_added_to_1_microphone(),
-        )
-        .to_string(),
-        n => format!(
-            "Echo cancellation was added to {n} microphones. Remove it from a microphone's Filters if you do not want it."
-        ),
+        n => rbs_ui::text::show(&rbs_ui::text::Message::app_w_echo_added(n)),
     }
 }
 

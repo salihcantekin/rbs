@@ -15,11 +15,11 @@ impl App {
         let o = self.main.global::<Overlays>();
         o.set_name_error("".into());
         o.set_name_value("".into());
-        o.set_name_title(format!("Stop using own levels in {name}?").into());
+        o.set_name_title(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_stop_own_levels(name.as_str())).into(),
+        );
         o.set_name_detail(
-            "The volumes and mutes set only for this scene are removed. Its sources play \
-             at their shared levels again. You can undo this."
-                .into(),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_own_levels_removed()).into(),
         );
         o.set_name_confirm(
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_use_shared_levels()).into(),

@@ -31,8 +31,14 @@ impl StudioUi {
         g.set_rec_unavailable(self.cannot_record.clone().unwrap_or_default().into());
         let canvases = match &self.vertical {
             Some(v) => vec![
-                format!("Main ({} x {})", self.canvas.width, self.canvas.height),
-                format!("Vertical ({} x {})", v.size.width, v.size.height),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_main_canvas_size(
+                    self.canvas.width.to_string(),
+                    self.canvas.height.to_string(),
+                )),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_vertical_canvas_size(
+                    v.size.width.to_string(),
+                    v.size.height.to_string(),
+                )),
             ],
             None => Vec::new(),
         };

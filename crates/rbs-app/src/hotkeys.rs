@@ -109,7 +109,9 @@ impl Refusal {
                 &rbs_ui::text::Message::app_w_this_key_cannot_be_a_global_shortcut_here(),
             )
             .into(),
-            Refusal::Other(why) => format!("The system refused this shortcut: {why}."),
+            Refusal::Other(why) => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_shortcut_refused(why))
+            }
         }
     }
 }

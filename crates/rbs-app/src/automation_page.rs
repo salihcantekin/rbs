@@ -141,7 +141,9 @@ impl App {
         let o = self.main.global::<Overlays>();
         o.set_name_error("".into());
         o.set_name_value("".into());
-        o.set_name_title(format!("Remove the rule {name}?").into());
+        o.set_name_title(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_remove_rule(name.as_str())).into(),
+        );
         o.set_name_detail(
             rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_it_stops_running_and_cannot_be_brought_back(),
@@ -345,8 +347,8 @@ impl App {
         self.bg.automation = on;
         crate::automation_page::set(on);
         if let Err(e) = rbs_app::background::save(&self.config, &self.bg) {
-            self.show_error(crate::UiError::Other(format!(
-                "The setting was not saved: {e}"
+            self.show_error(crate::UiError::Other(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_setting_not_saved(e.to_string()),
             )));
         }
         call(

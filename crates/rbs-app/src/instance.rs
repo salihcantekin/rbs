@@ -29,7 +29,10 @@ pub const WAIT: Duration = Duration::from_secs(15);
 pub const RETRY: Duration = Duration::from_millis(500);
 
 /// The text a launch shows when the running RBS did not answer in time.
-pub const NO_ANSWER: &str = "RBS is already running but did not respond. Try again in a moment.";
+#[must_use]
+pub fn no_answer() -> String {
+    rbs_ui::text::show(&rbs_ui::text::Message::app_w_no_answer())
+}
 
 /// Held by the one RBS of a settings folder; the system releases it when the process
 /// ends, however it ends.

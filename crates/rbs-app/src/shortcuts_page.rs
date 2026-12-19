@@ -141,11 +141,19 @@ fn hint(platform: Platform) -> String {
         &rbs_ui::text::Message::app_w_shortcuts_run_commands_while_an_rbs_window(),
     ));
     match platform {
-        Platform::MacOs => s.push_str(
-            " System shortcuts win over RBS, and global shortcuts pause while another app asks for a password. Letters of global shortcuts are the keys of a US keyboard.",
-        ),
+        Platform::MacOs => {
+            s.push(' ');
+            s.push_str(&rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_mac_shortcut_note(),
+            ));
+        }
         Platform::Windows => {}
-        Platform::Linux => s.push_str(" Global shortcuts are not available on Linux yet."),
+        Platform::Linux => {
+            s.push(' ');
+            s.push_str(&rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_linux_shortcut_note(),
+            ));
+        }
     }
     s
 }

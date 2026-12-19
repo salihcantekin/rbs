@@ -127,7 +127,9 @@ impl Strips {
                 &rbs_ui::text::Message::app_w_master_is_the_main_mix_choose_another_name(),
             ))
         } else if taken {
-            Some("A track has this name.".to_owned())
+            Some(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_track_name_taken(),
+            ))
         } else {
             None
         }

@@ -211,7 +211,7 @@ impl StudioUi {
             rec_note: String::new(),
             rec_note_bad: false,
             status: Default::default(),
-            cannot_record: Some("The studio is starting.".into()),
+            cannot_record: Some(t(&Msg::app_w_studio_starting())),
             encoders: Vec::new(),
             encoders_ready: false,
             profile: init.profile,

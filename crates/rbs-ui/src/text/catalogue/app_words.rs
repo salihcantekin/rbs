@@ -620,4 +620,64 @@ messages! {
     app_w_what_apps_get_rbs_scales_the_program = "app-words.what-apps-get-rbs-scales-the-program": "What apps get: RBS scales the program to this size.";
     /// Shown by the window as it is.
     app_w_the_voice_check_window_cannot_be_opened = "app-words.the-voice-check-window-cannot-be-opened": "The Voice check window cannot be opened.";
+    /// Shown by the window as it is.
+    app_w_remove_rule = "app-words.remove-rule": "Remove the rule {name}?", name: Name;
+    /// Shown by the window as it is.
+    app_w_setting_not_saved = "app-words.setting-not-saved": "The setting was not saved: {why}", why: Detail;
+    /// Shown by the window as it is.
+    app_w_params_not_object = "app-words.params-not-object": "The parameters of {method} are not a JSON object.", method: Name;
+    /// Shown by the window as it is.
+    app_w_echo_added = "app-words.echo-added": "Echo cancellation was added to {n} microphone. Remove it from the microphone's Filters if you do not want it." / "Echo cancellation was added to {n} microphones. Remove it from a microphone's Filters if you do not want it.", n: Count;
+    /// Shown by the window as it is.
+    app_w_shortcut_refused = "app-words.shortcut-refused": "The system refused this shortcut: {why}.", why: Detail;
+    /// Shown by the window as it is.
+    app_w_stop_own_levels = "app-words.stop-own-levels": "Stop using own levels in {name}?", name: Name;
+    /// Shown by the window as it is.
+    app_w_studio_starting = "app-words.studio-starting": "The studio is starting.";
+    /// Shown by the window as it is.
+    app_w_no_answer = "app-words.no-answer": "RBS is already running but did not respond. Try again in a moment.";
+    /// Shown by the window as it is.
+    app_w_mac_shortcut_note = "app-words.mac-shortcut-note": "System shortcuts win over RBS, and global shortcuts pause while another app asks for a password. Letters of global shortcuts are the keys of a US keyboard.";
+    /// Shown by the window as it is.
+    app_w_linux_shortcut_note = "app-words.linux-shortcut-note": "Global shortcuts are not available on Linux yet.";
+    /// Shown by the window as it is.
+    app_w_ai_start_once_studio = "app-words.ai-start-once-studio": "AI tools start once the studio runs. Try again in a moment.";
+    /// Shown by the window as it is.
+    app_w_ai_did_not_start = "app-words.ai-did-not-start": "AI tools did not start.";
+    /// Shown by the window as it is.
+    app_w_ai_stopped_with_studio = "app-words.ai-stopped-with-studio": "AI tools stopped because the studio stopped.";
+    /// Shown by the window as it is.
+    app_w_remote_settings_busy = "app-words.remote-settings-busy": "another program (rbs-cli) was changing the remote control settings. Turn access from other computers off and on again";
+    /// Shown by the window as it is.
+    app_w_vcam_work_failed = "app-words.vcam-work-failed": "RBS could not start the work on the camera.";
+    /// Shown by the window as it is.
+    app_w_left_out_help = "app-words.left-out-help": "Sources the send does not play, such as the call itself, so the people on it do not hear themselves.";
+    /// Shown by the window as it is.
+    app_w_token_file_unreadable = "app-words.token-file-unreadable": "The token file {file} cannot be read: {why}", file: Detail, why: Detail;
+    /// Shown by the window as it is.
+    app_w_token_file_unused = "app-words.token-file-unused": "The token file {file} is not used: {why}", file: Detail, why: Detail;
+    /// Shown by the window as it is.
+    app_w_same_application = "app-words.same-application": "Same application: {name}", name: Name;
+    /// Shown by the window as it is.
+    app_w_cursor_track_not_saved = "app-words.cursor-track-not-saved": "The Cursor as a separate track choice was not saved: {why}", why: Detail;
+    /// Shown by the window as it is.
+    app_w_remote_did_not_start = "app-words.remote-did-not-start": "Remote control did not start: {why}", why: Detail;
+    /// Shown by the window as it is.
+    app_w_not_running_why = "app-words.not-running-why": "Not running: {why}", why: Detail;
+    /// Shown by the window as it is.
+    app_w_on_display = "app-words.on-display": "On {display}", display: Name;
+    /// Shown by the window as it is.
+    app_w_main_canvas_size = "app-words.main-canvas-size": "Main ({width} x {height})", width: Detail, height: Detail;
+    /// Shown by the window as it is.
+    app_w_vertical_canvas_size = "app-words.vertical-canvas-size": "Vertical ({width} x {height})", width: Detail, height: Detail;
+    /// Shown by the window as it is.
+    app_w_scene_number = "app-words.scene-number": "Scene {id}", id: Detail;
+    /// Shown by the window as it is.
+    app_w_mic_found_hint = "app-words.mic-found-hint": "A microphone that belongs with a camera was found; the rows that have one show 'Mic'. Adds it as its own audio source with the camera.";
+    /// Shown by the window as it is.
+    app_w_track_name_taken = "app-words.track-name-taken": "A track has this name.";
+    /// Shown by the window as it is.
+    app_w_send_source_gone = "app-words.send-source-gone": "A source to send no longer exists.";
+    /// Shown by the window as it is.
+    app_w_own_levels_removed = "app-words.own-levels-removed": "The volumes and mutes set only for this scene are removed. Its sources play at their shared levels again. You can undo this.";
 }

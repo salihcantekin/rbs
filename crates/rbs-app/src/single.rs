@@ -141,7 +141,7 @@ fn tell_no_answer() {
     {
         let _ = rfd::MessageDialog::new()
             .set_title("RBS")
-            .set_description(instance::NO_ANSWER)
+            .set_description(&instance::no_answer())
             .set_level(rfd::MessageLevel::Warning)
             .set_buttons(rfd::MessageButtons::Ok)
             .show();

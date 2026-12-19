@@ -108,7 +108,7 @@ use rbs_ui::frame::DropPlace;
 use rbs_ui::layout::{Axis, Edge, Rect};
 use rbs_ui::session::CommandError;
 use rbs_ui::store::{StoreError, WorkspaceStore};
-use rbs_ui::text::Message;
+use rbs_ui::text::{Message, show};
 use rbs_ui::workspace::WindowContent;
 use rbs_ui::{LayoutCommand, LayoutSession, LiveStatus, Origin, PanelId, Toast, builtin};
 use section_keys::section_key;
@@ -1057,8 +1057,8 @@ impl App {
             Ask::SharedLevels(id) => return self.ask_shared_levels(id),
             Ask::RemoveRule(id) => return self.ask_remove_rule(id),
             Ask::Workspace | Ask::Track(_) => (
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_save_as_new_workspace()),
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_save()),
+                show(&Message::app_w_save_as_new_workspace()),
+                show(&Message::app_w_save()),
                 String::new(),
                 true,
             ),
@@ -1926,10 +1926,7 @@ impl Ctx {
             }
             let Ok(w) = SettingsWindow::new() else {
                 app.show_error(UiError::Other(
-                    rbs_ui::text::show(
-                        &rbs_ui::text::Message::app_w_the_settings_window_cannot_be_opened(),
-                    )
-                    .into(),
+                    show(&Message::app_w_the_settings_window_cannot_be_opened()).into(),
                 ));
                 return;
             };

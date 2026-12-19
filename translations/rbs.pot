@@ -13226,6 +13226,34 @@ msgctxt "app-add-ons.installed"
 msgid "Installed {version}"
 msgstr ""
 
+msgctxt "app-add-ons.action-download"
+msgid "Download"
+msgstr ""
+
+msgctxt "app-add-ons.action-cancel"
+msgid "Cancel"
+msgstr ""
+
+msgctxt "app-add-ons.action-remove"
+msgid "Remove"
+msgstr ""
+
+msgctxt "app-add-ons.action-update"
+msgid "Update"
+msgstr ""
+
+msgctxt "app-add-ons.action-retry"
+msgid "Retry"
+msgstr ""
+
+msgctxt "app-add-ons.browser-engine-name"
+msgid "Browser engine"
+msgstr ""
+
+msgctxt "app-add-ons.browser-engine-summary"
+msgid "Lets browser sources show web pages."
+msgstr ""
+
 msgctxt "app-automation.paused-by-limit"
 msgid "Paused: too many actions in a short time"
 msgstr ""
@@ -14744,6 +14772,10 @@ msgctxt "app-studio-misc.default-named"
 msgid "Default ({name})"
 msgstr ""
 
+msgctxt "app-studio-misc.missing-kind"
+msgid "Not installed, plays as a Cut"
+msgstr ""
+
 msgctxt "app-studio-misc.choose-font"
 msgid "Choose a font"
 msgstr ""
@@ -15258,6 +15290,1364 @@ msgstr ""
 
 msgctxt "app-voice-check.applied"
 msgid "Applied as one step. Undo brings the old filters back."
+msgstr ""
+
+msgctxt "app-words.none"
+msgid "None"
+msgstr ""
+
+msgctxt "app-words.bar-level"
+msgid "Level"
+msgstr ""
+
+msgctxt "app-words.bar-key-level"
+msgid "Key level"
+msgstr ""
+
+msgctxt "app-words.voice-chain"
+msgid "Voice chain (4 filters)"
+msgstr ""
+
+msgctxt "app-words.save-logs"
+msgid "Save logs"
+msgstr ""
+
+msgctxt "app-words.saving-the-logs"
+msgid "Saving the logs…"
+msgstr ""
+
+msgctxt "app-words.this-system-has-no-logs-folder"
+msgid "This system has no logs folder."
+msgstr ""
+
+msgctxt "app-words.zip-archive"
+msgid "Zip archive"
+msgstr ""
+
+msgctxt "app-words.it-asked-for-more-than-this-token-holds"
+msgid "It asked for more than this token holds."
+msgstr ""
+
+msgctxt "app-words.it-cannot-be-undone-and-allow-actions"
+msgid "It cannot be undone, and Allow actions that cannot be undone is off."
+msgstr ""
+
+msgctxt "app-words.it-could-reach-another-computer"
+msgid "It could reach another computer."
+msgstr ""
+
+msgctxt "app-words.it-would-change-what-is-on-air"
+msgid "It would change what is on air."
+msgstr ""
+
+msgctxt "app-words.other"
+msgid "Other"
+msgstr ""
+
+msgctxt "app-words.paste-into-claude-desktop-config-json"
+msgid "Paste into claude_desktop_config.json"
+msgstr ""
+
+msgctxt "app-words.paste-into-mcp-json-vs-code-user"
+msgid "Paste into mcp.json (VS Code user settings, or .vscode in a project)"
+msgstr ""
+
+msgctxt "app-words.paste-into-mcp-json-in-cursor"
+msgid "Paste into mcp.json (in .cursor)"
+msgstr ""
+
+msgctxt "app-words.run-in-powershell"
+msgid "Run in PowerShell"
+msgstr ""
+
+msgctxt "app-words.run-in-a-terminal"
+msgid "Run in a terminal"
+msgstr ""
+
+msgctxt "app-words.the-command-that-starts-the-mcp-server-stdio"
+msgid "The command that starts the MCP server (stdio)"
+msgstr ""
+
+msgctxt "app-words.effects"
+msgid "Effects"
+msgstr ""
+
+msgctxt "app-words.its-hue-is-close-to-the-live"
+msgid "Its hue is close to the Live colour. Pick a different hue."
+msgstr ""
+
+msgctxt "app-words.looks-like-the-live-colour-so-it"
+msgid "Looks like the Live colour, so it may be taken for live. Pick a different colour."
+msgstr ""
+
+msgctxt "app-words.this-build-s-token-file-has-no-effects"
+msgid "This build's token file has no effects."
+msgstr ""
+
+msgctxt "app-words.colours"
+msgid "Colours"
+msgstr ""
+
+msgctxt "app-words.font"
+msgid "Font"
+msgstr ""
+
+msgctxt "app-words.motion"
+msgid "Motion"
+msgstr ""
+
+msgctxt "app-words.no-font-on-this-computer-has-that"
+msgid "No font on this computer has that in its name."
+msgstr ""
+
+msgctxt "app-words.nothing-matches"
+msgid "Nothing matches"
+msgstr ""
+
+msgctxt "app-words.shapes"
+msgid "Shapes"
+msgstr ""
+
+msgctxt "app-words.spacing-and-size"
+msgid "Spacing and size"
+msgstr ""
+
+msgctxt "app-words.text"
+msgid "Text"
+msgstr ""
+
+msgctxt "app-words.themes-are-not-available-the-token-file"
+msgid "Themes are not available: the token file cannot be read."
+msgstr ""
+
+msgctxt "app-words.add-an-action"
+msgid "Add an action."
+msgstr ""
+
+msgctxt "app-words.an-action-has-no-command"
+msgid "An action has no command."
+msgstr ""
+
+msgctxt "app-words.any-command"
+msgid "Any command"
+msgstr ""
+
+msgctxt "app-words.end-stream"
+msgid "End stream"
+msgstr ""
+
+msgctxt "app-words.give-the-rule-a-name"
+msgid "Give the rule a name."
+msgstr ""
+
+msgctxt "app-words.go-live"
+msgid "Go live"
+msgstr ""
+
+msgctxt "app-words.hide-source"
+msgid "Hide source"
+msgstr ""
+
+msgctxt "app-words.mute-source"
+msgid "Mute source"
+msgstr ""
+
+msgctxt "app-words.save-replay"
+msgid "Save replay"
+msgstr ""
+
+msgctxt "app-words.scene"
+msgid "Scene"
+msgstr ""
+
+msgctxt "app-words.show-source"
+msgid "Show source"
+msgstr ""
+
+msgctxt "app-words.source"
+msgid "Source"
+msgstr ""
+
+msgctxt "app-words.start-recording"
+msgid "Start recording"
+msgstr ""
+
+msgctxt "app-words.stop-recording"
+msgid "Stop recording"
+msgstr ""
+
+msgctxt "app-words.switch-scene"
+msgid "Switch scene"
+msgstr ""
+
+msgctxt "app-words.unmute-source"
+msgid "Unmute source"
+msgstr ""
+
+msgctxt "app-words.it-stops-running-and-cannot-be-brought-back"
+msgid "It stops running and cannot be brought back."
+msgstr ""
+
+msgctxt "app-words.keep"
+msgid "Keep"
+msgstr ""
+
+msgctxt "app-words.remove"
+msgid "Remove"
+msgstr ""
+
+msgctxt "app-words.edit-rule"
+msgid "Edit rule"
+msgstr ""
+
+msgctxt "app-words.new-rule"
+msgid "New rule"
+msgstr ""
+
+msgctxt "app-words.the-rule-window-cannot-be-opened"
+msgid "The Rule window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.automatic"
+msgid "Automatic"
+msgstr ""
+
+msgctxt "app-words.target-bitrate"
+msgid "Target bitrate"
+msgstr ""
+
+msgctxt "app-words.this-encoder-makes-no-b-frames"
+msgid "This encoder makes no B-frames."
+msgstr ""
+
+msgctxt "app-words.video-bitrate"
+msgid "Video bitrate"
+msgstr ""
+
+msgctxt "app-words.create"
+msgid "Create"
+msgstr ""
+
+msgctxt "app-words.delete"
+msgid "Delete"
+msgstr ""
+
+msgctxt "app-words.duplicate"
+msgid "Duplicate"
+msgstr ""
+
+msgctxt "app-words.rename"
+msgid "Rename"
+msgstr ""
+
+msgctxt "app-words.choose-a-folder-of-pictures"
+msgid "Choose a folder of pictures"
+msgstr ""
+
+msgctxt "app-words.choose-a-media-file"
+msgid "Choose a media file"
+msgstr ""
+
+msgctxt "app-words.all-files"
+msgid "All files"
+msgstr ""
+
+msgctxt "app-words.image"
+msgid "Image"
+msgstr ""
+
+msgctxt "app-words.import-and-export-need-a-file-dialog"
+msgid "Import and export need a file dialog, which RBS does not have on this system yet. Copy the files in the profiles or scenes folder of the settings folder instead."
+msgstr ""
+
+msgctxt "app-words.media"
+msgid "Media"
+msgstr ""
+
+msgctxt "app-words.web-page"
+msgid "Web page"
+msgstr ""
+
+msgctxt "app-words.choose-a-png-image"
+msgid "Choose a PNG image"
+msgstr ""
+
+msgctxt "app-words.choose-a-page-file"
+msgid "Choose a page file"
+msgstr ""
+
+msgctxt "app-words.choose-a-text-file"
+msgid "Choose a text file"
+msgstr ""
+
+msgctxt "app-words.choose-the-stinger-video"
+msgid "Choose the stinger video"
+msgstr ""
+
+msgctxt "app-words.compare-the-phrase"
+msgid "Compare the phrase"
+msgstr ""
+
+msgctxt "app-words.connecting"
+msgid "Connecting…"
+msgstr ""
+
+msgctxt "app-words.live"
+msgid "Live"
+msgstr ""
+
+msgctxt "app-words.not-connected"
+msgid "Not connected"
+msgstr ""
+
+msgctxt "app-words.preparing"
+msgid "Preparing…"
+msgstr ""
+
+msgctxt "app-words.sharing-waiting-for-a-guest"
+msgid "Sharing: waiting for a guest"
+msgstr ""
+
+msgctxt "app-words.the-guest-window-cannot-be-opened"
+msgid "The guest window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.the-host-is-live"
+msgid "The host is live."
+msgstr ""
+
+msgctxt "app-words.the-host-is-recording"
+msgid "The host is recording."
+msgstr ""
+
+msgctxt "app-words.the-studio-is-not-running"
+msgid "The studio is not running."
+msgstr ""
+
+msgctxt "app-words.disconnecting"
+msgid "Disconnecting…"
+msgstr ""
+
+msgctxt "app-words.this-slot"
+msgid "This slot"
+msgstr ""
+
+msgctxt "app-words.enter-the-relay-s-password"
+msgid "Enter the relay's password."
+msgstr ""
+
+msgctxt "app-words.the-credential-store-is-not-ready-yet"
+msgid "The credential store is not ready yet."
+msgstr ""
+
+msgctxt "app-words.write-the-relay-as-turn-host-or"
+msgid "Write the relay as turn:host or turn:host:port (UDP, no IPv6 address) with a user name and password of up to 256 characters."
+msgstr ""
+
+msgctxt "app-words.all-encoders-are-in-use"
+msgid "All encoders are in use."
+msgstr ""
+
+msgctxt "app-words.four-guests-already-get-a-return-sound"
+msgid "Four guests already get a return sound."
+msgstr ""
+
+msgctxt "app-words.system-default"
+msgid "System default"
+msgstr ""
+
+msgctxt "app-words.the-check-was-skipped-so-nothing-is-sent"
+msgid "The check was skipped, so nothing is sent."
+msgstr ""
+
+msgctxt "app-words.the-choice-could-not-be-saved"
+msgid "The choice could not be saved."
+msgstr ""
+
+msgctxt "app-words.the-sound-could-not-be-sent"
+msgid "The sound could not be sent."
+msgstr ""
+
+msgctxt "app-words.this-guest-has-not-said-whether-they"
+msgid "This guest has not said whether they use headphones."
+msgstr ""
+
+msgctxt "app-words.this-guest-is-not-connected-yet"
+msgid "This guest is not connected yet."
+msgstr ""
+
+msgctxt "app-words.this-guest-s-rbs-cannot-receive-a"
+msgid "This guest's RBS cannot receive a return sound."
+msgstr ""
+
+msgctxt "app-words.your-microphones-already-cancel-echo"
+msgid "Your microphones already cancel echo."
+msgstr ""
+
+msgctxt "app-words.echo-cancellation-was-added-to-1-microphone"
+msgid "Echo cancellation was added to 1 microphone. Remove it from the microphone's Filters if you do not want it."
+msgstr ""
+
+msgctxt "app-words.host-s-limit"
+msgid "Host's limit"
+msgstr ""
+
+msgctxt "app-words.not-started"
+msgid "Not started"
+msgstr ""
+
+msgctxt "app-words.pair-again"
+msgid "Pair again"
+msgstr ""
+
+msgctxt "app-words.pick-the-canvas-to-send"
+msgid "Pick the canvas to send."
+msgstr ""
+
+msgctxt "app-words.share-program"
+msgid "Share program"
+msgstr ""
+
+msgctxt "app-words.disconnected"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "app-words.another-app-uses-this-shortcut"
+msgid "Another app uses this shortcut."
+msgstr ""
+
+msgctxt "app-words.global-shortcuts-are-not-available-on-this"
+msgid "Global shortcuts are not available on this system yet"
+msgstr ""
+
+msgctxt "app-words.this-key-cannot-be-a-global-shortcut-here"
+msgid "This key cannot be a global shortcut here."
+msgstr ""
+
+msgctxt "app-words.this-key-cannot-be-used-in-a-shortcut"
+msgid "This key cannot be used in a shortcut"
+msgstr ""
+
+msgctxt "app-words.unknown-scancode"
+msgid "Unknown scancode"
+msgstr ""
+
+msgctxt "app-words.give-it-a-name"
+msgid "Give it a name."
+msgstr ""
+
+msgctxt "app-words.dark"
+msgid "Dark"
+msgstr ""
+
+msgctxt "app-words.light"
+msgid "Light"
+msgstr ""
+
+msgctxt "app-words.save"
+msgid "Save"
+msgstr ""
+
+msgctxt "app-words.save-as-new-workspace"
+msgid "Save as new workspace"
+msgstr ""
+
+msgctxt "app-words.the-settings-window-cannot-be-opened"
+msgid "The settings window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.width-and-height-must-be-even-numbers"
+msgid "Width and height must be even numbers from 64 to 8192."
+msgstr ""
+
+msgctxt "app-words.choose-an-obs-scene-collection"
+msgid "Choose an OBS scene collection"
+msgstr ""
+
+msgctxt "app-words.choose-at-least-one-scene"
+msgid "Choose at least one scene."
+msgstr ""
+
+msgctxt "app-words.no-obs-settings-were-found-on-this"
+msgid "No OBS settings were found on this computer. Choose a scene collection file: in OBS, Scene Collection › Export."
+msgstr ""
+
+msgctxt "app-words.no-profile"
+msgid "No profile"
+msgstr ""
+
+msgctxt "app-words.the-import-from-obs-window-cannot-be-opened"
+msgid "The Import from OBS window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.the-file-is-not-an-obs-scene"
+msgid "The file is not an OBS scene collection, or it has no scenes."
+msgstr ""
+
+msgctxt "app-words.allow"
+msgid "Allow"
+msgstr ""
+
+msgctxt "app-words.open-system-settings"
+msgid "Open system settings"
+msgstr ""
+
+msgctxt "app-words.add-its-microphone-too"
+msgid "Add its microphone too"
+msgstr ""
+
+msgctxt "app-words.adds-the-sound-that-goes-with-the"
+msgid "Adds the sound that goes with the picture as its own audio source: a display's system sound without RBS's own sound, a window's application sound. Capturing the system sound and another app's sound can play the same audio twice."
+msgstr ""
+
+msgctxt "app-words.capture-audio-too"
+msgid "Capture audio too"
+msgstr ""
+
+msgctxt "app-words.connect-the-device-or-open-what-you"
+msgid "Connect the device or open what you want to capture, then look again."
+msgstr ""
+
+msgctxt "app-words.looking-for-devices"
+msgid "Looking for devices..."
+msgstr ""
+
+msgctxt "app-words.nothing-of-this-type-was-found"
+msgid "Nothing of this type was found"
+msgstr ""
+
+msgctxt "app-words.reading-the-fonts"
+msgid "Reading the fonts..."
+msgstr ""
+
+msgctxt "app-words.try-another-word"
+msgid "Try another word."
+msgstr ""
+
+msgctxt "app-words.not-available-on-linux-yet"
+msgid "Not available on Linux yet"
+msgstr ""
+
+msgctxt "app-words.not-available-on-macos-yet"
+msgid "Not available on macOS yet"
+msgstr ""
+
+msgctxt "app-words.host-view-closed-open-it-again-in"
+msgid "Host view closed. Open it again in Settings › Guests."
+msgstr ""
+
+msgctxt "app-words.all-sample-scenes-and-profiles-are-already"
+msgid "All sample scenes and profiles are already added."
+msgstr ""
+
+msgctxt "app-words.this-copy-of-rbs-came-without-sample-scenes"
+msgid "This copy of RBS came without sample scenes."
+msgstr ""
+
+msgctxt "app-words.choose"
+msgid "Choose"
+msgstr ""
+
+msgctxt "app-words.choose-a-running-app"
+msgid "Choose a running app"
+msgstr ""
+
+msgctxt "app-words.choose-a-scene"
+msgid "Choose a scene"
+msgstr ""
+
+msgctxt "app-words.choose-a-source"
+msgid "Choose a source"
+msgstr ""
+
+msgctxt "app-words.mon"
+msgid "Mon"
+msgstr ""
+
+msgctxt "app-words.tue"
+msgid "Tue"
+msgstr ""
+
+msgctxt "app-words.wed"
+msgid "Wed"
+msgstr ""
+
+msgctxt "app-words.thu"
+msgid "Thu"
+msgstr ""
+
+msgctxt "app-words.fri"
+msgid "Fri"
+msgstr ""
+
+msgctxt "app-words.sat"
+msgid "Sat"
+msgstr ""
+
+msgctxt "app-words.sun"
+msgid "Sun"
+msgstr ""
+
+msgctxt "app-words.running-apps"
+msgid "Running apps"
+msgstr ""
+
+msgctxt "app-words.suggestions"
+msgid "Suggestions"
+msgstr ""
+
+msgctxt "app-words.keep-own-levels"
+msgid "Keep own levels"
+msgstr ""
+
+msgctxt "app-words.use-shared-levels"
+msgid "Use shared levels"
+msgstr ""
+
+msgctxt "app-words.all"
+msgid "All"
+msgstr ""
+
+msgctxt "app-words.command"
+msgid "Command"
+msgstr ""
+
+msgctxt "app-words.control"
+msgid "Control"
+msgstr ""
+
+msgctxt "app-words.option"
+msgid "Option"
+msgstr ""
+
+msgctxt "app-words.in-another-scene-collection-runs-nothing-until"
+msgid "In another scene collection: runs nothing until it is in use."
+msgstr ""
+
+msgctxt "app-words.its-global-shortcut-starts-or-ends-the"
+msgid "Its global shortcut starts or ends the stream without asking."
+msgstr ""
+
+msgctxt "app-words.its-global-shortcut-starts-or-stops-the"
+msgid "Its global shortcut starts or stops the recording without asking."
+msgstr ""
+
+msgctxt "app-words.not-available-no-command-has-this-id"
+msgid "Not available: no command has this id in this version."
+msgstr ""
+
+msgctxt "app-words.not-found-this-choice-does-not-exist-now"
+msgid "Not found: this choice does not exist now."
+msgstr ""
+
+msgctxt "app-words.shortcuts-run-commands-while-an-rbs-window"
+msgid "Shortcuts run commands while an RBS window is in front. Global shortcuts also work while another app is in front, or RBS has no window open; they start and stop outputs without asking."
+msgstr ""
+
+msgctxt "app-words.streaming-is-off"
+msgid "Streaming is off"
+msgstr ""
+
+msgctxt "app-words.the-second-copy-of-rbs-is-already-running"
+msgid "The second copy of RBS is already running."
+msgstr ""
+
+msgctxt "app-words.automatic-best-available"
+msgid "Automatic (best available)"
+msgstr ""
+
+msgctxt "app-words.canvas-height-must-be-a-whole-number"
+msgid "Canvas height must be a whole number of pixels."
+msgstr ""
+
+msgctxt "app-words.canvas-width-must-be-a-whole-number"
+msgid "Canvas width must be a whole number of pixels."
+msgstr ""
+
+msgctxt "app-words.custom"
+msgid "Custom"
+msgstr ""
+
+msgctxt "app-words.end-the-stream-before-changing-the-canvas"
+msgid "End the stream before changing the canvas."
+msgstr ""
+
+msgctxt "app-words.long-side-must-be-a-whole-number-of-pixels"
+msgid "Long side must be a whole number of pixels."
+msgstr ""
+
+msgctxt "app-words.no-server-yet"
+msgid "No server yet"
+msgstr ""
+
+msgctxt "app-words.not-running"
+msgid "Not running"
+msgstr ""
+
+msgctxt "app-words.scene-collections-can-be-switched-once-the"
+msgid "Scene collections can be switched once the studio runs."
+msgstr ""
+
+msgctxt "app-words.set-up-the-vertical-stream-in-settings"
+msgid "Set up the vertical stream in Settings, Stream."
+msgstr ""
+
+msgctxt "app-words.stop-the-recording-before-changing-the-canvas"
+msgid "Stop the recording before changing the canvas."
+msgstr ""
+
+msgctxt "app-words.the-canvas-can-be-changed-once-the"
+msgid "The canvas can be changed once the studio runs."
+msgstr ""
+
+msgctxt "app-words.the-folder-must-be-a-full-path"
+msgid "The folder must be a full path, for example C:\\Videos."
+msgstr ""
+
+msgctxt "app-words.the-only-output-profile-cannot-be-deleted"
+msgid "The only output profile cannot be deleted. Make another first."
+msgstr ""
+
+msgctxt "app-words.the-stream-did-not-start-no-stream"
+msgid "The stream did not start: no stream key is saved. Enter it in Settings, Stream."
+msgstr ""
+
+msgctxt "app-words.the-studio-is-still-restarting"
+msgid "The studio is still restarting."
+msgstr ""
+
+msgctxt "app-words.this-canvas-has-no-other-prepared-size"
+msgid "This canvas has no other prepared size."
+msgstr ""
+
+msgctxt "app-words.this-display"
+msgid "This display"
+msgstr ""
+
+msgctxt "app-words.all-fonts"
+msgid "All fonts"
+msgstr ""
+
+msgctxt "app-words.choose-the-ndi-source-on-your-local-network"
+msgid "Choose the NDI source on your local network."
+msgstr ""
+
+msgctxt "app-words.choose-the-application-to-capture-all-its"
+msgid "Choose the application to capture: all its windows, menus and pop-ups. For a single window, Window capture is lighter."
+msgstr ""
+
+msgctxt "app-words.choose-the-application-to-hear"
+msgid "Choose the application to hear."
+msgstr ""
+
+msgctxt "app-words.choose-the-camera-to-add"
+msgid "Choose the camera to add."
+msgstr ""
+
+msgctxt "app-words.choose-the-microphone-or-input-to-add"
+msgid "Choose the microphone or input to add."
+msgstr ""
+
+msgctxt "app-words.choose-the-screen-to-capture"
+msgid "Choose the screen to capture."
+msgstr ""
+
+msgctxt "app-words.choose-the-sound-output-to-capture"
+msgid "Choose the sound output to capture."
+msgstr ""
+
+msgctxt "app-words.choose-the-window-to-capture"
+msgid "Choose the window to capture."
+msgstr ""
+
+msgctxt "app-words.choose-what-to-add"
+msgid "Choose what to add."
+msgstr ""
+
+msgctxt "app-words.current"
+msgid "Current"
+msgstr ""
+
+msgctxt "app-words.default"
+msgid "Default"
+msgstr ""
+
+msgctxt "app-words.full-screen"
+msgid "Full screen"
+msgstr ""
+
+msgctxt "app-words.has-a-microphone"
+msgid "Has a microphone"
+msgstr ""
+
+msgctxt "app-words.main"
+msgid "Main"
+msgstr ""
+
+msgctxt "app-words.mic"
+msgid "Mic"
+msgstr ""
+
+msgctxt "app-words.not-shown"
+msgid "Not shown"
+msgstr ""
+
+msgctxt "app-words.opens-the-system-s-picker"
+msgid "Opens the system's picker"
+msgstr ""
+
+msgctxt "app-words.other-windows"
+msgid "Other windows"
+msgstr ""
+
+msgctxt "app-words.place-a-source-that-other-scenes-already-use"
+msgid "Place a source that other scenes already use."
+msgstr ""
+
+msgctxt "app-words.system-font"
+msgid "System font"
+msgstr ""
+
+msgctxt "app-words.the-text-is-drawn-in-the-font-you-pick"
+msgid "The text is drawn in the font you pick."
+msgstr ""
+
+msgctxt "app-words.used-recently"
+msgid "Used recently"
+msgstr ""
+
+msgctxt "app-words.another-program-rbs-cli-is-changing-the"
+msgid "Another program (rbs-cli) is changing the settings. Try again."
+msgstr ""
+
+msgctxt "app-words.stopped-ai-tools-cannot-use-rbs-stopping"
+msgid "Stopped. AI tools cannot use RBS. Stopping is not a lock against other programs of your user account."
+msgstr ""
+
+msgctxt "app-words.the-ai-tools-token-was-revoked-press"
+msgid "The AI tools token was revoked. Press New token to connect AI tools again."
+msgstr ""
+
+msgctxt "app-words.none-of-the-checked-sources-takes-this"
+msgid "None of the checked sources takes this."
+msgstr ""
+
+msgctxt "app-words.not-undone-by-undo"
+msgid "Not undone by Undo."
+msgstr ""
+
+msgctxt "app-words.not-undone-by-undo-in-a-scene"
+msgid "Not undone by Undo. In a scene with its own levels, the scene's level is heard."
+msgstr ""
+
+msgctxt "app-words.the-source-opens-again-with-these-options"
+msgid "The source opens again with these options."
+msgstr ""
+
+msgctxt "app-words.this-source-has-none"
+msgid "This source has none."
+msgstr ""
+
+msgctxt "app-words.enter-the-server-first"
+msgid "Enter the server first."
+msgstr ""
+
+msgctxt "app-words.that-destination-is-no-longer-there"
+msgid "That destination is no longer there."
+msgstr ""
+
+msgctxt "app-words.wait-until-the-last-change-is-saved"
+msgid "Wait until the last change is saved."
+msgstr ""
+
+msgctxt "app-words.connection"
+msgid "Connection"
+msgstr ""
+
+msgctxt "app-words.dropped-while-the-connection-was-slow-or"
+msgid "Dropped while the connection was slow or down"
+msgstr ""
+
+msgctxt "app-words.engine"
+msgid "Engine"
+msgstr ""
+
+msgctxt "app-words.frames-dropped"
+msgid "Frames dropped"
+msgstr ""
+
+msgctxt "app-words.frames-encoded"
+msgid "Frames encoded"
+msgstr ""
+
+msgctxt "app-words.late-audio-ticks"
+msgid "Late audio ticks"
+msgstr ""
+
+msgctxt "app-words.late-render-ticks"
+msgid "Late render ticks"
+msgstr ""
+
+msgctxt "app-words.packets-written"
+msgid "Packets written"
+msgstr ""
+
+msgctxt "app-words.recent"
+msgid "Recent"
+msgstr ""
+
+msgctxt "app-words.reconnect-attempts"
+msgid "Reconnect attempts"
+msgstr ""
+
+msgctxt "app-words.recording"
+msgid "Recording"
+msgstr ""
+
+msgctxt "app-words.stream"
+msgid "Stream"
+msgstr ""
+
+msgctxt "app-words.the-hold-scene-could-not-open-showing"
+msgid "The hold scene could not open: showing the last frame"
+msgstr ""
+
+msgctxt "app-words.the-hold-scene-s-sound-failed-sending"
+msgid "The hold scene's sound failed: sending silence"
+msgstr ""
+
+msgctxt "app-words.the-output-profile-is-still-loading"
+msgid "The output profile is still loading."
+msgstr ""
+
+msgctxt "app-words.no-playback-device-can-be-used-on"
+msgid "No playback device can be used on this computer."
+msgstr ""
+
+msgctxt "app-words.not-in-use-turn-on-the-monitor"
+msgid "Not in use. Turn on the monitor of a source in the Mixer to hear it here."
+msgstr ""
+
+msgctxt "app-words.opening-the-device"
+msgid "Opening the device…"
+msgstr ""
+
+msgctxt "app-words.saved-device"
+msgid "Saved device"
+msgstr ""
+
+msgctxt "app-words.saved-device-not-connected"
+msgid "Saved device (not connected)"
+msgstr ""
+
+msgctxt "app-words.leave-out"
+msgid "Leave out"
+msgstr ""
+
+msgctxt "app-words.select-three-or-more-sources-with-a"
+msgid "Select three or more sources with a picture first (Ctrl or Cmd+click)."
+msgstr ""
+
+msgctxt "app-words.select-two-or-more-sources-with-a"
+msgid "Select two or more sources with a picture first (Ctrl or Cmd+click)."
+msgstr ""
+
+msgctxt "app-words.global-sources-cannot-be-grouped"
+msgid "Global sources cannot be grouped."
+msgstr ""
+
+msgctxt "app-words.select-two-or-more-sources-first-ctrl"
+msgid "Select two or more sources first (Ctrl or Cmd+click)."
+msgstr ""
+
+msgctxt "app-words.the-selected-source-is-not-in-a-group"
+msgid "The selected source is not in a group."
+msgstr ""
+
+msgctxt "app-words.these-sources-are-a-group-already"
+msgid "These sources are a group already."
+msgstr ""
+
+msgctxt "app-words.another-program-rbs-cli-is-changing-the-2"
+msgid "Another program (rbs-cli) is changing the remote control settings. Try again."
+msgstr ""
+
+msgctxt "app-words.no-png-or-jpeg-pictures-in-this-folder"
+msgid "No PNG or JPEG pictures in this folder."
+msgstr ""
+
+msgctxt "app-words.the-folder-cannot-be-read"
+msgid "The folder cannot be read."
+msgstr ""
+
+msgctxt "app-words.the-pictures-are-listed-when-the-slide"
+msgid "The pictures are listed when the slide show is shown."
+msgstr ""
+
+msgctxt "app-words.access-denied"
+msgid "Access denied"
+msgstr ""
+
+msgctxt "app-words.application-not-running"
+msgid "Application not running"
+msgstr ""
+
+msgctxt "app-words.audio-output-not-found"
+msgid "Audio output not found"
+msgstr ""
+
+msgctxt "app-words.camera-access-denied"
+msgid "Camera access denied"
+msgstr ""
+
+msgctxt "app-words.camera-in-use-by-another-app"
+msgid "Camera in use by another app"
+msgstr ""
+
+msgctxt "app-words.camera-unplugged"
+msgid "Camera unplugged"
+msgstr ""
+
+msgctxt "app-words.display-disconnected"
+msgid "Display disconnected"
+msgstr ""
+
+msgctxt "app-words.in-use-by-another-app"
+msgid "In use by another app"
+msgstr ""
+
+msgctxt "app-words.microphone-access-denied"
+msgid "Microphone access denied"
+msgstr ""
+
+msgctxt "app-words.microphone-not-found"
+msgid "Microphone not found"
+msgstr ""
+
+msgctxt "app-words.not-available"
+msgid "Not available"
+msgstr ""
+
+msgctxt "app-words.not-shown-closed"
+msgid "Not shown, closed"
+msgstr ""
+
+msgctxt "app-words.running"
+msgid "Running"
+msgstr ""
+
+msgctxt "app-words.source-not-found"
+msgid "Source not found"
+msgstr ""
+
+msgctxt "app-words.this-source-s-type-is-not-installed"
+msgid "This source's type is not installed. Its settings are kept."
+msgstr ""
+
+msgctxt "app-words.window-closed"
+msgid "Window closed"
+msgstr ""
+
+msgctxt "app-words.unknown-type"
+msgid "Unknown type"
+msgstr ""
+
+msgctxt "app-words.this-system-does-not-let-apps-see"
+msgid "This system does not let apps see the keys you press."
+msgstr ""
+
+msgctxt "app-words.master-is-the-main-mix-choose-another-name"
+msgid "Master is the main mix: choose another name."
+msgstr ""
+
+msgctxt "app-words.no-window-is-on-this-display"
+msgid "No window is on this display."
+msgstr ""
+
+msgctxt "app-words.between-rows-of-fields"
+msgid "Between rows of fields"
+msgstr ""
+
+msgctxt "app-words.between-sections-of-the-studio-panels"
+msgid "Between sections of the studio panels"
+msgstr ""
+
+msgctxt "app-words.buttons-with-text-at-most-half-the"
+msgid "Buttons with text; at most half the small control height"
+msgstr ""
+
+msgctxt "app-words.buttons-fields-drop-downs-list-rows"
+msgid "Buttons, fields, drop-downs, list rows"
+msgstr ""
+
+msgctxt "app-words.dense-buttons-icon-buttons-small-fields"
+msgid "Dense buttons, icon buttons, small fields"
+msgstr ""
+
+msgctxt "app-words.fields-drop-downs-checkboxes-list-rows"
+msgid "Fields, drop-downs, checkboxes, list rows"
+msgstr ""
+
+msgctxt "app-words.gaps-around-groups-of-rows"
+msgid "Gaps around groups of rows"
+msgstr ""
+
+msgctxt "app-words.gaps-between-the-parts-of-a-control"
+msgid "Gaps between the parts of a control"
+msgstr ""
+
+msgctxt "app-words.gaps-inside-controls-and-rows"
+msgid "Gaps inside controls and rows"
+msgstr ""
+
+msgctxt "app-words.inside-docked-panels-and-settings-cards"
+msgid "Inside docked panels and Settings cards"
+msgstr ""
+
+msgctxt "app-words.large-gaps-in-pages-and-popups"
+msgid "Large gaps in pages and popups"
+msgstr ""
+
+msgctxt "app-words.large-rows-and-buttons"
+msgid "Large rows and buttons"
+msgstr ""
+
+msgctxt "app-words.outlines-of-fields-and-cards-and-dividers"
+msgid "Outlines of fields and cards, and dividers"
+msgstr ""
+
+msgctxt "app-words.settings-cards-and-dialog-cards"
+msgid "Settings cards and dialog cards"
+msgstr ""
+
+msgctxt "app-words.switches-segmented-controls-tabs-menus-selected"
+msgid "Switches, segmented controls, tabs, menus, selected rows"
+msgstr ""
+
+msgctxt "app-words.the-plate-behind-a-button-s-icon"
+msgid "The plate behind a button's icon"
+msgstr ""
+
+msgctxt "app-words.the-smallest-gaps-inside-controls"
+msgid "The smallest gaps inside controls"
+msgstr ""
+
+msgctxt "app-words.the-measure-sync-offset-window-cannot-be"
+msgid "The Measure sync offset window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.the-source-settings-window-cannot-be-opened"
+msgid "The source settings window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.this-window-cannot-be-opened"
+msgid "This window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.the-filters-window-cannot-be-opened"
+msgid "The Filters window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.add"
+msgid "Add"
+msgstr ""
+
+msgctxt "app-words.add-track"
+msgid "Add track"
+msgstr ""
+
+msgctxt "app-words.rename-track"
+msgid "Rename track"
+msgstr ""
+
+msgctxt "app-words.add-the-virtual-camera-in-settings-virtual"
+msgid "Add the virtual camera in Settings, Virtual camera."
+msgstr ""
+
+msgctxt "app-words.another-copy-of-rbs-is-already-using"
+msgid "Another copy of RBS is already using the virtual camera."
+msgstr ""
+
+msgctxt "app-words.starting-the-virtual-camera"
+msgid "Starting the virtual camera…"
+msgstr ""
+
+msgctxt "app-words.the-camera-is-not-added"
+msgid "The camera is not added."
+msgstr ""
+
+msgctxt "app-words.add-the-camera-first"
+msgid "Add the camera first."
+msgstr ""
+
+msgctxt "app-words.added-apps-on-this-computer-can-list"
+msgid "Added: apps on this computer can list RBS Virtual Camera."
+msgstr ""
+
+msgctxt "app-words.adding-the-camera-windows-may-ask-for"
+msgid "Adding the camera… Windows may ask for administrator approval."
+msgstr ""
+
+msgctxt "app-words.applies-when-the-app-using-the-camera-closes"
+msgid "Applies when the app using the camera closes."
+msgstr ""
+
+msgctxt "app-words.checking-the-camera"
+msgid "Checking the camera…"
+msgstr ""
+
+msgctxt "app-words.not-added"
+msgid "Not added"
+msgstr ""
+
+msgctxt "app-words.not-sending-apps-show-a-still-picture"
+msgid "Not sending: apps show a still picture."
+msgstr ""
+
+msgctxt "app-words.removing-the-camera-from-windows-windows-asks"
+msgid "Removing the camera from Windows… Windows asks for administrator approval."
+msgstr ""
+
+msgctxt "app-words.removing-the-camera"
+msgid "Removing the camera…"
+msgstr ""
+
+msgctxt "app-words.starting"
+msgid "Starting…"
+msgstr ""
+
+msgctxt "app-words.stop-sending-to-change-the-picture"
+msgid "Stop sending to change the picture."
+msgstr ""
+
+msgctxt "app-words.what-apps-get-rbs-scales-the-program"
+msgid "What apps get: RBS scales the program to this size."
+msgstr ""
+
+msgctxt "app-words.the-voice-check-window-cannot-be-opened"
+msgid "The Voice check window cannot be opened."
+msgstr ""
+
+msgctxt "app-words.remove-rule"
+msgid "Remove the rule {name}?"
+msgstr ""
+
+msgctxt "app-words.setting-not-saved"
+msgid "The setting was not saved: {why}"
+msgstr ""
+
+msgctxt "app-words.params-not-object"
+msgid "The parameters of {method} are not a JSON object."
+msgstr ""
+
+msgctxt "app-words.echo-added"
+msgid "Echo cancellation was added to {n} microphone. Remove it from the microphone's Filters if you do not want it."
+msgid_plural "Echo cancellation was added to {n} microphones. Remove it from a microphone's Filters if you do not want it."
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "app-words.shortcut-refused"
+msgid "The system refused this shortcut: {why}."
+msgstr ""
+
+msgctxt "app-words.stop-own-levels"
+msgid "Stop using own levels in {name}?"
+msgstr ""
+
+msgctxt "app-words.studio-starting"
+msgid "The studio is starting."
+msgstr ""
+
+msgctxt "app-words.no-answer"
+msgid "RBS is already running but did not respond. Try again in a moment."
+msgstr ""
+
+msgctxt "app-words.mac-shortcut-note"
+msgid "System shortcuts win over RBS, and global shortcuts pause while another app asks for a password. Letters of global shortcuts are the keys of a US keyboard."
+msgstr ""
+
+msgctxt "app-words.linux-shortcut-note"
+msgid "Global shortcuts are not available on Linux yet."
+msgstr ""
+
+msgctxt "app-words.ai-start-once-studio"
+msgid "AI tools start once the studio runs. Try again in a moment."
+msgstr ""
+
+msgctxt "app-words.ai-did-not-start"
+msgid "AI tools did not start."
+msgstr ""
+
+msgctxt "app-words.ai-stopped-with-studio"
+msgid "AI tools stopped because the studio stopped."
+msgstr ""
+
+msgctxt "app-words.remote-settings-busy"
+msgid "another program (rbs-cli) was changing the remote control settings. Turn access from other computers off and on again"
+msgstr ""
+
+msgctxt "app-words.vcam-work-failed"
+msgid "RBS could not start the work on the camera."
+msgstr ""
+
+msgctxt "app-words.left-out-help"
+msgid "Sources the send does not play, such as the call itself, so the people on it do not hear themselves."
+msgstr ""
+
+msgctxt "app-words.token-file-unreadable"
+msgid "The token file {file} cannot be read: {why}"
+msgstr ""
+
+msgctxt "app-words.token-file-unused"
+msgid "The token file {file} is not used: {why}"
+msgstr ""
+
+msgctxt "app-words.same-application"
+msgid "Same application: {name}"
+msgstr ""
+
+msgctxt "app-words.cursor-track-not-saved"
+msgid "The Cursor as a separate track choice was not saved: {why}"
+msgstr ""
+
+msgctxt "app-words.remote-did-not-start"
+msgid "Remote control did not start: {why}"
+msgstr ""
+
+msgctxt "app-words.not-running-why"
+msgid "Not running: {why}"
+msgstr ""
+
+msgctxt "app-words.on-display"
+msgid "On {display}"
+msgstr ""
+
+msgctxt "app-words.main-canvas-size"
+msgid "Main ({width} x {height})"
+msgstr ""
+
+msgctxt "app-words.vertical-canvas-size"
+msgid "Vertical ({width} x {height})"
+msgstr ""
+
+msgctxt "app-words.scene-number"
+msgid "Scene {id}"
+msgstr ""
+
+msgctxt "app-words.mic-found-hint"
+msgid "A microphone that belongs with a camera was found; the rows that have one show 'Mic'. Adds it as its own audio source with the camera."
+msgstr ""
+
+msgctxt "app-words.track-name-taken"
+msgid "A track has this name."
+msgstr ""
+
+msgctxt "app-words.send-source-gone"
+msgid "A source to send no longer exists."
+msgstr ""
+
+msgctxt "app-words.own-levels-removed"
+msgid "The volumes and mutes set only for this scene are removed. Its sources play at their shared levels again. You can undo this."
 msgstr ""
 
 msgctxt "attribute.copy-source-s-attributes-first"
@@ -19190,6 +20580,70 @@ msgctxt "output-error.studio-stopped"
 msgid "The studio stopped: {detail}."
 msgstr ""
 
+msgctxt "panel.scenes"
+msgid "Scenes"
+msgstr ""
+
+msgctxt "panel.sources"
+msgid "Sources"
+msgstr ""
+
+msgctxt "panel.preview"
+msgid "Preview"
+msgstr ""
+
+msgctxt "panel.program"
+msgid "Program"
+msgstr ""
+
+msgctxt "panel.properties"
+msgid "Properties"
+msgstr ""
+
+msgctxt "panel.mixer"
+msgid "Mixer"
+msgstr ""
+
+msgctxt "panel.live-controls"
+msgid "Live controls"
+msgstr ""
+
+msgctxt "panel.transition"
+msgid "Transition"
+msgstr ""
+
+msgctxt "panel.library"
+msgid "Library"
+msgstr ""
+
+msgctxt "panel.outputs"
+msgid "Outputs"
+msgstr ""
+
+msgctxt "panel.stats"
+msgid "Stats"
+msgstr ""
+
+msgctxt "panel.guests"
+msgid "Guests"
+msgstr ""
+
+msgctxt "panel.automation"
+msgid "Automation"
+msgstr ""
+
+msgctxt "panel.status-bar"
+msgid "Status bar"
+msgstr ""
+
+msgctxt "panel.vertical"
+msgid "Vertical"
+msgstr ""
+
+msgctxt "panel.of-canvas"
+msgid "{panel} ({canvas})"
+msgstr ""
+
 msgctxt "picker.allow-screen-recording-list-windows"
 msgid "Allow screen recording to list windows."
 msgstr ""
@@ -21274,6 +22728,22 @@ msgstr ""
 
 msgctxt "text.stop-recording-to-change-named-box"
 msgid "{name}: Stop recording to change the box: the separate picture track keeps one size."
+msgstr ""
+
+msgctxt "workspace.edit"
+msgid "Edit"
+msgstr ""
+
+msgctxt "workspace.live"
+msgid "Live"
+msgstr ""
+
+msgctxt "workspace.minimal"
+msgid "Minimal"
+msgstr ""
+
+msgctxt "workspace.audio"
+msgid "Audio"
 msgstr ""
 
 msgctxt "option.browser-returns.continue"

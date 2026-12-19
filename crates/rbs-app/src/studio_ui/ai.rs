@@ -45,8 +45,9 @@ impl StudioUi {
         }
         self.ai_note.clear();
         if self.host.is_none() {
-            self.ai_failure =
-                Some("AI tools start once the studio runs. Try again in a moment.".into());
+            self.ai_failure = Some(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_ai_start_once_studio(),
+            ));
             return;
         }
         let lock = match rbs_remote_settings::try_lock(&self.config) {
@@ -92,10 +93,11 @@ impl StudioUi {
         self.ai_started = true;
         if self.remote_server.is_none() && !self.start_api() {
             self.ai_started = false;
-            self.ai_failure = self
-                .remote_failure
-                .take()
-                .or(Some("AI tools did not start.".into()));
+            self.ai_failure = self.remote_failure.take().or_else(|| {
+                Some(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_ai_did_not_start(),
+                ))
+            });
             return;
         }
         if let Some(why) = self.serve_ipc() {

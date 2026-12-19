@@ -226,8 +226,8 @@ impl ActionDraft {
                     match serde_json::from_str::<Value>(text) {
                         Ok(Value::Object(m)) => m,
                         _ => {
-                            return Err(format!(
-                                "The parameters of {method} are not a JSON object."
+                            return Err(rbs_ui::text::show(
+                                &rbs_ui::text::Message::app_w_params_not_object(method),
                             ));
                         }
                     }

@@ -124,7 +124,10 @@ pub(super) fn row_status(r: &SourceRow) -> (String, bool) {
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_shown_closed()).to_owned(),
             true,
         ),
-        SourceStatus::Failed(why) => (format!("Not running: {why}"), false),
+        SourceStatus::Failed(why) => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_running_why(why)),
+            false,
+        ),
         SourceStatus::Unavailable { fault, .. } => {
             (unavailable_text(*fault, r.kind).to_owned(), false)
         }

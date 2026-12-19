@@ -691,10 +691,9 @@ pub(super) fn source_target_rows(
             } else if group == 1 {
                 rbs_ui::text::show(&rbs_ui::text::Message::app_w_recent()).to_owned()
             } else if group == 2 {
-                format!(
-                    "Same application: {}",
-                    current_app.as_deref().unwrap_or_default()
-                )
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_same_application(
+                    current_app.as_deref().unwrap_or_default(),
+                ))
             } else if any_grouped {
                 rbs_ui::text::show(&rbs_ui::text::Message::app_w_other()).to_owned()
             } else {

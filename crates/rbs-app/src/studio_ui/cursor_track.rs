@@ -74,8 +74,9 @@ impl StudioUi {
             .user
             .set_section(CURSOR_TRACK_SECTION, &self.cursor_track)
         {
-            self.profile_note =
-                format!("The Cursor as a separate track choice was not saved: {why}");
+            self.profile_note = rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_cursor_track_not_saved(why.to_string()),
+            );
         }
     }
 }

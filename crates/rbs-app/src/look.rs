@@ -285,10 +285,18 @@ pub fn base_label(base: Base) -> String {
 }
 
 fn read(path: &Path) -> Result<TokenFile, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("The token file {} cannot be read: {e}", path.display()))?;
-    TokenFile::parse(&text)
-        .map_err(|e| format!("The token file {} is not used: {e}", path.display()))
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_token_file_unreadable(
+            path.display().to_string(),
+            e.to_string(),
+        ))
+    })?;
+    TokenFile::parse(&text).map_err(|e| {
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_token_file_unused(
+            path.display().to_string(),
+            e.to_string(),
+        ))
+    })
 }
 
 /// The effects `RBS_EFFECTS` asks for.

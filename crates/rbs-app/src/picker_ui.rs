@@ -61,7 +61,7 @@ pub fn show(o: &Overlays<'_>, view: PickerView) {
     } else if view.offers_mic {
         (
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_add_its_microphone_too()),
-            "A microphone that belongs with a camera was found; the rows that have one show 'Mic'. Adds it as its own audio source with the camera.".to_owned(),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_mic_found_hint()),
         )
     } else {
         (String::new(), String::new())

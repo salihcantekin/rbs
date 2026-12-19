@@ -514,7 +514,9 @@ pub(super) fn target_detail(
         && several_displays
         && let Some(d) = &t.display
     {
-        note.push(format!("On {d}"));
+        note.push(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_on_display(d.as_str()),
+        ));
     }
     if t.mic.is_some() {
         note.push(rbs_ui::text::show(&rbs_ui::text::Message::app_w_has_a_microphone()).to_owned());

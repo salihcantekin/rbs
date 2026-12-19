@@ -402,7 +402,9 @@ fn run(app: &mut App, work: Work) {
         });
     if started.is_err() {
         app.vcam.page.work = None;
-        app.vcam.page.note = Some("RBS could not start the work on the camera.".into());
+        app.vcam.page.note = Some(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_vcam_work_failed(),
+        ));
     }
 }
 

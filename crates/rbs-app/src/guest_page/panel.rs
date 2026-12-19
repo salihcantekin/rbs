@@ -437,10 +437,10 @@ fn install(ctx: &Ctx, app: &App) {
                 let choices = ids
                     .iter()
                     .map(|id| {
-                        let n = names
-                            .iter()
-                            .find(|(s, _)| s == id)
-                            .map_or_else(|| format!("Scene {id}"), |(_, n)| n.clone());
+                        let n = names.iter().find(|(s, _)| s == id).map_or_else(
+                            || rbs_ui::text::show(&rbs_ui::text::Message::app_w_scene_number(id)),
+                            |(_, n)| n.clone(),
+                        );
                         (*id, n)
                     })
                     .collect();
