@@ -40,6 +40,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- A new camera source runs at the canvas's frame rate instead of 30 fps; cameras already in a scene keep their rate.
 - A Text source's background colour moved to the item's Style card (Background); saved scenes move it there by themselves. The Text tab keeps Padding.
 - When a recording leaves separate video files out because this computer cannot take them all, the recording note now says so and points to Test this computer; the matching control API refusals say in plain words what to change.
 - Go live and Record keep one width whether they rest or run, and the REC/LIVE chip now shows just before Go live, so starting, pausing or stopping a recording or stream no longer moves the toolbar buttons or the search box.
@@ -61,6 +62,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 ### Fixed
 
 - Adding a camera that a source already uses no longer makes both pictures flicker on Windows: Add source places the existing source again and says so, and a second source of the same camera in an older scene collection rests and names the source that uses the camera.
+- A camera's Frame rate list starts with Same as canvas, so it can follow the canvas again after a rate was picked; a camera at 30 fps on a 50 fps canvas could flicker under 50 Hz room lights. Changing the camera's Mode no longer switches to another frame rate by itself.
 - Turkish: theme colour names, Background removal settings, encoder presets, remote access levels and device send fields are translated; numbers show a decimal comma; Settings › Recording is "Kayıt".
 - Voice check window: it shows the loudness goal, background noise and speech settings the suggestion aims at before Start (changeable there), and then one step at a time in large type; the text to read aloud appears only when it is time to read.
 - Turkish: panel titles, toolbar buttons, menus, command names, built-in workspace names, option lists, Add-ons rows and the remaining window texts no longer stay in English.

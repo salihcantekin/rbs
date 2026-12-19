@@ -16815,6 +16815,10 @@ msgctxt "app-words.quality-smallest"
 msgid "36 (smallest files)"
 msgstr ""
 
+msgctxt "app-words.rate-same-as-canvas"
+msgid "Same as canvas ({fps} fps)"
+msgstr ""
+
 msgctxt "app-words.keyframe-default"
 msgid "2 s (default)"
 msgstr ""

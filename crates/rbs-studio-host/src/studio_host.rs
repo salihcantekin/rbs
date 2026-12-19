@@ -250,8 +250,9 @@ const ENDING_WAIT: Duration = Duration::from_millis(5);
 /// Hang guard for the tail when the app closes while recording (the studio itself
 /// gives up after `rbs_record::END_TAIL_LIMIT` on the master clock).
 const CLOSE_TAIL_GUARD: Duration = Duration::from_secs(1);
-/// The camera picture asked for (most webcams and capture cards offer it).
-const CAMERA_SIZE: (i64, i64, i64) = (1280, 720, 30);
+/// The camera picture asked for (most webcams and capture cards offer it). No rate is
+/// stored, so a new camera runs at the canvas rate.
+const CAMERA_SIZE: (i64, i64) = (1280, 720);
 
 /// A new kept-profile id: 128 random bits as 32 lowercase hex digits (ADR-0132
 /// decision 10).

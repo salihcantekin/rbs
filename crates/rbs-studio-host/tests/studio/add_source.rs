@@ -75,6 +75,14 @@ fn a_window_add_prompts_first_and_a_client_add_never_does() {
     );
     assert!(added.get("result").is_some(), "{added}");
     assert_eq!(capture.prompts(), 0, "a client's source.add prompted");
+    // No rate is stored, so a new camera runs at the canvas rate (owner, 2026-12-19:
+    // 30 fps on a 50 fps canvas flickered under 50 Hz light).
+    let got = c.call(
+        "source.get_settings",
+        json!({"source": added["result"]["source"]}),
+    );
+    assert_eq!(got["result"]["settings"]["width"], 1280, "{got}");
+    assert!(got["result"]["settings"].get("fps").is_none(), "{got}");
 
     // The window asks first, then adds once the prompt is answered.
     let other = cameras.last().unwrap();

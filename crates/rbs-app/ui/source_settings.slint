@@ -270,7 +270,7 @@ export component SourceSettingsWindow inherits Window {
     property <bool> capture-kind: d.kind-code >= 0 && d.kind-code <= 3;
     property <bool> display: d.kind-code == 0;
     // The rates of the chosen mode for a camera; a screen's and window's own list.
-    property <[string]> rates: camera ? (mode-index >= 0 && mode-index < d.modes.length ? d.modes[mode-index].rates : []) : d.rates;
+    property <[string]> rates: camera ? (mode-index >= 0 && mode-index < d.modes.length ? d.modes[mode-index].rates : d.rates) : d.rates;
     property <[string]> chrome-edge-labels: [@tr("Top"), @tr("Right"), @tr("Bottom"), @tr("Left")];
     property <[string]> chrome-fill-labels: [@tr("Cover"), @tr("Fit")];
     function pick-chrome-edge(t: int, r: int, b: int, l: int) -> int {
@@ -288,6 +288,15 @@ export component SourceSettingsWindow inherits Window {
         Tokens.size-target-preview-min-h,
         Tokens.size-target-preview-h + root.height - root.fitted-height
     );
+    // A camera mode was picked. The rate stays when the new mode has the same one in the
+    // same row, else Same as canvas (the first row): never another rate by itself.
+    public function choose-mode(i: int) {
+        if root.rate-index < 0 || root.rate-index >= d.modes[i].rates.length
+            || d.modes[i].rates[root.rate-index] != root.rates[root.rate-index] {
+            root.rate-index = 0;
+        }
+        root.mode-index = i;
+    }
     function chrome-edge-thickness(edge: int, t: int, r: int, b: int, l: int) -> int {
         if edge == 0 { return t; }
         if edge == 1 { return r; }
@@ -575,10 +584,7 @@ export component SourceSettingsWindow inherits Window {
                             index: root.mode-index;
                             placeholder: @tr("Not listed by this camera");
                             enabled: d.modes.length > 0;
-                            selected(i) => {
-                                root.mode-index = i;
-                                root.rate-index = root.rate-index < d.modes[i].rates.length ? root.rate-index : 0;
-                            }
+                            selected(i) => { root.choose-mode(i); }
                         }
                     }
                     SettingRow {

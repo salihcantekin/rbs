@@ -221,7 +221,7 @@ Tests: `src/scroll.rs` (runs start and end with their keys, a pause is continuou
 | Browser | `url` | `width`, `height`, `fps`, `transparent` |
 | Plugin types | all keys | none |
 
-Option defaults depend on the canvas and are computed in `rbs-app` (`option_defaults`): a display or window gets the canvas frame rate as `fps`, a camera `1280 x 720` at 30 fps, a browser page the canvas size capped at 1920 x 1080; other option keys are left out (the type's own default). The Add source path uses the same values.
+Option defaults depend on the canvas and are computed in `rbs-app` (`option_defaults`): a display or window gets the canvas frame rate as `fps`, a camera `1280 x 720` and no `fps` (it runs at the canvas rate; "Same as canvas" in Source settings), a browser page the canvas size capped at 1920 x 1080; other option keys are left out (the type's own default). The Add source path uses the same values.
 
 ## One running source per camera (ADR-0133 decision 3)
 
