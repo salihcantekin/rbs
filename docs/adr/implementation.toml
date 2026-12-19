@@ -523,7 +523,7 @@
 # Camera frames are chosen by timestamp on the render tick
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
 # Pressed shortcuts are a kind of the text source
-"0266" = "partial: built on Windows and macOS (keys kind, adapters, API refusal, protocol 1.167); the owner approved the look and checked it on the Mac and SC-PC (2026-12-19); P15 numbers (key-to-picture delay, waker) not measured"
+"0266" = "done"
 # `edit.apply` runs existing edit requests as one undo step
 "0268" = "done"
 # Quit does not ask about a recording that is already stopping
