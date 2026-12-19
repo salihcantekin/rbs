@@ -140,6 +140,7 @@ mod tracks;
 mod updates;
 mod window_texts;
 pub use tracks::MAX_TRACKS;
+use window_texts::vertical_setup;
 pub(crate) mod monitor;
 mod remote_ops;
 mod restart;
@@ -307,11 +308,6 @@ impl VerticalChip {
         let s = self.elapsed.unwrap_or_default().as_secs();
         format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
     }
-}
-
-/// Why "Go live vertical" cannot start without a server (the toast adds "Vertical canvas: ").
-fn vertical_setup() -> String {
-    host_text(&Msg::app_w_set_up_the_vertical_stream_in_settings())
 }
 
 /// A vertical output's problem as a toast says it.

@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// Why "Go live vertical" cannot start without a server (the toast adds "Vertical canvas: ").
+pub(super) fn vertical_setup() -> String {
+    host_text(&Msg::app_w_set_up_the_vertical_stream_in_settings())
+}
+
 impl StudioUi {
     /// The fixed word lists a window shows (option lists, access levels), in the
     /// language shown: once per window, and again on every language switch
