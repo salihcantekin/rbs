@@ -58,6 +58,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Turkish: theme colour names, Background removal settings, encoder presets, remote access levels and device send fields are translated; numbers show a decimal comma; Settings › Recording is "Kayıt".
 - Voice check window: it shows the loudness goal, background noise and speech settings the suggestion aims at before Start (changeable there), and then one step at a time in large type; the text to read aloud appears only when it is time to read.
 - Turkish: panel titles, toolbar buttons, menus, command names, built-in workspace names, option lists, Add-ons rows and the remaining window texts no longer stay in English.
 - A source's Disappear no longer jumps back or vanishes when another source comes up at the same moment, and its Sources row says "Leaving" while it disappears.

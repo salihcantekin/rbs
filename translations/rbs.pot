@@ -16734,6 +16734,46 @@ msgctxt "app-words.own-levels-removed"
 msgid "The volumes and mutes set only for this scene are removed. Its sources play at their shared levels again. You can undo this."
 msgstr ""
 
+msgctxt "app-words.the-live-badge"
+msgid "the Live badge"
+msgstr ""
+
+msgctxt "app-words.another-colour"
+msgid "another colour"
+msgstr ""
+
+msgctxt "app-words.preset-quality"
+msgid "Quality"
+msgstr ""
+
+msgctxt "app-words.preset-balanced"
+msgid "Balanced"
+msgstr ""
+
+msgctxt "app-words.preset-speed"
+msgid "Speed"
+msgstr ""
+
+msgctxt "app-words.constant-quality"
+msgid "Constant quality"
+msgstr ""
+
+msgctxt "app-words.quality-best"
+msgid "14 (best, largest files)"
+msgstr ""
+
+msgctxt "app-words.quality-default"
+msgid "23 (default)"
+msgstr ""
+
+msgctxt "app-words.quality-smallest"
+msgid "36 (smallest files)"
+msgstr ""
+
+msgctxt "app-words.keyframe-default"
+msgid "2 s (default)"
+msgstr ""
+
 msgctxt "attribute.copy-source-s-attributes-first"
 msgid "Copy a source's attributes first."
 msgstr ""
@@ -22830,6 +22870,30 @@ msgctxt "workspace.audio"
 msgid "Audio"
 msgstr ""
 
+msgctxt "access.control"
+msgid "Control"
+msgstr ""
+
+msgctxt "access.control.hint"
+msgid "The app can change sources and start and stop recording. Right for Stream Deck and other panels. The default."
+msgstr ""
+
+msgctxt "access.full"
+msgid "Full control"
+msgstr ""
+
+msgctxt "access.full.hint"
+msgid "The app can also change settings, such as the recording folder."
+msgstr ""
+
+msgctxt "access.view"
+msgid "View only"
+msgstr ""
+
+msgctxt "access.view.hint"
+msgid "The app can see scenes, sources and recording state, and change nothing."
+msgstr ""
+
 msgctxt "option.browser-returns.continue"
 msgid "Continue"
 msgstr ""
@@ -23482,6 +23546,106 @@ msgctxt "param.org.rbs.audio-filter.noise-suppression.voice_threshold.help"
 msgid "How sure the filter must be that someone speaks before the sound opens."
 msgstr ""
 
+msgctxt "param.org.rbs.filter.background-removal"
+msgid "Background removal"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.background"
+msgid "Background"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.background.help"
+msgid "What shows behind the person: nothing (the scene below), a blurred copy of the room, or one colour."
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.background.option.blur"
+msgid "Blur"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.background.option.colour"
+msgid "Colour"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.background.option.transparent"
+msgid "Transparent"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.background_colour"
+msgid "Background colour"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.background_colour.help"
+msgid "The colour behind the person. Used when the background is Colour."
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.blur"
+msgid "Blur strength"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.blur.help"
+msgid "How strongly the room is blurred."
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.edge_shift"
+msgid "Edge shift"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.edge_shift.help"
+msgid "Moves the edge into the person (negative) or out into the room (positive)."
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.feather"
+msgid "Edge softness"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.feather.help"
+msgid "How soft the edge of the person is."
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.quality"
+msgid "Quality"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.quality.help"
+msgid "Higher quality cuts hair and hands better and uses more of the computer. Applies the next time the filter is switched on."
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.quality.option.high"
+msgid "High"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.quality.option.low"
+msgid "Low"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.quality.option.medium"
+msgid "Medium"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.sync"
+msgid "Picture and mask"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.sync.help"
+msgid "Exact shows each picture together with the mask made from it, so nothing trails behind movement; the picture is delayed by the time the mask takes, about a tenth of a second. Fast shows the newest picture with the newest mask; quick movement can leave a trail."
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.sync.option.exact"
+msgid "Exact"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.sync.option.fast"
+msgid "Fast"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.threshold"
+msgid "Threshold"
+msgstr ""
+
+msgctxt "param.org.rbs.filter.background-removal.threshold.help"
+msgid "Matte value that counts as the edge of the person."
+msgstr ""
+
 msgctxt "param.org.rbs.filter.blur"
 msgid "Blur"
 msgstr ""
@@ -23680,6 +23844,42 @@ msgstr ""
 
 msgctxt "param.org.rbs.filter.sharpen.amount"
 msgid "Amount"
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.bus"
+msgid "Sound"
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.bus.help"
+msgid "The mix, or a bus of it, that the send plays."
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.device"
+msgid "Device"
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.device.help"
+msgid "For a virtual cable, pick its playback side (such as CABLE Input or BlackHole); the other app listens on its recording side."
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.enabled"
+msgid "Send"
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.enabled.help"
+msgid "Plays whenever RBS is open, so the sources of the program scene stay open (on a Mac the microphone indicator stays on)."
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.mono"
+msgid "Mono"
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.mono.help"
+msgid "Both channels mixed into one, heard on every speaker."
+msgstr ""
+
+msgctxt "param.org.rbs.output.device-send.volume"
+msgid "Volume"
 msgstr ""
 
 msgctxt "param.org.rbs.source.application"
@@ -24348,5 +24548,385 @@ msgstr ""
 
 msgctxt "param.org.rbs.source.window.width.help"
 msgid "The size asked of the device; absent asks for the canvas size or its own."
+msgstr ""
+
+msgctxt "token.color.accent"
+msgid "Accent"
+msgstr ""
+
+msgctxt "token.color.accent.bottom"
+msgid "Accent button shade, bottom"
+msgstr ""
+
+msgctxt "token.color.accent.hover"
+msgid "Accent under the pointer"
+msgstr ""
+
+msgctxt "token.color.accent.pressed"
+msgid "Accent while pressed"
+msgstr ""
+
+msgctxt "token.color.accent.rim"
+msgid "Accent button edge"
+msgstr ""
+
+msgctxt "token.color.accent.subtle"
+msgid "Selection background"
+msgstr ""
+
+msgctxt "token.color.accent.subtle.hover"
+msgid "Selection under the pointer"
+msgstr ""
+
+msgctxt "token.color.accent.top"
+msgid "Accent button light, top"
+msgstr ""
+
+msgctxt "token.color.action.destructive"
+msgid "Destructive action"
+msgstr ""
+
+msgctxt "token.color.action.destructive.subtle"
+msgid "Danger button"
+msgstr ""
+
+msgctxt "token.color.action.destructive.subtle.hover"
+msgid "Danger button under the pointer"
+msgstr ""
+
+msgctxt "token.color.border.focus"
+msgid "Focus ring"
+msgstr ""
+
+msgctxt "token.color.border.strong"
+msgid "Input border"
+msgstr ""
+
+msgctxt "token.color.border.subtle"
+msgid "Divider"
+msgstr ""
+
+msgctxt "token.color.brand"
+msgid "Logo accent"
+msgstr ""
+
+msgctxt "token.color.button.bottom"
+msgid "Button shade, bottom"
+msgstr ""
+
+msgctxt "token.color.button.chip"
+msgid "Button icon chip"
+msgstr ""
+
+msgctxt "token.color.button.fill"
+msgid "Button"
+msgstr ""
+
+msgctxt "token.color.button.hover"
+msgid "Button under the pointer"
+msgstr ""
+
+msgctxt "token.color.button.lift"
+msgid "Button shadow"
+msgstr ""
+
+msgctxt "token.color.button.pressed"
+msgid "Button while pressed"
+msgstr ""
+
+msgctxt "token.color.button.rim"
+msgid "Button edge"
+msgstr ""
+
+msgctxt "token.color.button.ring"
+msgid "Ring round a hovered button"
+msgstr ""
+
+msgctxt "token.color.button.top"
+msgid "Button light, top"
+msgstr ""
+
+msgctxt "token.color.ground.tint-a"
+msgid "Window tint, top left"
+msgstr ""
+
+msgctxt "token.color.ground.tint-b"
+msgid "Window tint, bottom right"
+msgstr ""
+
+msgctxt "token.color.guide.align"
+msgid "Alignment line while dragging"
+msgstr ""
+
+msgctxt "token.color.loudness.fill"
+msgid "Loudness bar"
+msgstr ""
+
+msgctxt "token.color.loudness.target"
+msgid "Loudness target mark"
+msgstr ""
+
+msgctxt "token.color.meter.clip"
+msgid "Meter, clipped"
+msgstr ""
+
+msgctxt "token.color.meter.high"
+msgid "Meter, high level"
+msgstr ""
+
+msgctxt "token.color.meter.low"
+msgid "Meter, low level"
+msgstr ""
+
+msgctxt "token.color.meter.mid"
+msgid "Meter, middle level"
+msgstr ""
+
+msgctxt "token.color.panel.lift"
+msgid "Panel shadow"
+msgstr ""
+
+msgctxt "token.color.panel.rim"
+msgid "Panel edge"
+msgstr ""
+
+msgctxt "token.color.preview.frame"
+msgid "Line round the canvas"
+msgstr ""
+
+msgctxt "token.color.preview.ground"
+msgid "Picture panel ground"
+msgstr ""
+
+msgctxt "token.color.scrollbar.thumb"
+msgid "Scrollbar"
+msgstr ""
+
+msgctxt "token.color.scrollbar.thumb-hot"
+msgid "Scrollbar under the pointer"
+msgstr ""
+
+msgctxt "token.color.state.error"
+msgid "Error"
+msgstr ""
+
+msgctxt "token.color.state.healthy"
+msgid "Healthy"
+msgstr ""
+
+msgctxt "token.color.state.warning"
+msgid "Warning"
+msgstr ""
+
+msgctxt "token.color.surface.base"
+msgid "Window background"
+msgstr ""
+
+msgctxt "token.color.surface.checker"
+msgid "Pattern behind transparent pictures"
+msgstr ""
+
+msgctxt "token.color.surface.overlay"
+msgid "Menu and popover background"
+msgstr ""
+
+msgctxt "token.color.surface.raised"
+msgid "Panel background"
+msgstr ""
+
+msgctxt "token.color.surface.sunken"
+msgid "Well background"
+msgstr ""
+
+msgctxt "token.color.text.disabled"
+msgid "Disabled text"
+msgstr ""
+
+msgctxt "token.color.text.inverse"
+msgid "Text on accent"
+msgstr ""
+
+msgctxt "token.color.text.primary"
+msgid "Text"
+msgstr ""
+
+msgctxt "token.color.text.secondary"
+msgid "Secondary text"
+msgstr ""
+
+msgctxt "token.color.toast.edge"
+msgid "Notice outline"
+msgstr ""
+
+msgctxt "token.color.toast.surface"
+msgid "Notice background"
+msgstr ""
+
+msgctxt "token.font.family"
+msgid "Font families"
+msgstr ""
+
+msgctxt "token.motion.fast"
+msgid "Short animation"
+msgstr ""
+
+msgctxt "token.motion.normal"
+msgid "Animation"
+msgstr ""
+
+msgctxt "token.radius.button"
+msgid "Button corner radius"
+msgstr ""
+
+msgctxt "token.radius.lg"
+msgid "Large corner radius"
+msgstr ""
+
+msgctxt "token.radius.md"
+msgid "Corner radius"
+msgstr ""
+
+msgctxt "token.radius.sm"
+msgid "Small corner radius"
+msgstr ""
+
+msgctxt "token.size.app-menu.categories"
+msgid "RBS menu category column width"
+msgstr ""
+
+msgctxt "token.size.app-menu.list-h"
+msgid "RBS menu list height"
+msgstr ""
+
+msgctxt "token.size.app-menu.w"
+msgid "RBS menu width"
+msgstr ""
+
+msgctxt "token.size.border"
+msgid "Border width"
+msgstr ""
+
+msgctxt "token.size.button.chip"
+msgid "Button icon chip"
+msgstr ""
+
+msgctxt "token.size.control.lg"
+msgid "Large control height"
+msgstr ""
+
+msgctxt "token.size.control.md"
+msgid "Control height"
+msgstr ""
+
+msgctxt "token.size.control.sm"
+msgid "Small control height"
+msgstr ""
+
+msgctxt "token.size.field.gap"
+msgid "Gap between fields"
+msgstr ""
+
+msgctxt "token.size.focus-ring"
+msgid "Focus ring width"
+msgstr ""
+
+msgctxt "token.size.icon.box"
+msgid "Icon size"
+msgstr ""
+
+msgctxt "token.size.icon.stroke"
+msgid "Icon line width"
+msgstr ""
+
+msgctxt "token.size.list.cell-min-w"
+msgid "Narrowest list cell"
+msgstr ""
+
+msgctxt "token.size.menu.md"
+msgid "Menu width"
+msgstr ""
+
+msgctxt "token.size.menu.sm"
+msgid "Narrow menu width"
+msgstr ""
+
+msgctxt "token.size.panel.pad"
+msgid "Panel padding"
+msgstr ""
+
+msgctxt "token.size.scrollbar.hit"
+msgid "Scrollbar room"
+msgstr ""
+
+msgctxt "token.size.scrollbar.thumb"
+msgid "Scrollbar width"
+msgstr ""
+
+msgctxt "token.size.scrollbar.thumb-hot"
+msgid "Scrollbar width under the pointer"
+msgstr ""
+
+msgctxt "token.size.scrollbar.thumb-min"
+msgid "Shortest scrollbar"
+msgstr ""
+
+msgctxt "token.size.section.gap"
+msgid "Gap between sections"
+msgstr ""
+
+msgctxt "token.size.select.list-h"
+msgid "Drop-down list height"
+msgstr ""
+
+msgctxt "token.size.toast.border"
+msgid "Notice outline width"
+msgstr ""
+
+msgctxt "token.space.1"
+msgid "Spacing 1"
+msgstr ""
+
+msgctxt "token.space.2"
+msgid "Spacing 2"
+msgstr ""
+
+msgctxt "token.space.3"
+msgid "Spacing 3"
+msgstr ""
+
+msgctxt "token.space.4"
+msgid "Spacing 4"
+msgstr ""
+
+msgctxt "token.space.6"
+msgid "Spacing 6"
+msgstr ""
+
+msgctxt "token.space.8"
+msgid "Spacing 8"
+msgstr ""
+
+msgctxt "token.type.body"
+msgid "Body"
+msgstr ""
+
+msgctxt "token.type.caption"
+msgid "Caption"
+msgstr ""
+
+msgctxt "token.type.display"
+msgid "Display"
+msgstr ""
+
+msgctxt "token.type.heading"
+msgid "Heading"
+msgstr ""
+
+msgctxt "token.type.label"
+msgid "Label"
+msgstr ""
+
+msgctxt "token.type.title"
+msgid "Title"
 msgstr ""
 

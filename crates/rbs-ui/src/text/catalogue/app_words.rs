@@ -678,4 +678,24 @@ messages! {
     app_w_send_source_gone = "app-words.send-source-gone": "A source to send no longer exists.";
     /// Shown by the window as it is.
     app_w_own_levels_removed = "app-words.own-levels-removed": "The volumes and mutes set only for this scene are removed. Its sources play at their shared levels again. You can undo this.";
+    /// A colour named in a theme warning: the Live badge.
+    app_w_the_live_badge = "app-words.the-live-badge": "the Live badge";
+    /// A colour named in a theme warning when it has no name.
+    app_w_another_colour = "app-words.another-colour": "another colour";
+    /// Encoder preset: best quality.
+    app_w_preset_quality = "app-words.preset-quality": "Quality";
+    /// Encoder preset: the default.
+    app_w_preset_balanced = "app-words.preset-balanced": "Balanced";
+    /// Encoder preset: least GPU use.
+    app_w_preset_speed = "app-words.preset-speed": "Speed";
+    /// Rate control: constant quality.
+    app_w_constant_quality = "app-words.constant-quality": "Constant quality";
+    /// Quality level 14.
+    app_w_quality_best = "app-words.quality-best": "14 (best, largest files)";
+    /// Quality level 23.
+    app_w_quality_default = "app-words.quality-default": "23 (default)";
+    /// Quality level 36.
+    app_w_quality_smallest = "app-words.quality-smallest": "36 (smallest files)";
+    /// Keyframe interval 2 s.
+    app_w_keyframe_default = "app-words.keyframe-default": "2 s (default)";
 }

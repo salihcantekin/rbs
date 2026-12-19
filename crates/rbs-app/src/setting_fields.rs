@@ -228,6 +228,21 @@ fn placeholder(kind: &str) -> String {
     }
 }
 
+/// `f` with its label, help and option labels in the language shown, looked up under
+/// the schema's type id (`param.<type id>.<key>`, ADR-0273 decision 7).
+#[must_use]
+pub fn translated(type_id: &str, f: &SettingField) -> SettingField {
+    let mut f = f.clone();
+    f.label = rbs_ui::text::param_label(type_id, &f.key, &f.label);
+    if !f.help.is_empty() {
+        f.help = rbs_ui::text::param_help(type_id, &f.key, &f.help);
+    }
+    for o in &mut f.options {
+        o.label = rbs_ui::text::param_option(type_id, &f.key, &o.key, &o.label);
+    }
+    f
+}
+
 /// The shown fields as rows, in schema order.
 pub fn rows(fields: &[SettingField], values: &Map<String, Value>, lists: &dyn Lists) -> Vec<Row> {
     fields
