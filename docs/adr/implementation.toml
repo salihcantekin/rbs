@@ -177,7 +177,7 @@
 # Record sources separately (ISO recording) next to the master recording
 "0086" = "partial: separate audio and video files and stills as PNG built; normalised sizes, Exclude filters, off-air sources, the `t0` keyframe protocol, the cost warning and parts of the UI open (status.md)"
 # Show the cost of outputs before they start, and the limits of this hardware
-"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the Test this computer card and the left-out note built (F, smaller, owner 2026-12-18); the previous-tick time (E), the cost meter and sentence and the start confirmation are parked; device check owed (owner-checks.md)"
+"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the Test this computer card and the left-out note built (F, smaller, owner 2026-12-18); the previous-tick time (E), the cost meter and sentence and the start confirmation are parked (owner); the owner checked the card on the Mac and SC-PC (2026-12-19)"
 # Replay buffer: keep the last minutes in memory, save a clip, or turn the buffer into a recording
 "0088" = "partial: host and control API built; decision 2 (shared encoders) built 2026-12-04 except with holdable streams; decision 5 not built; check the desktop UI against the replay spec"
 # Recording markers and an editor project (FCPXML) written from the recording manifest
@@ -414,7 +414,7 @@
 # The guest feature is off unless it is turned on
 "0209" = "done"
 # Crop a display to the area of a window
-"0210" = "partial: built (port method, capability, Windows and macOS adapters, Crop to window row in the Source settings Region editor); missing the device check on two displays (docs/ui/owner-checks.md)"
+"0210" = "done"
 # B-frames in hardware encoder sessions (NVENC first)
 "0211" = "partial: NVENC and AMF H.264 use B-frames; QSV and VideoToolbox still declare reorder depth 0 (VideoToolbox tried, no gain on Apple silicon, not used)"
 # An Application source on macOS, and windows on other Spaces in the window list
@@ -468,11 +468,11 @@
 # Copy an access token again from the credential store
 "0235" = "done"
 # Voice check measures a microphone and suggests its filters
-"0236" = "partial: built rbs-voice-check (measure, suggest), VoiceCheckProbeNode, studio check, protocol 1.142 voice_check.*, host side, Settings > Audio Voice check card. Open: owner device test on Mac and Windows"
+"0236" = "done"
 # Problems while recording or streaming are named by cause and shown on the Program panel
-"0237" = "partial: built ProblemWatch (causes, connection, sources, take summary), the Program panel strip, the Settings switch and tests. Open: a device check on the Mac and SC-PC"
+"0237" = "done"
 # A generated Stinger animation in the samples
-"0238" = "partial: built (generator, APNG alpha, sample media copy, Starter show). Open: a device check on the Mac and SC-PC"
+"0238" = "done"
 # New windows and cards are checked by the owner after merge; changes to existing UI are still approved before
 "0239" = "done"
 # Build the main window crate after the settings crate on Linux
@@ -519,11 +519,11 @@
 # Keep the computer awake while an output runs
 "0263" = "partial: device checks owed (powercfg /requests, pmset -g assertions, a Modern Standby laptop)"
 # A replugged camera comes back by an arrival event
-"0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built and the owner checked an unplug and replug on SC-PC (2026-12-17; the Mac has no removable camera and counts as passed); displays are a later decision"
+"0264" = "done"
 # Camera frames are chosen by timestamp on the render tick
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
 # Pressed shortcuts are a kind of the text source
-"0266" = "partial: built on Windows and macOS (keys kind, adapters, API refusal, protocol 1.167); owner screenshot approval, SC-PC and Mac device checks and P15 numbers owed"
+"0266" = "partial: built on Windows and macOS (keys kind, adapters, API refusal, protocol 1.167); the owner approved the look and checked it on the Mac and SC-PC (2026-12-19); P15 numbers (key-to-picture delay, waker) not measured"
 # `edit.apply` runs existing edit requests as one undo step
 "0268" = "done"
 # Quit does not ask about a recording that is already stopping
