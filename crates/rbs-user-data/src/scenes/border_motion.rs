@@ -16,24 +16,32 @@ pub(super) fn motion_name(kind: MotionKind) -> &'static str {
 /// The motion a border table asks for (ADR-0214 phase 2); `anim_speed` without `anim`
 /// is an error and `anim` alone starts at the kind's default speed.
 pub(super) fn motion_of(b: &BorderDoc) -> Result<Option<GradientMotion>, BodyError> {
-    let kind = match b.anim.as_deref() {
-        None if b.anim_speed.is_none() => return Ok(None),
+    motion_from("border", b.anim.as_deref(), b.anim_speed)
+}
+
+/// The motion of a gradient table named `table` (`border` or `background`) from its
+/// `anim` and `anim_speed` keys.
+pub(super) fn motion_from(
+    table: &str,
+    anim: Option<&str>,
+    anim_speed: Option<f64>,
+) -> Result<Option<GradientMotion>, BodyError> {
+    let kind = match anim {
+        None if anim_speed.is_none() => return Ok(None),
         None => {
-            return Err(BodyError::Value(
-                "border `anim_speed` needs `anim` (ADR-0214)".into(),
-            ));
+            return Err(BodyError::Value(format!(
+                "{table} `anim_speed` needs `anim` (ADR-0214)"
+            )));
         }
         Some("slide") => MotionKind::Slide,
         Some("rotate") => MotionKind::Rotate,
         Some(other) => {
             return Err(BodyError::Value(format!(
-                "border `anim` is `slide` or `rotate`, not `{other}`"
+                "{table} `anim` is `slide` or `rotate`, not `{other}`"
             )));
         }
     };
-    let speed = b
-        .anim_speed
-        .map_or(GradientMotion::default_speed(kind), |v| v as f32);
+    let speed = anim_speed.map_or(GradientMotion::default_speed(kind), |v| v as f32);
     Ok(Some(GradientMotion::new(kind, speed)))
 }
 

@@ -4,7 +4,8 @@
 use rbs_app_ui::BorderLook;
 use rbs_scene::limits::{NumRange, range};
 use rbs_scene::model::{
-    Border, BorderGradient, GradientMotion, ItemStyle, MAX_GRADIENT_ANGLE, MotionKind, Shape,
+    Background, Border, BorderGradient, GradientMotion, ItemStyle, MAX_GRADIENT_ANGLE, MotionKind,
+    Shape,
 };
 use rbs_scene::model::{MAX_ROTATE_SPEED, MAX_SLIDE_SPEED, MIN_ROTATE_SPEED, MIN_SLIDE_SPEED};
 
@@ -68,12 +69,94 @@ impl StudioUi {
             .and_then(|b| b.gradient)
             .and_then(|g| g.motion);
         let border = border.with_gradient(border.gradient.map(|g| g.with_motion(motion)));
+        // The background has its own fields (ADR-0274); this edit keeps it.
+        let background = old.and_then(|s| s.background);
         let style = ItemStyle::new(shape)
             .with_border(e.border.then_some(border))
-            .with_shadow(shadow);
+            .with_shadow(shadow)
+            .with_background(background);
         self.deleted.clear();
         self.send_style(id, &style, ui_gesture(e.gesture));
     }
+}
+
+/// The colour a new background starts from: the dark, see-through plate the text
+/// background started from before ADR-0274.
+const BACKGROUND: [u8; 4] = [0, 0, 0, 0xb3];
+
+impl StudioUi {
+    /// The box's background under the picture (the Background fields, ADR-0274): off, or
+    /// on in `colour` ("" for the starting colour) with `colour2` "" for one colour,
+    /// "auto" for a gradient whose end colour the host picks, else the end colour, at
+    /// `angle`. An edit of the colours or the angle keeps a motion the gradient has. A
+    /// colour that is not `#rrggbb` or `#rrggbbaa` changes nothing.
+    pub fn set_source_background(
+        &mut self,
+        id: i32,
+        on: bool,
+        (colour, colour2, angle): (&str, &str, f32),
+        gesture: i32,
+    ) {
+        let Some(mut style) = self.rows_style(id) else {
+            return;
+        };
+        let background = if on {
+            let Some(bg) = edited_background(colour, colour2, angle) else {
+                return;
+            };
+            let motion = style
+                .background
+                .and_then(|b| b.gradient)
+                .and_then(|g| g.motion);
+            Some(bg.with_gradient(bg.gradient.map(|g| g.with_motion(motion))))
+        } else {
+            None
+        };
+        style.background = background;
+        self.deleted.clear();
+        self.send_style(id, &style, ui_gesture(gesture));
+    }
+
+    /// The motion of a gradient background, as [`StudioUi::set_border_motion`] for the
+    /// border. Nothing changes without a gradient background.
+    pub fn set_background_motion(&mut self, id: i32, kind: i32, speed: f32, gesture: i32) {
+        let Some(mut style) = self.rows_style(id) else {
+            return;
+        };
+        let Some(mut background) = style.background else {
+            return;
+        };
+        let Some(gradient) = background.gradient else {
+            return;
+        };
+        let speed = if kind == 1 { speed / 60.0 } else { speed };
+        background.gradient = Some(gradient.with_motion(motion_of(gradient.motion, kind, speed)));
+        style.background = Some(background);
+        self.deleted.clear();
+        self.send_style(id, &style, ui_gesture(gesture));
+    }
+}
+
+/// The background an edit asks for, `None` when a colour is not valid.
+fn edited_background(colour: &str, colour2: &str, angle: f32) -> Option<Background> {
+    let colour = colour.trim();
+    let color = if colour.is_empty() {
+        BACKGROUND
+    } else {
+        rbs_api::types::parse_color(colour)?
+    };
+    let background = Background::new(color);
+    let end = colour2.trim();
+    if end.is_empty() {
+        return Some(background);
+    }
+    let color2 = if end == "auto" {
+        contrasting(color)
+    } else {
+        rbs_api::types::parse_color(end)?
+    };
+    let angle = angle.clamp(-MAX_GRADIENT_ANGLE, MAX_GRADIENT_ANGLE);
+    Some(background.with_gradient(Some(BorderGradient::new(color2, angle))))
 }
 
 impl StudioUi {
@@ -147,6 +230,13 @@ fn contrasting(c: [u8; 4]) -> [u8; 4] {
     } else {
         [255, 255, 255, 255]
     }
+}
+
+/// The colours of `background` as the Background fields show them; with none, the
+/// colour turning it on starts from (ADR-0274).
+pub(super) fn background_look(background: Option<&Background>) -> BorderLook {
+    let bg = background.copied().unwrap_or(Background::new(BACKGROUND));
+    look(&Border::new(1.0, bg.color).with_gradient(bg.gradient))
 }
 
 /// The colours of `border` as the Shape and border fields show them.

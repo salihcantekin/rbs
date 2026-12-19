@@ -205,9 +205,6 @@ pub const TEXT_SCHEMA: &[DocField] = &[
     )
     .option(),
     number(keys::SHADOW_BLUR, "Shadow blur", (0.0, MAX_STROKE), 0.0).option(),
-    color(keys::BACKGROUND, "Background", [0, 0, 0, 255])
-        .optional()
-        .option(),
     number(keys::PADDING, "Padding", (0.0, MAX_PADDING), 0.0).option(),
 ];
 
@@ -477,6 +474,9 @@ pub(crate) fn text_rules(
     }
 }
 
+/// The text background key before ADR-0274, now an item's style background.
+const OLD_BACKGROUND: &str = "background";
+
 /// Reads `settings` as a document is read: a value of the wrong kind takes its default
 /// and a value out of range is clamped, and each such key is returned so the host can
 /// report `SourceSettingsAdjusted`. Keys of other types are ignored.
@@ -487,6 +487,11 @@ pub fn read_text_lenient(settings: &Settings) -> (TextSettings, Vec<&'static str
         .map(|f| f.key)
         .filter(|k| noted.iter().any(|n| n == k))
         .collect();
+    // The text background moved to the item's style (ADR-0274): a key left on a source
+    // no item showed is reported, so the next edit of the source drops it.
+    if settings.contains_key(OLD_BACKGROUND) {
+        adjusted.push(OLD_BACKGROUND);
+    }
     let mut rules = Vec::new();
     let t = from_values(&v, &mut rules);
     for (key, _) in rules {
@@ -578,7 +583,6 @@ fn from_values(
         offset: [number(keys::SHADOW_X, 0.0), number(keys::SHADOW_Y, 0.0)],
         blur: number(keys::SHADOW_BLUR, 0.0),
     });
-    block.background = color(keys::BACKGROUND);
     block.padding = number(keys::PADDING, 0.0);
     let fields = flag(keys::FIELDS, false);
     let target = match text(keys::TARGET) {
@@ -703,7 +707,6 @@ mod tests {
             (keys::SHADOW_X, SettingValue::Float(2.0)),
             (keys::SHADOW_Y, SettingValue::Float(3.0)),
             (keys::SHADOW_BLUR, SettingValue::Float(5.0)),
-            (keys::BACKGROUND, SettingValue::Text("#203040".into())),
             (keys::PADDING, SettingValue::Float(12.0)),
             (keys::FILE, SettingValue::Text("/tmp/x.txt".into())),
             (keys::FILE_LINES, SettingValue::Int(3)),
@@ -726,7 +729,6 @@ mod tests {
         );
         let s = b.shadow.unwrap();
         assert_eq!((s.offset, s.blur), ([2.0, 3.0], 5.0));
-        assert_eq!(b.background, Some([0x20, 0x30, 0x40, 255]));
         assert_eq!(b.padding, 12.0);
         assert_eq!(t.file.as_deref(), Some("/tmp/x.txt"));
         assert_eq!(t.file_lines, 3);

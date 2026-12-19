@@ -650,7 +650,6 @@ fn readme_screenshots() {
             shadow_x: 8.0,
             shadow_y: 12.0,
             shadow_blur: 4.0,
-            background_color: "#00000099".into(),
             padding: 16.0,
             ..Default::default()
         });

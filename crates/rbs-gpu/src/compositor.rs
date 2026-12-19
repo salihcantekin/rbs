@@ -107,6 +107,9 @@ pub struct LayerStyle {
     pub border_color: [f32; 4],
     /// The border's gradient, if it has one (ADR-0214).
     pub gradient: Option<LayerGradient>,
+    /// The box's fill under the picture, if it has one (ADR-0274): a solid fill is a
+    /// gradient whose two colours are the same.
+    pub background: Option<LayerGradient>,
     /// The box size in its own units (the item's layout size, before nesting).
     pub box_size: [f32; 2],
 }
@@ -151,6 +154,7 @@ impl LayerStyle {
             border_width: width,
             border_color: linear_premultiplied(srgb8),
             gradient: None,
+            background: None,
             box_size,
         }
     }
@@ -176,27 +180,45 @@ impl LayerStyle {
         self
     }
 
-    /// True if the border gradient moves, so the layer changes with every tick.
+    /// The same style with a box fill under the picture from `start` to `end` (sRGB,
+    /// straight alpha) at `angle` degrees; `start == end` fills with one colour
+    /// (ADR-0274).
+    pub fn with_background(mut self, start: [u8; 4], end: [u8; 4], angle: f32) -> Self {
+        self.background = Some(LayerGradient {
+            start,
+            end,
+            angle,
+            motion: None,
+            phase: 0.0,
+        });
+        self
+    }
+
+    /// The same style with the background gradient moving (no effect without a
+    /// background).
+    pub fn with_background_motion(mut self, motion: LayerMotion) -> Self {
+        if let Some(g) = &mut self.background {
+            g.motion = Some(motion);
+        }
+        self
+    }
+
+    /// True if the border gradient or the background moves, so the layer changes with
+    /// every tick.
     pub fn is_moving(&self) -> bool {
         self.gradient.is_some_and(|g| g.motion.is_some())
+            || self.background.is_some_and(|g| g.motion.is_some())
     }
 
     /// The style at `now` (ADR-0214 decision 11): a closed form of the clock, reduced
     /// in f64 so a long run keeps its precision. Slide sets `phase`, rotate adds to
     /// `angle`; a style that stands still is returned as it is.
     pub fn at(mut self, now: Timestamp) -> Self {
-        let Some(g) = &mut self.gradient else {
-            return self;
-        };
-        let Some(m) = g.motion else {
-            return self;
-        };
-        let secs = now.as_nanos() as f64 / 1e9;
-        let run = secs * f64::from(m.speed);
-        if m.rotate {
-            g.angle = (f64::from(g.angle) + run % 360.0) as f32;
-        } else {
-            g.phase = (2.0 * run.rem_euclid(1.0)) as f32;
+        if let Some(g) = &mut self.gradient {
+            g.advance(now);
+        }
+        if let Some(g) = &mut self.background {
+            g.advance(now);
         }
         self
     }
@@ -206,10 +228,15 @@ impl LayerStyle {
         self.gradient.is_some_and(|g| g.angle.is_finite())
     }
 
-    /// True if it draws nothing extra: a box without a border, or values that are not
-    /// finite or a box with no area.
+    /// True if the box has a background with a finite angle (ADR-0274).
+    pub fn has_background(&self) -> bool {
+        self.background.is_some_and(|g| g.angle.is_finite())
+    }
+
+    /// True if it draws nothing extra: a box without a border or background, or values
+    /// that are not finite or a box with no area.
     pub fn is_plain(&self) -> bool {
-        self.gpu(false).is_none()
+        self.gpu(false, self.has_background()).is_none()
     }
 
     /// The shader's style record, `None` when the plain pipeline draws the layer.
@@ -218,7 +245,11 @@ impl LayerStyle {
     /// variant's: sRGB colours and the direction in `size.zw`; the solid variant's
     /// `border` is linear premultiplied. The same field holds two units, chosen by the
     /// pipeline the layer draws with.
-    fn gpu(&self, gradient: bool) -> Option<StyleGpu> {
+    ///
+    /// With `background` (and a background in the style) the record carries the
+    /// background for the `BACKGROUND` variant, and a plain box with no border still
+    /// gets a record, since it draws its background (ADR-0274).
+    fn gpu(&self, gradient: bool, background: bool) -> Option<StyleGpu> {
         let [w, h] = self.box_size;
         if !(w.is_finite() && h.is_finite() && w.abs() > 0.0 && h.abs() > 0.0) {
             return None;
@@ -237,29 +268,66 @@ impl LayerStyle {
             LayerShape::Triangle => (4.0, 0.0),
             LayerShape::Arrow => (5.0, 0.0),
         };
-        if kind == 1.0 && radius == 0.0 && width == 0.0 {
+        let fill = self
+            .background
+            .filter(|g| background && g.angle.is_finite());
+        if kind == 1.0 && radius == 0.0 && width == 0.0 && fill.is_none() {
             return None;
         }
         let srgb = |c: [u8; 4]| c.map(|v| f32::from(v) / 255.0);
+        let (bg, bg2, bg_dir) = match fill {
+            Some(g) => {
+                let (sin, cos) = g.angle.to_radians().sin_cos();
+                (srgb(g.start), srgb(g.end), [sin, cos, g.phase, 0.0])
+            }
+            None => ([0.0; 4], [0.0; 4], [0.0; 4]),
+        };
+        let record = |shape, size, border, border2| StyleGpu {
+            shape,
+            size,
+            border,
+            border2,
+            bg,
+            bg2,
+            bg_dir,
+        };
         Some(
             match self.gradient.filter(|g| gradient && g.angle.is_finite()) {
                 Some(g) => {
                     let (sin, cos) = g.angle.to_radians().sin_cos();
-                    StyleGpu {
-                        shape: [kind, radius, width, g.phase],
-                        size: [w.abs(), h.abs(), sin, cos],
-                        border: srgb(g.start),
-                        border2: srgb(g.end),
-                    }
+                    record(
+                        [kind, radius, width, g.phase],
+                        [w.abs(), h.abs(), sin, cos],
+                        srgb(g.start),
+                        srgb(g.end),
+                    )
                 }
-                None => StyleGpu {
-                    shape: [kind, radius, width, 0.0],
-                    size: [w.abs(), h.abs(), 0.0, 0.0],
-                    border: self.border_color,
-                    border2: [0.0; 4],
-                },
+                None => record(
+                    [kind, radius, width, 0.0],
+                    [w.abs(), h.abs(), 0.0, 0.0],
+                    self.border_color,
+                    [0.0; 4],
+                ),
             },
         )
+    }
+}
+
+impl LayerGradient {
+    /// Resolves the motion for the draw at `now` (ADR-0214 decision 11): a closed form
+    /// of the clock, reduced in f64 so a long run keeps its precision. Slide sets
+    /// `phase`, rotate adds to `angle`; a gradient that stands still is unchanged.
+    fn advance(&mut self, now: Timestamp) {
+        let Some(m) = self.motion else {
+            return;
+        };
+        let secs = now.as_nanos() as f64 / 1e9;
+        let run = secs * f64::from(m.speed);
+        if m.rotate {
+            self.angle = (f64::from(self.angle) + run % 360.0) as f32;
+        } else {
+            self.phase = (2.0 * run.rem_euclid(1.0)) as f32;
+        }
     }
 }
 
@@ -353,7 +421,9 @@ struct LayerGpu {
 /// A styled layer's record (ADR-0053): kind (1 rectangle, 2 circle, 3 ellipse), radius
 /// and border width in box units; box size (and, for a gradient, the angle's sine and
 /// cosine); border colour (linear, premultiplied; for a gradient the start colour in
-/// sRGB, straight alpha); the gradient's end colour (sRGB, straight alpha).
+/// sRGB, straight alpha); the gradient's end colour (sRGB, straight alpha); the
+/// background's start and end colours (sRGB, straight alpha) and its angle's sine,
+/// cosine and slide phase, read only by the `BACKGROUND` variant (ADR-0274).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 struct StyleGpu {
@@ -361,6 +431,9 @@ struct StyleGpu {
     size: [f32; 4],
     border: [f32; 4],
     border2: [f32; 4],
+    bg: [f32; 4],
+    bg2: [f32; 4],
+    bg_dir: [f32; 4],
 }
 
 const STYLE_GPU_SIZE: u64 = std::mem::size_of::<StyleGpu>() as u64;
@@ -380,6 +453,9 @@ const GRADIENT: u8 = 8;
 /// opacity, so it is drawn by the no-blend variant, which does not read the target
 /// (perf audit R-06).
 const OPAQUE: u8 = 16;
+/// With `STYLED`: the layer has a background under its picture, drawn by the background
+/// variant of its pipeline (ADR-0274).
+const BACKGROUND: u8 = 32;
 
 /// How far, in target pixels, a covering layer's edge may sit inside the target and still
 /// cover every pixel centre (perf audit R-06). Below half a pixel; the skew allowance
@@ -550,6 +626,12 @@ pub(crate) struct GradientSet {
 
 impl GradientSet {
     pub(crate) fn new(ctx: &GpuContext) -> Self {
+        Self::with(ctx, &[("GRADIENT", 1.0)])
+    }
+
+    /// The styled pipelines with the shader constants `on` set (the background
+    /// variants, ADR-0274, set `BACKGROUND` and maybe `GRADIENT`).
+    pub(crate) fn with(ctx: &GpuContext, on: &[(&str, f64)]) -> Self {
         let device = ctx.device();
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("rbs-gpu composite gradient"),
@@ -565,7 +647,6 @@ impl GradientSet {
             bind_group_layouts: &[Some(&ctx.layers_layout), Some(&ctx.yuv_layout)],
             immediate_size: 0,
         });
-        let on = [("GRADIENT", 1.0)];
         Self {
             plain: [
                 pipeline_with(
@@ -575,7 +656,7 @@ impl GradientSet {
                     "rbs-gpu composite gradient styled",
                     "vs_styled",
                     "fs_styled",
-                    &on,
+                    on,
                 ),
                 pipeline_with(
                     device,
@@ -584,7 +665,7 @@ impl GradientSet {
                     "rbs-gpu composite gradient 4:2:0 styled",
                     "vs_styled",
                     "fs_yuv_styled",
-                    &on,
+                    on,
                 ),
             ],
         }
@@ -601,6 +682,11 @@ pub(crate) struct GradientWrapSet {
 
 impl GradientWrapSet {
     pub(crate) fn new(ctx: &GpuContext, wrap: &WrapSet) -> Self {
+        Self::with(ctx, wrap, &[("GRADIENT", 1.0)])
+    }
+
+    /// The wrap styled pipelines with the shader constants `on` set (ADR-0274).
+    pub(crate) fn with(ctx: &GpuContext, wrap: &WrapSet, on: &[(&str, f64)]) -> Self {
         let device = ctx.device();
         let source = concat!(
             include_str!("shaders/composite.wgsl"),
@@ -624,7 +710,6 @@ impl GradientWrapSet {
         };
         let rgb = layout("rbs-gpu wrap gradient", &ctx.sampled_layout);
         let yuv = layout("rbs-gpu wrap gradient 4:2:0", &ctx.yuv_layout);
-        let on = [("GRADIENT", 1.0)];
         Self {
             pipelines: [
                 pipeline_with(
@@ -634,7 +719,7 @@ impl GradientWrapSet {
                     "rbs-gpu wrap gradient styled",
                     "vs_styled",
                     "fs_wrap_styled",
-                    &on,
+                    on,
                 ),
                 pipeline_with(
                     device,
@@ -643,7 +728,7 @@ impl GradientWrapSet {
                     "rbs-gpu wrap gradient 4:2:0 styled",
                     "vs_styled",
                     "fs_yuv_wrap_styled",
-                    &on,
+                    on,
                 ),
             ],
         }
@@ -1089,7 +1174,7 @@ impl Compositor {
             // A singular transform (a nested scene of no size) has no pixel to grow
             // the quad by: the plain pipeline draws it, which draws nothing.
             let singular = (t.a * t.d - t.b * t.c).abs() < 1e-6;
-            let (style, gradient) = layer_style_record(ctx, layer, singular);
+            let (style, gradient, background) = layer_style_record(ctx, layer, singular);
             // Styled layers name their style record; the plain shader never reads it.
             let style_index = match style {
                 Some(record) => {
@@ -1102,6 +1187,9 @@ impl Compositor {
                 kind |= STYLED;
                 if gradient {
                     kind |= GRADIENT;
+                }
+                if background {
+                    kind |= BACKGROUND;
                 }
             }
             let is_yuv = colour.is_some();
@@ -1171,6 +1259,7 @@ impl Compositor {
                     let wrap_pipeline =
                         |bits: u8| wrap.map(|set| &set.pipelines[usize::from(bits & 3)]);
                     let next = match kind {
+                        k if k & BACKGROUND != 0 => background_pipeline(ctx, k),
                         k if k & GRADIENT != 0 => gradient_pipeline(ctx, k),
                         0 => Some(&self.pipeline),
                         STYLED => Some(&self.styled),
@@ -1208,14 +1297,36 @@ impl Compositor {
 /// when the device has its pipelines; until then the border draws its start colour
 /// (`GpuContext::prepare_gradients` runs before a list with a gradient is sent). A
 /// singular transform has no pixel to grow the quad by: no record, the plain pipeline.
-fn layer_style_record(ctx: &GpuContext, layer: &Layer, singular: bool) -> (Option<StyleGpu>, bool) {
-    let gradient = layer.style.has_gradient() && ctx.gradients_ready(layer.scroll.is_some());
+/// The same holds for a background (ADR-0274): until `GpuContext::prepare_backgrounds`
+/// has built its pipelines the layer draws without it.
+fn layer_style_record(
+    ctx: &GpuContext,
+    layer: &Layer,
+    singular: bool,
+) -> (Option<StyleGpu>, bool, bool) {
+    let scrolls = layer.scroll.is_some();
+    let gradient = layer.style.has_gradient() && ctx.gradients_ready(scrolls);
+    let background = layer.style.has_background() && ctx.backgrounds_ready(scrolls);
     let record = if singular {
         None
     } else {
-        layer.style.gpu(gradient)
+        layer.style.gpu(gradient, background)
     };
-    (record, gradient)
+    (record, gradient, background)
+}
+
+/// The background pipeline of a layer of kind `kind` (`BACKGROUND` set, ADR-0274),
+/// with the border gradient when `GRADIENT` is set too.
+fn background_pipeline(ctx: &GpuContext, kind: u8) -> Option<&wgpu::RenderPipeline> {
+    let yuv = usize::from(kind & YUV != 0);
+    let gradient = usize::from(kind & GRADIENT != 0);
+    if kind & WRAP != 0 {
+        ctx.background_wrap
+            .get()
+            .map(|sets| &sets[gradient].pipelines[yuv])
+    } else {
+        ctx.background.get().map(|sets| &sets[gradient].plain[yuv])
+    }
 }
 
 /// The border gradient pipeline of a layer of kind `kind` (`GRADIENT` set).
@@ -1366,7 +1477,7 @@ mod tests {
     const BOX: [f32; 2] = [320.0, -180.0];
 
     fn shape(s: LayerStyle) -> [f32; 4] {
-        s.gpu(false).map(|g| g.shape).unwrap_or([0.0; 4])
+        s.gpu(false, false).map(|g| g.shape).unwrap_or([0.0; 4])
     }
 
     #[test]
@@ -1386,10 +1497,49 @@ mod tests {
     }
 
     #[test]
+    fn a_plain_box_with_a_background_is_styled_only_once_its_pipelines_exist() {
+        let s = LayerStyle::new(LayerShape::Box, 0.0, [0; 4], BOX).with_background(
+            [255, 0, 0, 255],
+            [0, 0, 255, 255],
+            90.0,
+        );
+        assert!(!s.is_plain());
+        // Without the background pipelines the layer keeps the plain pipeline.
+        assert!(s.gpu(false, false).is_none());
+        let record = s.gpu(false, true).unwrap();
+        assert_eq!(record.bg, [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(record.bg2, [0.0, 0.0, 1.0, 1.0]);
+        assert!((record.bg_dir[0] - 1.0).abs() < 1e-6 && record.bg_dir[1].abs() < 1e-6);
+        assert_eq!(STYLE_GPU_SIZE, 112);
+    }
+
+    #[test]
+    fn a_moving_background_alone_moves_the_layer() {
+        let still = LayerStyle::new(LayerShape::Box, 0.0, [0; 4], BOX).with_background(
+            [255, 0, 0, 255],
+            [0, 0, 255, 255],
+            0.0,
+        );
+        assert!(!still.is_moving());
+        let moving = still.with_background_motion(LayerMotion {
+            rotate: false,
+            speed: 0.25,
+        });
+        assert!(moving.is_moving());
+        // One second at a quarter cycle per second: phase 0.5 of 2.
+        let at = moving.at(Timestamp::from_nanos(1_000_000_000));
+        assert!((at.background.unwrap().phase - 0.5).abs() < 1e-6);
+        assert_eq!(at.gradient, None);
+    }
+
+    #[test]
     fn shapes_and_borders_reach_the_shader() {
         let s = LayerStyle::new(LayerShape::Rounded { radius: 12.0 }, 0.0, [0; 4], BOX);
         assert_eq!(shape(s), [1.0, 12.0, 0.0, 0.0]);
-        assert_eq!(s.gpu(false).map(|g| g.size), Some([320.0, 180.0, 0.0, 0.0]));
+        assert_eq!(
+            s.gpu(false, false).map(|g| g.size),
+            Some([320.0, 180.0, 0.0, 0.0])
+        );
         let s = LayerStyle::new(LayerShape::Box, 4.0, [255; 4], BOX);
         assert_eq!(shape(s), [1.0, 0.0, 4.0, 0.0]);
         let s = LayerStyle::new(LayerShape::Circle, -3.0, [255; 4], BOX);

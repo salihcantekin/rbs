@@ -1,5 +1,5 @@
 //! Composes the coverage masks into one straight-alpha picture (ADR-0129 decision 4):
-//! background, shadow, outline, fill, then colour glyphs, blended "over" in sRGB as
+//! shadow, outline, fill, then colour glyphs, blended "over" in sRGB as
 //! text renderers do.
 
 use rbs_text::{Rgba, TextBlock};
@@ -154,11 +154,6 @@ pub(crate) fn compose(
 ) -> Vec<u8> {
     let (w, h) = (fill.w, fill.h);
     let mut out: Vec<Px> = vec![[0.0; 4]; w as usize * h as usize];
-    if let Some(bg) = block.background {
-        for d in &mut out {
-            over(d, bg, 1.0);
-        }
-    }
     if let Some(shadow) = block.shadow {
         let mut silhouette = Mask::new(w, h);
         for (i, s) in silhouette.a.iter_mut().enumerate() {

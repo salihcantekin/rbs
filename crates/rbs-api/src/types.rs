@@ -550,7 +550,7 @@ pub struct ItemLayout {
 }
 
 mod style;
-pub use style::{ItemStyle, ShapeKind, StyleBorder, StyleShadow};
+pub use style::{ItemStyle, ShapeKind, StyleBackground, StyleBorder, StyleShadow};
 
 /// `#rrggbb` (opaque) or `#rrggbbaa` as red, green, blue, alpha; `None` otherwise.
 pub fn parse_color(text: &str) -> Option<[u8; 4]> {

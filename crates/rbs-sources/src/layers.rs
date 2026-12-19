@@ -9,7 +9,8 @@ use rbs_gpu::node::{Easing, Fade, NodeLayer, PixelCrop, Slide};
 use rbs_graph::description::{NodeId, SchedulePlan};
 use rbs_scene::binder::{BoundCompositor, BoundLayer, resolve};
 use rbs_scene::model::{
-    CollectionGlide, GlideEasing, ItemStyle, MotionKind, Shape, SourceGlide, SourceId,
+    CollectionGlide, GlideEasing, GradientMotion, ItemStyle, MotionKind, Shape, SourceGlide,
+    SourceId,
 };
 
 use crate::scroll::{ScrollRuns, layer_scroll};
@@ -211,7 +212,7 @@ pub fn stack_leaving(
 }
 
 /// The compositor's form of an item's style (ADR-0053): the border colour in linear
-/// light, premultiplied. The shadow is not drawn yet.
+/// light, premultiplied, and the background (ADR-0274). The shadow is not drawn yet.
 pub fn layer_style(style: &ItemStyle, box_size: [f32; 2]) -> LayerStyle {
     let shape = match style.shape {
         Shape::Rectangle { radius } if radius > 0.0 => LayerShape::Rounded { radius },
@@ -225,20 +226,26 @@ pub fn layer_style(style: &ItemStyle, box_size: [f32; 2]) -> LayerStyle {
     };
     let (width, color) = style.border.map_or((0.0, [0; 4]), |b| (b.width, b.color));
     let gradient = style.border.and_then(|b| b.gradient);
-    let layer_style = LayerStyle::new(shape, width, color, box_size);
-    match gradient {
-        Some(g) => {
-            let styled = layer_style.with_gradient(color, g.color2, g.angle);
-            match g.motion {
-                Some(m) => styled.with_motion(LayerMotion {
-                    rotate: m.kind == MotionKind::Rotate,
-                    speed: m.speed,
-                }),
-                None => styled,
-            }
+    let motion = |m: GradientMotion| LayerMotion {
+        rotate: m.kind == MotionKind::Rotate,
+        speed: m.speed,
+    };
+    let mut layer_style = LayerStyle::new(shape, width, color, box_size);
+    if let Some(g) = gradient {
+        layer_style = layer_style.with_gradient(color, g.color2, g.angle);
+        if let Some(m) = g.motion {
+            layer_style = layer_style.with_motion(motion(m));
         }
-        None => layer_style,
     }
+    // The box's fill under the picture (ADR-0274): solid is two equal colours.
+    if let Some(bg) = style.background {
+        let (end, angle) = bg.gradient.map_or((bg.color, 0.0), |g| (g.color2, g.angle));
+        layer_style = layer_style.with_background(bg.color, end, angle);
+        if let Some(m) = bg.gradient.and_then(|g| g.motion) {
+            layer_style = layer_style.with_background_motion(motion(m));
+        }
+    }
+    layer_style
 }
 
 #[cfg(test)]

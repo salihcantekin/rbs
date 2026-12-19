@@ -1,6 +1,6 @@
 # ADR-0274: Item background drawn in box space, replacing the text background
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Deciders: Salih (owner)
 - Builds on: ADR-0053 (item style), ADR-0214 (gradient item border and its motion), ADR-0150 and ADR-0177 (scrolling layers and fills), ADR-0129 (text source), ADR-0117 (render on change), ADR-0013 (zero cost when unused)
@@ -60,4 +60,4 @@ Round 2: independent AI session, 2026-12-19, changes requested (5 points): a rep
 
 Round 3: independent AI session, 2026-12-19, approve. One wording fix: the key of an unshown source is dropped at the next edit of that source, not at the next save. Applied.
 
-Owner approval: pending.
+Owner approval: Salih, 2026-12-19 (decision card in the project thread, 13:22 UTC).

@@ -208,9 +208,10 @@ mod tests {
         #[allow(unused_variables, dead_code)]
         fn style(s: ItemStyle) {
             let ItemStyle {
-                shape,  // Style
-                border, // Style
-                shadow, // Style
+                shape,      // Style
+                border,     // Style
+                shadow,     // Style
+                background, // Style
             } = s;
         }
         #[allow(unused_variables, dead_code)]

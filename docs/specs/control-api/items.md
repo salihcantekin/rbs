@@ -56,6 +56,14 @@ Refusals: `not_found` for an unknown source or item, and for the global scene's 
 
 ## Protocol notes
 
+### Protocol 1.171: item background (ADR-0274)
+
+- **`item.set_style`** and the style that `item.get` and `source.changed` return carry an optional `background` `{color, color2?, angle?, anim?, anim_speed?}`: a fill under the picture inside the item's shape, in the item's box, so it does not scroll with a scrolling item and does not move with the crop. `color` is `#rrggbb` or `#rrggbbaa`; `color2`, `angle`, `anim` and `anim_speed` follow the border's rules (protocol 1.133 and 1.134). Replace-all applies: a call that omits `background` removes it. `invalid_params` for a bad colour, an `angle`, `anim` or `anim_speed` that breaks the border's rules; nothing is applied. Applying a look without a background keeps the item's background. The conversion is `api_style` and `scene_style` in `rbs-studio-host` (`api_convert.rs`). The scene document writes format 40 only when an item has a background.
+- **The text source loses its `background` setting** (scene-sources/text.md): `source.set_settings` refuses it as an unknown key; a text's fill is its item's background.
+- **`source.add`** answers `{source, item?}`: `item` is the id of the item the call placed (the first placement of the new source), absent when it placed none, so `edit.apply` can address it (`{"$ref": [i, "item"]}`) in a later `item.set_style`.
+- **`edit.apply`** also takes `item.set_style` (scenes.md, "Protocol 1.164").
+- **Older clients and servers.** A 1.170 server refuses `background` as an unknown key and `item.set_style` inside `edit.apply`, and answers `source.add` without `item`; an older client ignores the new fields.
+
 ### Protocol 1.155: item opacity
 
 - **`item.set_opacity`** (row above, effect `edit`) sets `Layout.opacity`, which the scene model, the saved collection, `source.list` and the compositor already had (scene-model spec; gpu-compositor spec). Properties shows it as the Opacity slider under Position and size; Reset source and Paste attributes already have its Opacity group. While an output runs it is checked like the other item edits (`on_air`, by target).

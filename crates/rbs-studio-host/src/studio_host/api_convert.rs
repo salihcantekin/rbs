@@ -205,10 +205,10 @@ pub fn api_style(s: &ItemStyle) -> api::ItemStyle {
             color: api::format_color(b.color),
             color2: b.gradient.map(|g| api::format_color(g.color2)),
             angle: b.gradient.map(|g| g.angle),
-            anim: b.gradient.and_then(|g| g.motion).map(|m| match m.kind {
-                MotionKind::Slide => "slide".to_owned(),
-                MotionKind::Rotate => "rotate".to_owned(),
-            }),
+            anim: b
+                .gradient
+                .and_then(|g| g.motion)
+                .map(|m| motion_name(m.kind)),
             anim_speed: b.gradient.and_then(|g| g.motion).map(|m| m.speed),
         }),
         shadow: s.shadow.map(|sh| api::StyleShadow {
@@ -216,6 +216,23 @@ pub fn api_style(s: &ItemStyle) -> api::ItemStyle {
             blur: sh.blur,
             color: api::format_color(sh.color),
         }),
+        background: s.background.map(|b| api::StyleBackground {
+            color: api::format_color(b.color),
+            color2: b.gradient.map(|g| api::format_color(g.color2)),
+            angle: b.gradient.map(|g| g.angle),
+            anim: b
+                .gradient
+                .and_then(|g| g.motion)
+                .map(|m| motion_name(m.kind)),
+            anim_speed: b.gradient.and_then(|g| g.motion).map(|m| m.speed),
+        }),
+    }
+}
+
+fn motion_name(kind: MotionKind) -> String {
+    match kind {
+        MotionKind::Slide => "slide".to_owned(),
+        MotionKind::Rotate => "rotate".to_owned(),
     }
 }
 
@@ -280,16 +297,20 @@ pub(super) fn scene_scroll(s: &api::ItemScroll) -> Result<Scroll, Refusal> {
 
 /// The motion of a border's gradient; `anim_speed` without `anim` is refused.
 fn motion(b: &api::StyleBorder) -> Result<Option<GradientMotion>, Refusal> {
-    let kind = match b.anim.as_deref() {
-        None if b.anim_speed.is_none() => return Ok(None),
+    motion_of(b.anim.as_deref(), b.anim_speed)
+        .ok_or_else(|| Refusal::Invalid(Message::item_border_anim_values()))
+}
+
+/// A gradient motion from `anim` and `anim_speed`; `None` when they are refused.
+fn motion_of(anim: Option<&str>, anim_speed: Option<f32>) -> Option<Option<GradientMotion>> {
+    let kind = match anim {
+        None if anim_speed.is_none() => return Some(None),
         Some("slide") => MotionKind::Slide,
         Some("rotate") => MotionKind::Rotate,
-        _ => {
-            return Err(Refusal::Invalid(Message::item_border_anim_values()));
-        }
+        _ => return None,
     };
-    let speed = b.anim_speed.unwrap_or(GradientMotion::default_speed(kind));
-    Ok(Some(GradientMotion::new(kind, speed)))
+    let speed = anim_speed.unwrap_or(GradientMotion::default_speed(kind));
+    Some(Some(GradientMotion::new(kind, speed)))
 }
 
 /// The scene's form of an API style; the error says what is wrong.
@@ -328,9 +349,27 @@ pub(super) fn scene_style(s: &api::ItemStyle) -> Result<ItemStyle, Refusal> {
         Some(sh) => Some(Shadow::new(sh.offset, sh.blur, color(&sh.color)?)),
         None => None,
     };
+    let background = match &s.background {
+        Some(b) => {
+            let motion = motion_of(b.anim.as_deref(), b.anim_speed)
+                .ok_or_else(|| Refusal::Invalid(Message::item_background_anim_values()))?;
+            let gradient = match (&b.color2, b.angle) {
+                (Some(c2), angle) => {
+                    Some(BorderGradient::new(color(c2)?, angle.unwrap_or(0.0)).with_motion(motion))
+                }
+                (None, None) if motion.is_none() => None,
+                (None, _) => {
+                    return Err(Refusal::Invalid(Message::item_background_needs_color2()));
+                }
+            };
+            Some(Background::new(color(&b.color)?).with_gradient(gradient))
+        }
+        None => None,
+    };
     let style = ItemStyle::new(shape)
         .with_border(border)
-        .with_shadow(shadow);
+        .with_shadow(shadow)
+        .with_background(background);
     if style.is_valid() {
         Ok(style)
     } else {

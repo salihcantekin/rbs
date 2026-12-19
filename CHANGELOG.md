@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Background in an item's Style card for every source: a solid or gradient fill under the picture, inside its shape, with the same Motion as the border. It stays in the box, so a scrolling text (ticker) keeps one unbroken band, also in the gap between copies.
 - Settings › Add-ons › Check for languages: download more languages for RBS's windows from the RBS repository, update or remove them; installed languages appear in Settings › General › Language at once.
 - Settings › General › Language: choose the language of RBS's windows, or follow the system language (English when RBS does not have it). The change applies at once, without a restart.
 - Keys pressed, a new Kind of Text source (Windows and macOS): shows the shortcut you press, such as Ctrl+Shift+S or ⌘K, for a set time after you let go, for tutorials and demos. Plain typing is never shown or kept.
@@ -39,6 +40,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- A Text source's background colour moved to the item's Style card (Background); saved scenes move it there by themselves. The Text tab keeps Padding.
 - When a recording leaves separate video files out because this computer cannot take them all, the recording note now says so and points to Test this computer; the matching control API refusals say in plain words what to change.
 - Go live and Record keep one width whether they rest or run, and the REC/LIVE chip now shows just before Go live, so starting, pausing or stopping a recording or stream no longer moves the toolbar buttons or the search box.
 - Settings pages list the most used cards first: Recording and Stream show Encoding near the top, General starts with Scene changes, Audio with Monitor and Voice check, Advanced with Bug report.

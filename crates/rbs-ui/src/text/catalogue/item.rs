@@ -81,6 +81,10 @@ messages! {
     item_border_anim_values = "item.border-anim-values": "border anim is \"slide\" or \"rotate\", and anim_speed needs it";
     /// Border angle or motion without a second colour.
     item_border_needs_color2 = "item.border-needs-color2": "border angle, anim and anim_speed need color2 (a gradient)";
+    /// A background motion that is not slide or rotate (ADR-0274).
+    item_background_anim_values = "item.background-anim-values": "background anim is \"slide\" or \"rotate\", and anim_speed needs it";
+    /// Background angle or motion without a second colour (ADR-0274).
+    item_background_needs_color2 = "item.background-needs-color2": "background angle, anim and anim_speed need color2 (a gradient)";
     #[doc = "canvas, keep_scale and gesture are for the scene scope."]
     item_scene_scope_fields_only = "item.scene-scope-fields-only": "canvas, keep_scale and gesture are for the scene scope.";
     #[doc = "A zoom is not accepted in scene_part. Send insets."]

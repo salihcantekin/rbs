@@ -32,8 +32,6 @@ const OUTLINE_WIDTH: f64 = 4.0;
 const SHADOW: &str = "#000000b3";
 const SHADOW_OFFSET: f64 = 4.0;
 const SHADOW_BLUR: f64 = 4.0;
-const BACKGROUND: &str = "#000000b3";
-const BACKGROUND_PADDING: f64 = 16.0;
 /// A new countdown counts five minutes.
 const COUNTDOWN_MS: i64 = 5 * 60 * 1000;
 
@@ -110,7 +108,6 @@ pub fn text_data(id: i32, settings: &Settings, permissions: &Permissions) -> Tex
         |o| hex(o.color),
     );
     let shadow_color = b.shadow.map_or_else(|| SHADOW.to_owned(), |s| hex(s.color));
-    let background_color = b.background.map_or_else(|| BACKGROUND.to_owned(), hex);
     let duration = parsed.duration_ms.unwrap_or(0) / 1000;
     let file = parsed.file.clone().unwrap_or_default();
     let (keys_note, keys_action) = if parsed.kind == TextKind::Keys {
@@ -168,14 +165,7 @@ pub fn text_data(id: i32, settings: &Settings, permissions: &Permissions) -> Tex
         shadow_x: b.shadow.map_or(SHADOW_OFFSET as f32, |s| s.offset[0]),
         shadow_y: b.shadow.map_or(SHADOW_OFFSET as f32, |s| s.offset[1]),
         shadow_blur: b.shadow.map_or(SHADOW_BLUR as f32, |s| s.blur),
-        background: b.background.is_some(),
-        background_swatch: swatch(&background_color),
-        background_color: background_color.into(),
-        padding: if b.background.is_some() || b.padding > 0.0 {
-            b.padding
-        } else {
-            BACKGROUND_PADDING as f32
-        },
+        padding: b.padding,
     }
 }
 
@@ -224,7 +214,8 @@ pub fn kind_patch(settings: &Settings, index: i32) -> Option<Patch> {
     Some(p)
 }
 
-/// Turns an effect on or off: 0 outline, 1 shadow, 2 background. On starts from the
+/// Turns an effect on or off: 0 outline, 1 shadow (the background is the item's,
+/// ADR-0274). On starts from the
 /// stored values, or a dark, readable look when there are none.
 pub fn effect_patch(settings: &Settings, effect: i32, on: bool) -> Patch {
     let mut p = Patch::new();
@@ -250,15 +241,6 @@ pub fn effect_patch(settings: &Settings, effect: i32, on: bool) -> Patch {
         }
         (1, false) => {
             p.insert(keys::SHADOW_COLOR.into(), Value::Null);
-        }
-        (2, true) => {
-            start(keys::BACKGROUND, Value::from(BACKGROUND));
-            if number_of(settings, keys::PADDING).unwrap_or(0.0) <= 0.0 {
-                p.insert(keys::PADDING.into(), number(BACKGROUND_PADDING));
-            }
-        }
-        (2, false) => {
-            p.insert(keys::BACKGROUND.into(), Value::Null);
         }
         _ => {}
     }
@@ -335,10 +317,10 @@ mod tests {
             (3, 0, "Hi", "", 72.0)
         );
         assert_eq!((d.color.as_str(), d.align, d.bold), ("#ffffff", 1, false));
-        assert!(!d.outline && !d.shadow && !d.background);
+        assert!(!d.outline && !d.shadow);
         // An effect that is off shows what turning it on starts from.
         assert_eq!(d.shadow_color.as_str(), SHADOW);
-        assert_eq!(d.padding, 16.0);
+        assert_eq!(d.padding, 0.0);
         assert_eq!(d.format_default.as_str(), "mm:ss");
     }
 
@@ -360,22 +342,19 @@ mod tests {
     fn effects_turn_on_with_a_readable_start_and_off_again() {
         let base = settings(&[("text", SettingValue::Text("Hi".into()))]);
         let mut s = base.clone();
-        for effect in 0..3 {
+        for effect in 0..2 {
             s = applied(s.clone(), &effect_patch(&s, effect, true));
         }
         rbs_sources::text::validate_text(&s).unwrap();
         let d = text_data(1, &s, &Default::default());
-        assert!(d.outline && d.shadow && d.background);
-        assert_eq!(
-            (d.outline_width, d.shadow_blur, d.padding),
-            (4.0, 4.0, 16.0)
-        );
-        for effect in 0..3 {
+        assert!(d.outline && d.shadow);
+        assert_eq!((d.outline_width, d.shadow_blur), (4.0, 4.0));
+        for effect in 0..2 {
             s = applied(s.clone(), &effect_patch(&s, effect, false));
         }
         rbs_sources::text::validate_text(&s).unwrap();
         let d = text_data(1, &s, &Default::default());
-        assert!(!d.outline && !d.shadow && !d.background);
+        assert!(!d.outline && !d.shadow);
     }
 
     #[test]

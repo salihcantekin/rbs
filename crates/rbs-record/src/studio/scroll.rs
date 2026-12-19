@@ -105,6 +105,14 @@ impl CompositorPort {
                     .any(|l| l.style.has_gradient() && l.scroll.is_some()),
             );
         }
+        // The same for item backgrounds (ADR-0274): none built until an item has one.
+        if list.layers.iter().any(|l| l.style.has_background()) {
+            gpu.prepare_backgrounds(
+                list.layers
+                    .iter()
+                    .any(|l| l.style.has_background() && l.scroll.is_some()),
+            );
+        }
         self.sent = [None; MAX_SPANS];
         for (slot, span) in self.sent.iter_mut().zip(&list.spans) {
             *slot = Some(span.tag);

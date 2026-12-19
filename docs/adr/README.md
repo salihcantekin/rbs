@@ -288,4 +288,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0271](0271-the-leveler-carries-its-own-target-and-a-limiter-guards-its-peaks.md) | The leveler carries its own target, and a Limiter after it guards its peaks | Accepted |
 | [0272](0272-group-opacity-rotation-and-show-motion.md) | Groups get opacity, rotation and their own Show and hide motion | Accepted |
 | [0273](0273-ui-languages-load-po-files-at-run-time.md) | UI languages load `.po` files at run time, with English built in and more from Add-ons | Accepted |
-| [0274](0274-item-background-in-box-space.md) | Item background drawn in box space, replacing the text background | Proposed |
+| [0274](0274-item-background-in-box-space.md) | Item background drawn in box space, replacing the text background | Accepted |

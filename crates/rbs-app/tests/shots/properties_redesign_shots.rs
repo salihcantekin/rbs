@@ -94,7 +94,6 @@ fn text() -> TextData {
         shadow_x: 9.0,
         shadow_y: 15.0,
         shadow_blur: 4.0,
-        background_color: "#00000099".into(),
         padding: 16.0,
         ..Default::default()
     }
@@ -127,10 +126,7 @@ fn shot(file: &TokenFile, base: Base, effects: Effects, look: &Look, dir: &std::
     w.global::<Sections>()
         .on_closed(move |id, _| match id.as_str() {
             "properties.options" => !options_open,
-            "properties.text-outline"
-            | "properties.text-shadow"
-            | "properties.text-background"
-            | "properties.scroll" => true,
+            "properties.text-outline" | "properties.text-shadow" | "properties.scroll" => true,
             _ => false,
         });
     let g = w.global::<Sources>();

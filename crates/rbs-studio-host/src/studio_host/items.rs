@@ -21,6 +21,19 @@ impl Host {
             .ok_or_else(gone)
     }
 
+    /// `source.add`'s answer for the new source `id`: with the item that places it
+    /// (protocol 1.171), so `edit.apply` can style it next.
+    pub(super) fn source_added(&self, id: SourceId) -> SourceAdded {
+        SourceAdded {
+            source: id.get(),
+            item: self
+                .collection
+                .placements_of(id)
+                .first()
+                .map(|(_, item)| item.get()),
+        }
+    }
+
     /// The placement of `id` a request names (ADR-0189), and its index in its scene.
     /// `None` is [`Host::item_of`]: the first item in the edited scene, else the
     /// global one. A named item must exist (`not_found`), place `id` and be in the

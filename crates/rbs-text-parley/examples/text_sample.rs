@@ -46,7 +46,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut plate = TextBlock::new("Salih Cantekin\nRBS · Rust Broadcasting", [620, 170]);
     plate.size = 44.0;
     plate.align = Align::Left;
-    plate.background = Some([30, 70, 160, 230]);
     plate.padding = 24.0;
     blocks.push(((40, 190), plate));
 
@@ -63,7 +62,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     wrap.size = 64.0;
     wrap.valign = VAlign::Top;
-    wrap.background = Some([0, 0, 0, 120]);
     wrap.padding = 16.0;
     blocks.push(((40, 390), wrap));
 

@@ -30,7 +30,7 @@ impl ApiTarget<'_> {
                 }
                 let id = host.set_stinger_file(path).map_err(|e| refused(&e))?;
                 host.apply(notify);
-                Ok(Response::SourceAdded(SourceAdded { source: id.get() }))
+                Ok(Response::SourceAdded(host.source_added(id)))
             }
             C::EditUndoDelete => {
                 let delete = host
@@ -141,7 +141,7 @@ impl ApiTarget<'_> {
                 .map_err(|e| refused(&e)),
         })?;
         host.apply(notify);
-        Ok(Response::SourceAdded(SourceAdded { source: id.get() }))
+        Ok(Response::SourceAdded(host.source_added(id)))
     }
 }
 

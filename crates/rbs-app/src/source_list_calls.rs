@@ -116,6 +116,25 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
             app.studio.set_border_motion(id, kind, speed, g);
         }
     );
+    on!(
+        sources.on_set_background_motion,
+        |app, id: i32, kind: i32, speed: f32, g: i32| {
+            app.studio.set_background_motion(id, kind, speed, g);
+        }
+    );
+    on!(
+        sources.on_set_source_background,
+        |app,
+         id: i32,
+         on: bool,
+         c: slint::SharedString,
+         c2: slint::SharedString,
+         angle: f32,
+         g: i32| {
+            app.studio
+                .set_source_background(id, on, (&c, &c2, angle), g);
+        }
+    );
     on!(sources.on_open_sound, |app, id: i32, open: bool| {
         app.studio.open_sound(id, open);
     });

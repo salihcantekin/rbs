@@ -67,7 +67,6 @@ fn text() -> TextData {
         outline_color: "#000000".into(),
         outline_swatch: colour(0x000000),
         shadow_color: "#00000099".into(),
-        background_color: "#00000099".into(),
         padding: 16.0,
         ..Default::default()
     }
@@ -102,7 +101,6 @@ fn shot(
         "properties.shape",
         "properties.text-outline",
         "properties.text-shadow",
-        "properties.text-background",
         "properties.timed-show",
         "properties.scenes",
         "properties.picture-recording",

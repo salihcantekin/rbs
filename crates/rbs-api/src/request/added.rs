@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 pub struct SourceAdded {
     /// The new source's id.
     pub source: u32,
+    /// The item that places it (protocol 1.171), so a client can style it with
+    /// `item.set_style` in the same `edit.apply`; absent when the source is not placed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<u32>,
 }
 
 /// `scene.add`'s answer (protocol 1.6).

@@ -126,6 +126,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "`source.add`'s answer.",
       "properties": {
+        "item": {
+          "description": "The item that places it (protocol 1.171), so a client can style it with\n`item.set_style` in the same `edit.apply`; absent when the source is not placed.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "source": {
           "description": "The new source's id.",
           "format": "uint32",

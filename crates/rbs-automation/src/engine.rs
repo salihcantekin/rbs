@@ -151,8 +151,8 @@ pub enum Skip {
 /// What the engine wants done.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Output {
-    /// Send this request.
-    Request(ActionRequest),
+    /// Send this request (boxed: a command carries a whole item style).
+    Request(Box<ActionRequest>),
     /// A run of the rule started.
     Ran(RuleId),
     /// Every action of the run succeeded.
@@ -703,13 +703,13 @@ impl Engine {
             self.expected = Some((scene, now + EXPECT_PROGRAM_FOR));
         }
         match action.command() {
-            Ok(command) => out.push(Output::Request(ActionRequest {
+            Ok(command) => out.push(Output::Request(Box::new(ActionRequest {
                 run,
                 rule: r.rule,
                 author: r.author.clone(),
                 command,
                 depth: r.depth,
-            })),
+            }))),
             Err(e) => {
                 let rule = r.rule;
                 self.runs.retain(|r| r.id != run);

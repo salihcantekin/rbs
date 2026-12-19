@@ -50,9 +50,6 @@ fn text(kind: i32) -> TextData {
         shadow_x: 4.0,
         shadow_y: 4.0,
         shadow_blur: 6.0,
-        background: false,
-        background_color: "#00000099".into(),
-        background_swatch: slint::Color::from_argb_u8(0x99, 0, 0, 0),
         padding: 16.0,
         ..Default::default()
     }
@@ -82,12 +79,10 @@ fn shot_at(
         [s.clone(), s],
     )
     .expect("the tokens apply");
-    // Outline, Shadow and Background start closed in the app; the shots open the
-    // groups that are on.
+    // Outline and Shadow start closed in the app; the shots open the groups that are on.
     let open = [
         ("properties.text-outline", data.outline),
         ("properties.text-shadow", data.shadow),
-        ("properties.text-background", data.background),
     ];
     w.global::<Sections>()
         .on_closed(move |id, _| open.iter().any(|(k, on)| *k == id.as_str() && !on));
@@ -149,7 +144,6 @@ fn text_tab_screenshots() {
         let mut clock = text(1);
         clock.format = "HH:mm".into();
         clock.shadow = true;
-        clock.background = true;
         shot(&file, base, &format!("clock-{b}"), clock, &dir);
     }
 }
@@ -176,7 +170,6 @@ fn keys_tab_screenshots() {
     let mut plain = text(keys);
     plain.keys_hold = 1500.0;
     plain.outline = false;
-    plain.background = true;
     shot_at(&file, Base::Dark, "keys-dark", plain.clone(), &dir, 2.0);
     let mut allow = plain;
     allow.keys_note = "RBS can't see keys until Input monitoring is allowed.".into();
