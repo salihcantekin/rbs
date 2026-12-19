@@ -47,6 +47,7 @@
       </a>
 
       <nav class="nav-menu" aria-label="Primary">
+        <a href="#whats-new" data-i18n="nav.new">What's New</a>
         <a href="#why-rbs" data-i18n="nav.why">Why RBS?</a>
         <a href="#built-in" data-i18n="nav.builtin">Built-in Features</a>
         <a href="#stream-deck" data-i18n="nav.sd">Stream Deck</a>
@@ -187,6 +188,71 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Section 0: New since the last release -->
+    <section class="section" id="whats-new">
+      <div class="container">
+        <div class="section-intro reveal">
+          <div class="eyebrow" data-i18n="new.eyebrow">New Since 0.1.0-beta.2</div>
+          <h2 data-i18n="new.title">A busy month: delay, a scene wall, cleaner tutorials and a mix per track.</h2>
+          <p data-i18n="new.lead">
+            These features are finished on the main branch and come with the next beta. Until then, build from source to try them today.
+          </p>
+        </div>
+
+        <div class="news-grid">
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c1.kicker">Stream Delay</div>
+            <h3 data-i18n="new.c1.title">Viewers see the show later. You stay live.</h3>
+            <p data-i18n="new.c1.body">Delay only the stream while recording, replay and previews stay live. A safe cut drops what viewers have not seen yet and puts a safe scene on air; Restore delay builds it back up.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c2.kicker">Scenes Grid</div>
+            <h3 data-i18n="new.c2.title">Every scene as a picture, one double-click from air.</h3>
+            <p data-i18n="new.c2.body">The Scenes panel turns into a grid with a remembered picture of each scene and a tile size slider, in studio mode too. Double-click any scene, in the grid or the list, to put it on air.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c3.kicker">Cursor as a Separate Track</div>
+            <h3 data-i18n="new.c3.title">Record without the cursor, place it in your editor.</h3>
+            <p data-i18n="new.c3.body">The main recording is made without the pointer, and a transparent cursor layer video is made after you stop, ready to lay over the take in Final Cut Pro or DaVinci Resolve.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c4.kicker">A Mix Per Track</div>
+            <h3 data-i18n="new.c4.title">Filters on tracks and the master, and a gentle Leveler.</h3>
+            <p data-i18n="new.c4.body">Put a compressor, EQ or limiter on one audio track or on the master mix. Send levels make music quieter in one track than in the stream, and the Leveler holds the mix near −14 LUFS without pumping.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c5.kicker">Send to a Device</div>
+            <h3 data-i18n="new.c5.title">Your show's sound in Discord or Zoom, minus the call.</h3>
+            <p data-i18n="new.c5.body">Play a mix on a device such as VB-Cable or BlackHole, leave chosen sources out (mix-minus) so callers don't hear themselves, and fold it to mono if the app wants one channel.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c6.kicker">Show, Hide and Groups</div>
+            <h3 data-i18n="new.c6.title">Lower thirds that slide in as one piece.</h3>
+            <p data-i18n="new.c6.body">Every source and group gets Appear and Disappear: fade, slide or zoom. Groups also get opacity, flip and 90° turns about their centre, and each source an Opacity slider.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c7.kicker">Keys Pressed</div>
+            <h3 data-i18n="new.c7.title">Show the shortcut you just pressed.</h3>
+            <p data-i18n="new.c7.body">A Text source kind that shows shortcuts such as Ctrl+Shift+S or ⌘K for a moment after you let go, for tutorials and demos. Plain typing is never shown or kept.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c8.kicker">Backgrounds and Tickers</div>
+            <h3 data-i18n="new.c8.title">Gradient backgrounds with motion, on any source.</h3>
+            <p data-i18n="new.c8.body">An item's Style card adds a solid or moving gradient fill under the picture, inside its shape. A scrolling text keeps one unbroken band, even between its copies.</p>
+          </article>
+          <article class="feature-card reveal">
+            <div class="feature-card-kicker" data-i18n="new.c9.kicker">Your Language</div>
+            <h3 data-i18n="new.c9.title">RBS in Turkish, and more languages to download.</h3>
+            <p data-i18n="new.c9.body">Choose the language of RBS's windows or follow the system's, with no restart. Turkish ships today; Settings › Add-ons downloads further languages as they are added.</p>
+          </article>
+        </div>
+
+        <p class="news-more reveal" data-i18n-html="new.more">
+          <strong>And more:</strong> lower bitrate on a slow network, a Media ended automation trigger, pointer-anchored preview zoom and pinch, one-step scene building for AI tools, a Windows taskbar REC/LIVE badge, macOS 12.3 support and dozens of fixes. Full list in the <a class="text-link" href="https://github.com/salihcantekin/rbs/blob/main/CHANGELOG.md" target="_blank" rel="noopener">changelog</a>.
+        </p>
       </div>
     </section>
 
@@ -376,6 +442,18 @@
           </div>
 
           <div class="compare-row" role="row">
+            <div class="compare-cell compare-name" role="cell" data-i18n="r9.name">Cursor You Can Edit Later</div>
+            <div class="compare-cell compare-obs" role="cell">
+              <span class="compare-obs-label" data-i18n="r9.obsTag">Baked into the video</span>
+              <span data-i18n="r9.obs">The pointer is burned into the recording; hiding or restyling it afterwards means recording again.</span>
+            </div>
+            <div class="compare-cell compare-rbs" role="cell">
+              <span class="compare-rbs-label" data-i18n="r9.rbsTag">Included by default</span>
+              <span data-i18n="r9.rbs">Record the cursor as its own transparent layer and place it over the take in Final Cut Pro or DaVinci Resolve.</span>
+            </div>
+          </div>
+
+          <div class="compare-row" role="row">
             <div class="compare-cell compare-name" role="cell" data-i18n="r6.name">Smooth Source Glide (Move)</div>
             <div class="compare-cell compare-obs" role="cell">
               <span class="compare-obs-label" data-i18n="r6.obsTag">Move Transition plugin</span>
@@ -407,7 +485,7 @@
             </div>
             <div class="compare-cell compare-rbs" role="cell">
               <span class="compare-rbs-label" data-i18n="r8.rbsTag">Included by default</span>
-              <span data-i18n="r8.rbs">Clean built-in rules triggered by active foreground app, mic threshold, stream state, or schedule—with a one-click pause toggle.</span>
+              <span data-i18n="r8.rbs">Clean built-in rules triggered by the app in front, mic level, stream state, schedule, or a video reaching its end—with a one-click pause toggle.</span>
             </div>
           </div>
         </div>
@@ -595,7 +673,7 @@
               </li>
               <li>
                 <strong data-i18n="road.r3.t">Built-in Audio Chain, Camera Cutout &amp; Cursor Zoom</strong>
-                <span data-i18n="road.r3.d">Gate, Compressor, Ducker, EQ, Limiter, EBU R128 LUFS meter, neural background removal, NDI input, and OBS scene importer.</span>
+                <span data-i18n="road.r3.d">Gate, Compressor, Ducker, EQ, Limiter, EBU R128 LUFS meter, filters on tracks and the master, neural background removal, NDI input, and OBS scene importer.</span>
               </li>
               <li>
                 <strong data-i18n="road.r4.t">Smart Alignment, Preview Zoom &amp; Searchable Properties</strong>
@@ -628,7 +706,7 @@
               </li>
               <li>
                 <strong data-i18n="road.n3.t">Signed Installers &amp; Full Linux Support</strong>
-                <span data-i18n="road.n3.d">Notarized macOS and signed Windows installers, visual 6-bus routing matrix, and full Linux desktop parity.</span>
+                <span data-i18n="road.n3.d">Notarized macOS and signed Windows installers, an update check, and full Linux desktop parity.</span>
               </li>
             </ul>
           </div>
@@ -662,7 +740,7 @@
       <div class="footer-nav">
         <a href="https://github.com/salihcantekin/rbs/releases" target="_blank" rel="noopener" data-i18n="foot.releases">Releases</a>
         <a href="https://github.com/salihcantekin/rbs/blob/main/docs/status.md" target="_blank" rel="noopener" data-i18n="foot.status">Detailed Status</a>
-        <a href="https://github.com/salihcantekin/rbs/tree/main/docs/adr" target="_blank" rel="noopener" data-i18n="foot.adr">Architecture (220+ ADRs)</a>
+        <a href="https://github.com/salihcantekin/rbs/tree/main/docs/adr" target="_blank" rel="noopener" data-i18n="foot.adr">Architecture (270+ ADRs)</a>
         <a href="https://github.com/salihcantekin/rbs/issues" target="_blank" rel="noopener" data-i18n="foot.issues">Feedback &amp; Issues</a>
       </div>
     </div>

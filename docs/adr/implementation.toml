@@ -185,7 +185,7 @@
 # Recording protection: early warnings for disk and encoder trouble, ordered load shedding, and adaptive bitrate
 "0090" = "partial: phase one (warnings, reserve stop, `protection.*`) built; the visible parts are ADR-0237 (decision 7 phase two replaced); decision 5 built for streams only (one switch in the stream settings, protocol 1.159, owner 2026-12-18); recording ABR, its settings card and load shedding are later phases"
 # Per-scene audio levels: a scene can remember its own volumes and mutes
-"0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
+"0091" = "done"
 # Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
 "0092" = "partial: stage 1 metering and its UI built; the master chain (decision 2, as Canvas::master_filters, scene format 38) built; the leveler (stage 3) built under ADR-0271; per-recording measurement (stage 2) not built"
 # A vertical (9:16) second canvas running at the same time as the main one
@@ -254,7 +254,7 @@
 # Measure a source's sync offset with a clap, and remember it with the device
 "0126" = "done"
 # Multistreaming: one stream to several destinations, one shared encoder, each destination isolated
-"0127" = "partial: transport, record, host and API steps built; check the UI step (e) against the multistreaming spec"
+"0127" = "partial: transport, record, host, API and the UI step (e) built (the Destinations card and the live destinations list, ADR-0148); the fan-out P15 measurement (decision 11) is not recorded"
 # Scene transitions: Cut, Fade, Move, Swipe and Slide, and later Stinger
 "0128" = "done"
 # A text source drawn on the CPU once per change, through a text rendering port, updated in place
@@ -330,7 +330,7 @@
 # One protocol minor for the window commands that are left
 "0164" = "done"
 # Show mouse and keyboard input on the picture
-"0165" = "partial: phase 1 (mouse) built on macOS and Windows; keys are a later phase"
+"0165" = "partial: phase 1 (mouse) built on macOS and Windows; pressed shortcuts are shown by the Keys pressed text kind (ADR-0266) instead of a keys overlay"
 # `item.set_rotation`, a free angle for an item
 "0166" = "done"
 # Browser pages on macOS paint into studio-owned IOSurfaces
@@ -340,7 +340,7 @@
 # The audio branch rests while nothing reads it
 "0169" = "done"
 # Multi-track recording and six buses
-"0170" = "partial: buses, sends, multi-track recording and bus filter chains (engine, scene format 38, protocol 1.166) and the Filters window for tracks and the master built; OBS import maps track flags, RecTracks and TrackIndex to buses, sends, audio_tracks and audio_bus (14e); the send levels card open"
+"0170" = "done"
 # Image slide show source
 "0171" = "done"
 # The Panels menu toggles, and a closed panel reopens where it was
@@ -500,7 +500,7 @@
 # Timed show and the eye with enter and exit motion
 "0252" = "partial: Appear/Disappear on held program copies and during transitions (recording/studio.md 3c)"
 # Stream delay with a safe cut
-"0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) control API 1.152, the live safe scene target, Restore delay, the automation hold and the UI (Settings › Stream › Stream delay card, Live controls safe button, live indicator and status bar delay and countdowns, Output › Stream delay commands) the mixer's apply time for the scene cut's audio join, the hold scene as the still, the Go live refusal of a keyframe-less encoder, the vertical canvas check and joins that keep sound and picture together after a loop without sound are built"
+"0250" = "partial: everything built (delay queue, safe cut, Restore delay, control API 1.152, Settings and live controls, automation hold, vertical canvas, joins); the device check after Restore delay is owed (docs/ui/owner-checks.md)"
 # Status bar items from one registry, "+N" popover, timeouts
 "0254" = "done"
 "0255" = "done"
