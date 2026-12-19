@@ -61,6 +61,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- In Turkish (and other languages with a decimal comma), the countdown ring around a notice's Dismiss button drew nothing and the log filled with path errors.
 - Adding a camera that a source already uses no longer makes both pictures flicker on Windows: Add source places the existing source again and says so, and a second source of the same camera in an older scene collection rests and names the source that uses the camera.
 - A camera's Frame rate list starts with Same as canvas, so it can follow the canvas again after a rate was picked; a camera at 30 fps on a 50 fps canvas could flicker under 50 Hz room lights. Changing the camera's Mode no longer switches to another frame rate by itself.
 - Turkish: theme colour names, Background removal settings, encoder presets, remote access levels and device send fields are translated; numbers show a decimal comma; Settings › Recording is "Kayıt".
