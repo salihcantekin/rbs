@@ -12396,6 +12396,11 @@ msgid "Check for languages"
 msgstr ""
 
 #: crates/rbs-app/ui/studio_settings.slint
+msgctxt "AddOnsSettings"
+msgid "Choose language…"
+msgstr ""
+
+#: crates/rbs-app/ui/studio_settings.slint
 msgctxt "AdvancedSettings"
 msgid "Bug report"
 msgstr ""

@@ -2117,6 +2117,8 @@ export global Studio {
     in property <string> add-on-language-status;
     in property <bool> add-on-checking;
     callback add-on-check();
+    // Choose language…: shows the Language row of Settings › General.
+    callback add-on-choose-language();
 
     // Settings › Advanced (ADR-0158): Log detail as an index of Errors only, Warnings,
     // Normal, Detailed, Everything; `log-env` is RBS_LOG while it sets the levels.
