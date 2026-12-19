@@ -56,7 +56,7 @@ pub fn open(ctx: &Ctx, app: &mut App) {
         ctx.look.borrow().as_ref(),
     );
     let found = rbs_app::obs_import::find_obs();
-    w.set_key_place(t(&Msg::app_oi_key_place(app.studio.key_place.as_str())).into());
+    w.set_key_place(t(&Msg::app_oi_key_place(app.studio.key_place)).into());
     if found.collections.is_empty() {
         w.set_nothing_found(
             "No OBS settings were found on this computer. Choose a scene collection file: in OBS, Scene Collection › Export."
