@@ -73,6 +73,29 @@ your OBS scene collections and profiles with the import wizard.
 
 The full list for each release is in the [changelog](CHANGELOG.md).
 
+### New since 0.1.0-beta.2
+
+Finished on `main` and coming with the next beta ([build from source](#build-from-source) to try them now):
+
+- **Stream delay** with a safe cut and Restore delay, while recording and previews stay live.
+- **Scenes grid view** with a remembered picture of each scene; double-click a scene to put it on air.
+- **Cursor as a separate track:** record without the pointer and get a transparent
+  cursor layer video for your editor.
+- **Audio:** filters on each track and on the master, a Leveler that holds the mix
+  near a loudness target, Send levels per track, and Send to a device (for example
+  VB-Cable or BlackHole) with mix-minus for calls.
+- **Show and hide motions** (fade, slide, zoom) for sources and whole groups;
+  group opacity, flip and rotate; an Opacity slider per source.
+- **Item backgrounds:** a solid or moving gradient fill under any source, and one
+  unbroken band for scrolling text.
+- **Keys pressed:** a Text kind that shows the shortcut you press, for tutorials.
+- **Languages:** RBS's windows in Turkish or the system language, more languages
+  downloaded in Settings › Add-ons.
+- **Also:** lower bitrate when the network is slow, a Media ended automation
+  trigger, pointer-anchored preview zoom and pinch, `scene_build` for AI tools,
+  `permissions.status` and `system.info` in the control API, a REC/LIVE taskbar
+  badge on Windows, macOS 12.3 support, and many fixes.
+
 ## See it
 
 <!-- SCREENSHOTS (dark): mixer, vertical canvas + transform, studio mode, command palette -->
@@ -93,13 +116,14 @@ choices. Labels: **Built**, **Partial** (works, with known gaps), **Planned**.
 | Idle cost | Only active nodes are scheduled; hidden browser, media and capture sources sleep and wake in about 70 to 150 ms ([ADR-0107](docs/adr/0107-temporal-sources-sleep-when-hidden.md), [0152](docs/adr/0152-source-activity-when-a-source-runs-and-what-it-does-on-return.md)) | Built |
 | Second canvas | A vertical output from the same sources; record and go live start both ([ADR-0093](docs/adr/0093-vertical-second-canvas-from-the-same-sources.md)) | Partial |
 | Several destinations | One encode shared by several stream destinations ([ADR-0127](docs/adr/0127-multistreaming-to-several-destinations.md)) | Partial |
-| Audio | Gate, ducker, compressor, EQ, limiter, EBU R128 loudness meter, six buses and multi-track recording ([ADR-0170](docs/adr/0170-multi-track-recording-and-six-buses.md)) | Built, bus editing UI Planned |
+| Audio | Gate, ducker, compressor, EQ, limiter, EBU R128 loudness meter, six buses and multi-track recording with filters and send levels per track, a master chain with a Leveler, and sends to a second device with mix-minus ([ADR-0170](docs/adr/0170-multi-track-recording-and-six-buses.md), [0246](docs/adr/0246-device-sends-with-mix-minus.md), [0271](docs/adr/0271-the-leveler-carries-its-own-target-and-a-limiter-guards-its-peaks.md)) | Built |
+| Cursor in post | The cursor recorded as its own transparent layer video, placed over the take in an editor ([ADR-0247](docs/adr/0247-record-the-cursor-as-a-separate-track.md)) | Built |
 | After the show | Separate files per source, markers, and export to Final Cut or Resolve projects ([ADR-0086](docs/adr/0086-recording-sources-separately-iso.md), [0089](docs/adr/0089-recording-markers-and-editor-project-export.md)) | Built (parts) |
 | Live text | Clocks, countdowns, stopwatches and fields as a source ([ADR-0129](docs/adr/0129-text-source.md)) | Built |
 | Camera background removal | Built-in matte with transparent, blur or colour background, on macOS (Apple Vision) and Windows (ONNX Runtime with DirectML). On Windows the runtime and model files are put in place by hand for now ([ADR-0179](docs/adr/0179-camera-background-removal.md)) | Built |
 | Pointer effects | Click rings, halo (or laser look) and pointer zoom on the picture, macOS and Windows ([ADR-0165](docs/adr/0165-show-mouse-and-keyboard-input.md), [ADR-0202](docs/adr/0202-pointer-zoom-filter.md)) | Built |
 | Application capture | One application's windows with its menus and pop-ups as one source, and windows on other Spaces in the window list ([ADR-0212](docs/adr/0212-application-source.md)) | Built (macOS only) |
-| Automation | Rules with a trigger (app in front, audio level, stream or recording state, time of day), conditions and actions, with a rules panel and a pause switch ([ADR-0200](docs/adr/0200-automation-rules-and-scene-switcher.md)) | Partial |
+| Automation | Rules with a trigger (app in front, audio level, stream or recording state, time of day, a media file ending), conditions and actions, with a rules panel and a pause switch ([ADR-0200](docs/adr/0200-automation-rules-and-scene-switcher.md)) | Partial |
 | Moving from OBS | Import wizard for scene collections, profiles and hotkeys, with a report of what was approximated or skipped ([ADR-0131](docs/adr/0131-import-obs-scene-collections-and-profiles.md)) | Built |
 | Everything doable by command | The window uses the same commands as the API, with undo ([ADR-0163](docs/adr/0163-one-command-path-for-the-window-and-the-api.md)) | Partial |
 
@@ -113,8 +137,9 @@ your studio: scenes, sources, filters, profiles, record and stream. It is
 safe by design: an agent gets its own token, actions that cannot be undone are
 refused unless you allow them, and the last 20 actions are listed
 ([ADR-0052](docs/adr/0052-ai-agent-control-through-mcp.md),
-[0134](docs/adr/0134-ai-tools-settings-page.md)). Partial: richer scene
-building, prompts and packaging are still to come.
+[0134](docs/adr/0134-ai-tools-settings-page.md)). An agent can build a whole
+scene in one undoable step (`scene_build`). Prompts and packaging are still to
+come.
 
 **Stream Deck.** The [RBS plugin](integrations/stream-deck/) puts scenes,
 record, stream, mute, source visibility, markers, replay save and volume dials
@@ -160,8 +185,8 @@ See the [architecture](docs/architecture/overview.md) and
 RBS is in beta. Windows and macOS are the supported platforms; Linux builds
 from source are incomplete and there is no Linux download yet. Remote guests
 (RBS to RBS over WebRTC) are in development and not in download builds yet.
-Coming next: a plugin loader, more recording and bus editing UI, more
-automation triggers, and an update check. What works today, in detail:
+Coming next: a plugin loader, more recording UI, more automation triggers,
+more UI languages, and an update check. What works today, in detail:
 [docs/status.md](docs/status.md); known problems:
 [docs/known-issues.md](docs/known-issues.md).
 

@@ -177,7 +177,7 @@
 # Record sources separately (ISO recording) next to the master recording
 "0086" = "partial: separate audio and video files and stills as PNG built; normalised sizes, Exclude filters, off-air sources, the `t0` keyframe protocol, the cost warning and parts of the UI open (status.md)"
 # Show the cost of outputs before they start, and the limits of this hardware
-"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the Test this computer card and the left-out note built (F, smaller, owner 2026-12-18); the previous-tick time (E), the cost meter and sentence and the start confirmation are parked; device check owed (owner-checks.md)"
+"0087" = "partial: estimate, disk probe, start gate and Test this computer (D1, D2) built; the Test this computer card and the left-out note built (F, smaller, owner 2026-12-18); the previous-tick time (E), the cost meter and sentence and the start confirmation are parked (owner); the owner checked the card on the Mac and SC-PC (2026-12-19)"
 # Replay buffer: keep the last minutes in memory, save a clip, or turn the buffer into a recording
 "0088" = "partial: host and control API built; decision 2 (shared encoders) built 2026-12-04 except with holdable streams; decision 5 not built; check the desktop UI against the replay spec"
 # Recording markers and an editor project (FCPXML) written from the recording manifest
@@ -185,7 +185,7 @@
 # Recording protection: early warnings for disk and encoder trouble, ordered load shedding, and adaptive bitrate
 "0090" = "partial: phase one (warnings, reserve stop, `protection.*`) built; the visible parts are ADR-0237 (decision 7 phase two replaced); decision 5 built for streams only (one switch in the stream settings, protocol 1.159, owner 2026-12-18); recording ABR, its settings card and load shedding are later phases"
 # Per-scene audio levels: a scene can remember its own volumes and mutes
-"0091" = "partial: model, mix on switch and `scene.audio.*` built; the visual stage waited for the owner's approval on a branch (check main)"
+"0091" = "done"
 # Loudness: BS.1770 metering first, then a slow leveler, and gain advice for editing
 "0092" = "partial: stage 1 metering and its UI built; the master chain (decision 2, as Canvas::master_filters, scene format 38) built; the leveler (stage 3) built under ADR-0271; per-recording measurement (stage 2) not built"
 # A vertical (9:16) second canvas running at the same time as the main one
@@ -254,7 +254,7 @@
 # Measure a source's sync offset with a clap, and remember it with the device
 "0126" = "done"
 # Multistreaming: one stream to several destinations, one shared encoder, each destination isolated
-"0127" = "partial: transport, record, host and API steps built; check the UI step (e) against the multistreaming spec"
+"0127" = "partial: transport, record, host, API and the UI step (e) built (the Destinations card and the live destinations list, ADR-0148); the fan-out P15 measurement (decision 11) is not recorded"
 # Scene transitions: Cut, Fade, Move, Swipe and Slide, and later Stinger
 "0128" = "done"
 # A text source drawn on the CPU once per change, through a text rendering port, updated in place
@@ -330,7 +330,7 @@
 # One protocol minor for the window commands that are left
 "0164" = "done"
 # Show mouse and keyboard input on the picture
-"0165" = "partial: phase 1 (mouse) built on macOS and Windows; keys are a later phase"
+"0165" = "partial: phase 1 (mouse) built on macOS and Windows; pressed shortcuts are shown by the Keys pressed text kind (ADR-0266) instead of a keys overlay"
 # `item.set_rotation`, a free angle for an item
 "0166" = "done"
 # Browser pages on macOS paint into studio-owned IOSurfaces
@@ -340,7 +340,7 @@
 # The audio branch rests while nothing reads it
 "0169" = "done"
 # Multi-track recording and six buses
-"0170" = "partial: buses, sends, multi-track recording and bus filter chains (engine, scene format 38, protocol 1.166) and the Filters window for tracks and the master built; OBS import maps track flags, RecTracks and TrackIndex to buses, sends, audio_tracks and audio_bus (14e); the send levels card open"
+"0170" = "done"
 # Image slide show source
 "0171" = "done"
 # The Panels menu toggles, and a closed panel reopens where it was
@@ -414,7 +414,7 @@
 # The guest feature is off unless it is turned on
 "0209" = "done"
 # Crop a display to the area of a window
-"0210" = "partial: built (port method, capability, Windows and macOS adapters, Crop to window row in the Source settings Region editor); missing the device check on two displays (docs/ui/owner-checks.md)"
+"0210" = "done"
 # B-frames in hardware encoder sessions (NVENC first)
 "0211" = "partial: NVENC and AMF H.264 use B-frames; QSV and VideoToolbox still declare reorder depth 0 (VideoToolbox tried, no gain on Apple silicon, not used)"
 # An Application source on macOS, and windows on other Spaces in the window list
@@ -468,11 +468,11 @@
 # Copy an access token again from the credential store
 "0235" = "done"
 # Voice check measures a microphone and suggests its filters
-"0236" = "partial: built rbs-voice-check (measure, suggest), VoiceCheckProbeNode, studio check, protocol 1.142 voice_check.*, host side, Settings > Audio Voice check card. Open: owner device test on Mac and Windows"
+"0236" = "done"
 # Problems while recording or streaming are named by cause and shown on the Program panel
-"0237" = "partial: built ProblemWatch (causes, connection, sources, take summary), the Program panel strip, the Settings switch and tests. Open: a device check on the Mac and SC-PC"
+"0237" = "done"
 # A generated Stinger animation in the samples
-"0238" = "partial: built (generator, APNG alpha, sample media copy, Starter show). Open: a device check on the Mac and SC-PC"
+"0238" = "done"
 # New windows and cards are checked by the owner after merge; changes to existing UI are still approved before
 "0239" = "done"
 # Build the main window crate after the settings crate on Linux
@@ -500,7 +500,7 @@
 # Timed show and the eye with enter and exit motion
 "0252" = "partial: Appear/Disappear on held program copies and during transitions (recording/studio.md 3c)"
 # Stream delay with a safe cut
-"0250" = "partial: the delay queue (release, spike, safe-cut drop and re-stamp, rebuild loop, end) the output node's delay stage and the safe-hold export mode the rbs-record host (delayed stream build, safe cut, back to program, end, end now), the stored settings, the studio host (end countdown, recording pause before a cut) control API 1.152, the live safe scene target, Restore delay, the automation hold and the UI (Settings › Stream › Stream delay card, Live controls safe button, live indicator and status bar delay and countdowns, Output › Stream delay commands) the mixer's apply time for the scene cut's audio join, the hold scene as the still, the Go live refusal of a keyframe-less encoder, the vertical canvas check and joins that keep sound and picture together after a loop without sound are built"
+"0250" = "partial: everything built (delay queue, safe cut, Restore delay, control API 1.152, Settings and live controls, automation hold, vertical canvas, joins); the device check after Restore delay is owed (docs/ui/owner-checks.md)"
 # Status bar items from one registry, "+N" popover, timeouts
 "0254" = "done"
 "0255" = "done"
@@ -519,11 +519,11 @@
 # Keep the computer awake while an output runs
 "0263" = "partial: device checks owed (powercfg /requests, pmset -g assertions, a Modern Standby laptop)"
 # A replugged camera comes back by an arrival event
-"0264" = "partial: host, test adapter, AVFoundation and Media Foundation camera watches are built and the owner checked an unplug and replug on SC-PC (2026-12-17; the Mac has no removable camera and counts as passed); displays are a later decision"
+"0264" = "done"
 # Camera frames are chosen by timestamp on the render tick
 "0265" = "partial: SC-PC Cam Link and Mac camera device checks owed"
 # Pressed shortcuts are a kind of the text source
-"0266" = "partial: built on Windows and macOS (keys kind, adapters, API refusal, protocol 1.167); owner screenshot approval, SC-PC and Mac device checks and P15 numbers owed"
+"0266" = "done"
 # `edit.apply` runs existing edit requests as one undo step
 "0268" = "done"
 # Quit does not ask about a recording that is already stopping
