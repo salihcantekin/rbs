@@ -94,6 +94,7 @@ pub mod key;
 pub mod menu;
 pub mod output;
 pub mod output_error;
+pub mod panel;
 pub mod picker;
 pub mod projector;
 pub mod recording;
@@ -111,6 +112,7 @@ pub mod stream;
 pub mod studio;
 pub mod sync;
 pub mod text;
+pub mod workspace;
 
 /// Messages that belong to no one area.
 pub mod general {
@@ -165,6 +167,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     menu::ENTRIES,
     output::ENTRIES,
     output_error::ENTRIES,
+    panel::ENTRIES,
     picker::ENTRIES,
     projector::ENTRIES,
     recording::ENTRIES,
@@ -182,6 +185,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     studio::ENTRIES,
     sync::ENTRIES,
     text::ENTRIES,
+    workspace::ENTRIES,
 ];
 
 /// Every area's entries.
@@ -225,6 +229,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     menu::ENTRIES,
     output::ENTRIES,
     output_error::ENTRIES,
+    panel::ENTRIES,
     picker::ENTRIES,
     projector::ENTRIES,
     recording::ENTRIES,

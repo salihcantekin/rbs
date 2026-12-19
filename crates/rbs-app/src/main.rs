@@ -2751,7 +2751,7 @@ impl Ctx {
             menu_bar::set_rest_titles(&g, app.studio.record_button_audio());
             g.set_live_camera(live.camera);
             g.set_streaming(streaming);
-            g.set_workspace_name(ws.name.as_str().into());
+            g.set_workspace_name(builtin::shown_name(&ws.name).into());
             g.set_workspace_built_in(builtin::is_built_in(&ws.name));
             g.set_locked(ws.locked);
             g.set_can_undo(app.session.can_undo());

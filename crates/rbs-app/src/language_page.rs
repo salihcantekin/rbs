@@ -13,6 +13,7 @@ use rbs_app::languages::{self, Choice, Language, Picked};
 use rbs_ui::text::Message;
 
 use super::{App, UiError};
+use crate::ui::GlobalsOf as _;
 use slint::{ComponentHandle as _, Model as _};
 
 use crate::ui::Studio;
@@ -75,6 +76,11 @@ fn apply(app: &mut App) {
 /// the language now shown (menus, the command list, the settings search, this row).
 fn rebuild(app: &mut App) {
     app.menus.shown = None;
+    // The word lists pushed once per window (option lists, access levels).
+    crate::studio_ui::StudioUi::attach_texts(&app.main.globals());
+    if let Some(w) = &app.settings {
+        crate::studio_ui::StudioUi::attach_texts(&w.globals());
+    }
     OFFERED.with_borrow_mut(|o| o.pushed = None);
     super::Ctx::push_general(app);
     push(app);

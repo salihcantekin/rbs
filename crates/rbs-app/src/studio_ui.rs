@@ -770,8 +770,6 @@ impl StudioUi {
             .set_attributes(ModelRc::from(self.attributes.clone()));
         self.global_models.attach(g);
         g.set_rc_default_port(remote_profile::DEFAULT_PORT.to_string().into());
-        g.set_rc_accesses(strings(Access::ALL.iter().map(|a| a.label().to_owned())));
-        g.set_rc_access_hints(strings(Access::ALL.iter().map(|a| a.hint().to_owned())));
         if let Some(m) = &g.mixer {
             m.set_meters(ModelRc::from(self.meters.clone()));
             m.set_hidden_meters(ModelRc::from(self.hidden_meters.clone()));
@@ -784,6 +782,15 @@ impl StudioUi {
         g.set_rc_tokens(ModelRc::from(self.tokens.clone()));
         g.set_profiles(ModelRc::from(self.profile_rows.clone()));
         g.set_collections(ModelRc::from(self.collection_rows.clone()));
+        Self::attach_texts(g);
+    }
+
+    /// The fixed word lists a window shows (option lists, access levels), in the
+    /// language shown: once per window, and again on every language switch
+    /// (ADR-0273 decision 6).
+    pub fn attach_texts(g: &Globals<'_>) {
+        g.set_rc_accesses(strings(Access::ALL.iter().map(|a| a.label().to_owned())));
+        g.set_rc_access_hints(strings(Access::ALL.iter().map(|a| a.hint().to_owned())));
         option_choices::attach_option_lists(g);
     }
 

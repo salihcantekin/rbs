@@ -128,12 +128,94 @@ impl PartialEq<&str> for Message {
     }
 }
 
-/// `message` as the window shows it. Until a language is chosen this is English
-/// ([`render_english`]); the shell's text goes through here so the language switch
-/// (ADR-0273) has one place to change.
+/// The language the windows show: English until one is set (ADR-0273 decision 6).
+/// Read on the UI thread when text is built, never on a hot path.
+struct Shown {
+    /// The messages' words.
+    catalogue: std::sync::Arc<Catalogue>,
+    /// The file it came from, for the labelled entries of decision 7 ([`label`]).
+    translation: Option<std::sync::Arc<Translation>>,
+}
+
+static SHOWN: std::sync::RwLock<Option<Shown>> = std::sync::RwLock::new(None);
+
+fn shown<R>(f: impl FnOnce(Option<&Shown>) -> R) -> R {
+    f(SHOWN
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref())
+}
+
+/// Shows every message and label from now on in `translation`'s language, or in
+/// English with `None` (ADR-0273 decision 6).
+pub fn set_language(translation: Option<std::sync::Arc<Translation>>) {
+    let new = translation.map(|t| Shown {
+        catalogue: std::sync::Arc::new(Catalogue::from_translation(&t)),
+        translation: Some(t),
+    });
+    *SHOWN
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = new;
+}
+
+/// `message` as the window shows it: in the language set with [`set_language`],
+/// English until one is. Every piece of shell text goes through here, so the language
+/// switch has one place to change.
 #[must_use]
 pub fn show(message: &Message) -> String {
-    render_english(message)
+    let catalogue = shown(|s| s.map(|s| s.catalogue.clone()));
+    show_in(message, catalogue.as_deref())
+}
+
+/// A labelled entry of ADR-0273 decision 7 (a schema label `param.<type id>.<key>`,
+/// an option `option.<list id>.<key>`) as the window shows it: the translation of
+/// `english` under `context`, else `english` itself.
+#[must_use]
+pub fn label(context: &str, english: &str) -> String {
+    shown(|s| label_in(s.and_then(|s| s.translation.as_deref()), context, english))
+}
+
+/// A schema type's name (`param.<type id>`) in the language shown.
+#[must_use]
+pub fn param_name(type_id: &str, english: &str) -> String {
+    label(&format!("param.{type_id}"), english)
+}
+
+/// A schema field's label (`param.<type id>.<key>`) in the language shown.
+#[must_use]
+pub fn param_label(type_id: &str, key: &str, english: &str) -> String {
+    label(&format!("param.{type_id}.{key}"), english)
+}
+
+/// A schema field's help sentence (`param.<type id>.<key>.help`) in the language shown.
+#[must_use]
+pub fn param_help(type_id: &str, key: &str, english: &str) -> String {
+    label(&format!("param.{type_id}.{key}.help"), english)
+}
+
+/// A choice option's label (`param.<type id>.<key>.option.<option>`) in the language
+/// shown.
+#[must_use]
+pub fn param_option(type_id: &str, key: &str, option: &str, english: &str) -> String {
+    label(&format!("param.{type_id}.{key}.option.{option}"), english)
+}
+
+/// [`label`] in `translation`'s words, English for `None`: without the global.
+#[must_use]
+pub fn label_in(translation: Option<&Translation>, context: &str, english: &str) -> String {
+    translation
+        .and_then(|t| t.translate(Some(context), english))
+        .unwrap_or(english)
+        .to_owned()
+}
+
+/// `message` in `shown`'s words, English for `None`: [`show`] without the global.
+#[must_use]
+pub fn show_in(message: &Message, shown: Option<&Catalogue>) -> String {
+    match shown {
+        Some(catalogue) => render(message, catalogue),
+        None => render_english(message),
+    }
 }
 
 /// The text of an entry that takes no arguments (a command title, a key name), as the
