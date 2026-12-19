@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
@@ -373,4 +373,76 @@ pub(crate) fn log_lines_with(needle: &str, n: usize) -> String {
         .collect();
     lines.reverse();
     lines.join("\n")
+}
+
+/// How long [`wait_while`] waits for an update between two steps.
+const STEP_WAIT: Duration = Duration::from_millis(10);
+
+/// Skipped updates [`wait_while`] keeps for its failure message.
+const SKIPPED_KEPT: usize = 8;
+
+/// The first update `pick` accepts, calling `step` before each short wait (a test
+/// clock moves only when the test moves it). Past `limit`, a hang guard, it panics
+/// with the caller, how long and over how many steps it waited, the last updates it
+/// skipped and the process's last diagnostics log lines, so a failure on a CI runner
+/// says which wait it was and what the host did meanwhile.
+#[track_caller]
+pub(crate) fn wait_while<T>(
+    rx: &Receiver<Update>,
+    limit: Duration,
+    mut step: impl FnMut(),
+    mut pick: impl FnMut(Update) -> Option<T>,
+) -> T {
+    let started = Instant::now();
+    let mut steps = 0u64;
+    let mut skipped: VecDeque<String> = VecDeque::with_capacity(SKIPPED_KEPT);
+    loop {
+        let waited = started.elapsed();
+        if waited >= limit {
+            let skipped: Vec<String> = skipped.into_iter().collect();
+            panic!(
+                "the host never answered: waited {waited:?} over {steps} steps at {}\n\
+                 last updates skipped (oldest first):\n{}\n\
+                 last diagnostics log lines:\n{}",
+                std::panic::Location::caller(),
+                skipped.join("\n"),
+                log_lines_with("", SHOWN_LAST),
+            );
+        }
+        step();
+        steps += 1;
+        if let Ok(u) = rx.recv_timeout(STEP_WAIT) {
+            let mut text = Short(String::new(), LAST_TEXT);
+            let _ = write!(text, "{u:?}");
+            if let Some(t) = pick(u) {
+                return t;
+            }
+            if skipped.len() == SKIPPED_KEPT {
+                skipped.pop_front();
+            }
+            skipped.push_back(text.0);
+        }
+    }
+}
+
+/// A wait past its limit names its caller, its steps and the updates it skipped.
+#[test]
+fn a_wait_past_its_limit_names_its_caller_and_what_it_skipped() {
+    let (tx, rx) = mpsc::channel();
+    tx.send(Update::Recovered { stopped: 1 }).unwrap();
+    let mut steps = 0u32;
+    let line = line!() + 2;
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_while(
+            &rx,
+            Duration::from_millis(30),
+            || steps += 1,
+            |_| None::<()>,
+        )
+    }))
+    .unwrap_err();
+    let text = failed.downcast_ref::<String>().unwrap();
+    assert!(text.contains(&format!("watch.rs:{line}")), "{text}");
+    assert!(text.contains("Recovered"), "{text}");
+    assert!(text.contains(&format!("over {steps} steps")), "{text}");
 }

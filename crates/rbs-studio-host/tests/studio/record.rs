@@ -367,25 +367,15 @@ fn next<T>(rx: &Receiver<Update>, mut pick: impl FnMut(Update) -> Option<T>) -> 
     }
 }
 
-/// Like [`next`], calling `step` before each short wait for an update.
+/// Like [`next`], calling `step` before each short wait for an update; a hang names
+/// the wait ([`crate::watch::wait_while`]).
+#[track_caller]
 fn next_while<T>(
     rx: &Receiver<Update>,
-    mut step: impl FnMut(),
-    mut pick: impl FnMut(Update) -> Option<T>,
+    step: impl FnMut(),
+    pick: impl FnMut(Update) -> Option<T>,
 ) -> T {
-    let deadline = std::time::Instant::now() + LIMIT;
-    loop {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the host never answered"
-        );
-        step();
-        if let Ok(u) = rx.recv_timeout(Duration::from_millis(10))
-            && let Some(t) = pick(u)
-        {
-            return t;
-        }
-    }
+    crate::watch::wait_while(rx, LIMIT, step, pick)
 }
 
 fn recording(rx: &Receiver<Update>) -> RecordingUpdate {
@@ -586,6 +576,7 @@ fn mark(id: rbs_scene::model::SourceId, patch: RecordPatch) -> Command {
 }
 
 /// Stops the recording and returns how it ended, moving the clock so its tail ends.
+#[track_caller]
 fn stop_recording(host: &StudioHost, rx: &Receiver<Update>, clock: &TestClock) -> RecordingUpdate {
     host.send(Command::Api {
         call: Box::new(rbs_api::Command::RecordStop(rbs_api::request::OnCanvases {
@@ -1798,6 +1789,7 @@ impl ApiClient {
 /// counts them), so its file has a span. Stats come once a second of clock time, so the
 /// step sets how many waits that takes: 5 ms steps took 200 (20 s on macOS CI,
 /// 2026-12-15); 50 ms steps take 20 and still render several frames.
+#[track_caller]
 fn written_some(rx: &Receiver<Update>, clock: &TestClock) {
     next_while(
         rx,
