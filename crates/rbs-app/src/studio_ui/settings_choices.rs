@@ -8,13 +8,20 @@ use slint::{ModelRc, SharedString, VecModel};
 /// The frame rates a screen, a window or a camera mode is offered, lowest first.
 use rbs_sources::schema::STANDARD_RATES;
 
+/// One mode's frame rate choices; `None` is "Same as canvas": no stored rate, so the
+/// capture follows the canvas.
+type Rates = Vec<Option<u32>>;
+
 /// What the choices of the Source settings window stand for.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct SettingsChoices {
     /// Camera modes: the size of each, in the order listed.
     pub(super) modes: Vec<(u32, u32)>,
-    /// The rates of each mode (one list for a screen or window).
-    pub(super) rates: Vec<Vec<u32>>,
+    /// The rates of each camera mode.
+    pub(super) rates: Vec<Rates>,
+    /// The rates offered while no mode is chosen: a screen's or window's list, or a
+    /// camera's whose size is not listed.
+    pub(super) unlisted: Rates,
     /// The kind has a cursor choice.
     pub(super) has_cursor: bool,
     /// The camera's adapter honours a colour choice (ADR-0175).
@@ -43,15 +50,11 @@ impl SettingsChoices {
             patch.insert("width".to_owned(), serde_json::json!(w));
             patch.insert("height".to_owned(), serde_json::json!(h));
         }
-        let list = if self.modes.is_empty() {
-            self.rates.first()
-        } else {
-            mode.and_then(|m| self.rates.get(m))
-        };
-        if let Some(fps) = usize::try_from(rate)
-            .ok()
-            .and_then(|r| list.and_then(|l| l.get(r)))
-        {
+        let list = mode
+            .and_then(|m| self.rates.get(m))
+            .unwrap_or(&self.unlisted);
+        if let Some(fps) = usize::try_from(rate).ok().and_then(|r| list.get(r)) {
+            // Same as canvas removes the key (`null`).
             patch.insert("fps".to_owned(), serde_json::json!(fps));
         }
         if self.has_cursor {
@@ -118,6 +121,13 @@ pub(super) fn camera_sizes(modes: &[rbs_sources::SourceMode]) -> Vec<((u32, u32)
     sizes
 }
 
+/// A camera's choices for one mode: "Same as canvas" first, then the mode's rates.
+fn camera_rates(rates: Vec<u32>) -> Rates {
+    std::iter::once(None)
+        .chain(rates.into_iter().map(Some))
+        .collect()
+}
+
 /// Answers of the host to the Source settings window, so a later picture or note for
 /// the same answer does not reset the user's edits.
 static LOADS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
@@ -126,34 +136,46 @@ static LOADS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0
 /// (moved from `studio_ui.rs`).
 pub(super) fn source_settings_data(
     view: &SourceSettingsView,
+    canvas_fps: u32,
 ) -> (SourceSettingsData, SettingsChoices) {
     let camera = view.kind == SourceKind::Camera;
-    let (modes, rates): (Vec<(u32, u32)>, Vec<Vec<u32>>) = if camera {
-        camera_sizes(&view.modes).into_iter().unzip()
+    let (modes, mut rates): (Vec<(u32, u32)>, Vec<Rates>) = if camera {
+        camera_sizes(&view.modes)
+            .into_iter()
+            .map(|(size, rates)| (size, camera_rates(rates)))
+            .unzip()
     } else {
-        (Vec::new(), vec![rates_between(15, 60, view.fps)])
+        (Vec::new(), Vec::new())
     };
-    let mode_index = view
-        .size
-        .and_then(|s| modes.iter().position(|m| *m == s))
-        .map_or(-1, |i| i as i32);
-    let shown_rates = if camera {
-        usize::try_from(mode_index)
-            .ok()
-            .and_then(|m| rates.get(m))
-            .cloned()
-            .unwrap_or_default()
+    let mode = view.size.and_then(|s| modes.iter().position(|m| *m == s));
+    let mode_index = mode.map_or(-1, |i| i as i32);
+    let mut unlisted = if camera {
+        camera_rates(Vec::new())
     } else {
-        rates[0].clone()
+        let between = rates_between(15, 60, view.fps);
+        between.into_iter().map(Some).collect()
     };
-    let rate_index = view
-        .fps
-        .and_then(|f| shown_rates.iter().position(|r| *r == f))
+    // A stored rate the mode does not list is shown as itself, never as the canvas's.
+    let shown_rates = mode.and_then(|m| rates.get_mut(m)).unwrap_or(&mut unlisted);
+    if view.fps.is_some() && !shown_rates.contains(&view.fps) {
+        shown_rates.push(view.fps);
+        shown_rates.sort_unstable();
+    }
+    let shown_rates = shown_rates.clone();
+    let rate_index = shown_rates
+        .iter()
+        .position(|r| *r == view.fps)
         .map_or(-1, |i| i as i32);
-    let strings = |v: &[u32]| -> ModelRc<SharedString> {
+    let strings = |v: &[Option<u32>]| -> ModelRc<SharedString> {
         ModelRc::new(VecModel::from(
             v.iter()
-                .map(|r| SharedString::from(format!("{r} fps")))
+                .map(|r| match r {
+                    Some(r) => SharedString::from(format!("{r} fps")),
+                    None => rbs_ui::text::show(&rbs_ui::text::Message::app_w_rate_same_as_canvas(
+                        i64::from(canvas_fps),
+                    ))
+                    .into(),
+                })
                 .collect::<Vec<_>>(),
         ))
     };
@@ -228,6 +250,7 @@ pub(super) fn source_settings_data(
         SettingsChoices {
             modes,
             rates,
+            unlisted,
             has_cursor,
             has_color: camera && view.has_color,
             has_menu_bar: view.has_menu_bar,

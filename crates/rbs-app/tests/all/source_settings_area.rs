@@ -5,7 +5,9 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)] // Test code.
 
 use rbs_app_ui::tokens_apply::{apply_tokens, slot};
-use rbs_app_ui::{Overlays, SourceSettingsData, SourceSettingsWindow, Sources, Theme, Tokens};
+use rbs_app_ui::{
+    ModeData, Overlays, SourceSettingsData, SourceSettingsWindow, Sources, Theme, Tokens,
+};
 use rbs_ui::tokens::{Base, ThemeBody, Tokens as TokenFile};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -154,6 +156,37 @@ fn a_dropdown_in_source_settings_closes_on_a_click_outside_and_on_a_choice() {
     click(&w, 120.0, 100.0 + 30.0 + pad + row * 1.5);
     assert!(!overlays.get_select_open(), "a choice closes the list");
     assert_eq!(overlays.get_select_result(), 1);
+}
+
+/// Picking another camera mode never changes the frame rate to another number: the same
+/// rate stays, else the camera follows the canvas (owner, 2026-12-19).
+#[test]
+fn another_camera_mode_keeps_the_rate_or_follows_the_canvas() {
+    platform();
+    let mode = |label: &str, rates: &[&str]| ModeData {
+        label: label.into(),
+        rates: ModelRc::new(VecModel::from(
+            rates.iter().map(|r| (*r).into()).collect::<Vec<_>>(),
+        )),
+    };
+    let w = open(SourceSettingsData {
+        id: 3,
+        kind_code: 3,
+        modes: ModelRc::new(VecModel::from(vec![
+            mode("1080p", &["Same as canvas", "30 fps", "50 fps"]),
+            mode("720p", &["Same as canvas", "30 fps", "60 fps"]),
+        ])),
+        mode_index: 0,
+        rate_index: 1,
+        load: 1,
+        ..Default::default()
+    });
+    assert_eq!((w.get_mode_index(), w.get_rate_index()), (0, 1));
+    w.invoke_choose_mode(1);
+    assert_eq!((w.get_mode_index(), w.get_rate_index()), (1, 1), "30 stays");
+    w.set_rate_index(2);
+    w.invoke_choose_mode(0);
+    assert_eq!((w.get_mode_index(), w.get_rate_index()), (0, 0), "not 50");
 }
 
 /// A picture, window list or hidden note that arrives for the same answer of the host
