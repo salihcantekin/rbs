@@ -21,6 +21,8 @@ impl Command {
             }
             // Downloads from the catalog's hosts (ADR-0145 decision 9).
             Command::AddonInstall(_) | Command::AddonUpdate(_) => true,
+            // Fetches the language list (ADR-0273 decision 10).
+            Command::AddonCheck => true,
             Command::RecordStartToFile(p) => !is_local_path(&p.path),
             Command::CollectionSetStingerFile(p) => !is_local_path(&p.path),
             Command::SettingsSet(p) => {

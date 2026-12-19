@@ -5,11 +5,17 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+use rbs_ui::text::Message as Msg;
 use rbs_ui::tokens::{
     Base, Color, ColorRule, EFFECTS_KEY, Effects, FONT_FAMILY, Group, Kind, ResolvedTheme,
     Severity, THEMEABLE, ThemeBody, ThemeProblem, Tokens as TokenFile, TypeStyle,
 };
 use rbs_user_data::{Appearance, AppearanceMode, EntryId, ThemeId, UserData};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use crate::look;
 
@@ -289,19 +295,11 @@ impl AppearanceUi {
                 ) || matches!(&w.rule, Some(ColorRule::Contrast { fg, .. }) if fg == "color.state.live")
             })
             .count();
-        let mut out = format!(
-            "Imported \"{}\". It has {} colour warning{}",
-            e.name,
-            total,
-            if total == 1 { "" } else { "s" }
-        );
-        if live > 0 {
-            out.push_str(&format!(
-                ", {live} about the Live colour, which can hide whether you are live"
-            ));
-        }
-        out.push_str(". Open it to see them.");
-        out
+        t(&if live > 0 {
+            Msg::app_ap_imported_live(e.name.as_str(), total, live)
+        } else {
+            Msg::app_ap_imported(e.name.as_str(), total)
+        })
     }
 
     /// The list position of `id`.
@@ -470,10 +468,10 @@ impl AppearanceUi {
             _ => return None,
         };
         let taken = |n: &str| self.entries.iter().any(|e| e.name.eq_ignore_ascii_case(n));
-        let mut name = format!("{} copy", e.name);
+        let mut name = t(&Msg::app_entry_copy(e.name.as_str()));
         let mut i = 2;
         while taken(&name) {
-            name = format!("{} copy {i}", e.name);
+            name = t(&Msg::app_ap_copy_n(e.name.as_str(), i));
             i += 1;
         }
         Some((name, body))
@@ -887,30 +885,16 @@ pub fn warnings_for(problems: &[ThemeProblem], token: &str) -> Vec<String> {
                 ratio,
                 need,
             }) => {
-                let n = format!("contrast {ratio:.1}, needs {need}");
+                let n = t(&Msg::app_ap_contrast(
+                    format!("{ratio:.1}"),
+                    need.to_string(),
+                ));
                 if fg == "color.state.live" && bg == token {
-                    (
-                        format!(
-                            "The Live badge is hard to see on this colour ({n}). Pick a lighter or darker colour."
-                        ),
-                        true,
-                    )
+                    (t(&Msg::app_ap_live_badge_hard(n.as_str())), true)
                 } else if fg == token {
-                    (
-                        format!(
-                            "Hard to read on {} ({n}). Pick a lighter or darker colour.",
-                            label_of(bg)
-                        ),
-                        false,
-                    )
+                    (t(&Msg::app_ap_hard_on(label_of(bg), n.as_str())), false)
                 } else if bg == token {
-                    (
-                        format!(
-                            "{} is hard to read on this colour ({n}). Pick a lighter or darker colour.",
-                            label_of(fg)
-                        ),
-                        false,
-                    )
+                    (t(&Msg::app_ap_is_hard_on(label_of(fg), n.as_str())), false)
                 } else {
                     continue;
                 }
@@ -940,7 +924,7 @@ pub fn warnings_for(problems: &[ThemeProblem], token: &str) -> Vec<String> {
     if live.len() > SHOWN {
         let more = live.len() - SHOWN;
         live.truncate(SHOWN);
-        live.push(format!("And {more} more."));
+        live.push(t(&Msg::app_ap_and_more(more)));
     }
     live
 }

@@ -55,6 +55,7 @@ use rbs_sources::permissions::PermissionKind;
 use rbs_transport::Secret;
 use rbs_ui::fader;
 use rbs_ui::meter::{self, Meter};
+use rbs_ui::text::Message as Msg;
 use rbs_ui::transform::{DragKeys, Guides, MAX_MARKS, Mark, MarkKind, SourceBox};
 use rbs_user_data::EntryId;
 use slint::{Model, ModelRc, SharedString, VecModel};
@@ -74,6 +75,8 @@ const NEW_SCROLL_SPEED: f32 = 100.0;
 /// Codes of `Studio.rec-state`.
 pub(crate) mod activity_choice;
 mod add_calls;
+mod doing;
+use doing::Doing;
 pub(crate) mod add_picker;
 mod border_style;
 pub(crate) use picker_calls::PickerView;
@@ -310,7 +313,7 @@ const VERTICAL_SETUP: &str = "Set up the vertical stream in Settings, Stream.";
 
 /// A vertical output's problem as a toast says it.
 fn vertical_why(why: &str) -> String {
-    format!("Vertical canvas: {why}")
+    host_text(&Msg::app_vertical_why(why))
 }
 
 /// What the window knows of the studio.
@@ -328,9 +331,9 @@ pub struct StudioUi {
     /// Counts the statuses the host sent, so the first-run page knows an answer is
     /// newer than its request.
     pub permissions_serial: u64,
-    /// Every add-on as the host last reported it (ADR-0145); Settings › Add-ons reads
-    /// it. Empty until the page was first shown.
-    pub add_ons: Vec<rbs_api::types::AddOnInfo>,
+    /// Every add-on and the language list as the host last reported them (ADR-0145,
+    /// ADR-0273); Settings › Add-ons reads it. Empty until the page was first shown.
+    pub add_ons: rbs_api::types::AddOnList,
     /// Set when the host asks to show an add-on in Settings › Add-ons (Add Source ›
     /// Browser without its engine, ADR-0145 decision 8); the shell takes it.
     pub open_add_on: Option<String>,
@@ -967,7 +970,7 @@ impl StudioUi {
             return (String::new(), false);
         }
         if let Some(why) = &self.network_failure {
-            return (format!("Other computers cannot connect: {why}."), true);
+            return (host_text(&Msg::app_network_failure(why.as_str())), true);
         }
         let name = self
             .network
@@ -975,10 +978,10 @@ impl StudioUi {
             .and_then(|n| n.host.clone())
             .unwrap_or_else(|| "<this computer's address>".into());
         (
-            format!(
-                "Other computers connect at wss://{name}:{}, or at this computer's address. They must check the key pin below.",
-                self.remote.port
-            ),
+            host_text(&Msg::app_network_connect(
+                name.as_str(),
+                i64::from(self.remote.port),
+            )),
             false,
         )
     }
@@ -990,41 +993,26 @@ impl StudioUi {
         }
         if let Some(why) = &self.remote_failure {
             return (
-                format!(
-                    "Remote control is not running: {why}. Choose another port, or turn remote control off{}.",
-                    if self.remote.network {
-                        " (or turn off access from other computers)"
-                    } else {
-                        ""
-                    }
-                ),
+                host_text(&if self.remote.network {
+                    Msg::app_remote_failed_network(why.as_str())
+                } else {
+                    Msg::app_remote_failed(why.as_str())
+                }),
                 true,
             );
         }
         if self.host.is_none() && self.state == 2 {
-            return (
-                "Remote control is not running because the studio did not start.".into(),
-                true,
-            );
+            return (host_text(&Msg::app_remote_no_studio()), true);
         }
         if self.remote_server.is_none() {
-            return ("Remote control starts with the studio.".into(), false);
+            return (host_text(&Msg::app_remote_waits()), false);
         }
         let status = if self.remote.tokens.is_empty() {
-            format!(
-                "On. Apps on this computer connect at {}. Create an access token below for each app.",
-                self.remote.address()
-            )
+            host_text(&Msg::app_remote_on_no_tokens(self.remote.address()))
+        } else if self.remote.network {
+            host_text(&Msg::app_remote_on(self.remote.address()))
         } else {
-            format!(
-                "On. Apps on this computer connect at {}.{}",
-                self.remote.address(),
-                if self.remote.network {
-                    ""
-                } else {
-                    " Other computers cannot connect."
-                }
-            )
+            host_text(&Msg::app_remote_on_local(self.remote.address()))
         };
         (status, false)
     }
@@ -1366,7 +1354,7 @@ impl StudioUi {
                 let name = names
                     .and_then(|l| l.sources.iter().find(|s| s.id == *id))
                     .map_or_else(String::new, |s| s.name.clone());
-                format!("{name} (in scenes)")
+                host_text(&Msg::app_in_scenes(name))
             }))
             .collect()
     }
@@ -2250,13 +2238,10 @@ impl StudioUi {
         }
         if let Some(note) = placed {
             let s = note.t_ns / 1_000_000_000;
-            self.marker_note = format!(
-                "{} at {}:{:02}:{:02}",
-                note.label,
-                s / 3600,
-                (s / 60) % 60,
-                s % 60
-            );
+            self.marker_note = host_text(&Msg::app_marker_note(
+                note.label.as_str(),
+                format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60),
+            ));
             self.marker_undo = note.placed;
             self.marker_serial = self.marker_serial.wrapping_add(1);
         }
@@ -2820,10 +2805,7 @@ impl StudioUi {
             return;
         };
         if !long.is_multiple_of(2) {
-            self.output_size_note(
-                out,
-                format!("Long side {long} must be even, from 2 to 7680."),
-            );
+            self.output_size_note(out, host_text(&Msg::app_long_side_odd(i64::from(long))));
             return;
         }
         let canvas_long = canvas.0.max(canvas.1);
@@ -2833,12 +2815,7 @@ impl StudioUi {
             match fit_output_size(long, canvas) {
                 Some(size) => Some(size),
                 None => {
-                    self.output_size_note(
-                        out,
-                        format!(
-                            "Long side {long} does not fit this canvas: both sides must be from 2 to 7680."
-                        ),
-                    );
+                    self.output_size_note(out, host_text(&Msg::app_long_side_fit(i64::from(long))));
                     return;
                 }
             }
@@ -3292,7 +3269,7 @@ impl StudioUi {
         };
         self.stream_note = match self.user.set_section(STREAM_VERTICAL, &v) {
             Ok(()) => String::new(),
-            Err(e) => format!("The vertical stream settings could not be saved: {e}"),
+            Err(e) => host_text(&Msg::app_vertical_stream_not_saved(e.to_string())),
         };
         self.send(Command::SetVerticalStreamProfile(Some(v)));
     }
@@ -3307,7 +3284,7 @@ impl StudioUi {
                 };
                 self.profile_note = match self.user.set_section(RECORDING_VERTICAL, &v) {
                     Ok(()) => String::new(),
-                    Err(e) => format!("The vertical recording settings could not be saved: {e}"),
+                    Err(e) => host_text(&Msg::app_vertical_rec_not_saved(e.to_string())),
                 };
                 self.send(Command::SetVerticalProfile(Some(v)));
             }
@@ -3321,7 +3298,7 @@ impl StudioUi {
             .user
             .set_section(rbs_app::stream_destinations::SECTION, &self.destinations)
         {
-            self.stream_note = format!("The stream destinations could not be saved: {e}");
+            self.stream_note = host_text(&Msg::app_destinations_not_saved(e.to_string()));
         }
         self.send(Command::SetStreamDestinations(
             self.destinations.clone(),
@@ -3332,7 +3309,7 @@ impl StudioUi {
     fn save_stream(&mut self) {
         self.stream_note = match self.user.set_section(STREAM, &self.stream) {
             Ok(()) => String::new(),
-            Err(e) => format!("The stream settings could not be saved: {e}"),
+            Err(e) => host_text(&Msg::app_stream_not_saved(e.to_string())),
         };
         // The control thread keeps a copy for `stream.start` (control API).
         self.send(Command::SetStreamProfile(self.stream.clone()));
@@ -3356,14 +3333,16 @@ impl StudioUi {
             .map(|(h, _)| h.clone())
             .unwrap_or_default();
         match self.st_state {
-            st_state::STARTING => format!("Connecting to {host}…"),
-            st_state::LIVE if self.st_link.connected => format!("Live on {host}"),
-            st_state::LIVE if self.st_link.reconnect_attempts > 0 => format!(
-                "Not connected to {host}, trying again (attempt {})",
-                self.st_link.reconnect_attempts
-            ),
-            st_state::LIVE => format!("Connecting to {host}…"),
-            st_state::ENDING => "Ending the stream…".to_owned(),
+            st_state::STARTING => host_text(&Msg::app_stream_connecting(host)),
+            st_state::LIVE if self.st_link.connected => host_text(&Msg::app_stream_live(host)),
+            st_state::LIVE if self.st_link.reconnect_attempts > 0 => {
+                host_text(&Msg::app_stream_retrying(
+                    host,
+                    i64::try_from(self.st_link.reconnect_attempts).unwrap_or(i64::MAX),
+                ))
+            }
+            st_state::LIVE => host_text(&Msg::app_stream_connecting(host)),
+            st_state::ENDING => host_text(&Msg::app_stream_ending()),
             // What is still missing, nothing once all is set.
             _ if self.st_setup_note => rbs_app::host_text::or_empty(self.stream.missing()),
             _ => self.st_note.clone(),
@@ -3437,8 +3416,8 @@ impl StudioUi {
         );
         let latencies = self.latencies();
         g.set_st_latencies(strings(latencies.iter().map(|ms| match ms {
-            None => format!("Default ({SRT_DEFAULT_LATENCY_MS} ms)"),
-            Some(ms) => format!("{ms} ms"),
+            None => host_text(&Msg::app_latency_default(i64::from(SRT_DEFAULT_LATENCY_MS))),
+            Some(ms) => host_text(&Msg::app_latency(i64::from(*ms))),
         })));
         g.set_st_latency(
             latencies
@@ -3458,15 +3437,14 @@ impl StudioUi {
         g.set_st_long(output_long_side(st.output_size, st_canvas) as i32);
         g.set_st_note(self.stream_note.as_str().into());
         let summary = match &parsed {
-            None => "No server yet".to_owned(),
-            Some(server) => format!(
-                "{} · {} · {} · {} · audio {} kbit/s",
+            None => host_text(&Msg::app_no_server()),
+            Some(server) => host_text(&Msg::app_stream_summary(
                 server.protocol.label(),
-                st.server,
+                st.server.as_str(),
                 self.encoder_name(&st.encoding),
                 st.encoding.video_summary(),
-                st.encoding.audio_kbps
-            ),
+                i64::from(st.encoding.audio_kbps),
+            )),
         };
         g.set_st_summary(summary.into());
         match &parsed {
@@ -3482,7 +3460,9 @@ impl StudioUi {
                 g.set_st_where(st.server.clone().into());
                 g.set_st_encoder_name(self.encoder_name(&st.encoding).into());
                 g.set_st_video_line(st.encoding.video_summary().into());
-                g.set_st_audio_line(format!("{} kbit/s", st.encoding.audio_kbps).into());
+                g.set_st_audio_line(
+                    host_text(&Msg::app_audio_kbps(i64::from(st.encoding.audio_kbps))).into(),
+                );
             }
         }
     }
@@ -3526,7 +3506,7 @@ impl StudioUi {
                 self.silence_checked = [false; 2];
                 self.st_state = st_state::OFF;
                 self.st_live = None;
-                self.st_note = format!("The stream did not start: {why}");
+                self.st_note = host_text(&Msg::app_stream_not_started(why.clone()));
                 self.st_bad = true;
             }
             StreamUpdate::NoKey => {
@@ -3585,26 +3565,26 @@ impl StudioUi {
                 };
                 match failure {
                     None if connects == 0 && asked => {
-                        self.st_note = "The stream ended before it reached the server.".into();
+                        self.st_note = host_text(&Msg::app_stream_ended_before());
                         self.st_bad = false;
                     }
                     None if connects == 0 => {
-                        self.st_note = "The stream ended without ever reaching the server.".into();
+                        self.st_note = host_text(&Msg::app_stream_ended_never());
                         self.st_bad = true;
                     }
                     None => {
-                        let mut note = format!("The stream ended after {time}.");
-                        if dropped > 0 {
-                            note.push_str(&format!(" {dropped} frames or packets were dropped."));
-                        }
-                        self.st_note = note;
+                        self.st_note = host_text(&if dropped > 0 {
+                            Msg::app_stream_ended_dropped(time.as_str(), dropped)
+                        } else {
+                            Msg::app_stream_ended_after(time.as_str())
+                        });
                         self.st_bad = false;
                     }
                     Some(why) => {
                         let text = if connects == 0 {
-                            format!("The stream never reached the server: {why}")
+                            host_text(&Msg::app_stream_never_reached(why.clone()))
                         } else {
-                            format!("The stream stopped after {time}: {why}")
+                            host_text(&Msg::app_stream_stopped_after(time.as_str(), why.clone()))
                         };
                         out.error = Some(text.clone());
                         self.st_note = text;
@@ -3618,7 +3598,7 @@ impl StudioUi {
     fn save_profile(&mut self) {
         self.profile_note = match self.user.set_section(RECORDING, &self.profile) {
             Ok(()) => String::new(),
-            Err(e) => format!("The recording settings could not be saved: {e}"),
+            Err(e) => host_text(&Msg::app_recording_not_saved(e.to_string())),
         };
         // The control thread keeps a copy for control API clients (ADR-0044).
         self.send(Command::SetProfile(self.profile.clone()));
@@ -3646,12 +3626,16 @@ impl StudioUi {
                 let title = canvas_profile::broadcast_name(width, height).unwrap_or("Custom");
                 let detail = match display {
                     Some((size, percent)) if size == (width, height) => match percent {
-                        Some(percent) => {
-                            format!("{width} × {height} · this display, {percent}%")
+                        Some(percent) => host_text(&Msg::app_tile_display_percent(
+                            i64::from(width),
+                            i64::from(height),
+                            i64::from(percent),
+                        )),
+                        None => {
+                            host_text(&Msg::app_tile_display(i64::from(width), i64::from(height)))
                         }
-                        None => format!("{width} × {height} · this display"),
                     },
-                    _ => format!("{width} × {height}"),
+                    _ => host_text(&Msg::app_tile_size(i64::from(width), i64::from(height))),
                 };
                 CanvasTile {
                     title,
@@ -3665,8 +3649,12 @@ impl StudioUi {
             && !tiles.iter().any(|t| (t.width, t.height) == (width, height))
         {
             let detail = match percent {
-                Some(percent) => format!("{width} × {height} · {percent}%"),
-                None => format!("{width} × {height}"),
+                Some(percent) => host_text(&Msg::app_tile_size_percent(
+                    i64::from(width),
+                    i64::from(height),
+                    i64::from(percent),
+                )),
+                None => host_text(&Msg::app_tile_size(i64::from(width), i64::from(height))),
             };
             tiles.push(CanvasTile {
                 title: "This display",
@@ -3941,7 +3929,7 @@ impl StudioUi {
         let name = self.rows.iter().find(|r| r.id == source)?.name.clone();
         let data = self.browser_data(id);
         Some(crate::interact::View {
-            title: format!("Interact – {name}"),
+            title: host_text(&Msg::app_interact_title(name.as_str())),
             page: (
                 u32::try_from(data.width).unwrap_or(1),
                 u32::try_from(data.height).unwrap_or(1),
@@ -4248,18 +4236,19 @@ impl StudioUi {
 
     /// Refused, in words, while a recording or stream runs: `doing` is what would
     /// change ("switching output profiles").
-    fn idle_for(&self, doing: &str) -> Result<(), String> {
+    fn idle_for(&self, doing: Doing) -> Result<(), String> {
+        let doing = doing.message();
         if self.rec_state != rec_state::OFF {
-            return Err(format!("Stop the recording before {doing}."));
+            return Err(host_text(&Msg::app_stop_recording_before(doing)));
         }
         if self.st_state != st_state::OFF {
-            return Err(format!("End the stream before {doing}."));
+            return Err(host_text(&Msg::app_end_stream_before(doing)));
         }
         if self.vertical_rec.busy() {
-            return Err(format!("Stop the vertical recording before {doing}."));
+            return Err(host_text(&Msg::app_stop_vertical_recording_before(doing)));
         }
         if self.vertical_st.busy() {
-            return Err(format!("End the vertical stream before {doing}."));
+            return Err(host_text(&Msg::app_end_vertical_stream_before(doing)));
         }
         Ok(())
     }
@@ -4317,7 +4306,7 @@ impl StudioUi {
     /// unless they have a problem of their own.
     fn note_destinations(&mut self) {
         if self.stream_note.is_empty() && !self.destinations_note.is_empty() {
-            self.stream_note = format!("{}.", self.destinations_note);
+            self.stream_note = host_text(&Msg::app_note_stop(self.destinations_note.as_str()));
         }
     }
 
@@ -4338,12 +4327,12 @@ impl StudioUi {
         self.load_canvas_sections();
         self.profile = profile;
         self.profile_note = why
-            .map(|w| format!("The saved recording settings were not used: {w}"))
+            .map(|w| host_text(&Msg::app_saved_recording_unused(w.to_string())))
             .unwrap_or_default();
         self.folder_serial += 1;
         self.stream = stream;
         self.stream_note = stream_why
-            .map(|w| format!("The saved stream settings were not used: {w}"))
+            .map(|w| host_text(&Msg::app_saved_stream_unused(w.to_string())))
             .unwrap_or_default();
         self.note_destinations();
         self.server_draft = None;
@@ -4374,7 +4363,7 @@ impl StudioUi {
     }
 
     pub(super) fn can_switch_collection(&self) -> Result<(), String> {
-        self.idle_for("switching scene collections")?;
+        self.idle_for(Doing::SwitchCollections)?;
         if self.state != 1 || self.host.is_none() {
             return Err("Scene collections can be switched once the studio runs.".into());
         }
@@ -4549,13 +4538,13 @@ impl StudioUi {
                         "The only output profile cannot be deleted. Make another first.".into(),
                     );
                 }
-                self.idle_for("deleting the output profile in use")
+                self.idle_for(Doing::DeleteProfile)
             }
             // The only scene collection can be deleted: a "Default" one with one empty
             // scene replaces it.
             (true, "delete") => self.can_switch_collection(),
             (true, _) => self.can_switch_collection(),
-            (false, _) => self.idle_for("switching output profiles"),
+            (false, _) => self.idle_for(Doing::SwitchProfiles),
         }
     }
 
@@ -4602,11 +4591,8 @@ impl StudioUi {
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
             Update::TBarReset => self.tbar_resets = self.tbar_resets.wrapping_add(1),
             Update::OpenAddOn(id) => self.open_add_on = Some(id),
-            Update::AddOnChanged(changed) => {
-                if let Some(row) = self.add_ons.iter_mut().find(|a| a.id == changed.id) {
-                    row.status = changed.status;
-                }
-            }
+            Update::AddOnChanged(changed) => self.add_on_changed(changed),
+            Update::AddOnChecked(checked) => self.add_on_checked(checked),
             Update::Thumbnail {
                 adapter,
                 target,
@@ -5051,9 +5037,9 @@ impl StudioUi {
         }
         if let Some(why) = self.silence() {
             out.notice = Some(if which == 0 {
-                format!("Recording without sound: {why}")
+                host_text(&Msg::app_recording_silent(why.to_string()))
             } else {
-                format!("Live without sound: {why}")
+                host_text(&Msg::app_live_silent(why.to_string()))
             });
         }
     }

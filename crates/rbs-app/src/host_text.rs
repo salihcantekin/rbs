@@ -2,20 +2,32 @@
 //! renders a `Message` from an update, and rebuilds one from a control API error's
 //! `error.data.text`, falling back to its English `error.message`.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use rbs_api::ApiError;
 use rbs_ui::text::{Catalogue, Message, render};
 
-/// The catalogue the window shows. English until the Turkish UI adds a choice.
-fn catalogue() -> &'static Catalogue {
-    static CATALOGUE: OnceLock<Catalogue> = OnceLock::new();
-    CATALOGUE.get_or_init(Catalogue::english)
+/// The catalogue the windows show: English until a language is set (ADR-0273
+/// decision 6). Read on the UI thread when text is built, never on a hot path.
+static CATALOGUE: RwLock<Option<Arc<Catalogue>>> = RwLock::new(None);
+
+fn catalogue() -> Arc<Catalogue> {
+    CATALOGUE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .unwrap_or_else(|| Arc::new(Catalogue::english()))
+}
+
+/// Shows every message from now on in `catalogue`'s words, or in English with `None`.
+/// Text already built stays as it is until the window builds it again.
+pub fn set_catalogue(catalogue: Option<Catalogue>) {
+    *CATALOGUE.write().unwrap_or_else(PoisonError::into_inner) = catalogue.map(Arc::new);
 }
 
 /// `message` in the window's words.
 pub fn text(message: &Message) -> String {
-    render(message, catalogue())
+    render(message, &catalogue())
 }
 
 /// The window's words for `message`, or nothing for `None` (a note that is only

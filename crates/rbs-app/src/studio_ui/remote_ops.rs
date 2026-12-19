@@ -1,6 +1,12 @@
 //! Remote control server, TLS network access, and API token operations.
 
 use super::*;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 impl StudioUi {
     /// Starts or stops the control API server to match the settings: the API thread
@@ -120,20 +126,18 @@ impl StudioUi {
         match prepared {
             Ok(p) => {
                 let note = match &p.source {
-                    Source::Own(path) => format!("Your own certificate, {}.", path.display()),
+                    Source::Own(path) => Msg::app_sn_cert_own(path),
                     Source::Generated { created: true, .. } => {
                         rbs_core::info!(Area::Remote, "made a key and certificate");
-                        "Made by RBS just now.".into()
+                        Msg::app_sn_cert_new()
                     }
                     Source::Generated { renewed: true, .. } => {
                         rbs_core::info!(Area::Remote, "renewed the certificate; same key pin",);
-                        "Made by RBS. The certificate was renewed, so its fingerprint changed; the key pin did not.".into()
+                        Msg::app_sn_cert_renewed()
                     }
-                    Source::Generated { .. } => "Made by RBS.".into(),
+                    Source::Generated { .. } => Msg::app_sn_cert_made(),
                 };
-                let note = format!(
-                    "{note} For apps that can only compare the certificate itself: it changes when the certificate is renewed, so prefer the key pin."
-                );
+                let note = t(&Msg::app_sn_cert_note(note));
                 self.network = Some(NetworkShown {
                     key_pin: p.identity.key_pin().to_owned(),
                     fingerprint: p.identity.fingerprint().to_owned(),
@@ -203,8 +207,7 @@ impl StudioUi {
             return;
         }
         if let Err(why) = network_access::check_own(&own) {
-            self.network_note =
-                format!("These files were not used: {why}. Pick other files, or use Made by RBS.");
+            self.network_note = t(&Msg::app_sn_files_unused(why.to_string()));
             return;
         }
         self.change_network(|r| {
@@ -235,7 +238,7 @@ impl StudioUi {
                 self.network_note.clear();
                 self.restart_remote();
             }
-            Err(why) => self.network_note = format!("No new key was made: {why}. Try again."),
+            Err(why) => self.network_note = t(&Msg::app_sn_no_new_key(why.to_string())),
         }
     }
 
@@ -302,7 +305,7 @@ impl StudioUi {
                 }
             }
             Err(why) => {
-                self.remote_note = format!("Port \"{}\" was not used. {why}", text.trim());
+                self.remote_note = t(&Msg::app_sn_port_unused(text.trim(), why.to_string()));
                 self.remote_port_text = self.remote.port.to_string();
             }
         }
@@ -336,8 +339,8 @@ impl StudioUi {
                 self.save_remote();
                 if !self.remote_note.is_empty() {
                     self.token_forget(&hash);
-                } else if let Err(why) = kept {
-                    self.remote_note = format!("The access token was made, but {why}.");
+                } else if let Err((place, why)) = kept {
+                    self.remote_note = t(&Msg::app_sn_token_made_not_kept(place, why));
                 }
                 self.tokens_changed();
             }
@@ -521,7 +524,7 @@ impl StudioUi {
     fn save_remote(&mut self) {
         self.remote_note = match remote_profile::save(&self.config, &self.remote) {
             Ok(()) => String::new(),
-            Err(e) => format!("The remote control settings could not be saved: {e}"),
+            Err(e) => t(&Msg::app_sn_remote_not_saved(e.to_string())),
         };
     }
 }

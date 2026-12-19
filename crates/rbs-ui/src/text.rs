@@ -12,14 +12,19 @@
 //! - [`catalogue`]: the table of every message, by area.
 //! - [`Catalogue`]: the words for one language; [`Catalogue::english`] is built in.
 //! - [`export_pot`]: the gettext template of the table (decision 8).
+//! - [`po`]: a `.po` file read into a [`Translation`] (ADR-0273).
 
 mod args;
 pub mod catalogue;
+pub mod fold;
+pub mod number;
+pub mod po;
 mod render;
 mod serde_form;
 
 pub use args::{Arg, Decimal, Kind, param};
-pub use render::{Catalogue, export_pot, render, render_english};
+pub use po::{PoError, Translation};
+pub use render::{Catalogue, Translated, export_pot, pot_entry, render, render_english};
 
 /// One message of the table: its id, English template and arguments.
 #[derive(Debug)]
@@ -123,6 +128,21 @@ impl PartialEq<&str> for Message {
     }
 }
 
+/// `message` as the window shows it. Until a language is chosen this is English
+/// ([`render_english`]); the shell's text goes through here so the language switch
+/// (ADR-0273) has one place to change.
+#[must_use]
+pub fn show(message: &Message) -> String {
+    render_english(message)
+}
+
+/// The text of an entry that takes no arguments (a command title, a key name), as the
+/// window shows it ([`show`]).
+#[must_use]
+pub fn show_entry(entry: &'static Entry) -> String {
+    show(&Message::new(entry, Vec::new()))
+}
+
 /// Every entry of the table, for checks and the export.
 pub fn entries() -> impl Iterator<Item = &'static Entry> {
     catalogue::AREAS
@@ -133,7 +153,13 @@ pub fn entries() -> impl Iterator<Item = &'static Entry> {
 /// The entry with this id.
 #[must_use]
 pub fn entry(id: &str) -> Option<&'static Entry> {
-    entries().find(|e| e.id == id)
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static INDEX: OnceLock<HashMap<&'static str, &'static Entry>> = OnceLock::new();
+    INDEX
+        .get_or_init(|| entries().map(|e| (e.id, e)).collect())
+        .get(id)
+        .copied()
 }
 
 #[cfg(test)]

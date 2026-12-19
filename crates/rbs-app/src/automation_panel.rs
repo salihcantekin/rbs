@@ -5,7 +5,13 @@
 //! what comes back.
 
 use rbs_api::request::{AutomationState, RuleState};
+use rbs_ui::text::Message as Msg;
 use serde_json::{Map, Value};
+
+/// `message` in the window's words.
+fn text(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 /// Names of the collection's scenes, sources and scene items, for the summaries. A
 /// missing scene or source reads as "a missing scene" (or source).
@@ -54,17 +60,16 @@ pub struct Row {
 
 /// The title row for `state`.
 pub fn header(state: &AutomationState) -> Header {
-    let text = if state.paused_by_limit {
-        "Paused: too many actions in a short time".to_owned()
+    let text = text(&if state.paused_by_limit {
+        Msg::app_paused_by_limit()
     } else if state.paused {
-        "Paused".to_owned()
+        Msg::app_paused()
     } else {
         match state.rules.len() {
-            0 => "Automation on".to_owned(),
-            1 => "Automation on · 1 rule".to_owned(),
-            n => format!("Automation on · {n} rules"),
+            0 => Msg::app_on(),
+            n => Msg::app_on_rules(n as u64),
         }
-    };
+    });
     Header {
         text,
         paused: state.paused,
@@ -112,13 +117,13 @@ fn status(r: &RuleState, now_ms: u64) -> (String, bool) {
         return (sentence(why), true);
     }
     if let Some(why) = &r.last_error {
-        return (format!("Failed: {}", sentence(why)), true);
+        return (text(&Msg::app_failed(sentence(why))), true);
     }
     if let Some(skip) = r.last_skip.as_deref().and_then(skip_text) {
-        return (format!("Skipped: {skip}"), false);
+        return (text(&Msg::app_skipped(skip)), false);
     }
     match r.last_run_ms {
-        Some(at) => (format!("Ran {}", ago(now_ms, at)), false),
+        Some(at) => (text(&Msg::app_ran(ago_message(now_ms, at))), false),
         None => (String::new(), false),
     }
 }
@@ -135,28 +140,32 @@ fn sentence(s: &str) -> String {
 
 /// Why a rule last fired without running (`RuleState::last_skip`), `None` for one
 /// the panel does not show (`paused` and `not_runnable` say it elsewhere).
-fn skip_text(skip: &str) -> Option<&'static str> {
+fn skip_text(skip: &str) -> Option<Msg> {
     Some(match skip {
-        "cooldown" => "it waits out its cooldown",
-        "running" => "its last run had not finished",
-        "live" => "it does not run while live",
-        "manual_hold" => "a scene was just changed by hand",
-        "conditions" => "its conditions were not met",
-        "priority" => "a rule with a higher priority ran",
-        "chain" => "too many rules set each other off",
+        "cooldown" => Msg::app_skip_cooldown(),
+        "running" => Msg::app_skip_running(),
+        "live" => Msg::app_skip_live(),
+        "manual_hold" => Msg::app_skip_manual_hold(),
+        "conditions" => Msg::app_skip_conditions(),
+        "priority" => Msg::app_skip_priority(),
+        "chain" => Msg::app_skip_chain(),
         _ => return None,
     })
 }
 
 /// "just now", "5 min ago", "2 h ago", "3 days ago".
 pub fn ago(now_ms: u64, then_ms: u64) -> String {
+    text(&ago_message(now_ms, then_ms))
+}
+
+fn ago_message(now_ms: u64, then_ms: u64) -> Msg {
     let s = now_ms.saturating_sub(then_ms) / 1000;
     match s {
-        0..60 => "just now".to_owned(),
-        60..3600 => format!("{} min ago", s / 60),
-        3600..86_400 => format!("{} h ago", s / 3600),
-        _ if s < 2 * 86_400 => "1 day ago".to_owned(),
-        _ => format!("{} days ago", s / 86_400),
+        0..60 => Msg::app_ago_now(),
+        60..3600 => Msg::app_ago_min(s as i64 / 60),
+        3600..86_400 => Msg::app_ago_hours(s as i64 / 3600),
+        _ if s < 2 * 86_400 => Msg::app_ago_day(),
+        _ => Msg::app_ago_days(s as i64 / 86_400),
     }
 }
 
@@ -165,21 +174,19 @@ pub fn summary(rule: &Map<String, Value>, names: &dyn Names) -> String {
     let when = rule
         .get("trigger")
         .map(|t| trigger_phrase(t, names))
-        .unwrap_or_else(|| "When run by hand".to_owned());
+        .unwrap_or_else(Msg::app_when_manual);
     let actions: Vec<&Value> = rule
         .get("actions")
         .and_then(Value::as_array)
         .map(|a| a.iter().collect())
         .unwrap_or_default();
-    match actions.split_first() {
+    text(&match actions.split_first() {
         None => when,
-        Some((first, [])) => format!("{when}, {}", action_phrase(first, names)),
-        Some((first, rest)) => format!(
-            "{when}, {} and {} more",
-            action_phrase(first, names),
-            rest.len()
-        ),
-    }
+        Some((first, [])) => Msg::app_summary(when, action_message(first, names)),
+        Some((first, rest)) => {
+            Msg::app_summary_more(when, action_message(first, names), rest.len() as i64)
+        }
+    })
 }
 
 fn params(v: &Value) -> Map<String, Value> {
@@ -189,7 +196,7 @@ fn params(v: &Value) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-fn text<'a>(p: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+fn text_of<'a>(p: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     p.get(key).and_then(Value::as_str)
 }
 
@@ -197,68 +204,66 @@ fn scene_name(p: &Map<String, Value>, key: &str, names: &dyn Names) -> String {
     p.get(key)
         .and_then(Value::as_u64)
         .and_then(|id| names.scene(id))
-        .unwrap_or_else(|| "a missing scene".to_owned())
+        .unwrap_or_else(|| text(&Msg::app_missing_scene()))
 }
 
 fn source_name(p: &Map<String, Value>, key: &str, names: &dyn Names) -> String {
     p.get(key)
         .and_then(Value::as_u64)
         .and_then(|id| names.source(id))
-        .unwrap_or_else(|| "a missing source".to_owned())
+        .unwrap_or_else(|| text(&Msg::app_missing_source()))
 }
 
 /// The trigger as a "When ..." phrase.
-fn trigger_phrase(t: &Value, names: &dyn Names) -> String {
+fn trigger_phrase(t: &Value, names: &dyn Names) -> Msg {
     let p = params(t);
     match t.get("type").and_then(Value::as_str).unwrap_or_default() {
-        "org.rbs.trigger.manual" => "When run by hand".to_owned(),
+        "org.rbs.trigger.manual" => Msg::app_when_manual(),
         "org.rbs.trigger.app-focus" => {
-            let app = text(&p, "app").unwrap_or("an app");
-            if text(&p, "when") == Some("loses") {
-                format!("When {app} leaves the front")
+            let app = text_of(&p, "app").map_or_else(|| text(&Msg::app_an_app()), str::to_owned);
+            if text_of(&p, "when") == Some("loses") {
+                Msg::app_when_app_leaves(app)
             } else {
-                format!("When {app} comes to the front")
+                Msg::app_when_app_comes(app)
             }
         }
         "org.rbs.trigger.audio-level" => {
             let source = source_name(&p, "source", names);
-            if text(&p, "when") == Some("below") {
-                format!("When {source} goes quiet")
+            if text_of(&p, "when") == Some("below") {
+                Msg::app_when_quiet(source)
             } else {
-                format!("When {source} is heard")
+                Msg::app_when_heard(source)
             }
         }
         "org.rbs.trigger.state" => {
             let scene = p.get("scene").map(|_| scene_name(&p, "scene", names));
-            match (text(&p, "event").unwrap_or_default(), scene) {
-                ("stream_started", _) => "When the stream starts".to_owned(),
-                ("stream_stopped", _) => "When the stream ends".to_owned(),
-                ("recording_started", _) => "When recording starts".to_owned(),
-                ("recording_stopped", _) => "When recording stops".to_owned(),
-                ("program_changed", Some(s)) => format!("When {s} goes on air"),
-                ("program_changed", None) => "When the scene on air changes".to_owned(),
-                ("transition_finished", Some(s)) => format!("When a transition to {s} ends"),
-                _ => "When a transition ends".to_owned(),
+            match (text_of(&p, "event").unwrap_or_default(), scene) {
+                ("stream_started", _) => Msg::app_when_stream_starts(),
+                ("stream_stopped", _) => Msg::app_when_stream_ends(),
+                ("recording_started", _) => Msg::app_when_recording_starts(),
+                ("recording_stopped", _) => Msg::app_when_recording_stops(),
+                ("program_changed", Some(s)) => Msg::app_when_scene_on_air(s),
+                ("program_changed", None) => Msg::app_when_program_changes(),
+                ("transition_finished", Some(s)) => Msg::app_when_transition_to_ends(s),
+                _ => Msg::app_when_transition_ends(),
             }
         }
         "org.rbs.trigger.time" => time_phrase(&p, names),
-        "org.rbs.trigger.media-ended" => {
-            format!("When {} ends", source_name(&p, "source", names))
-        }
-        other => format!("When {other} fires"),
+        "org.rbs.trigger.media-ended" => Msg::app_when_media_ends(source_name(&p, "source", names)),
+        other => Msg::app_when_other(other),
     }
 }
 
-fn time_phrase(p: &Map<String, Value>, names: &dyn Names) -> String {
-    if text(p, "mode") == Some("on_air_for") {
+fn time_phrase(p: &Map<String, Value>, names: &dyn Names) -> Msg {
+    if text_of(p, "mode") == Some("on_air_for") {
         let secs = p.get("duration_s").and_then(Value::as_u64).unwrap_or(0);
         let what = match p.get("scene") {
             Some(_) => scene_name(p, "scene", names),
-            None => "a scene".to_owned(),
+            None => text(&Msg::app_a_scene()),
         };
-        return format!("When {what} has been on air for {}", duration(secs));
+        return Msg::app_when_on_air_for(what, duration(secs));
     }
-    let at = text(p, "at").unwrap_or("00:00");
+    let at = text_of(p, "at").unwrap_or("00:00");
     let at = at.get(..5).unwrap_or(at);
     match p.get("days").and_then(Value::as_array) {
         Some(days) if !days.is_empty() && days.len() < 7 => {
@@ -267,55 +272,64 @@ fn time_phrase(p: &Map<String, Value>, names: &dyn Names) -> String {
                 .filter_map(Value::as_str)
                 .map(sentence)
                 .collect();
-            format!("At {at} on {}", days.join(", "))
+            Msg::app_when_at_days(at, days.join(", "))
         }
-        _ => format!("Every day at {at}"),
+        _ => Msg::app_when_every_day(at),
     }
 }
 
 /// "45 s", "5 min", "1 h 30 min".
-fn duration(secs: u64) -> String {
-    match (secs / 3600, secs % 3600 / 60, secs % 60) {
-        (0, 0, s) => format!("{s} s"),
-        (0, m, 0) => format!("{m} min"),
-        (0, m, s) => format!("{m} min {s} s"),
-        (h, 0, _) => format!("{h} h"),
-        (h, m, _) => format!("{h} h {m} min"),
+fn duration(secs: u64) -> Msg {
+    let (h, m, s) = (
+        (secs / 3600) as i64,
+        (secs % 3600 / 60) as i64,
+        (secs % 60) as i64,
+    );
+    match (h, m, s) {
+        (0, 0, s) => Msg::app_len_s(s),
+        (0, m, 0) => Msg::app_len_min(m),
+        (0, m, s) => Msg::app_len_min_s(m, s),
+        (h, 0, _) => Msg::app_len_h(h),
+        (h, m, _) => Msg::app_len_h_min(h, m),
     }
 }
 
 /// One action in a few words, starting with a lower-case verb.
 pub fn action_phrase(a: &Value, names: &dyn Names) -> String {
+    text(&action_message(a, names))
+}
+
+fn action_message(a: &Value, names: &dyn Names) -> Msg {
     let p = params(a);
     let item = || {
         p.get("item")
             .and_then(Value::as_u64)
             .and_then(|id| names.item(id))
-            .unwrap_or_else(|| "a source".to_owned())
+            .unwrap_or_else(|| text(&Msg::app_unknown_source()))
     };
     match a.get("method").and_then(Value::as_str).unwrap_or_default() {
-        "scene.switch" => format!("switch to {}", scene_name(&p, "scene", names)),
-        "record.start" => "start recording".to_owned(),
-        "record.stop" => "stop recording".to_owned(),
-        "stream.start" => "go live".to_owned(),
-        "stream.stop" => "end the stream".to_owned(),
-        "replay.save" => "save a replay".to_owned(),
+        "scene.switch" => Msg::app_do_switch(scene_name(&p, "scene", names)),
+        "record.start" => Msg::app_do_record_start(),
+        "record.stop" => Msg::app_do_record_stop(),
+        "stream.start" => Msg::app_do_go_live(),
+        "stream.stop" => Msg::app_do_end_stream(),
+        "replay.save" => Msg::app_do_save_replay(),
         "source.set_muted" => {
             let source = source_name(&p, "source", names);
             if p.get("muted").and_then(Value::as_bool) == Some(false) {
-                format!("unmute {source}")
+                Msg::app_do_unmute(source)
             } else {
-                format!("mute {source}")
+                Msg::app_do_mute(source)
             }
         }
         "item.set_visible" => {
             if p.get("visible").and_then(Value::as_bool) == Some(false) {
-                format!("hide {}", item())
+                Msg::app_do_hide(item())
             } else {
-                format!("show {}", item())
+                Msg::app_do_show(item())
             }
         }
-        other => format!("run {other}"),
+        other => Msg::app_do_other(other),
     }
 }
 

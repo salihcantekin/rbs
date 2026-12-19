@@ -1751,6 +1751,9 @@ pub enum Command {
     AddonClean(AddOnRef),
     /// `addon.remove` (protocol 1.90): removes every version.
     AddonRemove(AddOnRef),
+    /// `addon.check` (protocol 1.170, ADR-0273 decision 10): fetches the language list;
+    /// answers at once, the result arrives on `addon.checked`.
+    AddonCheck,
 }
 
 /// Everything a client may send.

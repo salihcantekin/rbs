@@ -237,7 +237,9 @@ use ui_routing::PendingUi;
 /// (ADR-0247 decisions 9 and 11).
 /// 1.169 adds the `group.apply` operations `set_opacity`, `rotate` and
 /// `set_show_style`, and `opacity` and `show_style` in `group.get` (ADR-0272).
-pub const PROTOCOL_VERSION: &str = "1.169";
+/// 1.170 adds `addon.check`, the `addon.checked` topic, `language_list` in
+/// `addon.list` and add-ons of kind `language` (ADR-0273 decision 10).
+pub const PROTOCOL_VERSION: &str = "1.170";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

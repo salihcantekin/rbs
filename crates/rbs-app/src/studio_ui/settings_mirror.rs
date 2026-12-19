@@ -3,6 +3,12 @@
 //! 5). Nothing is sent back; the control thread already uses the new value.
 
 use rbs_app::studio_host::Update;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::{RECORDING_VERTICAL, SEPARATE_FILES_SECTION, STREAM_VERTICAL, StudioUi};
 
@@ -34,7 +40,7 @@ impl StudioUi {
                     .user
                     .set_section(SEPARATE_FILES_SECTION, &self.separate_files)
                 {
-                    self.profile_note = format!("The Separate files choice was not saved: {why}");
+                    self.profile_note = t(&Msg::app_sm_separate_not_saved(why.to_string()));
                 }
             }
             Update::CursorTrack(t) => self.cursor_track_changed(t),
@@ -47,7 +53,7 @@ impl StudioUi {
                 };
                 self.profile_note = match saved {
                     Ok(()) => String::new(),
-                    Err(e) => format!("The vertical recording settings could not be saved: {e}"),
+                    Err(e) => t(&Msg::app_vertical_rec_not_saved(e.to_string())),
                 };
             }
             Update::VerticalStreamProfile(p) => {
@@ -61,7 +67,7 @@ impl StudioUi {
                 let v = v.clone();
                 self.stream_note = match self.user.set_section(STREAM_VERTICAL, &v) {
                     Ok(()) => String::new(),
-                    Err(e) => format!("The vertical stream settings could not be saved: {e}"),
+                    Err(e) => t(&Msg::app_vertical_stream_not_saved(e.to_string())),
                 };
             }
             _ => return false,

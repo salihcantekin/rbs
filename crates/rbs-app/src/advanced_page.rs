@@ -10,7 +10,13 @@ use std::path::PathBuf;
 
 use rbs_app::background;
 use rbs_app::diag_log::{self, AREA_NAMES, LogDetail};
+use rbs_ui::text::Message as Msg;
 use slint::{ModelRc, SharedString, VecModel};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::{App, CTX, Ctx, UiError, entry};
 use crate::ui::{Globals, LogAreaRow};
@@ -69,13 +75,13 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
             format_args!("{}+{}", std::env::consts::OS, std::env::consts::ARCH),
         );
         if !crate::reveal::open_url(&url) {
-            app.show_error(UiError::Other(format!("RBS could not open {url}")));
+            app.show_error(UiError::Other(t(&Msg::app_ad_could_not_open(url.as_str()))));
         }
     });
     on!(on_open_ndi_site, |app| {
         let url = "https://ndi.video";
         if !crate::reveal::open_url(url) {
-            app.show_error(UiError::Other(format!("RBS could not open {url}")));
+            app.show_error(UiError::Other(t(&Msg::app_ad_could_not_open(url))));
         }
     });
     on!(on_save_logs, |app| {
@@ -94,7 +100,9 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
 /// Saves `app.toml`, applies the levels and shows them.
 fn changed(app: &mut App) {
     if let Err(e) = background::save(&app.config, &app.bg) {
-        app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+        app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+            e.to_string(),
+        ))));
     }
     diag_log::apply(&app.bg);
     crate::inventory::follow_level();
@@ -172,15 +180,15 @@ fn save(app: &mut App) {
             .spawn(move || {
                 let done = diag_log::save_logs(&out, &config, settings)
                     .map(|n| Some((out, n)))
-                    .map_err(|e| format!("The logs were not saved: {e}"));
+                    .map_err(|e| t(&Msg::app_ad_logs_not_saved(e.to_string())));
                 let _ = entry::invoke(move || report(done));
             });
         if let Err(e) = spawned {
-            report(Err(format!("The logs were not saved: {e}")));
+            report(Err(t(&Msg::app_ad_logs_not_saved(e.to_string()))));
         }
     });
     if let Err(e) = task {
-        status(app, format!("The logs were not saved: {e}"), 2);
+        status(app, t(&Msg::app_ad_logs_not_saved(e.to_string())), 2);
     }
 }
 
@@ -192,7 +200,7 @@ fn report(done: Result<Option<(PathBuf, usize)>, String>) {
     ctx.update(move |app| match done {
         Ok(None) => status(app, String::new(), 0),
         Ok(Some((path, n))) => {
-            status(app, format!("Saved {n} files in {}.", path.display()), 1);
+            status(app, t(&Msg::app_ad_logs_saved(n, &path)), 1);
             crate::reveal::show_in_folder(&path);
         }
         Err(why) => status(app, why, 2),

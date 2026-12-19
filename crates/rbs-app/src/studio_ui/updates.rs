@@ -4,6 +4,7 @@
 use rbs_app::host_text::text;
 use rbs_app::stream_destinations::Destinations;
 use rbs_app::studio_host::{SourceSettingsView, VerticalState, WindowChoice};
+use rbs_ui::text::Message;
 
 use super::*;
 
@@ -92,7 +93,7 @@ impl StudioUi {
     pub(super) fn studio_failed(&mut self, why: String, out: &mut Applied) {
         out.camera = Some(None);
         self.state = 2;
-        self.cannot_record = Some(format!("The studio stopped: {why}"));
+        self.cannot_record = Some(text(&Message::app_sn_studio_stopped(why.as_str())));
         // The studio's shutdown ended the vertical outputs too.
         self.vertical_rec = VerticalOut::Off;
         self.vertical_st = VerticalOut::Off;
@@ -101,10 +102,10 @@ impl StudioUi {
             self.rec_state = rec_state::OFF;
             if let Some((p, _)) = self.rec_file.take() {
                 self.set_note(
-                    format!(
-                        "The recording stopped: {why}. What was recorded is in {}.",
-                        p.display()
-                    ),
+                    text(&Message::app_sn_recording_stopped(
+                        Message::error_detail(why.as_str()),
+                        &p,
+                    )),
                     true,
                 );
             }
@@ -113,11 +114,11 @@ impl StudioUi {
             self.st_state = st_state::OFF;
             self.st_live = None;
             self.st_link = Link::default();
-            self.st_note = format!("The stream stopped: {why}");
+            self.st_note = text(&Message::app_sn_stream_stopped(why.as_str()));
             self.st_bad = true;
         }
         self.failure = why.clone();
-        out.error = Some(format!("The studio stopped: {why}"));
+        out.error = Some(text(&Message::app_sn_studio_stopped(why.as_str())));
     }
 
     pub(super) fn vertical_changed(&mut self, v: Option<VerticalState>, out: &mut Applied) {

@@ -54,6 +54,7 @@ const OPEN_WORLD: &[&str] = &[
     "source.retarget",
     "addon.install",
     "addon.update",
+    "addon.check",
     "record.start_to_file",
     "collection.set_stinger_file",
     "settings.set",

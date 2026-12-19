@@ -20,10 +20,13 @@ macro_rules! messages {
         $name:ident = $id:literal : $template:literal $(/ $plural:literal)?
             $(, $arg:ident : $kind:ident)* ;
     )*) => {
+        /// The entries themselves, for a registry or a table that points at one
+        /// (`command::Entry`), so a missing message is a compile error.
         #[allow(non_upper_case_globals)]
-        mod entry {
+        pub mod entry {
             $(
-                pub(crate) static $name: $crate::text::Entry = $crate::text::Entry {
+                #[doc = "The entry of the message of the same name."]
+                pub static $name: $crate::text::Entry = $crate::text::Entry {
                     id: $id,
                     template: $template,
                     plural: messages!(@plural $($plural)?),
@@ -54,18 +57,41 @@ macro_rules! messages {
 }
 
 // One module per area, in `catalogue/`.
+pub mod app_add_ons;
+pub mod app_automation;
+pub mod app_destinations;
+pub mod app_device_send;
+pub mod app_filters;
+pub mod app_guest_view;
+pub mod app_guests;
+pub mod app_language;
+pub mod app_language_pack;
+pub mod app_main;
+pub mod app_misc;
+pub mod app_pages;
+pub mod app_permissions;
+pub mod app_replay;
+pub mod app_studio;
+pub mod app_studio_misc;
+pub mod app_studio_notes;
+pub mod app_test_computer;
+pub mod app_vcam;
+pub mod app_voice_check;
 pub mod attribute;
 pub mod audio;
 pub mod automation;
 pub mod browser;
 pub mod canvas;
 pub mod collection;
+pub mod command;
 pub mod edit;
 pub mod filter;
 pub mod group;
 pub mod guest;
 pub mod import;
 pub mod item;
+pub mod key;
+pub mod menu;
 pub mod output;
 pub mod output_error;
 pub mod picker;
@@ -76,6 +102,7 @@ pub mod scene;
 pub mod scene_error;
 pub mod screenshot;
 pub mod session;
+pub mod setting;
 pub mod setting_error;
 pub mod source;
 pub mod source_error;
@@ -101,18 +128,41 @@ pub mod general {
 #[cfg(not(test))]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_add_ons::ENTRIES,
+    app_automation::ENTRIES,
+    app_destinations::ENTRIES,
+    app_device_send::ENTRIES,
+    app_filters::ENTRIES,
+    app_guest_view::ENTRIES,
+    app_guests::ENTRIES,
+    app_language::ENTRIES,
+    app_language_pack::ENTRIES,
+    app_main::ENTRIES,
+    app_misc::ENTRIES,
+    app_pages::ENTRIES,
+    app_permissions::ENTRIES,
+    app_replay::ENTRIES,
+    app_studio::ENTRIES,
+    app_studio_misc::ENTRIES,
+    app_studio_notes::ENTRIES,
+    app_test_computer::ENTRIES,
+    app_vcam::ENTRIES,
+    app_voice_check::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,
     browser::ENTRIES,
     canvas::ENTRIES,
     collection::ENTRIES,
+    command::ENTRIES,
     edit::ENTRIES,
     filter::ENTRIES,
     group::ENTRIES,
     guest::ENTRIES,
     import::ENTRIES,
     item::ENTRIES,
+    key::ENTRIES,
+    menu::ENTRIES,
     output::ENTRIES,
     output_error::ENTRIES,
     picker::ENTRIES,
@@ -123,6 +173,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     scene_error::ENTRIES,
     screenshot::ENTRIES,
     session::ENTRIES,
+    setting::ENTRIES,
     setting_error::ENTRIES,
     source::ENTRIES,
     source_error::ENTRIES,
@@ -137,18 +188,41 @@ pub static AREAS: &[&[&super::Entry]] = &[
 #[cfg(test)]
 pub static AREAS: &[&[&super::Entry]] = &[
     general::ENTRIES,
+    app_add_ons::ENTRIES,
+    app_automation::ENTRIES,
+    app_destinations::ENTRIES,
+    app_device_send::ENTRIES,
+    app_filters::ENTRIES,
+    app_guest_view::ENTRIES,
+    app_guests::ENTRIES,
+    app_language::ENTRIES,
+    app_language_pack::ENTRIES,
+    app_main::ENTRIES,
+    app_misc::ENTRIES,
+    app_pages::ENTRIES,
+    app_permissions::ENTRIES,
+    app_replay::ENTRIES,
+    app_studio::ENTRIES,
+    app_studio_misc::ENTRIES,
+    app_studio_notes::ENTRIES,
+    app_test_computer::ENTRIES,
+    app_vcam::ENTRIES,
+    app_voice_check::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,
     browser::ENTRIES,
     canvas::ENTRIES,
     collection::ENTRIES,
+    command::ENTRIES,
     edit::ENTRIES,
     filter::ENTRIES,
     group::ENTRIES,
     guest::ENTRIES,
     import::ENTRIES,
     item::ENTRIES,
+    key::ENTRIES,
+    menu::ENTRIES,
     output::ENTRIES,
     output_error::ENTRIES,
     picker::ENTRIES,
@@ -159,6 +233,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     scene_error::ENTRIES,
     screenshot::ENTRIES,
     session::ENTRIES,
+    setting::ENTRIES,
     setting_error::ENTRIES,
     source::ENTRIES,
     source_error::ENTRIES,

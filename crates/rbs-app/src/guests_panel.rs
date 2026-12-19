@@ -4,6 +4,13 @@
 //! guest replaces a slot that is on air). Pure: the window feeds it the answers of
 //! `guest.status` and `scene.sources` and draws what comes back.
 
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
+
 /// At most this many guests (pairings) per host (ADR-0208 rule 7).
 pub const MAX_GUESTS: usize = 4;
 
@@ -89,11 +96,11 @@ pub fn sending_text(
     connection: Connection,
     host_limit: Option<(u32, u32, u32)>,
 ) -> String {
-    let mut line = format!("Sending {}", connection_text(Some(size), connection));
+    let mut line = t(&Msg::app_g_sending(connection_text(Some(size), connection)));
     if let Some((lw, lh, fps)) = host_limit
         && (size.0 + 2 > lw || size.1 + 2 > lh)
     {
-        line.push_str(&format!(" · host asks at most {lw}×{lh}, {fps} fps"));
+        line.push_str(&t(&Msg::app_g_host_asks(lw, lh, fps)));
     }
     line
 }
@@ -173,9 +180,10 @@ pub fn build(guests: &[Guest], studio_mode: bool) -> Model {
             Link::Live if g.connection != Connection::default() => {
                 short_connection_text(g.size, g.connection)
             }
-            Link::Live => g
-                .size
-                .map_or_else(|| "Live".to_string(), |(w, h)| format!("Live · {w}×{h}")),
+            Link::Live => g.size.map_or_else(
+                || t(&Msg::app_g_live()),
+                |(w, h)| t(&Msg::app_g_live_size(w, h)),
+            ),
             Link::Connecting => "Connecting…".to_string(),
             _ => "Disconnected".to_string(),
         };
@@ -213,9 +221,8 @@ pub fn build(guests: &[Guest], studio_mode: bool) -> Model {
 
 fn scene_count(n: usize) -> String {
     match n {
-        0 => "In no scene".to_string(),
-        1 => "In 1 scene".to_string(),
-        n => format!("In {n} scenes"),
+        0 => t(&Msg::app_g_in_no_scene()),
+        n => t(&Msg::app_g_in_scenes(n)),
     }
 }
 

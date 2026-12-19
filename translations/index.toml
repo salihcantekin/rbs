@@ -1,0 +1,25 @@
+# Languages RBS can show besides English (ADR-0273 decision 10). Installed copies read
+# this file from `main` when the user presses "Check for languages" in Settings ›
+# Add-ons, so a language merged here reaches them without a release.
+#
+# One `[[language]]` per language:
+#   tag      BCP 47 tag, also the file name in the package (`tr`, `pt-BR`)
+#   name     the language's own name (`Türkçe`)
+#   version  a whole number, raised on every change to the language's file
+#   shipped  true when the package carries the language (the newest version is copied)
+#   path     `translations/<tag>/<version>.po`: one file per version, never rewritten
+#   size     the file's exact size in bytes
+#   sha256   the file's SHA-256, lowercase hex
+#
+# A change here merges only with the owner's own approval on its pull request
+# (CLAUDE.md, "The gate"). A breaking format change moves to `translations/v2/`.
+format = 1
+
+[[language]]
+tag = "tr"
+name = "Türkçe"
+version = 1
+shipped = true
+path = "translations/tr/1.po"
+size = 591973
+sha256 = "aa1d99b2d0f917aad71f8344013dcd683ee510765607b9f59119118abcd2b9a8"

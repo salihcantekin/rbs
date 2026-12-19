@@ -2,6 +2,7 @@
 //! the opt-in "Double-click puts on air" switch. All three are view state kept in the
 //! workspace's `panel_options."rbs.scenes"`, not layout history.
 
+use super::text::{m, show_entry};
 use rbs_ui::ScenesView;
 use rbs_ui::command::CommandId;
 
@@ -18,10 +19,13 @@ pub(super) fn owns(base: &str) -> bool {
 /// The choices of `ui.scenes.view`: title, value, checked.
 pub(super) fn choices(state: &Shown<'_>) -> Vec<(String, String, bool)> {
     let now = state.workspace.scenes_view();
-    [(ScenesView::List, "List"), (ScenesView::Grid, "Grid")]
-        .into_iter()
-        .map(|(v, title)| (title.to_owned(), v.name().to_owned(), v == now))
-        .collect()
+    [
+        (ScenesView::List, show_entry(&m::menu_list)),
+        (ScenesView::Grid, show_entry(&m::menu_grid)),
+    ]
+    .into_iter()
+    .map(|(v, title)| (title.to_owned(), v.name().to_owned(), v == now))
+    .collect()
 }
 
 /// Whether the double-click switch is on; the other two are not toggles.

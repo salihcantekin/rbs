@@ -8,7 +8,13 @@ use std::path::PathBuf;
 use rbs_app::obs_import::{AppCatalogue, AppLookup, CheckRow, Found, Written};
 use rbs_app::user_session::ObsWritten;
 use rbs_import_obs::{ImportPlan, Mappers, Options, ProfileFiles, SceneChoice};
+use rbs_ui::text::Message as Msg;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use crate::ui::{ObsImportWindow, ObsReportRow, ObsSceneChoice, Theme, Tokens};
 use crate::{App, Ctx, entry, look, window_place};
@@ -50,7 +56,7 @@ pub fn open(ctx: &Ctx, app: &mut App) {
         ctx.look.borrow().as_ref(),
     );
     let found = rbs_app::obs_import::find_obs();
-    w.set_key_place(format!("Kept in {}", app.studio.key_place).into());
+    w.set_key_place(t(&Msg::app_oi_key_place(app.studio.key_place)).into());
     if found.collections.is_empty() {
         w.set_nothing_found(
             "No OBS settings were found on this computer. Choose a scene collection file: in OBS, Scene Collection › Export."
@@ -184,11 +190,10 @@ fn rows(rows: &[CheckRow]) -> (ModelRc<ObsReportRow>, ModelRc<ObsReportRow>) {
             name: r.name.as_str().into(),
             place: r.place.as_str().into(),
             reason: match &r.hint {
-                Some(h) => format!(
-                    "{} {}",
+                Some(h) => t(&Msg::app_oi_reason_hint(
                     rbs_app::host_text::text(&r.reason),
-                    rbs_app::host_text::text(h)
-                ),
+                    rbs_app::host_text::text(h),
+                )),
                 None => rbs_app::host_text::text(&r.reason),
             }
             .into(),
@@ -276,7 +281,9 @@ impl ObsImport {
         if let Some((name, dir)) = profile {
             match rbs_import_obs::discover::read_profile(dir) {
                 Ok(files) => self.profile = Some(files),
-                Err(e) => problem = Some(format!("The profile {name} could not be read: {e}")),
+                Err(e) => {
+                    problem = Some(t(&Msg::app_oi_profile_unread(name.as_str(), e.to_string())))
+                }
             }
         }
         w.set_has_profile(self.profile.is_some());
@@ -307,9 +314,9 @@ impl ObsImport {
         )));
         w.set_all_scenes_on(all);
         let summary = if all {
-            format!("All {}", self.scenes.len())
+            t(&Msg::app_oi_all(self.scenes.len()))
         } else {
-            format!("{on} of {}", self.scenes.len())
+            t(&Msg::app_oi_some(on, self.scenes.len()))
         };
         w.set_scenes_summary(summary.into());
     }
@@ -394,15 +401,16 @@ impl ObsImport {
         let w = &self.window;
         w.set_busy(false);
         match result {
-            Err(e) => w.set_problem(format!("Nothing was imported: {e}").into()),
+            Err(e) => w.set_problem(t(&Msg::app_oi_nothing(e.to_string())).into()),
             Ok(written) => {
-                let mut done = format!("Done. {} is a new scene collection", written.collection.1);
-                if let Some((_, name)) = &written.profile {
-                    done.push_str(&format!(" and {name} a new output profile"));
-                }
-                done.push_str(". Switch to them in the Scene collection and Output profile menus.");
+                let mut done = t(&match &written.profile {
+                    Some((_, name)) => {
+                        Msg::app_oi_done_profile(written.collection.1.as_str(), name.as_str())
+                    }
+                    None => Msg::app_oi_done(written.collection.1.as_str()),
+                });
                 if written.shortcuts_added > 0 {
-                    done.push_str(&format!(" {} hotkeys were added.", written.shortcuts_added));
+                    done.push_str(&t(&Msg::app_oi_hotkeys(written.shortcuts_added)));
                 }
                 w.set_done(done.into());
                 let notes: Vec<CheckRow> = written.notes.iter().map(CheckRow::from).collect();

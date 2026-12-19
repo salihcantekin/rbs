@@ -52,9 +52,13 @@ fn ids_are_unique_and_well_formed() {
             e.id.split('.').all(|part| !part.is_empty()
                 && !part.starts_with('-')
                 && !part.ends_with('-')
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')),
+                && part.bytes().all(|b| {
+                    b.is_ascii_lowercase()
+                        || b.is_ascii_digit()
+                        || b == b'-'
+                        // A command id's own parts (`ui.layout.studio_rail`).
+                        || (b == b'_' && e.id.starts_with("command."))
+                })),
             "{} is not lower case, dots and hyphens",
             e.id
         );
@@ -165,16 +169,27 @@ fn the_serde_form_refuses_what_the_table_does_not_declare() {
     }
 }
 
+fn translated(id: &str, msgid: &str, plural: Option<&str>, forms: &[&str]) -> Translated {
+    Translated {
+        id: id.to_owned(),
+        msgid: msgid.to_owned(),
+        msgid_plural: plural.map(str::to_owned),
+        forms: forms.iter().map(|f| (*f).to_owned()).collect(),
+    }
+}
+
 #[test]
 fn a_translation_replaces_the_template_and_brings_its_plural_rule() {
-    // A language with one form for every count, as Turkish has.
+    // A language with one form for every count.
     let tr = Catalogue::translated(
         [
-            (
-                "sample.count".to_owned(),
-                vec!["{n} öğe kaldırıldı.".to_owned()],
+            translated(
+                "sample.count",
+                "{n} item was removed.",
+                Some("{n} items were removed."),
+                &["{n} öğe kaldırıldı."],
             ),
-            ("no.such-id".to_owned(), vec!["x".to_owned()]),
+            translated("no.such-id", "x", None, &["x"]),
         ],
         |_| 0,
     );
@@ -186,6 +201,75 @@ fn a_translation_replaces_the_template_and_brings_its_plural_rule() {
     assert_eq!(
         render(&Message::sample_name("A"), &tr),
         "There is no source named A."
+    );
+}
+
+#[test]
+fn a_reworded_template_drops_the_old_translation() {
+    // ADR-0273 decision 3: matching by id alone kept a stale translation.
+    let tr = Catalogue::translated(
+        [
+            translated(
+                "sample.name",
+                "No source is named {name}.",
+                None,
+                &["{name} adında kaynak yok."],
+            ),
+            translated(
+                "sample.count",
+                "{n} item was removed.",
+                Some("{n} items went away."),
+                &["{n} öğe kaldırıldı.", "{n} öğe kaldırıldı."],
+            ),
+        ],
+        |n| usize::from(n != 1),
+    );
+    assert_eq!(
+        render(&Message::sample_name("A"), &tr),
+        "There is no source named A."
+    );
+    assert_eq!(
+        render(&Message::sample_count(2u32), &tr),
+        "2 items were removed."
+    );
+}
+
+#[test]
+fn a_po_file_translates_host_messages_by_id_and_template() {
+    let po = r#"
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "sample.name"
+msgid "There is no source named {name}."
+msgstr "{name} adında kaynak yok."
+
+msgctxt "sample.count"
+msgid "{n} item was removed."
+msgid_plural "{n} items were removed."
+msgstr[0] "{n} öğe kaldırıldı."
+msgstr[1] "{n} öğe kaldırıldı (çok)."
+
+# Same id, old English: ignored.
+msgctxt "sample.all"
+msgid "Old words {i}"
+msgstr "Eski {i}"
+"#;
+    let translation = Translation::parse("tr", po).unwrap();
+    let tr = Catalogue::from_translation(&translation);
+    assert_eq!(
+        render(&Message::sample_name("Kamera"), &tr),
+        "Kamera adında kaynak yok."
+    );
+    assert_eq!(
+        render(&Message::sample_count(1u32), &tr),
+        "1 öğe kaldırıldı."
+    );
+    assert_eq!(
+        render(&Message::sample_count(3u32), &tr),
+        "3 öğe kaldırıldı (çok)."
     );
 }
 
@@ -213,4 +297,21 @@ fn joined_sentences_keep_their_order() {
         "One. Two. Three."
     );
     assert!(Message::joined(Vec::new()).is_none());
+}
+
+#[test]
+fn numbers_sizes_and_durations_use_the_language_separator() {
+    let po = "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n";
+    let turkish = Catalogue::from_translation(&Translation::parse("tr", po).unwrap());
+    assert_eq!(turkish.decimal_separator(), ',');
+    assert_eq!(Catalogue::english().decimal_separator(), '.');
+    // The words stay English (no entries); only the numbers change.
+    let words = render(&all(), &turkish);
+    assert!(words.starts_with("-3 12,50 1,5 s 2,5 MB "), "{words}");
+    assert!(render_english(&all()).starts_with("-3 12.50 1.5 s 2.5 MB "));
+    // A whole number has no separator at all.
+    assert_eq!(render::decimal_text_with(7, 0, ','), "7");
+    assert_eq!(render::decimal_text_with(-5, 2, ','), "-0,05");
+    // The control API form keeps the point in every language.
+    assert_eq!(render::decimal_text(1250, 2), "12.50");
 }

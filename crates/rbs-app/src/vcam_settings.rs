@@ -9,8 +9,14 @@
 use std::path::{Path, PathBuf};
 
 use rbs_core::timing::FrameRate;
+use rbs_ui::text::Message as Msg;
 use rbs_vcam::{InstallState, VcamStats};
 use serde::{Deserialize, Serialize};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 const FORMAT: u32 = 1;
 
@@ -94,24 +100,14 @@ pub fn load(config: &Path) -> (VcamSettings, Option<String>) {
     match toml::from_str::<VcamSettings>(&text) {
         Ok(s) if s.format_version != FORMAT => (
             VcamSettings::default(),
-            Some(format!(
-                "{}: format version {} is not supported",
-                path.display(),
-                s.format_version
-            )),
+            Some(t(&Msg::app_vc_note_format(&path, s.format_version))),
         ),
         Ok(s) if !s.valid() => (
             VcamSettings {
                 enabled: s.enabled,
                 ..VcamSettings::default()
             },
-            Some(format!(
-                "{}: {} x {} at {} fps is not offered",
-                path.display(),
-                s.width,
-                s.height,
-                s.rate
-            )),
+            Some(t(&Msg::app_vc_note_size(&path, s.width, s.height, s.rate))),
         ),
         Ok(s) => (s, None),
         Err(e) => (
@@ -288,7 +284,7 @@ impl Page {
         let added = self.installed() || self.work == Some(Work::Adding) || self.confirming;
         let busy = self.work.is_some();
         let (state, tone) = match (&self.work, &self.state, self.no_adapter) {
-            (_, _, Some(why)) => (format!("Not available on this computer: {why}"), 0),
+            (_, _, Some(why)) => (t(&Msg::app_vc_unavailable(why)), 0),
             (Some(Work::Adding), _, _) => (
                 "Adding the camera… Windows may ask for administrator approval.".into(),
                 0,
@@ -300,11 +296,11 @@ impl Page {
             ),
             (_, None, _) => ("Checking the camera…".into(), 0),
             (_, Some(InstallState::Unsupported { reason }), _) => {
-                (format!("Not available on this computer: {reason}"), 0)
+                (t(&Msg::app_vc_unavailable(reason)), 0)
             }
             (_, Some(InstallState::NotInstalled), _) => ("Not added".into(), 0),
             (_, Some(InstallState::NeedsUpdate { reason }), _) => {
-                (format!("Update needed: {reason}"), 2)
+                (t(&Msg::app_vc_update_needed(reason)), 2)
             }
             (_, Some(InstallState::Installed), _) => (
                 "Added: apps on this computer can list RBS Virtual Camera.".into(),
@@ -313,7 +309,7 @@ impl Page {
             (_, Some(_), _) => ("Not added".into(), 0),
         };
         let (state, tone) = match &self.note {
-            Some(why) => (format!("{state} {why}"), 2),
+            Some(why) => (t(&Msg::app_vc_state_note(state.as_str(), why.as_str())), 2),
             None => (state, tone),
         };
         let can_format = available && !busy && self.sending.is_none() && !self.starting;
@@ -331,13 +327,13 @@ impl Page {
             None if !self.installed() => "Add the camera first.".into(),
             None => "Not sending: apps show a still picture.".into(),
             Some(s) => {
-                let what = format!("{} x {} at {} fps", s.width, s.height, s.rate);
+                let what = t(&Msg::app_vc_what(s.width, s.height, s.rate));
                 match s.counters {
                     Some(c) if self.reading => {
-                        format!("Sending {what}: {} frames delivered.", c.sent())
+                        t(&Msg::app_vc_sending_frames(what.as_str(), c.sent()))
                     }
-                    Some(_) => format!("Sending {what}: no app has the camera open."),
-                    None => format!("Sending {what}."),
+                    Some(_) => t(&Msg::app_vc_sending_no_app(what.as_str())),
+                    None => t(&Msg::app_vc_sending(what.as_str())),
                 }
             }
         };

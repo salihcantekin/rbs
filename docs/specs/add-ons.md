@@ -2,17 +2,17 @@
 
 - Status: Draft
 - Owner crate(s): `rbs-add-ons` (catalog, statuses, transfer, installers), `rbs-add-ons-sys` (HTTPS, decompression and file system adapter), `rbs-app` (built-in catalog, wiring, Settings › Add-ons)
-- Related ADRs: [0145](../adr/0145-add-ons-one-place-to-download-and-install.md), [0132](../adr/0132-browser-engine-css-interaction.md), [0109](../adr/0109-browser-source.md), [0051](../adr/0051-user-data-profiles-and-scene-collections.md), [0052](../adr/0052-ai-agent-control-through-mcp.md), [0013](../adr/0013-zero-cost-when-unused.md)
+- Related ADRs: [0145](../adr/0145-add-ons-one-place-to-download-and-install.md), [0273](../adr/0273-ui-languages-load-po-files-at-run-time.md) (the `language` kind), [0132](../adr/0132-browser-engine-css-interaction.md), [0109](../adr/0109-browser-source.md), [0051](../adr/0051-user-data-profiles-and-scene-collections.md), [0052](../adr/0052-ai-agent-control-through-mcp.md), [0013](../adr/0013-zero-cost-when-unused.md)
 
 ## Purpose
 
-Some things RBS can use are not shipped with it: today the CEF runtime of the browser source, later plugins and files users share. This spec defines how such an add-on is described, fetched, verified, installed, found and removed, so every kind uses one tested path.
+Some things RBS can use are not shipped with it: today the CEF runtime of the browser source and UI language packs, later plugins and files users share. This spec defines how such an add-on is described, fetched, verified, installed, found and removed, so every kind uses one tested path.
 
 ## Scope
 
-In scope: the catalog entry, the `Fetch` and `Unpack` traits, the transfer, name and unpack rules, locking, the `runtime` kind, statuses, storage layout, resolving, and the control API methods.
+In scope: the catalog entry, the `Fetch` and `Unpack` traits, the transfer, name and unpack rules, locking, the `runtime` kind, the `language` kind and its remote list (ADR-0273 decision 10), statuses, storage layout, resolving, and the control API methods.
 
-Out of scope, later changes: the `plugin` kind (signature, ADR-0006), data kinds (`output_profile`, `workspace`, `scene_collection`, `theme`) through ADR-0051 import, a local-file origin, a remote catalog (needs its own ADR), the RBS mirror and the signed macOS runtime (ADR-0132 decisions 2 and 3), and the look of Settings › Add-ons (its own UI proposal).
+Out of scope, later changes: the `plugin` kind (signature, ADR-0006), data kinds (`output_profile`, `workspace`, `scene_collection`, `theme`) through ADR-0051 import, a local-file origin, a remote catalog for any kind but `language` (needs its own ADR), the RBS mirror and the signed macOS runtime (ADR-0132 decisions 2 and 3), and the look of Settings › Add-ons (its own UI proposal).
 
 ## Contract
 
@@ -43,7 +43,7 @@ required = ["libcef.so", "icudtl.dat", "snapshot_blob.bin", "v8_context_snapshot
 
 ```rust
 pub struct AddOnId(String);           // validated: [a-z0-9.-], 3..=64 bytes, has a dot
-pub enum Kind { Runtime }             // later: Plugin, data kinds
+pub enum Kind { Runtime, Language }   // later: Plugin, data kinds; Language never comes from the catalog
 pub struct Entry { id, kind, name, summary, version, hosts, notices, platform: Option<Artifact> }
 pub struct Artifact { url, size: u64, sha256: [u8; 32], unpacked_size: u64, format, strip: u8, library_dir: RelPath, resources_dir: RelPath, required: Vec<RelPath> }
 pub struct Version(Vec<u32>);         // dotted numbers; 156.6.0 < 156.10.0; anything else does not parse
@@ -190,6 +190,50 @@ pub enum FailReason { Network, HostNotAllowed, TooLarge, HashMismatch, UnsafeArc
 
 `AddOns::remove(id)` takes the lock, deletes each version's `.complete` first, then the version directories and `.staging/`. A directory that cannot be fully deleted (Windows keeps loaded DLLs) stays without a marker and is never used; the next install or remove deletes it. The app refuses remove with `busy` while a consumer uses the add-on (for the browser engine: while any browser tree runs in this process); another process's use is covered by the marker rule.
 
+### Language packs
+
+The `language` kind (ADR-0273 decision 10) is a data kind: one `.po` file, no code, no unpack, no `required` list, no platform. It never comes from the compiled-in catalog (`parse_entry` skips the kind there); runtimes keep that catalog.
+
+**The list.** `translations/index.toml` on the repository's `main`, read over HTTPS from `https://raw.githubusercontent.com/salihcantekin/rbs/main/translations/index.toml` through the same `Fetch`, with the built-in `hosts = ["raw.githubusercontent.com"]` and redirects followed only within it (at most 5 hops). At most 256 KB is read (`too_large`).
+
+```toml
+format = 1                       # anything else is refused; a breaking change moves to translations/v2/index.toml
+
+[[language]]
+tag = "tr"                       # BCP 47: 2-3 letters, then `-`-separated parts of 1-8 letters or digits, at most 35 bytes
+name = "Türkçe"                  # the language's own name
+version = 7                      # a whole number from 1 to 999999999, raised on each change to the file
+shipped = true                   # the package carries it (default false)
+path = "translations/tr/7.po"    # under translations/, ends in .po; one path per version, never rewritten
+size = 183211                    # 1 to 4 MB
+sha256 = "..."                   # lowercase hex
+```
+
+```rust
+pub fn parse_index(text: &str) -> Result<LanguageIndex, CatalogError>;   // rbs_add_ons::language
+pub fn fetch_index(fetch: &dyn Fetch, url: &str, hosts: &[String]) -> Result<LanguageIndex, InstallError>;
+pub struct LanguageIndex { pub languages: Vec<LanguagePack>, pub skipped: Vec<String> }
+pub struct LanguagePack { tag, id: AddOnId, name, version: Version, shipped: bool, path: RelPath, size: u64, sha256: [u8; 32] }
+```
+
+Unknown fields are ignored. An entry that breaks a rule, and a second entry for a tag already listed, is skipped and logged; the others still load. A list that does not parse fails the check as `network`.
+
+**Ids and storage.** A pack's id is `org.rbs.language.<tag in lower case>` (`pt-BR` is `org.rbs.language.pt-br`), its version the list's number as a `Version`. It installs at `<root>/<id>/<version>/<tag>.po` with the marker `<root>/<id>/<version>/.complete` holding `version`, `sha256`, `file` and `name`, under the same lock, staging, rename retry, remove and clean-pending note as a runtime.
+
+**Install** (`AddOns::install_language(pack, url, hosts, fetch, check, control)`): steps 1 to 5 of "Transfer and install" with the list's `size` and `sha256` (free space for twice the size), then `check` reads the bytes (the app passes `rbs_ui::text::Translation::from_bytes` for the pack's tag; a refusal is `unsafe_archive`), then the file and its marker are written into `.staging/out/` and renamed into place as in step 8. Decision 2's per-entry checks apply when the file is read, so a bad entry shows English and does not fail the install.
+
+**Resolve** (`AddOns::installed_language(id)`, `installed_languages()`): from the disk alone, with no list: the highest version whose marker names that version and a file that is there. One listing of the root finds every `org.rbs.language.*` id.
+
+**Shipped files.** The package carries the newest version of each `shipped` language as `translations/<tag>.po` next to the program (macOS: `RBS.app/Contents/Resources/translations`), with `X-RBS-Pack-Version` and `X-RBS-Language-Name` in its header (`cargo xtask pack-translations <dir>`, run by `tools/dev/build.sh`, `build.ps1`, `bundle.sh`, `tools/package/package.sh` and `package.ps1`). A shipped file counts as installed at its `X-RBS-Pack-Version`; reading that header (the first 4 KB, `rbs_add_ons::language::po_header`, which reads only the header entry and needs no plural table) is a cold-path read done only when `addon.list` or a language call asks; the file itself is read by `rbs_ui::text::po` when the language is chosen. `rbs_studio_host::add_ons::language_files` gives every language this computer can show, one file each: an installed pack wins when its version is higher than the shipped file's, otherwise the shipped file is used. English is built in and never listed.
+
+**Status.** A language this build has no plural and separator rules for (ADR-0273 decision 3, the `rbs-ui` table) is listed with `available: false`, and its install is `invalid_params` with `data.reason` `not_available`: a list newer than the app may name one. `installed {version}` at the higher of the pack's and the shipped file's version; `update_available {installed, available}` when the list fetched in this run has a higher version; `not_installed` when neither is there. A language installed but not in a list fetched in this run has no sizes and is `installed`; it never shows `update_available`.
+
+**Clean** (`AddOns::clean_language(id)`) keeps the highest installed version and the one before it, and every directory whose name is not a version. **Remove** (`AddOns::remove_id(id)`) removes the pack only; the shipped file is never touched, and with no pack a shipped language is refused (`shipped`). The start-up `.clean-pending` check also lists the installed `org.rbs.language.*` ids and runs `finish_language_update` for those with a note, on one thread.
+
+**When the list is fetched.** Only on a user action: `addon.check` (Settings › Add-ons "Check for languages", and the Language row's "More languages..."). Never at start, on a timer or in the background (P13). `install` and `update` of a language need the list fetched in this run (`list_not_fetched`); `remove` and `clean` do not. `update` with nothing newer than the installed version is `conflict`. When a language stops being installed, shipped or listed (a removed pack the list does not name), its `addon.changed` reports `not_installed` once and it leaves `addon.list`.
+
+**Trust.** The list and the file come from the same origin, so the hash catches a broken or cut transfer, not a hostile repository. Repository review is the trust boundary: `translations/` has a CODEOWNERS line, and a change there merges only with the owner's own approval (CLAUDE.md, "The gate").
+
 ### Browser engine consumer
 
 - The runner `rbs-browser-cef` ships with the app (macOS: with its helper bundles inside the signed `RBS.app`). The studio sets `RBS_CEF_RUNTIME=<absolute runtime path>` in the runner's environment; every CEF child process inherits it. Every process type (browser, renderer, GPU, utility, and the macOS helper binary) reads it, loads the library and checks the version before `api_hash` or `execute_process` (on Linux the loader has already loaded it, see below). `<lib>` below is `<runtime>/<library_dir>` and `<res>` is `<runtime>/<resources_dir>`, read from the marker.
@@ -211,7 +255,10 @@ pub enum FailReason { Network, HostNotAllowed, TooLarge, HashMismatch, UnsafeArc
 | `addon.install {id}` | `plugins` | `edit` | Network permission (ADR-0052, `not_permitted`/`network`). Never removes a version. Answers at once; progress through `addon.changed`. `busy` while an install of that id runs |
 | `addon.cancel {id}` | `plugins` | `edit` | No-op when nothing runs |
 | `addon.clean {id}` | `plugins` | `destructive` | See Clean. `busy` while a consumer uses a version it would remove |
-| `addon.remove {id}` | `plugins` | `destructive` | `busy` while a consumer uses it |
+| `addon.remove {id}` | `plugins` | `destructive` | `busy` while a consumer uses it; a language with no pack is `invalid_params`/`shipped` |
+| `addon.check` | `plugins` | `read` | Protocol 1.170. Network permission. Fetches the language list on a thread and answers at once; the end arrives on `addon.checked {language_list}` and each language's `addon.changed`. `busy` while a check runs |
+
+Languages (protocol 1.170) are listed after the catalog's entries, sorted by id, so catalog entries keep their places and state keys; each language gets a `u32` place after the catalog's when it first appears in the run, never reused in it. `addon.list` also carries `language_list` (`not_fetched`, `fetching`, `fetched {languages}`, `failed {reason}`) and never fetches.
 
 An unknown id is `not_found`; an entry with no artifact for this computer is `invalid_params` with `data.reason` `not_available`. `install`'s `edit` effect: it never removes or replaces a version with a marker; the `edit` definition in the control API spec gains this case at implementation. The `plugins` scope (loopback and IPC only, never on remote tokens) is described as "Plugin and add-on management"; a remote call is `scope_denied`. Topic `addon.changed {id, status}` (`read`). These replace ADR-0132's `browser.runtime.*`, which are never built.
 
@@ -238,6 +285,7 @@ All in `rbs-add-ons` with the in-memory `Fetch` and `Unpack`, no network or CEF:
 - Progress is published at most four times a second on `TestClock`.
 - `rbs-add-ons-sys` (adapter tests, local server and temporary directory): connect and stall timeouts, a redirect hop to `http`, `*_beneath` refusing an existing link, the lock between two handles.
 - Every entry of the built-in catalog parses with a known kind (an unknown kind fails this test); an unknown kind in a test entry is skipped and the others still parse.
+- Languages (`rbs-add-ons/tests/language.rs`, `repository_index.rs`): the list fetched within its host, a redirect elsewhere refused, an oversized or unparsable list refused; unknown fields ignored, bad and duplicate entries skipped; a pack installs as one file and resolves from the disk after a restart; a hash mismatch, too many bytes or a file the reader refuses installs nothing; the highest version wins, a version with no marker is never used, clean after an update keeps two; the repository's list matches its files' sizes and hashes.
 - `rbs-app`: no engine makes browser sources `browser_runtime_missing` with no slot; an install re-evaluates them without a restart; Add Source Browser with no engine adds no source; `addon.remove` while a tree runs is `busy`; `addon.install`, `addon.clean` and `addon.remove` from a remote session are `scope_denied`; the studio maps each runner exit code, 127 and an exit before the first hello to the right source reason (tests: `rbs-record` `a_browser_source_waits_for_its_engine_and_starts_after_the_install`, `rbs-app` `add_source_browser_leads_to_the_engine_until_it_is_installed`, `rbs-sources` `no_engine_makes_the_source_runtime_missing_with_no_slot_until_it_is_installed` and `a_runner_exit_maps_to_its_engine_reason`, `rbs-browser-ipc` `runner_exits_map_to_engine_causes`, `rbs-browser-runner` `a_runner_without_its_engine_exits_as_runtime_missing` and the mismatch case; real-runner loading: `rbs-browser-runner` `tests/real_cef.rs`, ignored, run with `RBS_TEST_CEF_RUNNER` and `RBS_TEST_CEF_RUNTIME` on each platform); `addon.install` without the network permission is `not_permitted`/`network`.
 
 ## Open questions

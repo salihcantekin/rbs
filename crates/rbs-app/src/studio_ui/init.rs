@@ -1,6 +1,12 @@
 //! Initial settings loading and `StudioUi::new` construction.
 
 use super::*;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 pub(super) struct LibraryUi {
     pub(super) looks: Rc<VecModel<LookData>>,
@@ -56,22 +62,18 @@ fn load_initial_settings(
     InitialSettings {
         profile,
         profile_note: why
-            .map(|w| format!("The saved recording settings were not used: {w}"))
+            .map(|w| t(&Msg::app_saved_recording_unused(w.to_string())))
             .unwrap_or_default(),
         separate_files,
         stream,
         stream_note: stream_why
-            .map(|w| format!("The saved stream settings were not used: {w}"))
+            .map(|w| t(&Msg::app_saved_stream_unused(w.to_string())))
             .unwrap_or_default(),
         canvas,
         remote,
         remote_port_text,
         remote_note: remote_why
-            .map(|w| {
-                format!(
-                    "The saved remote control settings were not used, so remote control is off: {w}"
-                )
-            })
+            .map(|w| t(&Msg::app_sm_remote_unused(w.to_string())))
             .unwrap_or_default(),
         ai,
     }
@@ -112,7 +114,7 @@ impl StudioUi {
             attributes_clipboard: None,
             permissions: (Vec::new(), None),
             permissions_serial: 0,
-            add_ons: Vec::new(),
+            add_ons: super::add_calls::no_add_ons(),
             open_add_on: None,
             adding: false,
             reveal_shape: false,

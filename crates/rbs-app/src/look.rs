@@ -11,9 +11,15 @@
 
 use std::path::Path;
 
+use rbs_ui::text::Message as Msg;
 use rbs_ui::tokens::{Base, ResolvedTheme, Tokens as TokenFile};
 use rbs_user_data::theme::read_base;
 use rbs_user_data::{Appearance, ThemeId, UserData};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use crate::ui::{Theme, Tokens};
 
@@ -187,7 +193,7 @@ fn resolve_look(
         None => {
             let (a, err) = read.unwrap_or_else(|| data.appearance());
             if let Some(e) = err {
-                notes.push(format!("The appearance settings cannot be read: {e}"));
+                notes.push(t(&Msg::app_lk_appearance_unread(e.to_string())));
             }
             a
         }
@@ -255,18 +261,18 @@ pub fn resolve(
             Ok(theme) => return theme,
             Err(problems) => (
                 entry.document.base,
-                format!("The theme \"{}\" is not used: {problems}.", entry.name),
+                t(&Msg::app_lk_theme_unused(
+                    entry.name.as_str(),
+                    problems.to_string(),
+                )),
             ),
         },
         Err(e) => (
             read_base(&themes.path(user)).unwrap_or(fallback),
-            format!("The theme \"{user}\" cannot be read: {e}."),
+            t(&Msg::app_lk_theme_unread(user.to_string(), e.to_string())),
         ),
     };
-    notes.push(format!(
-        "{why} The built-in {} theme is used instead.",
-        base_label(base)
-    ));
+    notes.push(t(&Msg::app_lk_built_in_instead(why, base_label(base))));
     file.built_in_theme(base)
 }
 

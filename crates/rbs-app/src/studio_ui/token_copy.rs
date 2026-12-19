@@ -4,6 +4,12 @@
 //! button, removed on revoke and written back on Undo.
 
 use super::*;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 use rbs_api::{Token, TokenEntry, TokenHash, TokenKind};
 use rbs_app::stream_key::{KeyStore, MemoryKeyStore};
 use rbs_transport::Secret;
@@ -51,13 +57,13 @@ impl StudioUi {
     }
 
     /// Keeps a copy of a token just made. `Err`: why it cannot be copied again later.
-    pub(super) fn token_keep(&self, token: &Token) -> Result<(), String> {
+    pub(super) fn token_keep(&self, token: &Token) -> Result<(), (String, String)> {
         let keys = &self.token_copy.keys;
         if !keys.persistent() {
             return Ok(());
         }
         keys.write(&account(&token.hash()), &Secret::new(token.expose()))
-            .map_err(|e| format!("it could not be kept in {}: {e}", keys.place()))
+            .map_err(|e| (keys.place().to_string(), e.to_string()))
     }
 
     /// Removes the kept copy of the token with `hash`.
@@ -81,8 +87,7 @@ impl StudioUi {
         };
         let keys = &self.token_copy.keys;
         if let Err(e) = keys.write(&account(hash), &secret) {
-            self.remote_note =
-                format!("The token is back, but it could not be kept for copying: {e}");
+            self.remote_note = t(&Msg::app_sn_token_back_not_kept(e.to_string()));
         }
     }
 
@@ -105,20 +110,16 @@ impl StudioUi {
             Ok(Some(secret)) => {
                 self.token_copy.text = secret.expose().to_owned();
                 self.token_copy.serial += 1;
-                self.remote_note =
-                    format!("The access token of {} is on the clipboard.", entry.name);
+                self.remote_note = t(&Msg::app_sn_token_on_clipboard(entry.name.as_str()));
             }
             Ok(None) => {
-                self.remote_note = format!(
-                    "{} cannot be copied: it was made before copying existed, or by rbs-cli. Make a new token for the app.",
-                    entry.name
-                );
+                self.remote_note = t(&Msg::app_sn_token_not_copyable(entry.name.as_str()));
             }
             Err(e) => {
-                self.remote_note = format!(
-                    "{} could not be read from the credential store: {e}",
-                    entry.name
-                );
+                self.remote_note = t(&Msg::app_sn_token_unreadable(
+                    entry.name.as_str(),
+                    e.to_string(),
+                ));
             }
         }
     }

@@ -6,7 +6,13 @@
 
 use std::path::{Path, PathBuf};
 
+use rbs_ui::text::Message as Msg;
 use serde::{Deserialize, Serialize};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 const FORMAT: u32 = 1;
 
@@ -99,9 +105,9 @@ pub fn lifetime_labels() -> Vec<String> {
         .iter()
         .map(|m| {
             if *m == 1 {
-                "1 minute".to_string()
+                t(&Msg::app_g_one_minute())
             } else {
-                format!("{m} minutes")
+                t(&Msg::app_g_minutes(*m))
             }
         })
         .collect()
@@ -131,22 +137,14 @@ pub fn load(config: &Path) -> (GuestSettings, Option<String>) {
     match toml::from_str::<GuestSettings>(&text) {
         Ok(s) if s.format_version != FORMAT => (
             GuestSettings::default(),
-            Some(format!(
-                "{}: format version {} is not supported",
-                path.display(),
-                s.format_version
-            )),
+            Some(t(&Msg::app_g_note_format(&path, s.format_version))),
         ),
         Ok(s) if !LIFETIMES.contains(&s.lifetime_min) => (
             GuestSettings {
                 lifetime_min: GuestSettings::default().lifetime_min,
                 ..s
             },
-            Some(format!(
-                "{}: an invite of {} minutes is not offered",
-                path.display(),
-                s.lifetime_min
-            )),
+            Some(t(&Msg::app_g_note_invite(&path, s.lifetime_min))),
         ),
         Ok(s)
             if s.max_short_side
@@ -157,11 +155,10 @@ pub fn load(config: &Path) -> (GuestSettings, Option<String>) {
                     max_short_side: None,
                     ..s
                 },
-                Some(format!(
-                    "{}: Send at most {} is not offered",
-                    path.display(),
-                    s.max_short_side.unwrap_or(0)
-                )),
+                Some(t(&Msg::app_g_note_send_at_most(
+                    &path,
+                    s.max_short_side.unwrap_or(0),
+                ))),
             )
         }
         Ok(s) => (s, None),

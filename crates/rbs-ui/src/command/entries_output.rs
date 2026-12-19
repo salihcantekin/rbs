@@ -3,12 +3,13 @@
 
 use super::params::{OUTPUT_KIND, choice, side, target};
 use super::{Entry, Kind, Menu, action};
+use crate::text::catalogue::command::entry as t;
 
 pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     Entry {
         id: "stream.toggle",
-        title: "Go live",
-        tooltip: "Start or end the stream; with \"Main + vertical\" also the vertical stream",
+        title: &t::command_stream_toggle,
+        tooltip: &t::command_stream_toggle_tooltip,
         icon: Some("bolt"),
         shortcut: None,
         menu: Menu::Output,
@@ -22,8 +23,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "record.toggle",
-        title: "Record",
-        tooltip: "Start or stop recording; with \"Main + vertical\" also the vertical recording",
+        title: &t::command_record_toggle,
+        tooltip: &t::command_record_toggle_tooltip,
         icon: Some("dot"),
         shortcut: None,
         menu: Menu::Output,
@@ -40,8 +41,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // recording" while paused.
     Entry {
         id: "record.pause_toggle",
-        title: "Pause recording",
-        tooltip: "Pause the running recordings, or resume them; the files go on without a gap",
+        title: &t::command_record_pause_toggle,
+        tooltip: &t::command_record_pause_toggle_tooltip,
         icon: Some("pause"),
         shortcut: Some("Ctrl+Shift+P"),
         menu: Menu::Output,
@@ -55,8 +56,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // "Resume stream" while held.
     Entry {
         id: "stream.hold_toggle",
-        title: "Hold stream",
-        tooltip: "Keep the stream connected while viewers see the last frame with no sound, or resume it",
+        title: &t::command_stream_hold_toggle,
+        tooltip: &t::command_stream_hold_toggle_tooltip,
         icon: Some("hold"),
         shortcut: Some("Ctrl+Shift+H"),
         menu: Menu::Output,
@@ -71,8 +72,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // each can be given one.
     Entry {
         id: "stream.safe_cut",
-        title: "Cut to safe",
-        tooltip: "Viewers never see what the delay still holds: they see the safe scene or picture",
+        title: &t::command_stream_safe_cut,
+        tooltip: &t::command_stream_safe_cut_tooltip,
         icon: Some("shield"),
         shortcut: None,
         menu: Menu::Output,
@@ -83,8 +84,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "stream.safe_return",
-        title: "Back to program",
-        tooltip: "After Cut to safe with a still picture, viewers see the program again, one delay late",
+        title: &t::command_stream_safe_return,
+        tooltip: &t::command_stream_safe_return_tooltip,
         icon: Some("shield"),
         shortcut: None,
         menu: Menu::Output,
@@ -95,8 +96,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "stream.restore_delay",
-        title: "Restore delay",
-        tooltip: "After Cut to safe with the safe scene, viewers see a still while the delay is rebuilt",
+        title: &t::command_stream_restore_delay,
+        tooltip: &t::command_stream_restore_delay_tooltip,
         icon: Some("shield"),
         shortcut: None,
         menu: Menu::Output,
@@ -107,8 +108,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "stream.end_now",
-        title: "End stream now",
-        tooltip: "End a delayed stream at once: viewers never see what the delay still holds",
+        title: &t::command_stream_end_now,
+        tooltip: &t::command_stream_end_now_tooltip,
         icon: Some("stop"),
         shortcut: None,
         menu: Menu::Output,
@@ -121,8 +122,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // pauses; again, they all resume.
     Entry {
         id: "output.break_toggle",
-        title: "Break",
-        tooltip: "Hold every live stream and pause every recording, or resume them all",
+        title: &t::command_output_break_toggle,
+        tooltip: &t::command_output_break_toggle_tooltip,
         icon: Some("coffee"),
         shortcut: Some("Ctrl+Shift+B"),
         menu: Menu::Output,
@@ -135,8 +136,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // frame's Go live and Record, shown while a vertical canvas exists.
     Entry {
         id: "stream.vertical.toggle",
-        title: "Go live vertical",
-        tooltip: "Start or end the vertical canvas's stream",
+        title: &t::command_stream_vertical_toggle,
+        tooltip: &t::command_stream_vertical_toggle_tooltip,
         icon: Some("bolt"),
         shortcut: None,
         menu: Menu::Output,
@@ -150,8 +151,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "record.vertical.toggle",
-        title: "Record vertical",
-        tooltip: "Start or stop recording the vertical canvas",
+        title: &t::command_record_vertical_toggle,
+        tooltip: &t::command_record_vertical_toggle_tooltip,
         icon: Some("dot"),
         shortcut: None,
         menu: Menu::Output,
@@ -166,8 +167,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // Main only, whatever "with main" says (ADR-0111 decision 5).
     Entry {
         id: "stream.main.toggle",
-        title: "Go live main only",
-        tooltip: "Start or end the main canvas's stream alone",
+        title: &t::command_stream_main_toggle,
+        tooltip: &t::command_stream_main_toggle_tooltip,
         icon: Some("bolt"),
         shortcut: None,
         menu: Menu::Output,
@@ -181,8 +182,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "record.main.toggle",
-        title: "Record main only",
-        tooltip: "Start or stop recording the main canvas alone",
+        title: &t::command_record_main_toggle,
+        tooltip: &t::command_record_main_toggle_tooltip,
         icon: Some("dot"),
         shortcut: None,
         menu: Menu::Output,
@@ -198,8 +199,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // pair per kind, "on" ("Main + vertical") or "off" ("Main only").
     Entry {
         id: "output.with_vertical",
-        title: "With the vertical output",
-        tooltip: "Whether Record or Go live also starts and stops the vertical output",
+        title: &t::command_output_with_vertical,
+        tooltip: &t::command_output_with_vertical_tooltip,
         icon: Some("canvas-vertical"),
         shortcut: None,
         menu: Menu::Output,
@@ -213,8 +214,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "vcam.toggle",
-        title: "Start virtual camera",
-        tooltip: "Start or stop sending the program to the virtual camera",
+        title: &t::command_vcam_toggle,
+        tooltip: &t::command_vcam_toggle_tooltip,
         icon: Some("camera"),
         shortcut: None,
         menu: Menu::Output,
@@ -228,8 +229,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "replay.toggle",
-        title: "Arm replay buffer",
-        tooltip: "Start or stop keeping the last minutes of the program, ready to save as a clip",
+        title: &t::command_replay_toggle,
+        tooltip: &t::command_replay_toggle_tooltip,
         icon: Some("refresh"),
         shortcut: None,
         menu: Menu::Output,
@@ -243,8 +244,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "canvas.add_vertical",
-        title: "Add vertical output...",
-        tooltip: "Add a vertical canvas for short-form video, from the same sources",
+        title: &t::command_canvas_add_vertical,
+        tooltip: &t::command_canvas_add_vertical_tooltip,
         icon: Some("plus"),
         shortcut: None,
         menu: Menu::Output,
@@ -255,8 +256,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "canvas.remove_vertical",
-        title: "Remove vertical output",
-        tooltip: "Remove the vertical canvas; its outputs must be stopped first",
+        title: &t::command_canvas_remove_vertical,
+        tooltip: &t::command_canvas_remove_vertical_tooltip,
         icon: Some("trash"),
         shortcut: None,
         menu: Menu::Output,
@@ -269,8 +270,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // 8): in the vertical picture's panel menu and its right-click menu.
     Entry {
         id: "canvas.auto_layout",
-        title: "Auto layout",
-        tooltip: "Arrange the vertical canvas's sources again: fit, fill or stack them",
+        title: &t::command_canvas_auto_layout,
+        tooltip: &t::command_canvas_auto_layout_tooltip,
         icon: Some("layout"),
         shortcut: None,
         menu: Menu::Output,
@@ -284,8 +285,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "canvas.vertical_size",
-        title: "Vertical size",
-        tooltip: "Change the vertical canvas's size; its outputs must be stopped first",
+        title: &t::command_canvas_vertical_size,
+        tooltip: &t::command_canvas_vertical_size_tooltip,
         icon: Some("canvas-vertical"),
         shortcut: None,
         menu: Menu::Output,
@@ -296,8 +297,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "replay.save",
-        title: "Save replay clip",
-        tooltip: "Save the last minutes the replay buffer holds as a clip file",
+        title: &t::command_replay_save,
+        tooltip: &t::command_replay_save_tooltip,
         icon: Some("export"),
         shortcut: None,
         menu: Menu::Output,
@@ -310,8 +311,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // assigns one in Settings, Shortcuts.
     Entry {
         id: "screenshot.take",
-        title: "Take screenshot",
-        tooltip: "Save the Program picture as a PNG in the recording folder",
+        title: &t::command_screenshot_take,
+        tooltip: &t::command_screenshot_take_tooltip,
         icon: Some("camera"),
         shortcut: None,
         menu: Menu::Output,
@@ -324,8 +325,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // pairing itself goes through the `guest.*` control-API methods.
     Entry {
         id: "ui.guest.share",
-        title: "Share program...",
-        tooltip: "Send the program to another RBS over a direct connection (ADR-0139)",
+        title: &t::command_ui_guest_share,
+        tooltip: &t::command_ui_guest_share_tooltip,
         icon: Some("link"),
         shortcut: None,
         menu: Menu::Output,
@@ -336,8 +337,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "ui.guest.add",
-        title: "Add guest...",
-        tooltip: "Receive another RBS's program as a source, from its invite code (ADR-0139)",
+        title: &t::command_ui_guest_add,
+        tooltip: &t::command_ui_guest_add_tooltip,
         icon: Some("user"),
         shortcut: None,
         menu: Menu::Output,
@@ -350,8 +351,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // Tools for a key or a Stream Deck button.
     Entry {
         id: "automation.run",
-        title: "Run now",
-        tooltip: "Run the rule's actions now, without its trigger and conditions",
+        title: &t::command_automation_run,
+        tooltip: &t::command_automation_run_tooltip,
         icon: Some("play"),
         shortcut: None,
         menu: Menu::Tools,
@@ -363,8 +364,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // Both open this window's Rule window: the rule, or an unsaved copy (protocol 1.131).
     Entry {
         id: "ui.automation.edit",
-        title: "Edit rule",
-        tooltip: "Change the rule's trigger, conditions and actions",
+        title: &t::command_ui_automation_edit,
+        tooltip: &t::command_ui_automation_edit_tooltip,
         icon: Some("pencil"),
         shortcut: None,
         menu: Menu::Tools,
@@ -375,8 +376,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "ui.automation.duplicate",
-        title: "Duplicate rule",
-        tooltip: "Start a new rule from a copy of this one",
+        title: &t::command_ui_automation_duplicate,
+        tooltip: &t::command_ui_automation_duplicate_tooltip,
         icon: Some("copy"),
         shortcut: None,
         menu: Menu::Tools,
@@ -387,8 +388,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "automation.enabled.toggle",
-        title: "Rule on",
-        tooltip: "A rule that is off is kept and never runs",
+        title: &t::command_automation_enabled_toggle,
+        tooltip: &t::command_automation_enabled_toggle_tooltip,
         icon: Some("power"),
         shortcut: None,
         menu: Menu::Tools,
@@ -403,8 +404,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "automation.remove",
-        title: "Delete rule",
-        tooltip: "Remove the rule from this scene collection",
+        title: &t::command_automation_remove,
+        tooltip: &t::command_automation_remove_tooltip,
         icon: Some("trash"),
         shortcut: None,
         menu: Menu::Tools,
@@ -415,8 +416,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "automation.paused.toggle",
-        title: "Pause automation",
-        tooltip: "No rule runs while automation is paused; pending actions are dropped",
+        title: &t::command_automation_paused_toggle,
+        tooltip: &t::command_automation_paused_toggle_tooltip,
         icon: Some("pause"),
         shortcut: None,
         menu: Menu::Tools,
@@ -430,8 +431,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "marker.add",
-        title: "Add marker",
-        tooltip: "Mark this moment in every running recording, for the editor project",
+        title: &t::command_marker_add,
+        tooltip: &t::command_marker_add_tooltip,
         icon: Some("flag"),
         shortcut: Some("Ctrl+Shift+M"),
         menu: Menu::Output,
@@ -444,8 +445,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     // call that cannot act now changes nothing.
     Entry {
         id: "ui.window.minimize",
-        title: "Minimize",
-        tooltip: "Minimize the main window",
+        title: &t::command_ui_window_minimize,
+        tooltip: &t::command_ui_window_minimize_tooltip,
         icon: Some("window-minimize"),
         shortcut: None,
         menu: Menu::Window,
@@ -456,8 +457,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "ui.window.zoom",
-        title: "Maximize",
-        tooltip: "Maximize the main window, or restore it",
+        title: &t::command_ui_window_zoom,
+        tooltip: &t::command_ui_window_zoom_tooltip,
         icon: Some("window-maximize"),
         shortcut: None,
         menu: Menu::Window,
@@ -468,8 +469,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "ui.window.full_screen",
-        title: "Full screen",
-        tooltip: "Show the main window full screen, or leave full screen",
+        title: &t::command_ui_window_full_screen,
+        tooltip: &t::command_ui_window_full_screen_tooltip,
         icon: Some("expand"),
         shortcut: None,
         menu: Menu::View,
@@ -480,8 +481,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "ui.help.whats_new",
-        title: "What's new in this version",
-        tooltip: "Open the release notes of this RBS version on GitHub",
+        title: &t::command_ui_help_whats_new,
+        tooltip: &t::command_ui_help_whats_new_tooltip,
         icon: Some("info"),
         shortcut: None,
         menu: Menu::Help,
@@ -492,8 +493,8 @@ pub(super) const ENTRIES_OUTPUT: &[Entry] = &[
     },
     Entry {
         id: "ui.app_menu.open",
-        title: "Search commands",
-        tooltip: "Open the RBS menu with its search field: every command, setting and panel",
+        title: &t::command_ui_app_menu_open,
+        tooltip: &t::command_ui_app_menu_open_tooltip,
         icon: Some("search"),
         shortcut: Some("Ctrl+K"),
         menu: Menu::Help,

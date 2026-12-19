@@ -24,9 +24,11 @@
 //! - [`user_session`]: the output profile and scene collection in use, and their one
 //!   writer thread (ADR-0051).
 //! - [`keep_awake`]: the computer does not sleep while an output runs (ADR-0263).
+//! - [`languages`]: which language the windows speak, and the user's choice (ADR-0273).
 //! - [`latest`]: the latest-only frame hand-off to the UI thread (stability plan WP-J).
 //! - [`recent_targets`]: the last targets picked per source type (`recent-targets.toml`, ADR-0077).
 //! - [`replay_settings`]: Settings › Recording › Replay buffer and `replay.toml` (ADR-0088).
+//! - [`translator`]: the UI language of every `@tr` (ADR-0273).
 //! - [`guest_feature`]: whether the guest feature is on (ADR-0209).
 //! - [`guest_settings`]: Settings › Guests and `guest.toml` (ADR-0139).
 //! - [`guest_view`]: the Share and Add guest window's pages and the control-API calls it
@@ -59,8 +61,10 @@ pub use rbs_studio_host::edit_history;
 pub mod encoder_form;
 pub mod host_text;
 pub mod hotkeys;
+pub mod i18n;
 pub mod instance;
 pub mod keep_awake;
+pub mod languages;
 pub mod latest;
 pub mod retire_pace;
 pub mod samples;
@@ -97,6 +101,7 @@ pub mod system_probe;
 pub use rbs_studio_host::text_timers;
 pub mod theme_hints;
 pub mod thumbnail;
+pub mod translator;
 pub use rbs_studio_host::ui_thread;
 pub use rbs_studio_host::user_session;
 pub mod automation_draft;

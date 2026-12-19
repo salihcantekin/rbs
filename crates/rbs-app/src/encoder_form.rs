@@ -8,6 +8,12 @@ use crate::record_profile::{
     VideoCodec,
 };
 use crate::studio_host::EncoderOptions;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 /// Options of one field and the one in use.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,10 +109,9 @@ impl EncoderForm {
         let rate_modes =
             Choices::with_current(modes, profile.rate_control, |m| m.label().to_owned());
 
-        let auto = format!(
-            "Automatic ({} kbit/s, 1.5 x the target bitrate)",
-            profile.video_kbps.saturating_mul(3) / 2
-        );
+        let auto = t(&Msg::app_ef_auto_peak(
+            profile.video_kbps.saturating_mul(3) / 2,
+        ));
         let mut peaks = vec![(auto, None)];
         peaks.extend(
             VIDEO_KBPS
@@ -175,7 +180,7 @@ impl EncoderForm {
             .min(MAX_B_FRAMES);
         let b_frames = (0..=most).map(|n| (n.to_string(), n)).collect();
         let b_frames = Choices::with_current(b_frames, profile.b_frames, |n| {
-            format!("{n} (this encoder uses {most})")
+            t(&Msg::app_ef_b_frames(n, most))
         });
 
         Self {

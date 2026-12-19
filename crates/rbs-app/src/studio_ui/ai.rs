@@ -12,6 +12,12 @@ use rbs_remote_settings::ai_tools as ai_settings;
 use slint::{ModelRc, VecModel};
 
 use super::{StudioUi, strings};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 use crate::ui::{AiActionRow, Globals};
 
 /// Seconds since the Unix epoch.
@@ -68,16 +74,14 @@ impl StudioUi {
             }
             Err(why) => {
                 rbs_core::error!(rbs_core::log::Area::Remote, "AI tools did not start: {why}");
-                self.ai_failure = Some(format!("AI tools did not start: {why}"));
+                self.ai_failure = Some(t(&Msg::app_sn_ai_not_started(why.to_string())));
                 return;
             }
         };
         if let Some(name) = &prepared.renamed {
-            self.ai_note = format!(
-                "Your access token named \"AI tools\" is now named \"{name}\". Its app reconnects by itself."
-            );
+            self.ai_note = t(&Msg::app_sn_ai_renamed(name.as_str()));
         } else if prepared.other_kind {
-            self.ai_note = "The token file held a remote control token. RBS put an AI tools token there instead; the remote control token still works.".into();
+            self.ai_note = t(&Msg::app_sn_ai_other_kind());
         }
         // A renamed user token is in remote-control.toml now.
         self.reload_tokens();
@@ -93,7 +97,7 @@ impl StudioUi {
         if let Some(why) = self.serve_ipc() {
             rbs_core::error!(rbs_core::log::Area::Remote, "AI tools did not start: {why}");
             self.ai_started = false;
-            self.ai_failure = Some(format!("AI tools did not start: {why}"));
+            self.ai_failure = Some(t(&Msg::app_sn_ai_not_started(why.to_string())));
             if !self.remote.enabled {
                 self.stop_remote();
             }
@@ -198,14 +202,14 @@ impl StudioUi {
         let mut ai = match ai_settings::read(&self.config) {
             Ok(ai) => ai,
             Err(why) => {
-                self.ai_note = format!("The AI tools settings cannot be used: {why}");
+                self.ai_note = t(&Msg::app_sn_ai_settings_unusable(why.to_string()));
                 return;
             }
         };
         match f(&self.config, &mut ai) {
             Ok(true) => {
                 if let Err(e) = ai_settings::save(&self.config, &ai) {
-                    self.ai_note = format!("The AI tools settings could not be saved: {e}");
+                    self.ai_note = t(&Msg::app_sn_ai_settings_not_saved(e.to_string()));
                     return;
                 }
             }
@@ -294,9 +298,8 @@ impl StudioUi {
             }
             let n = self.ai_forward.read().1.len();
             let line = match n {
-                0 => "Started. No AI tool is connected yet.".to_owned(),
-                1 => "Started. 1 AI tool connected.".to_owned(),
-                n => format!("Started. {n} AI tools connected."),
+                0 => t(&Msg::app_sn_ai_none_connected()),
+                n => t(&Msg::app_sn_ai_connected(n)),
             };
             return (1, join(&line, &self.ai_note));
         }
@@ -314,7 +317,7 @@ impl StudioUi {
 
     /// The connection line, or why there is none.
     fn ai_line(&self) -> Result<ai_tools::Line, String> {
-        let exe = std::env::current_exe().map_err(|e| format!("RBS cannot find itself ({e})."))?;
+        let exe = std::env::current_exe().map_err(|e| t(&Msg::app_sn_ai_no_self(e.to_string())))?;
         let sandbox = ai_tools::sandbox_from_env(|v| std::env::var(v).ok());
         let mcp = ai_tools::locate_mcp(&exe, sandbox)?;
         let token: PathBuf = ai_settings::token_file(&self.config);

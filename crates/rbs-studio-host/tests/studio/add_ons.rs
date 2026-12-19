@@ -208,6 +208,7 @@ fn a_control_api_client_installs_and_removes_an_add_on() {
         fetch: Arc::new(FakeFetch),
         unpack: Arc::new(FakeUnpack),
         clock: Arc::new(TestClock::new()),
+        shipped_languages: None,
     });
     let host = StudioHost::spawn(
         config,
@@ -395,6 +396,7 @@ fn add_source_browser_leads_to_the_engine_until_it_is_installed() {
         fetch: Arc::new(FakeFetch),
         unpack: Arc::new(FakeUnpack),
         clock: Arc::new(TestClock::new()),
+        shipped_languages: None,
     });
     // A runner that needs the engine; never started: nothing in this test draws the
     // program.
@@ -530,6 +532,7 @@ fn a_collection_switched_in_with_a_browser_source_finds_the_installed_engine() {
         fetch: Arc::new(FakeFetch),
         unpack: Arc::new(FakeUnpack),
         clock: Arc::new(TestClock::new()),
+        shipped_languages: None,
     };
     let spawn = |trees: Arc<EngineTrees>, collection, gpu| {
         let (tx, updates) = mpsc::channel();
@@ -603,6 +606,197 @@ fn a_collection_switched_in_with_a_browser_source_finds_the_installed_engine() {
     assert!(
         slot.get().is_some(),
         "the switch found the installed engine"
+    );
+    drop(host);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Turkish, version 2, as the language list serves it (its size and SHA-256 are in
+/// [`LANGUAGE_LIST`]).
+const TR_PO: &str = "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\nmsgid \"Open\"\nmsgstr \"Aç\"\n";
+/// The repository's language list: Turkish 2 (shipped) and German 1.
+const LANGUAGE_LIST: &str = r#"format = 1
+
+[[language]]
+tag = "tr"
+name = "Türkçe"
+version = 2
+shipped = true
+path = "translations/tr/2.po"
+size = 137
+sha256 = "d028b642d2d86b41c241f20bc273e737e320347322c6e2ff5216169af4a940fb"
+
+[[language]]
+tag = "de"
+name = "Deutsch"
+version = 1
+path = "translations/de/1.po"
+size = 141
+sha256 = "1ae6a6b08217fd59b93a696ea7076cb3f68edda7256177c2451c7f7779a51e8b"
+"#;
+
+/// Serves the language list and Turkish 2 from the repository's raw `main`.
+struct LanguageFetch;
+
+impl Fetch for LanguageFetch {
+    fn get(&self, url: &str) -> Result<Response, FetchError> {
+        let base = rbs_studio_host::add_ons::LANGUAGE_BASE;
+        let body: &'static [u8] = if url == format!("{base}/translations/index.toml") {
+            LANGUAGE_LIST.as_bytes()
+        } else if url == format!("{base}/translations/tr/2.po") {
+            TR_PO.as_bytes()
+        } else {
+            return Err(FetchError::Network(format!("404 {url}")));
+        };
+        Ok(Response::Body(Box::new(Cursor::new(body))))
+    }
+}
+
+/// ADR-0273 decision 10: a shipped language is listed at its packaged version with no
+/// fetch; install needs the list; `addon.check` fetches it once and reports on
+/// `addon.checked`; Update installs the listed version as a pack that then wins; remove
+/// goes back to the shipped file and never removes it.
+#[test]
+fn languages_are_checked_installed_and_removed_through_the_api() {
+    let Some(gpu) = gpu() else { return };
+    let root = temp_root("languages");
+    let shipped = root.join("shipped");
+    std::fs::create_dir_all(&shipped).unwrap();
+    std::fs::write(
+        shipped.join("tr.po"),
+        TR_PO.replace(
+            "plural=(n != 1);\\n\"\n",
+            "plural=(n != 1);\\n\"\n\"X-RBS-Pack-Version: 1\\n\"\n\"X-RBS-Language-Name: Türkçe\\n\"\n",
+        ),
+    )
+    .unwrap();
+    let setup = AddOnsSetup {
+        catalog: vec![entry("org.example.good", "ok.tar.gz", true)],
+        root: root.join("add-ons"),
+        fs: Arc::new(rbs_add_ons_sys::SysFs),
+        fetch: Arc::new(LanguageFetch),
+        unpack: Arc::new(FakeUnpack),
+        clock: Arc::new(TestClock::new()),
+        shipped_languages: Some(shipped.clone()),
+    };
+    let (tx, updates) = mpsc::channel();
+    let mut config = HostConfig::desktop();
+    config.preview = None;
+    config.add_ons = Some(setup.clone());
+    let host = StudioHost::spawn(
+        config,
+        || (RecordAdapters::new(), Vec::new()),
+        move || Ok(gpu),
+        || {
+            Engine::with_clock(
+                Arc::new(TestClock::new()),
+                EngineConfig::default().swap_timeout(LIMIT),
+            )
+        },
+        crate::watch::forward(tx),
+    )
+    .unwrap();
+    next(&updates, |u| match u {
+        Update::Started { .. } => Some(()),
+        Update::Failed(e) => panic!("{e}"),
+        _ => None,
+    });
+    let server = ServerConfig::new(ClientInfo::new("rbs", "test")).unwrap();
+    let (api, endpoint) =
+        ApiServer::start(server, TokenStore::new(), ApiOptions::new(host.api_waker())).unwrap();
+    host.attach_api(endpoint, None);
+    let (out_tx, out_rx) = mpsc::channel();
+    let handle = api
+        .inbox()
+        .connect(
+            PeerInfo::same_user_ipc(),
+            Box::new(ChannelSender(out_tx)),
+            Box::new(|| {}),
+        )
+        .unwrap();
+    let mut c = Client {
+        handle,
+        rx: out_rx,
+        next: 1,
+        events: Vec::new(),
+    };
+    c.call(
+        "session.hello",
+        json!({"protocols": ["1.0"], "client": {"name": "test", "version": "1"}}),
+    );
+    let tr = "org.rbs.language.tr";
+
+    // Shipped and listed with no fetch: after the catalog, at its packaged version.
+    let list = c.call("addon.list", json!({}));
+    let rows = list["result"]["add_ons"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{list}");
+    assert_eq!(rows[1]["id"], tr);
+    assert_eq!(rows[1]["kind"], "language");
+    assert_eq!(rows[1]["name"], "Türkçe");
+    assert_eq!(rows[1]["size"], Value::Null);
+    assert_eq!(
+        rows[1]["status"],
+        json!({"state": "installed", "version": "1"})
+    );
+    assert_eq!(
+        list["result"]["language_list"],
+        json!({"state": "not_fetched"})
+    );
+    // Install needs the list; the shipped file is never removed.
+    let r = c.call("addon.update", json!({"id": tr}));
+    assert_eq!(r["error"]["data"]["reason"], "list_not_fetched", "{r}");
+    let r = c.call("addon.remove", json!({"id": tr}));
+    assert_eq!(r["error"]["data"]["reason"], "shipped", "{r}");
+
+    let sub = c.call(
+        "events.subscribe",
+        json!({"topics": ["addon.changed", "addon.checked"]}),
+    );
+    assert!(sub["result"].is_object(), "{sub}");
+    let r = c.call("addon.check", json!({}));
+    assert!(r["result"].is_object(), "{r}");
+    let checked = c.event("addon.checked", |d| {
+        d["language_list"]["state"] == "fetched"
+    });
+    assert_eq!(checked["params"]["data"]["language_list"]["languages"], 2);
+    let list = c.call("addon.list", json!({}));
+    let rows = list["result"]["add_ons"].as_array().unwrap();
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["org.example.good", "org.rbs.language.de", tr]);
+    assert_eq!(rows[1]["status"], json!({"state": "not_installed"}));
+    assert_eq!(
+        rows[2]["status"],
+        json!({"state": "update_available", "installed": "1", "available": "2"})
+    );
+    assert_eq!(rows[2]["size"], 137);
+
+    // Update installs the listed version as a pack, which wins over the shipped file.
+    let r = c.call("addon.update", json!({"id": tr}));
+    assert!(r["result"].is_object(), "{r}");
+    let done = c.event("addon.changed", |d| {
+        d["id"] == tr && d["status"]["state"] == "installed"
+    });
+    assert_eq!(done["params"]["data"]["status"]["version"], "2");
+    let pack = root.join("add-ons/org.rbs.language.tr/2/tr.po");
+    assert_eq!(std::fs::read_to_string(&pack).unwrap(), TR_PO);
+    let files = rbs_studio_host::add_ons::language_files(&setup);
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, pack);
+    assert!(!files[0].shipped);
+    // Nothing newer to update to.
+    let r = c.call("addon.update", json!({"id": tr}));
+    assert_eq!(r["error"]["data"]["kind"], "conflict", "{r}");
+
+    // Remove takes the pack away and goes back to the shipped file.
+    let r = c.call("addon.remove", json!({"id": tr}));
+    assert!(r["result"].is_object(), "{r}");
+    assert!(shipped.join("tr.po").is_file());
+    let files = rbs_studio_host::add_ons::language_files(&setup);
+    assert!(files[0].shipped);
+    let list = c.call("addon.list", json!({}));
+    assert_eq!(
+        list["result"]["add_ons"][2]["status"],
+        json!({"state": "update_available", "installed": "1", "available": "2"})
     );
     drop(host);
     let _ = std::fs::remove_dir_all(&root);

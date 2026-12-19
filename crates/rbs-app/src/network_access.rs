@@ -13,6 +13,12 @@ use std::path::{Path, PathBuf};
 use rbs_api_ws::TlsIdentity;
 use rbs_api_ws::tls;
 use rbs_remote_settings::{self as settings, Pem, RemoteProfile};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 /// A certificate is renewed when it has fewer than this many seconds left.
 pub const RENEW_BEFORE: i64 = 30 * 24 * 60 * 60;
@@ -101,7 +107,7 @@ pub fn prepare(config: &Path, profile: &mut RemoteProfile, now: i64) -> Result<P
     if let Some(own) = &profile.own_certificate {
         let pem = settings::read_own(own).map_err(|e| e.to_string())?;
         let identity = TlsIdentity::from_pem(&pem.certificate, &pem.key)
-            .map_err(|why| format!("your certificate cannot be used: {why}"))?;
+            .map_err(|why| t(&Msg::app_na_cert_unusable(why.to_string())))?;
         return Ok(Prepared {
             identity,
             source: Source::Own(own.certificate.clone()),
@@ -117,14 +123,10 @@ pub fn prepare(config: &Path, profile: &mut RemoteProfile, now: i64) -> Result<P
             };
             Ok(p)
         }
-        None => Err(format!(
-            "the key RBS made for access from other computers is missing from {}. Make a new key; every app on another computer must then check the new key pin",
-            config.display()
-        )),
+        None => Err(t(&Msg::app_na_key_missing(config))),
         Some(pem) => {
-            let mut identity = TlsIdentity::from_pem(&pem.certificate, &pem.key).map_err(|why| {
-                format!("the stored key and certificate cannot be used ({why}). Make a new key; every app on another computer must then check the new key pin")
-            })?;
+            let mut identity = TlsIdentity::from_pem(&pem.certificate, &pem.key)
+                .map_err(|why| t(&Msg::app_na_stored_unusable(why.to_string())))?;
             let renewed = profile
                 .certificate_expires
                 .is_none_or(|t| t - now < RENEW_BEFORE);
@@ -161,10 +163,9 @@ fn save(config: &Path, profile: &mut RemoteProfile, g: &tls::Generated) -> Resul
             key: g.key_pem.clone(),
         },
     )
-    .map_err(|e| format!("the key and certificate could not be saved: {e}"))?;
+    .map_err(|e| t(&Msg::app_na_key_not_saved(e.to_string())))?;
     profile.certificate_expires = Some(g.not_after);
-    settings::save(config, profile)
-        .map_err(|e| format!("the remote control settings could not be saved: {e}"))
+    settings::save(config, profile).map_err(|e| t(&Msg::app_na_settings_not_saved(e.to_string())))
 }
 
 /// Whether the user's own certificate and key can be read and used, or why not, in

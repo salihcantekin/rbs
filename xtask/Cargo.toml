@@ -13,6 +13,9 @@ serde_json = { workspace = true }
 toml = { workspace = true }
 # Writes the sample Stinger animation (`make-stinger`); already in the lock through rbs-media-anim.
 png = "0.18"
+# Checks shipped translation files against translations/index.toml (pack-translations,
+# ADR-0273); already in the lock through rbs-add-ons.
+sha2 = "0.11"
 
 [lints]
 workspace = true

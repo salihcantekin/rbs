@@ -3,6 +3,13 @@
 //! act on.
 
 use rbs_api::Command as C;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use rbs_api::request as rq;
 use rbs_api::types::OutputKind;
 use rbs_app::vertical_outputs::{self, VerticalFlags};
@@ -18,7 +25,7 @@ impl StudioUi {
             rbs_app::record_profile::SEPARATE_FILES_SECTION,
             &self.separate_files,
         ) {
-            self.profile_note = format!("The Separate files choice was not saved: {why}");
+            self.profile_note = t(&Msg::app_sm_separate_not_saved(why.to_string()));
         }
         self.send(rbs_app::studio_host::Command::SetSeparateFiles(
             self.separate_files.clone(),
@@ -53,7 +60,7 @@ impl StudioUi {
         let was = self.vertical_flags;
         self.vertical_flags = flags;
         if let Err(why) = self.user.set_section(vertical_outputs::SECTION, &flags) {
-            self.profile_note = format!("The output choice was not saved: {why}");
+            self.profile_note = t(&Msg::app_sm_output_not_saved(why.to_string()));
         }
         // `output.set_with_vertical` for each choice that changed (one the host sent
         // is already its own: the call changes nothing there).

@@ -9,6 +9,13 @@
 use rbs_app::hotkeys::{self, GlobalKeys, Presses, Read};
 use rbs_ui::command::{self, Category, CommandId, CommandState, ENTRIES, Kind, Menu, ParamType};
 use rbs_ui::shortcut::{Check, Chord, Key, Keymap, Mods, Named, Platform, Scope, ShortcutsDoc};
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{App, CTX, Ctx, entry};
@@ -31,7 +38,7 @@ struct Recording {
 /// One row of the page: a command or a picker choice.
 #[derive(Debug, Clone, PartialEq)]
 struct RowSrc {
-    group: &'static str,
+    group: String,
     command: String,
     title: String,
     /// A bound choice that no longer exists, or a command this build does not have.
@@ -182,7 +189,8 @@ impl Keys {
                 Ok(g) => self.global = Some(g),
                 Err(why) => {
                     for (chord, command) in chords.into_iter().zip(commands) {
-                        self.refused.push((command, chord, format!("{why}.")));
+                        self.refused
+                            .push((command, chord, t(&Msg::app_sc_refused(why.as_str()))));
                     }
                     return;
                 }
@@ -215,10 +223,10 @@ impl Keys {
 
     fn chord_of(&self, r: &Recording) -> Option<Result<Chord, String>> {
         if let Some(why) = r.unusable {
-            return Some(Err(format!("{why}. Pick the keys below instead.")));
+            return Some(Err(t(&Msg::app_sc_unusable(why))));
         }
         let key = r.key?;
-        Some(Chord::new(r.mods, key).map_err(|e| format!("{e}.")))
+        Some(Chord::new(r.mods, key).map_err(|e| t(&Msg::app_sc_refused(e.to_string()))))
     }
 
     /// The shortcuts file and keymap the recorder checks against: without the shortcut
@@ -254,15 +262,11 @@ impl Keys {
             Check::Warn(w) => (4, w),
             Check::Refused(why) => (3, why),
             Check::Taken { command, .. } if command == r.command => {
-                (3, format!("{label} is already a shortcut of this command."))
+                (3, t(&Msg::app_sc_already(label.as_str())))
             }
-            Check::Taken { command, .. } => (
-                2,
-                format!(
-                    "{label} is used by {}. Replace moves it here.",
-                    title(&command)
-                ),
-            ),
+            Check::Taken { command, .. } => {
+                (2, t(&Msg::app_sc_used_by(label.as_str(), title(&command))))
+            }
         };
         (label, state, message)
     }
@@ -305,9 +309,7 @@ pub fn load(ctx: &Ctx, app: &App) {
     let (doc, err) = app.studio.user.data().shortcuts();
     let mut keys = ctx.keys.borrow_mut();
     if let Some(e) = err {
-        keys.note = format!(
-            "The shortcuts file could not be read ({e}); the default shortcuts are used until you change one."
-        );
+        keys.note = t(&Msg::app_sc_file_unread(e.to_string()));
     }
     keys.set_doc(doc);
     drop(keys);
@@ -393,14 +395,14 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                     params.extend(context.iter().map(|(k, v)| (*k, v.as_str())));
                     if let Ok(id) = CommandId::with_params(e.id, &params) {
                         out.push(RowSrc {
-                            group,
+                            group: group.clone(),
                             command: id.to_string(),
                             // A live filter toggle's choice names the filter, the
                             // toggle and the source in full (ADR-0202).
                             title: if e.id == "filter.flip_live" {
                                 title
                             } else {
-                                format!("{}: {title}", e.title)
+                                format!("{}: {title}", e.title_text())
                             },
                             missing: None,
                         });
@@ -414,7 +416,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                     for v in values {
                         if let Ok(id) = CommandId::with_params(e.id, &[(name, v)]) {
                             out.push(RowSrc {
-                                group,
+                                group: group.clone(),
                                 title: command::title(&id, e),
                                 command: id.to_string(),
                                 missing: None,
@@ -426,7 +428,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                 None => out.push(RowSrc {
                     group,
                     command: e.id.to_owned(),
-                    title: e.title.to_owned(),
+                    title: e.title_text(),
                     missing: None,
                 }),
             }
@@ -454,7 +456,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                 group: e.menu.title(),
                 title: match e.kind {
                     Kind::Picker { param, .. } => {
-                        format!("{}: {}", e.title, id.param(param).unwrap_or(""))
+                        format!("{}: {}", e.title_text(), id.param(param).unwrap_or(""))
                     }
                     _ => command::title(&id, e),
                 },
@@ -466,7 +468,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
                 command,
             },
             None => RowSrc {
-                group: "Other",
+                group: "Other".to_owned(),
                 title: command.clone(),
                 command,
                 missing: Some("Not available: no command has this id in this version."),
@@ -481,7 +483,7 @@ fn rows(keys: &Keys, state: &dyn CommandState) -> Vec<RowSrc> {
             .position(|m| m.title() == g)
             .unwrap_or(Menu::ALL.len())
     };
-    out.sort_by_key(|r| order(r.group));
+    out.sort_by_key(|r| order(&r.group));
     out
 }
 
@@ -513,7 +515,7 @@ pub fn refresh(ctx: &Ctx, app: &App) {
     let needle = keys.search.trim().to_lowercase();
     let mut shown: Vec<RowSrc> = Vec::new();
     let mut view: Vec<ShortcutRow> = Vec::new();
-    let mut last_group = "";
+    let mut last_group = String::new();
     for r in &all {
         let chips: Vec<ShortcutChip> = keys
             .keymap
@@ -598,7 +600,7 @@ pub fn refresh(ctx: &Ctx, app: &App) {
             note: note.into(),
             off,
         });
-        last_group = r.group;
+        last_group.clone_from(&r.group);
         shown.push(r.clone());
     }
     let recording_row = keys.recording.as_ref().and_then(|rec| {
@@ -613,7 +615,7 @@ pub fn refresh(ctx: &Ctx, app: &App) {
     g.set_rows(ModelRc::new(VecModel::from(view)));
     g.set_hint(hint(platform).into());
     g.set_categories(ModelRc::new(VecModel::from(
-        std::iter::once("All")
+        std::iter::once("All".to_owned())
             .chain(Category::ALL.iter().map(|c| c.title()))
             .map(SharedString::from)
             .collect::<Vec<_>>(),
@@ -671,9 +673,7 @@ fn changed(ctx: &Ctx, app: &mut App, doc: ShortcutsDoc) {
             let Err(why) = saved else { return };
             let ctx = c.clone();
             c.update(move |app| {
-                ctx.keys.borrow_mut().note = format!(
-                    "The shortcuts could not be saved ({why}); they apply until RBS quits."
-                );
+                ctx.keys.borrow_mut().note = t(&Msg::app_sc_not_saved(why.to_string()));
                 refresh(&ctx, app);
             });
         });
@@ -903,13 +903,14 @@ pub fn show_command(ctx: &Ctx, app: &App, id: &str) {
     };
     {
         let mut keys = ctx.keys.borrow_mut();
-        keys.search = entry.title.to_owned();
+        keys.search = entry.title_text();
         // The filters must not hide the row asked for.
         keys.category = None;
         keys.assigned_only = false;
     }
     if let Some(w) = &app.settings {
-        w.global::<Shortcuts>().set_search(entry.title.into());
+        w.global::<Shortcuts>()
+            .set_search(entry.title_text().into());
     }
     refresh(ctx, app);
 }
@@ -1014,7 +1015,7 @@ mod tests {
         assert!(find("ui.workspace.select?name=Gone").missing.is_some());
         assert_eq!(find("com.example.thing").group, "Other");
         // Groups stay together, in menu order.
-        let groups: Vec<&str> = r.iter().map(|x| x.group).collect();
+        let groups: Vec<String> = r.iter().map(|x| x.group.clone()).collect();
         let mut dedup = groups.clone();
         dedup.dedup();
         let mut sorted = dedup.clone();

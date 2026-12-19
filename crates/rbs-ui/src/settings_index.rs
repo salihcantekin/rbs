@@ -53,6 +53,15 @@ impl Setting {
     pub fn is_card(&self) -> bool {
         self.key.starts_with("settings.")
     }
+
+    /// The title as a catalogue message (`setting.<key>`, ADR-0273 decision 1), which a
+    /// translation renders; its English is [`Setting::title`]. Search keeps matching the
+    /// English `title`. `None` only if the catalogue lacks the entry, which a test rules
+    /// out.
+    pub fn title_message(&self) -> Option<crate::text::Message> {
+        let entry = crate::text::entry(&format!("setting.{}", self.key))?;
+        Some(crate::text::Message::new(entry, Vec::new()))
+    }
 }
 
 const fn at(section: &'static str, card: &'static str) -> Place {
@@ -76,6 +85,8 @@ const fn row(
 }
 
 use Level::{Advanced, Expert, Simple};
+
+use crate::text::fold::Folded;
 
 const GENERAL_EXPERIENCE: &[Place] = &[at("general", "settings.general.experience")];
 const GENERAL_CLOSING: &[Place] = &[at("general", "settings.general.closing")];
@@ -258,6 +269,13 @@ pub const SETTINGS: &[Setting] = &[
         "general.settings-shown",
         "Settings shown",
         "experience level simple standard pro beginner advanced expert",
+        GENERAL_EXPERIENCE,
+        Simple,
+    ),
+    row(
+        "general.language",
+        "Language",
+        "language translation locale english turkish türkçe dil system",
         GENERAL_EXPERIENCE,
         Simple,
     ),
@@ -1369,32 +1387,34 @@ impl Hit {
 /// for a blank query. `section_title` names a section
 /// (`rbs_ui::command::settings_section_title`).
 pub fn search(query: &str, context: &str, section_title: &dyn Fn(&str) -> String) -> Vec<Hit> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let words: Vec<Folded> = query.split_whitespace().map(Folded::of).collect();
     if words.is_empty() {
         return Vec::new();
     }
-    let context = context.to_lowercase();
+    let context = Folded::of(context);
     let mut first = Vec::new();
     let mut rest = Vec::new();
     for s in SETTINGS {
-        let own = s.title.to_lowercase();
+        let own = Folded::of(s.title);
         for p in s.places {
             let hit = Hit {
                 setting: s,
                 place: *p,
             };
             let card = hit.card_title().unwrap_or("");
-            let text =
-                format!("{} {card} {own} {}", section_title(p.section), s.words).to_lowercase();
-            let in_text = |w: &String| text.contains(w.as_str());
+            let text = Folded::of(&format!(
+                "{} {card} {} {}",
+                section_title(p.section),
+                s.title,
+                s.words
+            ));
+            let in_text = |w: &Folded| text.contains(w);
             if !words.iter().any(in_text)
-                || !words
-                    .iter()
-                    .all(|w| in_text(w) || context.contains(w.as_str()))
+                || !words.iter().all(|w| in_text(w) || context.contains(w))
             {
                 continue;
             }
-            if words.iter().all(|w| own.contains(w.as_str())) {
+            if words.iter().all(|w| own.contains(w)) {
                 first.push(hit);
             } else {
                 rest.push(hit);
@@ -1413,7 +1433,7 @@ pub enum Found {
     /// A card or setting.
     Setting(Hit),
     /// A command of the registry, shown in Shortcuts: its id and title.
-    Command(&'static str, &'static str),
+    Command(&'static str, &'static crate::text::Entry),
 }
 
 /// Most settings and commands [`window_search`] lists.
@@ -1426,13 +1446,13 @@ pub const MAX_WINDOW_COMMANDS: usize = 8;
 /// whose title holds every word (at most [`MAX_WINDOW_COMMANDS`]), which open in
 /// Shortcuts. None for a blank query.
 pub fn window_search(query: &str, section_title: &dyn Fn(&str) -> String) -> Vec<Found> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let words: Vec<Folded> = query.split_whitespace().map(Folded::of).collect();
     if words.is_empty() {
         return Vec::new();
     }
     let all = |text: &str| {
-        let text = text.to_lowercase();
-        words.iter().all(|w| text.contains(w.as_str()))
+        let text = Folded::of(text);
+        words.iter().all(|w| text.contains(w))
     };
     let mut out: Vec<Found> = crate::command::SETTINGS_SECTIONS
         .iter()
@@ -1448,7 +1468,7 @@ pub fn window_search(query: &str, section_title: &dyn Fn(&str) -> String) -> Vec
     out.extend(
         crate::command::ENTRIES
             .iter()
-            .filter(|e| all(e.title))
+            .filter(|e| all(&e.title_text()))
             .take(MAX_WINDOW_COMMANDS)
             .map(|e| Found::Command(e.id, e.title)),
     );
@@ -1465,6 +1485,31 @@ mod tests {
             .into_iter()
             .map(|h| (h.place.section.to_owned(), h.setting.key))
             .collect()
+    }
+
+    #[test]
+    fn every_title_is_a_catalogue_entry_with_the_same_english() {
+        for s in SETTINGS {
+            let id = format!("setting.{}", s.key);
+            let entry = crate::text::entry(&id)
+                .unwrap_or_else(|| panic!("{id} is missing from the `setting` catalogue area"));
+            assert_eq!(entry.template, s.title, "{id}");
+            assert!(entry.args.is_empty() && entry.plural.is_none(), "{id}");
+            let m = s.title_message().expect("entry found above");
+            assert_eq!(m.english(), s.title, "{id}");
+        }
+    }
+
+    #[test]
+    fn the_catalogue_area_names_no_key_the_index_lacks() {
+        for e in crate::text::catalogue::setting::ENTRIES {
+            let key = e.id.strip_prefix("setting.").expect("prefix");
+            assert!(find(key).is_some(), "{} has no index entry", e.id);
+        }
+        assert_eq!(
+            crate::text::catalogue::setting::ENTRIES.len(),
+            SETTINGS.len()
+        );
     }
 
     #[test]

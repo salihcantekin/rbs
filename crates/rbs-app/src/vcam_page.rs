@@ -14,8 +14,14 @@ use rbs_app::platform::VirtualCamera as Platform;
 use rbs_app::studio_host::{self, CameraSetup, CameraStatus, Command};
 use rbs_app::vcam_settings::{self, Done, Page, RATES, SIZES, Sending, VcamSettings, Work};
 use rbs_core::media::PixelFormat;
+use rbs_ui::text::Message as Msg;
 use rbs_vcam::{CameraFormat, InstallState, VcamError};
 use slint::{Model, ModelRc, SharedString, VecModel};
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::{App, CTX, Ctx, entry};
 use crate::ui::{Globals, VirtualCamera};
@@ -96,10 +102,7 @@ impl Camera {
     /// Live controls' line under the button.
     fn live_text(&self, v: &vcam_settings::View) -> String {
         match &self.page.sending {
-            Some(s) => format!(
-                "Virtual camera on: {} x {} at {} fps.",
-                s.width, s.height, s.rate
-            ),
+            Some(s) => t(&Msg::app_vc_on(s.width, s.height, s.rate)),
             None if self.page.starting => "Starting the virtual camera…".into(),
             None if !v.available || self.page.state.is_none() => String::new(),
             None if self.page.state != Some(InstallState::Installed) => {
@@ -272,12 +275,12 @@ pub fn push(app: &App) {
     if g.get_sizes().row_count() == 0 {
         let sizes: Vec<SharedString> = SIZES
             .iter()
-            .map(|(w, h)| SharedString::from(format!("{w} x {h}")))
+            .map(|(w, h)| SharedString::from(t(&Msg::app_vc_size(*w, *h))))
             .collect();
         g.set_sizes(ModelRc::new(VecModel::from(sizes)));
         let rates: Vec<SharedString> = RATES
             .iter()
-            .map(|r| SharedString::from(format!("{r} fps")))
+            .map(|r| SharedString::from(t(&Msg::app_vc_rate(*r))))
             .collect();
         g.set_rates(ModelRc::new(VecModel::from(rates)));
     }
@@ -303,7 +306,7 @@ fn set_enabled(app: &mut App, on: bool) {
 
 fn save(app: &mut App) {
     if let Err(e) = vcam_settings::save(&app.config, &app.vcam.page.settings) {
-        app.vcam.page.note = Some(format!("The setting was not saved: {e}"));
+        app.vcam.page.note = Some(t(&Msg::app_vc_not_saved(e.to_string())));
     }
 }
 

@@ -95,16 +95,17 @@ impl Category {
     ];
 
     /// The category's title.
-    pub fn title(self) -> &'static str {
-        match self {
-            Category::Scene => "Scene",
-            Category::Source => "Source",
-            Category::Audio => "Audio",
-            Category::Output => "Output",
-            Category::Profiles => "Profiles",
-            Category::Layout => "Layout",
-            Category::App => "App",
-        }
+    pub fn title(self) -> String {
+        use crate::text::catalogue::command::entry as t;
+        crate::text::show_entry(match self {
+            Category::Scene => &t::command_category_scene,
+            Category::Source => &t::command_category_source,
+            Category::Audio => &t::command_category_audio,
+            Category::Output => &t::command_category_output,
+            Category::Profiles => &t::command_category_profiles,
+            Category::Layout => &t::command_category_layout,
+            Category::App => &t::command_category_app,
+        })
     }
 
     /// The category of a command id, with or without parameters. Ids of plugins and

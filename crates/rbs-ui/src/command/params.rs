@@ -1,6 +1,8 @@
 //! The parameters the built-in entries take, split out of `command.rs` for its size.
 
 use super::{Entry, Kind, Menu, Param, ParamType};
+use crate::text::Entry as TextEntry;
+use crate::text::catalogue::command::entry as t;
 
 pub(super) const PANEL_ID: Param = Param {
     name: "id",
@@ -147,8 +149,8 @@ pub(super) const OUTPUT_KIND: Param = Param {
 /// (`params`' last) takes the choice's value.
 pub(super) const fn view_picker(
     id: &'static str,
-    title: &'static str,
-    tooltip: &'static str,
+    title: &'static TextEntry,
+    tooltip: &'static TextEntry,
     icon: &'static str,
     method: &'static str,
     params: &'static [Param],
@@ -171,8 +173,8 @@ pub(super) const fn view_picker(
 /// The Preview panel's view picker (ADR-0226, ADR-0228).
 pub(super) const PREVIEW_GUIDE: Entry = view_picker(
     "ui.preview.guide",
-    "Guides",
-    "Draw safe areas, a 3 x 3 grid or centre lines over the preview; they are never in the output",
+    &t::command_ui_preview_guide,
+    &t::command_ui_preview_guide_tooltip,
     "grid",
     "ui.preview.toggle_guide",
     &[choice("guide")],
@@ -181,8 +183,8 @@ pub(super) const PREVIEW_GUIDE: Entry = view_picker(
 /// The Preview panel's view picker (ADR-0226, ADR-0228).
 pub(super) const PREVIEW_ZOOM: Entry = view_picker(
     "ui.preview.zoom",
-    "Zoom",
-    "Show the picture larger than the panel: 50 %, 100 % or 200 % of the canvas, or fit it whole; Ctrl or Cmd with the wheel zooms, the wheel moves",
+    &t::command_ui_preview_zoom,
+    &t::command_ui_preview_zoom_tooltip,
     "fit",
     "ui.preview.set_zoom",
     &[choice("zoom")],

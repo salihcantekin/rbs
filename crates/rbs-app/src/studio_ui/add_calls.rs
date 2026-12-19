@@ -16,6 +16,14 @@ pub(super) const BROWSER_TICKET: u64 = u64::MAX - 1;
 /// The ticket of Settings › Add-ons' `addon.list` (ADR-0168): one list at a time.
 pub(super) const ADD_ONS_TICKET: u64 = u64::MAX - 2;
 
+/// The add-on list before Settings › Add-ons was first shown: empty, not checked.
+pub(super) fn no_add_ons() -> rbs_api::types::AddOnList {
+    rbs_api::types::AddOnList {
+        add_ons: Vec::new(),
+        language_list: rbs_api::types::LanguageListState::NotFetched,
+    }
+}
+
 /// `source.add` of `kind` with no target: the shape, file or address says what.
 fn made(kind: K) -> rq::AddSource {
     rq::AddSource {
@@ -125,5 +133,34 @@ impl StudioUi {
             rbs_api::Command::AddonList,
             rbs_app::studio_host::ApiReply::Ticket(ADD_ONS_TICKET),
         );
+    }
+
+    /// Asks for the language list (`addon.check`, ADR-0273 decision 10); the status
+    /// line shows the check at once, and its end arrives as `Update::AddOnChecked`.
+    pub fn check_languages(&mut self) {
+        self.add_ons.language_list = rbs_api::types::LanguageListState::Fetching;
+        self.call_as(C::AddonCheck, ApiReply::Shown);
+    }
+
+    /// An add-on's status changed. One the list does not have yet (a language pack
+    /// installed by another client) reads the whole list again; during a check the
+    /// check's end does that once.
+    pub(super) fn add_on_changed(&mut self, changed: rbs_api::types::AddOnChanged) {
+        use rbs_api::types::LanguageListState as L;
+        if let Some(row) = self.add_ons.add_ons.iter_mut().find(|a| a.id == changed.id) {
+            row.status = changed.status;
+            return;
+        }
+        // Not read yet (the page was never shown), or a check runs.
+        if !self.add_ons.add_ons.is_empty() && self.add_ons.language_list != L::Fetching {
+            self.list_add_ons();
+        }
+    }
+
+    /// A check of the language list ended: its state, and the list again, which now
+    /// names the languages the check found.
+    pub(super) fn add_on_checked(&mut self, checked: rbs_api::types::AddOnChecked) {
+        self.add_ons.language_list = checked.language_list;
+        self.list_add_ons();
     }
 }

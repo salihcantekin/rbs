@@ -3,7 +3,13 @@
 
 use std::cell::Cell;
 
+use rbs_ui::text::Message as Msg;
 use slint::ComponentHandle;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
 
 use super::{App, CTX, Overlays, entry, file_dialog, menu_bar};
 
@@ -24,13 +30,17 @@ pub(crate) fn transfer(library: Library, import: bool, name: String) {
             return;
         };
         let what = match library {
-            Library::Profiles => "output profile",
-            Library::Collections => "scene collection",
+            Library::Profiles => Msg::app_what_profile(),
+            Library::Collections => Msg::app_what_collection(),
         };
         let picked = if import {
-            file_dialog::open(&format!("Import {what}")).await
+            file_dialog::open(&t(&Msg::app_sm_import_what(what))).await
         } else {
-            file_dialog::save(&format!("Export {name}"), &format!("{name}.toml")).await
+            file_dialog::save(
+                &t(&Msg::app_sm_export_name(name.as_str())),
+                &format!("{name}.toml"),
+            )
+            .await
         };
         let then = ctx.clone();
         ctx.update(move |app| {

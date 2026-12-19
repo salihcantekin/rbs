@@ -625,6 +625,7 @@ fn requests_part_3() -> Vec<Request> {
         c(Command::AddonCancel(engine())),
         c(Command::AddonClean(engine())),
         c(Command::AddonRemove(engine())),
+        c(Command::AddonCheck),
     ];
     all
 }

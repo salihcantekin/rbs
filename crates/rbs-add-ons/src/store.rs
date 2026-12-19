@@ -26,17 +26,18 @@ use crate::archive::{Unpack, extract};
 use crate::catalog::{Artifact, Entry, https_host};
 use crate::fetch::{Fetch, FetchError, Response};
 use crate::fs::{AddOnFs, FsError};
+use crate::id::AddOnId;
 use crate::names::RelPath;
 use crate::status::{InstallError, Status};
 use crate::version::Version;
 
 /// Name of the marker written last into an installed version.
 pub const MARKER: &str = ".complete";
-const LOCK: &str = ".lock";
+pub(crate) const LOCK: &str = ".lock";
 const CLEAN_PENDING: &str = ".clean-pending";
-const STAGING: &str = ".staging";
-const DOWNLOAD: &str = "download";
-const OUT: &str = "out";
+pub(crate) const STAGING: &str = ".staging";
+pub(crate) const DOWNLOAD: &str = "download";
+pub(crate) const OUT: &str = "out";
 /// Redirects followed per download.
 const MAX_REDIRECTS: usize = 5;
 /// Rename attempts while Windows reports a sharing violation.
@@ -83,8 +84,8 @@ pub struct InstallControl<'a> {
 /// The add-ons directory.
 #[derive(Clone)]
 pub struct AddOns {
-    root: PathBuf,
-    fs: Arc<dyn AddOnFs>,
+    pub(crate) root: PathBuf,
+    pub(crate) fs: Arc<dyn AddOnFs>,
 }
 
 impl std::fmt::Debug for AddOns {
@@ -95,14 +96,14 @@ impl std::fmt::Debug for AddOns {
     }
 }
 
-fn fs_err(e: FsError) -> InstallError {
+pub(crate) fn fs_err(e: FsError) -> InstallError {
     match e {
         FsError::Busy => InstallError::Busy,
         other => InstallError::Io(other.to_string()),
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes
         .iter()
@@ -119,7 +120,26 @@ impl AddOns {
     }
 
     fn dir(&self, entry: &Entry) -> PathBuf {
-        self.root.join(entry.id.as_str())
+        self.id_dir(&entry.id)
+    }
+
+    pub(crate) fn id_dir(&self, id: &AddOnId) -> PathBuf {
+        self.root.join(id.as_str())
+    }
+
+    /// Ids of the add-ons on disk whose id starts with `prefix` (one listing of the
+    /// root; names that are not valid ids are skipped).
+    pub fn ids_on_disk(&self, prefix: &str) -> Vec<AddOnId> {
+        let mut ids: Vec<AddOnId> = self
+            .fs
+            .list_dir(&self.root)
+            .unwrap_or_default()
+            .iter()
+            .filter(|n| n.starts_with(prefix))
+            .filter_map(|n| AddOnId::new(n).ok())
+            .collect();
+        ids.sort();
+        ids
     }
 
     /// The catalog's version when it is installed with its marker.
@@ -138,13 +158,7 @@ impl AddOns {
     }
 
     fn read_marker(&self, version_dir: &Path) -> Option<Marker> {
-        let mut file = self.fs.open_read(&version_dir.join(MARKER)).ok()?;
-        let mut text = String::new();
-        Read::by_ref(&mut file)
-            .take(4096)
-            .read_to_string(&mut text)
-            .ok()?;
-        toml::from_str(&text).ok()
+        toml::from_str(&self.read_marker_text(version_dir)?).ok()
     }
 
     /// The status while no install of `entry` runs.
@@ -168,17 +182,45 @@ impl AddOns {
 
     /// Versions on disk whose marker names that version.
     fn marked_versions(&self, entry: &Entry) -> Vec<Version> {
-        let dir = self.dir(entry);
+        self.marked_versions_in(&self.dir(entry), &|p: &Path| self.read_marker(p).is_some())
+    }
+
+    /// Versions in `dir` whose marker names that version and passes `extra`.
+    pub(crate) fn marked_versions_in(
+        &self,
+        dir: &Path,
+        extra: &dyn Fn(&Path) -> bool,
+    ) -> Vec<Version> {
         self.fs
-            .list_dir(&dir)
+            .list_dir(dir)
             .unwrap_or_default()
             .iter()
             .filter_map(|name| Version::parse(name))
             .filter(|v| {
-                self.read_marker(&dir.join(v.as_str()))
-                    .is_some_and(|m| m.version == v.as_str())
+                let path = dir.join(v.as_str());
+                self.marker_version(&path).as_deref() == Some(v.as_str()) && extra(&path)
             })
             .collect()
+    }
+
+    /// The `version` a marker in `version_dir` names, of any kind's marker.
+    fn marker_version(&self, version_dir: &Path) -> Option<String> {
+        #[derive(Deserialize)]
+        struct AnyMarker {
+            version: String,
+        }
+        let text = self.read_marker_text(version_dir)?;
+        toml::from_str::<AnyMarker>(&text).ok().map(|m| m.version)
+    }
+
+    pub(crate) fn read_marker_text(&self, version_dir: &Path) -> Option<String> {
+        let mut file = self.fs.open_read(&version_dir.join(MARKER)).ok()?;
+        let mut text = String::new();
+        Read::by_ref(&mut file)
+            .take(4096)
+            .read_to_string(&mut text)
+            .ok()?;
+        Some(text)
     }
 
     /// Downloads, verifies and installs the catalog's version of `entry`.
@@ -304,7 +346,7 @@ impl AddOns {
             .ok_or_else(|| InstallError::Io("the installed version cannot be read back".into()))
     }
 
-    fn rename_with_retry(&self, from: &Path, to: &Path) -> Result<(), InstallError> {
+    pub(crate) fn rename_with_retry(&self, from: &Path, to: &Path) -> Result<(), InstallError> {
         let mut attempt = 1;
         loop {
             match self.fs.rename(from, to) {
@@ -322,15 +364,27 @@ impl AddOns {
     /// the catalog's version, the previous one, every higher one and every directory
     /// whose name is not a version.
     pub fn clean(&self, entry: &Entry) -> Result<(), InstallError> {
-        let dir = self.dir(entry);
+        self.clean_below(&entry.id, &entry.version, |p| self.read_marker(p).is_some())
+    }
+
+    /// Removes versions lower than the highest marked version below `reference`
+    /// (see [`clean`](AddOns::clean)). `marked` tells whether a version directory's
+    /// marker names that version.
+    pub(crate) fn clean_below(
+        &self,
+        id: &AddOnId,
+        reference: &Version,
+        marked: impl Fn(&Path) -> bool,
+    ) -> Result<(), InstallError> {
+        let dir = self.id_dir(id);
         if !self.fs.exists(&dir) {
             return Ok(());
         }
         let _lock = self.fs.lock(&dir.join(LOCK)).map_err(fs_err)?;
         let previous = self
-            .marked_versions(entry)
+            .marked_versions_in(&dir, &marked)
             .into_iter()
-            .filter(|v| *v < entry.version)
+            .filter(|v| v < reference)
             .max();
         let Some(previous) = previous else {
             return Ok(());
@@ -349,8 +403,13 @@ impl AddOns {
     /// Notes, before an update's install starts, that its clean is still to run: the
     /// note outlives a quit between the install and the clean (add-ons spec, "Update").
     pub fn mark_clean_pending(&self, entry: &Entry) -> Result<(), InstallError> {
-        let dir = self.dir(entry);
-        let root_rel = RelPath::single(entry.id.as_str()).map_err(InstallError::Io)?;
+        self.mark_clean_pending_id(&entry.id)
+    }
+
+    /// [`mark_clean_pending`](AddOns::mark_clean_pending) by id.
+    pub fn mark_clean_pending_id(&self, id: &AddOnId) -> Result<(), InstallError> {
+        let dir = self.id_dir(id);
+        let root_rel = RelPath::single(id.as_str()).map_err(InstallError::Io)?;
         self.fs
             .create_dir_beneath(&self.root, &root_rel)
             .map_err(fs_err)?;
@@ -368,7 +427,20 @@ impl AddOns {
 
     /// True while an update's clean is still to run (one check of the disk).
     pub fn clean_pending(&self, entry: &Entry) -> bool {
-        self.fs.exists(&self.dir(entry).join(CLEAN_PENDING))
+        self.clean_pending_id(&entry.id)
+    }
+
+    /// [`clean_pending`](AddOns::clean_pending) by id.
+    pub fn clean_pending_id(&self, id: &AddOnId) -> bool {
+        self.fs.exists(&self.id_dir(id).join(CLEAN_PENDING))
+    }
+
+    /// Deletes the clean-pending note of `id`; absent is fine.
+    pub(crate) fn drop_clean_pending(&self, id: &AddOnId) -> Result<(), InstallError> {
+        match self.fs.remove_file(&self.id_dir(id).join(CLEAN_PENDING)) {
+            Ok(()) | Err(FsError::NotFound) => Ok(()),
+            Err(e) => Err(fs_err(e)),
+        }
     }
 
     /// Ends an update: when the catalog's version is installed, cleans as [`clean`]
@@ -385,15 +457,19 @@ impl AddOns {
         if cleaned {
             self.clean(entry)?;
         }
-        match self.fs.remove_file(&note) {
-            Ok(()) | Err(FsError::NotFound) => Ok(cleaned),
-            Err(e) => Err(fs_err(e)),
-        }
+        self.drop_clean_pending(&entry.id)?;
+        Ok(cleaned)
     }
 
     /// Removes every version and the staging area of `entry`.
     pub fn remove(&self, entry: &Entry) -> Result<(), InstallError> {
-        let dir = self.dir(entry);
+        self.remove_id(&entry.id)
+    }
+
+    /// [`remove`](AddOns::remove) by id: every version, the staging area and the
+    /// clean-pending note.
+    pub fn remove_id(&self, id: &AddOnId) -> Result<(), InstallError> {
+        let dir = self.id_dir(id);
         if !self.fs.exists(&dir) {
             return Ok(());
         }
@@ -405,16 +481,13 @@ impl AddOns {
             .into_iter()
             .filter(|n| n != LOCK && n != CLEAN_PENDING)
             .collect();
-        match self.fs.remove_file(&dir.join(CLEAN_PENDING)) {
-            Ok(()) | Err(FsError::NotFound) => {}
-            Err(e) => return Err(fs_err(e)),
-        }
+        self.drop_clean_pending(id)?;
         self.delete_versions(&dir, names.iter().map(String::as_str))
     }
 
     /// Deletes each marker first, then the tree; tries every one and reports the
     /// first failure.
-    fn delete_versions<'n>(
+    pub(crate) fn delete_versions<'n>(
         &self,
         dir: &Path,
         names: impl Iterator<Item = &'n str>,
@@ -437,7 +510,7 @@ impl AddOns {
 }
 
 /// Follows redirects, checking `https` and the host list at every hop.
-fn open(
+pub(crate) fn open(
     fetch: &dyn Fetch,
     url: &str,
     hosts: &[String],
@@ -480,7 +553,7 @@ fn read_err(e: std::io::Error) -> InstallError {
     }
 }
 
-fn download(
+pub(crate) fn download(
     body: &mut dyn Read,
     file: &mut std::fs::File,
     size: u64,
@@ -521,7 +594,10 @@ fn download(
     Ok(())
 }
 
-fn sha256(file: &mut std::fs::File, cancel: &AtomicBool) -> Result<[u8; 32], InstallError> {
+pub(crate) fn sha256(
+    file: &mut std::fs::File,
+    cancel: &AtomicBool,
+) -> Result<[u8; 32], InstallError> {
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; CHUNK];
     loop {

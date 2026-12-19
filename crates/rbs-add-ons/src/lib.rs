@@ -1,8 +1,9 @@
 //! Add-ons: what RBS can use but does not ship (ADR-0145, [add-ons spec]).
 //!
 //! An add-on has three independent parts: an *origin* (today only the built-in
-//! catalog, [`catalog`]), a *transfer* (download, size and hash checks, safe unpack:
-//! [`AddOns::install`]) and a *kind* (today only [`Kind::Runtime`]).
+//! catalog, [`catalog`], and the language list, [`language`]), a *transfer* (download,
+//! size and hash checks, safe unpack: [`AddOns::install`]) and a *kind*
+//! ([`Kind::Runtime`], [`Kind::Language`]).
 //!
 //! This crate holds every rule and no I/O of its own: HTTP comes in through
 //! [`Fetch`], decompression through [`Unpack`] and file system operations through
@@ -18,6 +19,7 @@ pub mod catalog;
 mod fetch;
 mod fs;
 mod id;
+pub mod language;
 mod names;
 mod status;
 mod store;
@@ -28,6 +30,7 @@ pub use catalog::{Artifact, CatalogError, Entry, Kind, parse_entry};
 pub use fetch::{Fetch, FetchError, Response};
 pub use fs::{AddOnFs, FsError, LockGuard};
 pub use id::AddOnId;
+pub use language::{InstalledLanguage, LanguageIndex, LanguagePack};
 pub use names::RelPath;
 pub use status::{FailReason, InstallError, Status};
 pub use store::{AddOns, InstallControl, Installed, MARKER};

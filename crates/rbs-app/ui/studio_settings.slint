@@ -1722,6 +1722,20 @@ export component GeneralSettings inherits Rectangle {
                     selected(i) => { Studio.set-experience(i); }
                 }
             }
+            // ADR-0273 decision 6: second row of this card (owner, 2026-12-18).
+            SettingRow {
+                find: "general.language";
+                label: @tr("Language");
+                summary: @tr("The language of RBS's windows");
+                hint: @tr("Use the system language follows your computer, and shows English when RBS does not have that language. A change applies at once, in every window.");
+                fill: false;
+                Select {
+                    label: @tr("Language");
+                    options: Studio.language-options;
+                    index: Studio.language-index;
+                    selected(i) => { Studio.set-language(i); }
+                }
+            }
         }
         // ADR-0131 (owner direction): the OBS import wizard. Last on the page: it is
         // rarely used.
@@ -2551,6 +2565,17 @@ export component AddOnsSettings inherits Rectangle {
                     accessible-name: @tr("{} {}", r.action-text, r.label);
                     kind: r.action == 1 || r.action == 4 || r.action == 5 ? "primary" : "ghost";
                     clicked => { Studio.add-on-action(r.id, r.action); }
+                }
+            }
+            SettingRow {
+                // find: none (a download, not a setting).
+                label: @tr("Languages");
+                help: Studio.add-on-language-status;
+                fill: false;
+                Button {
+                    text: @tr("Check for languages");
+                    enabled: !Studio.add-on-checking;
+                    clicked => { Studio.add-on-check(); }
                 }
             }
         }

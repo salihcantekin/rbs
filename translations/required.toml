@@ -1,0 +1,12 @@
+# What a language must translate before the app offers it (ADR-0273 decision 5).
+# The test `i18n::the_newest_file_of_each_language_covers_what_required_lists` checks
+# every committed language against this list.
+format = 1
+
+# Slint component names (the `msgctxt` of `rbs.pot`). The first-run page is part of
+# `OverlayHost`; the others are the main window's menus.
+components = ["OverlayHost", "AppMenu", "AppMenuButton", "CommandMenu", "NativeCommandMenu"]
+
+# Dotted `msgctxt` prefixes of text built in Rust (decision 1): command titles and the
+# macOS menu bar.
+prefixes = ["command.", "menu."]

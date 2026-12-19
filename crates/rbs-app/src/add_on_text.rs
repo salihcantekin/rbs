@@ -1,7 +1,14 @@
 //! The words of Settings › Add-ons (ADR-0145 decision 9): one row per catalog entry,
 //! from what `addon.list` and `addon.changed` report. Pure.
 
-use rbs_api::types::{AddOnFailReason, AddOnInfo, AddOnStatus};
+use rbs_api::types::{AddOnFailReason, AddOnInfo, AddOnStatus, LanguageListState};
+use rbs_ui::text::Message;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn text(message: &Msg) -> String {
+    crate::host_text::text(message)
+}
 
 /// What a row's button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,13 +84,17 @@ pub struct Row {
 
 /// A size in bytes as the page shows it: "175 MB", "1.6 GB" (decimal units).
 pub fn size(bytes: u64) -> String {
+    text(&size_message(bytes))
+}
+
+fn size_message(bytes: u64) -> Msg {
     const MB: u64 = 1_000_000;
     const GB: u64 = 1_000_000_000;
     if bytes >= GB {
         let tenths = (bytes + GB / 20) / (GB / 10);
-        format!("{}.{} GB", tenths / 10, tenths % 10)
+        Msg::app_size_gb(format!("{}.{}", tenths / 10, tenths % 10))
     } else {
-        format!("{} MB", (bytes + MB / 2) / MB)
+        Msg::app_size_mb((bytes + MB / 2) / MB)
     }
 }
 
@@ -94,21 +105,21 @@ fn megabytes(bytes: u64) -> u64 {
 
 fn sizes(info: &AddOnInfo) -> String {
     match (info.size, info.unpacked_size) {
-        (Some(d), Some(u)) => format!("{} download, {} on disk.", size(d), size(u)),
+        (Some(d), Some(u)) => text(&Msg::app_sizes(size_message(d), size_message(u))),
         _ => String::new(),
     }
 }
 
-fn reason(r: AddOnFailReason) -> &'static str {
+fn reason(r: AddOnFailReason) -> Msg {
     match r {
-        AddOnFailReason::Network => "The download failed. Check your connection.",
-        AddOnFailReason::HostNotAllowed => "The download went to a server RBS does not trust.",
-        AddOnFailReason::TooLarge => "The download was larger than expected.",
-        AddOnFailReason::HashMismatch => "The download was damaged or changed on the way.",
-        AddOnFailReason::UnsafeArchive => "The download has files RBS will not unpack.",
-        AddOnFailReason::NoSpace => "There is not enough free space.",
-        AddOnFailReason::Io => "The files could not be written.",
-        AddOnFailReason::Other => "The download failed.",
+        AddOnFailReason::Network => Msg::app_fail_network(),
+        AddOnFailReason::HostNotAllowed => Msg::app_fail_host(),
+        AddOnFailReason::TooLarge => Msg::app_fail_too_large(),
+        AddOnFailReason::HashMismatch => Msg::app_fail_hash(),
+        AddOnFailReason::UnsafeArchive => Msg::app_fail_archive(),
+        AddOnFailReason::NoSpace => Msg::app_fail_no_space(),
+        AddOnFailReason::Io => Msg::app_fail_io(),
+        AddOnFailReason::Other => Msg::app_fail_other(),
     }
 }
 
@@ -118,7 +129,7 @@ pub fn row(info: &AddOnInfo) -> Row {
         if extra.is_empty() {
             info.summary.clone()
         } else {
-            format!("{} {extra}", info.summary)
+            text(&Msg::app_summary_extra(info.summary.as_str(), extra))
         }
     };
     let mut r = Row {
@@ -131,43 +142,85 @@ pub fn row(info: &AddOnInfo) -> Row {
     };
     if !info.available {
         r.help = info.summary.clone();
-        r.value = "Not available for this computer".into();
+        r.value = text(&Msg::app_not_available());
         return r;
     }
     match &info.status {
         AddOnStatus::NotInstalled | AddOnStatus::Other => r.action = Action::Download,
         AddOnStatus::Downloading { bytes, total } => {
-            r.help = format!(
-                "Downloading: {} of {} MB.",
-                megabytes(*bytes),
-                megabytes(*total)
-            );
+            r.help = text(&Msg::app_downloading(megabytes(*bytes), megabytes(*total)));
             r.action = Action::Cancel;
         }
         AddOnStatus::Verifying => {
-            r.help = "Checking the download…".into();
+            r.help = text(&Msg::app_verifying());
             r.action = Action::Cancel;
         }
         AddOnStatus::Installing => {
-            r.help = "Installing…".into();
+            r.help = text(&Msg::app_installing());
             r.action = Action::Cancel;
         }
         AddOnStatus::Installed { version } => {
             r.help = info.summary.clone();
-            r.value = format!("Installed {version}");
+            r.value = text(&Msg::app_installed(version));
             r.action = Action::Remove;
         }
         AddOnStatus::UpdateAvailable { installed, .. } => {
-            r.value = format!("Installed {installed}");
+            r.value = text(&Msg::app_installed(installed));
             r.action = Action::Update;
         }
         AddOnStatus::Failed { reason: why } => {
-            r.help = reason(*why).into();
+            r.help = text(&reason(*why));
             r.problem = true;
             r.action = Action::Retry;
         }
     }
     r
+}
+
+/// The row of a language pack (`kind` `language`, ADR-0273 decision 10).
+/// `shipped_only`: the language's file comes in the package and no pack of it is
+/// installed, so there is nothing to remove.
+pub fn language_row(info: &AddOnInfo, shipped_only: bool) -> Row {
+    let mut r = row(info);
+    if !info.available {
+        return r;
+    }
+    let download = || {
+        info.size.map_or_else(String::new, |size| {
+            crate::host_text::text(&Message::app_language_pack_download(size))
+        })
+    };
+    match &info.status {
+        AddOnStatus::NotInstalled | AddOnStatus::Other | AddOnStatus::UpdateAvailable { .. } => {
+            r.help = download();
+        }
+        AddOnStatus::Installed { .. } if shipped_only => {
+            r.help = crate::host_text::text(&Message::app_language_pack_shipped());
+            r.value.clear();
+            r.action = Action::None;
+        }
+        AddOnStatus::Installed { .. } => r.help.clear(),
+        AddOnStatus::Downloading { .. }
+        | AddOnStatus::Verifying
+        | AddOnStatus::Installing
+        | AddOnStatus::Failed { .. } => {}
+    }
+    r
+}
+
+/// The status line beside **Check for languages**.
+pub fn language_list_status(state: &LanguageListState) -> String {
+    let message = match state {
+        LanguageListState::NotFetched | LanguageListState::Other => {
+            Message::app_language_pack_not_checked()
+        }
+        LanguageListState::Fetching => Message::app_language_pack_checking(),
+        LanguageListState::Fetched { languages } => {
+            Message::app_language_pack_available(*languages)
+        }
+        LanguageListState::Failed { .. } => Message::app_language_pack_failed(),
+    };
+    crate::host_text::text(&message)
 }
 
 #[cfg(test)]
@@ -239,6 +292,77 @@ mod tests {
         );
     }
 
+    fn turkish(status: AddOnStatus) -> AddOnInfo {
+        AddOnInfo {
+            id: "org.rbs.language.tr".into(),
+            kind: "language".into(),
+            name: "Türkçe".into(),
+            summary: String::new(),
+            version: "2".into(),
+            size: Some(137_000),
+            unpacked_size: Some(137_000),
+            available: true,
+            status,
+        }
+    }
+
+    #[test]
+    fn language_rows_show_their_size_or_that_they_ship() {
+        let r = language_row(&turkish(AddOnStatus::NotInstalled), false);
+        assert_eq!(
+            (r.help.as_str(), r.action),
+            ("137.0 KB download.", Action::Download)
+        );
+        let shipped = AddOnStatus::Installed {
+            version: "1".into(),
+        };
+        let r = language_row(&turkish(shipped.clone()), true);
+        assert_eq!(
+            (r.help.as_str(), r.value.as_str(), r.action),
+            ("Ships with RBS.", "", Action::None)
+        );
+        let r = language_row(&turkish(shipped), false);
+        assert_eq!((r.help.as_str(), r.action), ("", Action::Remove));
+        let newer = AddOnStatus::UpdateAvailable {
+            installed: "1".into(),
+            available: "2".into(),
+        };
+        let r = language_row(&turkish(newer), true);
+        assert_eq!(
+            (r.help.as_str(), r.action),
+            ("137.0 KB download.", Action::Update)
+        );
+        let mut unknown = turkish(AddOnStatus::NotInstalled);
+        unknown.available = false;
+        assert_eq!(language_row(&unknown, false).action, Action::None);
+    }
+
+    #[test]
+    fn the_check_status_names_each_list_state() {
+        assert_eq!(
+            language_list_status(&LanguageListState::NotFetched),
+            "Not checked yet"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Fetching),
+            "Checking…"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Fetched { languages: 3 }),
+            "3 languages available"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Fetched { languages: 1 }),
+            "1 language available"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Failed {
+                reason: AddOnFailReason::Network
+            }),
+            "Could not reach GitHub"
+        );
+    }
+
     #[test]
     fn every_line_fits_a_settings_row() {
         // The help line limit of `cargo xtask check-ui` (90 characters).
@@ -252,7 +376,7 @@ mod tests {
             AddOnFailReason::Io,
             AddOnFailReason::Other,
         ] {
-            assert!(reason(why).chars().count() <= 90);
+            assert!(text(&reason(why)).chars().count() <= 90);
         }
         assert!(row(&engine(AddOnStatus::NotInstalled)).help.chars().count() <= 90);
         for code in 0..=6 {

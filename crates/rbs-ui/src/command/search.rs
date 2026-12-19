@@ -1,6 +1,8 @@
 //! The RBS menu's search (ADR-0050): commands, picker choices, Settings sections and
 //! the settings index's cards and settings that hold every word of a query.
 
+use crate::text::fold::Folded;
+
 use super::{AppRow, CommandState, Menu, MenuItem, SETTINGS_SECTIONS, app_menu};
 
 /// Most results [`search`] gives.
@@ -8,8 +10,9 @@ pub const MAX_SEARCH_RESULTS: usize = 40;
 
 /// The title of a Settings section (`remote_control` reads "Remote control").
 pub fn settings_section_title(section: &str) -> String {
-    if section == "ai_tools" {
-        return "AI tools".to_owned();
+    use crate::text::{entry, show_entry};
+    if let Some(e) = entry(&format!("command.section.{section}")) {
+        return show_entry(e);
     }
     let mut out = section.replace('_', " ");
     if let Some(first) = out.get(0..1) {
@@ -38,16 +41,16 @@ pub fn settings_hit_title(settings: &str, hit: &crate::settings_index::Hit) -> S
 /// the View menu's commands. In menu order; at most [`MAX_SEARCH_RESULTS`]; none for
 /// a blank query.
 pub fn search(state: &dyn CommandState, query: &str) -> Vec<MenuItem> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let words: Vec<Folded> = query.split_whitespace().map(Folded::of).collect();
     if words.is_empty() {
         return Vec::new();
     }
     let hit = |menu: Menu, title: &str| {
-        let text = format!("{} {}", menu.title(), title).to_lowercase();
+        let text = Folded::of(&format!("{} {}", menu.title(), title));
         words.iter().all(|w| {
-            text.contains(w.as_str())
-                || (w == "delete" && text.contains("remove"))
-                || (w == "remove" && text.contains("delete"))
+            text.contains(w)
+                || (w.plain() == "delete" && text.contains_plain("remove"))
+                || (w.plain() == "remove" && text.contains_plain("delete"))
         })
     };
     let mut out = Vec::new();

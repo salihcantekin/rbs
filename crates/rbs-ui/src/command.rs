@@ -9,9 +9,10 @@
 //! toggle is on and which choices a picker offers is the shell's state; it answers
 //! through [`CommandState`], so this crate stays free of engine and toolkit types.
 //!
-//! Not yet: titles and tooltips are English text until the UI has Fluent messages
-//! (ADR-0050 decision 1). Icons name the design system's icon set; an area toggle's
-//! icon depends on its area (see [`icon`]).
+//! Titles and tooltips are catalogue messages (`rbs_ui::text::catalogue::command`,
+//! ADR-0273 decision 7): an entry holds the catalogue entries, and [`Entry::title_text`]
+//! and [`Entry::tooltip_text`] give the words. Icons name the design system's icon set;
+//! an area toggle's icon depends on its area (see [`icon`]).
 
 mod category;
 mod context;
@@ -39,6 +40,8 @@ pub use search::{
 pub use state::CommandState;
 
 use crate::panel::{PanelId, built_in};
+use crate::text::catalogue::command::entry as t;
+use crate::text::{Entry as TextEntry, show_entry};
 use crate::workspace::{Toolbar, ToolbarItem, ToolbarStyle};
 
 /// Longest command id in bytes, counting the percent-encoded form.
@@ -82,18 +85,18 @@ impl Menu {
     ];
 
     /// The menu's title.
-    pub fn title(self) -> &'static str {
-        match self {
-            Menu::File => "File",
-            Menu::Edit => "Edit",
-            Menu::View => "View",
-            Menu::Scene => "Scene",
-            Menu::Source => "Source",
-            Menu::Output => "Output",
-            Menu::Tools => "Tools",
-            Menu::Window => "Window",
-            Menu::Help => "Help",
-        }
+    pub fn title(self) -> String {
+        show_entry(match self {
+            Menu::File => &t::command_menu_file,
+            Menu::Edit => &t::command_menu_edit,
+            Menu::View => &t::command_menu_view,
+            Menu::Scene => &t::command_menu_scene,
+            Menu::Source => &t::command_menu_source,
+            Menu::Output => &t::command_menu_output,
+            Menu::Tools => &t::command_menu_tools,
+            Menu::Window => &t::command_menu_window,
+            Menu::Help => &t::command_menu_help,
+        })
     }
 }
 
@@ -171,10 +174,10 @@ impl Kind {
 pub struct Entry {
     /// The id without parameters (grammar of [`CommandId`]).
     pub id: &'static str,
-    /// Title in menus, the palette and toolbar buttons with text.
-    pub title: &'static str,
-    /// Longer text for tooltips and the palette.
-    pub tooltip: &'static str,
+    /// Title in menus, the palette and toolbar buttons with text (`command.<id>`).
+    pub title: &'static TextEntry,
+    /// Longer text for tooltips and the palette (`command.<id>.tooltip`).
+    pub tooltip: &'static TextEntry,
     /// Icon name from the icon set, if any.
     pub icon: Option<&'static str>,
     /// Default shortcut, `Ctrl` meaning Cmd on macOS (for example `Ctrl+Shift+Z`).
@@ -193,6 +196,20 @@ pub struct Entry {
     pub fixed: &'static [(&'static str, &'static str)],
 }
 
+impl Entry {
+    /// The title as the window shows it.
+    #[must_use]
+    pub fn title_text(&self) -> String {
+        show_entry(self.title)
+    }
+
+    /// The tooltip as the window shows it.
+    #[must_use]
+    pub fn tooltip_text(&self) -> String {
+        show_entry(self.tooltip)
+    }
+}
+
 const fn action(method: &'static str) -> Kind {
     Kind::Action { method }
 }
@@ -202,8 +219,8 @@ const fn action(method: &'static str) -> Kind {
 const ENTRIES_MAIN: &[Entry] = &[
     Entry {
         id: "profile.select",
-        title: "Output profile",
-        tooltip: "Use another output profile: its recording and stream settings",
+        title: &t::command_profile_select,
+        tooltip: &t::command_profile_select_tooltip,
         icon: Some("user"),
         shortcut: None,
         menu: Menu::File,
@@ -217,8 +234,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "collection.select",
-        title: "Scene collection",
-        tooltip: "Run another scene collection: its canvases, scenes and sources",
+        title: &t::command_collection_select,
+        tooltip: &t::command_collection_select_tooltip,
         icon: Some("folder"),
         shortcut: None,
         menu: Menu::File,
@@ -232,8 +249,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.profile.new",
-        title: "New output profile...",
-        tooltip: "Make a output profile with default settings and use it",
+        title: &t::command_ui_profile_new,
+        tooltip: &t::command_ui_profile_new_tooltip,
         icon: Some("plus"),
         shortcut: None,
         menu: Menu::File,
@@ -248,8 +265,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.profile.duplicate",
-        title: "Duplicate output profile...",
-        tooltip: "Make a copy of the output profile in use and use the copy",
+        title: &t::command_ui_profile_duplicate,
+        tooltip: &t::command_ui_profile_duplicate_tooltip,
         icon: Some("copy"),
         shortcut: None,
         menu: Menu::File,
@@ -264,8 +281,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.profile.rename",
-        title: "Rename output profile...",
-        tooltip: "Rename the output profile in use",
+        title: &t::command_ui_profile_rename,
+        tooltip: &t::command_ui_profile_rename_tooltip,
         icon: Some("pencil"),
         shortcut: None,
         menu: Menu::File,
@@ -280,8 +297,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.profile.import",
-        title: "Import output profile...",
-        tooltip: "Read a output profile from a file",
+        title: &t::command_ui_profile_import,
+        tooltip: &t::command_ui_profile_import_tooltip,
         icon: Some("import"),
         shortcut: None,
         menu: Menu::File,
@@ -292,8 +309,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.profile.export",
-        title: "Export output profile...",
-        tooltip: "Write the output profile in use to a file",
+        title: &t::command_ui_profile_export,
+        tooltip: &t::command_ui_profile_export_tooltip,
         icon: Some("export"),
         shortcut: None,
         menu: Menu::File,
@@ -304,8 +321,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.profile.delete",
-        title: "Delete output profile...",
-        tooltip: "Delete the output profile in use; it cannot be undone",
+        title: &t::command_ui_profile_delete,
+        tooltip: &t::command_ui_profile_delete_tooltip,
         icon: Some("trash"),
         shortcut: None,
         menu: Menu::File,
@@ -316,8 +333,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.new",
-        title: "New scene collection...",
-        tooltip: "Make a scene collection with default settings and use it",
+        title: &t::command_ui_collection_new,
+        tooltip: &t::command_ui_collection_new_tooltip,
         icon: Some("plus"),
         shortcut: None,
         menu: Menu::File,
@@ -332,8 +349,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.duplicate",
-        title: "Duplicate scene collection...",
-        tooltip: "Make a copy of the scene collection in use and use the copy",
+        title: &t::command_ui_collection_duplicate,
+        tooltip: &t::command_ui_collection_duplicate_tooltip,
         icon: Some("copy"),
         shortcut: None,
         menu: Menu::File,
@@ -348,8 +365,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.rename",
-        title: "Rename scene collection...",
-        tooltip: "Rename the scene collection in use",
+        title: &t::command_ui_collection_rename,
+        tooltip: &t::command_ui_collection_rename_tooltip,
         icon: Some("pencil"),
         shortcut: None,
         menu: Menu::File,
@@ -364,8 +381,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.import",
-        title: "Import scene collection...",
-        tooltip: "Read a scene collection from a file",
+        title: &t::command_ui_collection_import,
+        tooltip: &t::command_ui_collection_import_tooltip,
         icon: Some("import"),
         shortcut: None,
         menu: Menu::File,
@@ -376,8 +393,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.import_obs",
-        title: "Import from OBS...",
-        tooltip: "Bring an OBS scene collection and profile in as new ones (ADR-0131)",
+        title: &t::command_ui_collection_import_obs,
+        tooltip: &t::command_ui_collection_import_obs_tooltip,
         icon: Some("import"),
         shortcut: None,
         menu: Menu::File,
@@ -388,8 +405,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.add_samples",
-        title: "Add sample scenes...",
-        tooltip: "Add the sample scene collections and output profiles that came with RBS (ADR-0227)",
+        title: &t::command_ui_collection_add_samples,
+        tooltip: &t::command_ui_collection_add_samples_tooltip,
         icon: Some("import"),
         shortcut: None,
         menu: Menu::File,
@@ -400,8 +417,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.export",
-        title: "Export scene collection...",
-        tooltip: "Write the scene collection in use to a file",
+        title: &t::command_ui_collection_export,
+        tooltip: &t::command_ui_collection_export_tooltip,
         icon: Some("export"),
         shortcut: None,
         menu: Menu::File,
@@ -412,8 +429,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.collection.delete",
-        title: "Delete scene collection...",
-        tooltip: "Delete the scene collection in use; it cannot be undone",
+        title: &t::command_ui_collection_delete,
+        tooltip: &t::command_ui_collection_delete_tooltip,
         icon: Some("trash"),
         shortcut: None,
         menu: Menu::File,
@@ -424,8 +441,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "filter.add",
-        title: "Add filter",
-        tooltip: "Add a filter to a source: a picture filter, or for a source with only sound an audio filter",
+        title: &t::command_filter_add,
+        tooltip: &t::command_filter_add_tooltip,
         icon: Some("plus"),
         shortcut: None,
         menu: Menu::Source,
@@ -446,8 +463,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "filter.flip_live",
-        title: "Live filter",
-        tooltip: "Turn a live setting of a filter on or off, such as the zoom of Pointer zoom",
+        title: &t::command_filter_flip_live,
+        tooltip: &t::command_filter_flip_live_tooltip,
         icon: Some("eye"),
         shortcut: None,
         menu: Menu::Source,
@@ -463,8 +480,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.settings.open",
-        title: "Settings",
-        tooltip: "Open the Settings window",
+        title: &t::command_ui_settings_open,
+        tooltip: &t::command_ui_settings_open_tooltip,
         icon: Some("gear"),
         shortcut: None,
         menu: Menu::File,
@@ -475,8 +492,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "edit.undo",
-        title: "Undo",
-        tooltip: "Undo the last change to the scenes",
+        title: &t::command_edit_undo,
+        tooltip: &t::command_edit_undo_tooltip,
         icon: Some("undo"),
         shortcut: Some("Ctrl+Z"),
         menu: Menu::Edit,
@@ -487,8 +504,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "edit.redo",
-        title: "Redo",
-        tooltip: "Redo the last undone change to the scenes",
+        title: &t::command_edit_redo,
+        tooltip: &t::command_edit_redo_tooltip,
         icon: Some("redo"),
         shortcut: Some("Ctrl+Shift+Z"),
         menu: Menu::Edit,
@@ -499,8 +516,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.workspace.select",
-        title: "Workspace",
-        tooltip: "Switch to another workspace",
+        title: &t::command_ui_workspace_select,
+        tooltip: &t::command_ui_workspace_select_tooltip,
         icon: Some("layout"),
         shortcut: None,
         menu: Menu::View,
@@ -514,8 +531,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.area.toggle",
-        title: "Area",
-        tooltip: "Show or hide an area of the window",
+        title: &t::command_ui_area_toggle,
+        tooltip: &t::command_ui_area_toggle_tooltip,
         icon: Some("panel-left"),
         shortcut: None,
         menu: Menu::View,
@@ -526,8 +543,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.area.hide_all",
-        title: "Hide side panels",
-        tooltip: "Hide the left, right and bottom areas",
+        title: &t::command_ui_area_hide_all,
+        tooltip: &t::command_ui_area_hide_all_tooltip,
         icon: Some("panel-none"),
         shortcut: None,
         menu: Menu::View,
@@ -538,8 +555,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.area.show_all",
-        title: "Show side panels",
-        tooltip: "Show the left, right and bottom areas",
+        title: &t::command_ui_area_show_all,
+        tooltip: &t::command_ui_area_show_all_tooltip,
         icon: Some("panel-all"),
         shortcut: None,
         menu: Menu::View,
@@ -550,8 +567,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.layout.reset_sizes",
-        title: "Reset panel sizes",
-        tooltip: "Give every area and panel its default size",
+        title: &t::command_ui_layout_reset_sizes,
+        tooltip: &t::command_ui_layout_reset_sizes_tooltip,
         icon: Some("reset"),
         shortcut: None,
         menu: Menu::View,
@@ -562,8 +579,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.workspace.save",
-        title: "Save changes",
-        tooltip: "Write this workspace's layout and toolbar to its file now",
+        title: &t::command_ui_workspace_save,
+        tooltip: &t::command_ui_workspace_save_tooltip,
         icon: Some("save"),
         shortcut: None,
         menu: Menu::View,
@@ -574,8 +591,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.workspace.save_as",
-        title: "Save as new...",
-        tooltip: "Save this layout and toolbar as a new workspace and switch to it",
+        title: &t::command_ui_workspace_save_as,
+        tooltip: &t::command_ui_workspace_save_as_tooltip,
         icon: Some("save"),
         shortcut: None,
         menu: Menu::View,
@@ -591,8 +608,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.layout.lock",
-        title: "Lock layout",
-        tooltip: "Refuse layout changes made with the pointer until it is unlocked",
+        title: &t::command_ui_layout_lock,
+        tooltip: &t::command_ui_layout_lock_tooltip,
         icon: Some("lock"),
         shortcut: None,
         menu: Menu::View,
@@ -606,8 +623,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.layout.undo",
-        title: "Undo layout change",
-        tooltip: "Undo the last change to the layout",
+        title: &t::command_ui_layout_undo,
+        tooltip: &t::command_ui_layout_undo_tooltip,
         icon: Some("undo"),
         shortcut: None,
         menu: Menu::View,
@@ -618,8 +635,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.layout.redo",
-        title: "Redo layout change",
-        tooltip: "Redo the layout change that was undone",
+        title: &t::command_ui_layout_redo,
+        tooltip: &t::command_ui_layout_redo_tooltip,
         icon: Some("redo"),
         shortcut: None,
         menu: Menu::View,
@@ -630,8 +647,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.workspace.reset",
-        title: "Reset workspace",
-        tooltip: "Put this workspace's default layout and toolbar back",
+        title: &t::command_ui_workspace_reset,
+        tooltip: &t::command_ui_workspace_reset_tooltip,
         icon: Some("reset"),
         shortcut: None,
         menu: Menu::View,
@@ -642,8 +659,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.layout.rail_size",
-        title: "Transition rail width",
-        tooltip: "Set the width in pixels of the Transition rail between Preview and Program",
+        title: &t::command_ui_layout_rail_size,
+        tooltip: &t::command_ui_layout_rail_size_tooltip,
         icon: Some("rail-between"),
         shortcut: None,
         menu: Menu::View,
@@ -658,8 +675,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.layout.studio_rail",
-        title: "Transition rail",
-        tooltip: "Put the Transition rail between or below Preview and Program",
+        title: &t::command_ui_layout_studio_rail,
+        tooltip: &t::command_ui_layout_studio_rail_tooltip,
         icon: Some("rail-between"),
         shortcut: None,
         menu: Menu::View,
@@ -674,8 +691,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.projector.open",
-        title: "Open projector",
-        tooltip: "Show the program in a window of its own, to share in a video call or put on another display",
+        title: &t::command_ui_projector_open,
+        tooltip: &t::command_ui_projector_open_tooltip,
         icon: Some("monitor"),
         shortcut: None,
         menu: Menu::View,
@@ -688,8 +705,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     view_picker(
         "ui.projector.size",
-        "Window size",
-        "Size the projector freely, to a fixed size, to the canvas or the screen, or full screen on a display",
+        &t::command_ui_projector_size,
+        &t::command_ui_projector_size_tooltip,
         "fit",
         "ui.projector.set_size",
         &[PROJECTOR_CANVAS, choice("size")],
@@ -698,8 +715,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     params::PREVIEW_ZOOM,
     Entry {
         id: "ui.projector.shared",
-        title: "Shared size",
-        tooltip: "The size a video call or screen recorder receives from the projector",
+        title: &t::command_ui_projector_shared,
+        tooltip: &t::command_ui_projector_shared_tooltip,
         icon: Some("info"),
         shortcut: None,
         menu: Menu::View,
@@ -710,8 +727,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.projector.close",
-        title: "Close projector",
-        tooltip: "Close the projector window",
+        title: &t::command_ui_projector_close,
+        tooltip: &t::command_ui_projector_close_tooltip,
         icon: Some("close"),
         shortcut: None,
         menu: Menu::View,
@@ -722,8 +739,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.toolbar.reset",
-        title: "Reset toolbar",
-        tooltip: "Put the workspace's default toolbar back",
+        title: &t::command_ui_toolbar_reset,
+        tooltip: &t::command_ui_toolbar_reset_tooltip,
         icon: Some("reset"),
         shortcut: None,
         menu: Menu::View,
@@ -734,8 +751,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.theme.select",
-        title: "Theme",
-        tooltip: "Switch to another theme",
+        title: &t::command_ui_theme_select,
+        tooltip: &t::command_ui_theme_select_tooltip,
         icon: Some("palette"),
         shortcut: None,
         menu: Menu::View,
@@ -749,8 +766,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.experience.select",
-        title: "Settings shown",
-        tooltip: "Show the settings of Simple, Standard or Pro",
+        title: &t::command_ui_experience_select,
+        tooltip: &t::command_ui_experience_select_tooltip,
         icon: Some("sliders"),
         shortcut: None,
         menu: Menu::View,
@@ -764,16 +781,16 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     view_picker(
         "ui.density.select",
-        "Spacing",
-        "Use regular, compact or roomy spacing",
+        &t::command_ui_density_select,
+        &t::command_ui_density_select_tooltip,
         "layout",
         "ui.density.switch",
         &[choice("density")],
     ),
     Entry {
         id: "ui.theme.reload",
-        title: "Reload themes",
-        tooltip: "Read the theme files again and apply them",
+        title: &t::command_ui_theme_reload,
+        tooltip: &t::command_ui_theme_reload_tooltip,
         icon: Some("refresh"),
         shortcut: None,
         menu: Menu::View,
@@ -786,8 +803,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     // panel, beside the pictures; it applies while a vertical canvas exists.
     Entry {
         id: "canvas.vertical_preview.toggle",
-        title: "Vertical preview",
-        tooltip: "Show or hide the vertical canvas's picture",
+        title: &t::command_canvas_vertical_preview_toggle,
+        tooltip: &t::command_canvas_vertical_preview_toggle_tooltip,
         icon: Some("canvas-vertical"),
         shortcut: None,
         menu: Menu::Output,
@@ -801,8 +818,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.select",
-        title: "Panels",
-        tooltip: "Open a panel, or close it if it is open",
+        title: &t::command_ui_panel_select,
+        tooltip: &t::command_ui_panel_select_tooltip,
         icon: Some("window"),
         shortcut: None,
         menu: Menu::Window,
@@ -816,8 +833,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.maximize",
-        title: "Maximize",
-        tooltip: "Show a panel over the whole window, or restore the layout",
+        title: &t::command_ui_panel_maximize,
+        tooltip: &t::command_ui_panel_maximize_tooltip,
         icon: Some("expand"),
         shortcut: None,
         menu: Menu::Window,
@@ -835,8 +852,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.collapse",
-        title: "Collapse",
-        tooltip: "Fold the tab stack that holds a panel to its tab row, or unfold it",
+        title: &t::command_ui_panel_collapse,
+        tooltip: &t::command_ui_panel_collapse_tooltip,
         icon: Some("collapse"),
         shortcut: None,
         menu: Menu::Window,
@@ -850,8 +867,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.auto_hide",
-        title: "Auto-hide to the edge",
-        tooltip: "Hide the tab stack that holds a panel at the edge until it is needed",
+        title: &t::command_ui_panel_auto_hide,
+        tooltip: &t::command_ui_panel_auto_hide_tooltip,
         icon: Some("auto-hide"),
         shortcut: None,
         menu: Menu::Window,
@@ -862,8 +879,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.full_height",
-        title: "Full window height",
-        tooltip: "Let the side area that holds a panel run the whole height of the window, down beside the bottom area",
+        title: &t::command_ui_panel_full_height,
+        tooltip: &t::command_ui_panel_full_height_tooltip,
         icon: Some("panel-right"),
         shortcut: None,
         menu: Menu::Window,
@@ -874,8 +891,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.move",
-        title: "Move to",
-        tooltip: "Move a panel to an edge of its window or to the next tab stack",
+        title: &t::command_ui_panel_move,
+        tooltip: &t::command_ui_panel_move_tooltip,
         icon: Some("move"),
         shortcut: None,
         menu: Menu::Window,
@@ -889,8 +906,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.float",
-        title: "Float in its own window",
-        tooltip: "Show a panel in its own window, or dock its window back",
+        title: &t::command_ui_panel_float,
+        tooltip: &t::command_ui_panel_float_tooltip,
         icon: Some("float"),
         shortcut: None,
         menu: Menu::Window,
@@ -904,8 +921,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.panel.close",
-        title: "Close",
-        tooltip: "Close a panel",
+        title: &t::command_ui_panel_close,
+        tooltip: &t::command_ui_panel_close_tooltip,
         icon: Some("close"),
         shortcut: None,
         menu: Menu::Window,
@@ -916,8 +933,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.select",
-        title: "Scene",
-        tooltip: "Put a scene on air",
+        title: &t::command_scene_select,
+        tooltip: &t::command_scene_select_tooltip,
         icon: Some("image"),
         shortcut: None,
         menu: Menu::Scene,
@@ -940,8 +957,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.position",
-        title: "Scene at position",
-        tooltip: "Put the scene at this position in the Scenes panel on air",
+        title: &t::command_scene_position,
+        tooltip: &t::command_scene_position_tooltip,
         icon: Some("image"),
         shortcut: None,
         menu: Menu::Scene,
@@ -956,8 +973,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.next",
-        title: "Next scene",
-        tooltip: "Put the scene after the one on air on air",
+        title: &t::command_scene_next,
+        tooltip: &t::command_scene_next_tooltip,
         icon: Some("arrow-right"),
         shortcut: None,
         menu: Menu::Scene,
@@ -968,8 +985,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.previous",
-        title: "Previous scene",
-        tooltip: "Put the scene before the one on air on air",
+        title: &t::command_scene_previous,
+        tooltip: &t::command_scene_previous_tooltip,
         icon: Some("arrow-left"),
         shortcut: None,
         menu: Menu::Scene,
@@ -980,8 +997,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.add",
-        title: "Add scene",
-        tooltip: "Add an empty scene after the others",
+        title: &t::command_scene_add,
+        tooltip: &t::command_scene_add_tooltip,
         icon: Some("plus"),
         shortcut: None,
         menu: Menu::Scene,
@@ -992,8 +1009,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.duplicate",
-        title: "Duplicate scene",
-        tooltip: "Copy the scene with the same sources and layouts",
+        title: &t::command_scene_duplicate,
+        tooltip: &t::command_scene_duplicate_tooltip,
         icon: Some("copy"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1004,8 +1021,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.rename",
-        title: "Rename scene",
-        tooltip: "Give the scene another name",
+        title: &t::command_scene_rename,
+        tooltip: &t::command_scene_rename_tooltip,
         icon: Some("pencil"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1018,8 +1035,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.scene.transition",
-        title: "Transition into this scene…",
-        tooltip: "Choose how the program changes to this scene; Default uses the scene collection's transition",
+        title: &t::command_ui_scene_transition,
+        tooltip: &t::command_ui_scene_transition_tooltip,
         icon: Some("transition"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1032,8 +1049,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.move",
-        title: "Move",
-        tooltip: "Move the scene up or down in the scene list",
+        title: &t::command_scene_move,
+        tooltip: &t::command_scene_move_tooltip,
         icon: Some("chevron-up"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1044,8 +1061,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.remove",
-        title: "Delete scene",
-        tooltip: "Remove the scene; its sources stay in the scene collection",
+        title: &t::command_scene_remove,
+        tooltip: &t::command_scene_remove_tooltip,
         icon: Some("trash"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1056,8 +1073,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.active.toggle",
-        title: "Active",
-        tooltip: "An inactive scene is skipped by Next, Previous and the number keys; it can still be chosen",
+        title: &t::command_scene_active_toggle,
+        tooltip: &t::command_scene_active_toggle_tooltip,
         icon: Some("power"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1072,8 +1089,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.audio.own_levels.toggle",
-        title: "Own levels",
-        tooltip: "Let the scene keep its own volumes and mutes; off goes back to the sources' own",
+        title: &t::command_scene_audio_own_levels_toggle,
+        tooltip: &t::command_scene_audio_own_levels_toggle_tooltip,
         icon: Some("sliders"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1090,8 +1107,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "scene.audio.reset_source",
-        title: "Use the source's level",
-        tooltip: "Remove the scene's own level for the source; the source's own level is heard",
+        title: &t::command_scene_audio_reset_source,
+        tooltip: &t::command_scene_audio_reset_source_tooltip,
         icon: Some("reset"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1102,8 +1119,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.add",
-        title: "Add source",
-        tooltip: "Add a screen, window, camera or audio source to the scene",
+        title: &t::command_source_add,
+        tooltip: &t::command_source_add_tooltip,
         icon: Some("plus"),
         shortcut: None,
         menu: Menu::Source,
@@ -1117,8 +1134,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.active.toggle",
-        title: "Active",
-        tooltip: "Deactivate releases the device. Hide only takes the picture off the scene, and showing it again is immediate",
+        title: &t::command_source_active_toggle,
+        tooltip: &t::command_source_active_toggle_tooltip,
         icon: Some("bolt"),
         shortcut: None,
         menu: Menu::Source,
@@ -1132,8 +1149,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.visible.toggle",
-        title: "Visible",
-        tooltip: "Show or hide the source in the scene",
+        title: &t::command_item_visible_toggle,
+        tooltip: &t::command_item_visible_toggle_tooltip,
         icon: Some("eye"),
         shortcut: None,
         menu: Menu::Source,
@@ -1148,8 +1165,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.show",
-        title: "Show now",
-        tooltip: "Draw a hidden source for its show duration, without changing the eye or undo",
+        title: &t::command_item_show,
+        tooltip: &t::command_item_show_tooltip,
         icon: Some("bolt"),
         shortcut: None,
         menu: Menu::Source,
@@ -1160,8 +1177,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.set_show_for",
-        title: "Show duration",
-        tooltip: "How long Show draws this source while it is hidden, from 1 ms to 10 minutes",
+        title: &t::command_item_set_show_for,
+        tooltip: &t::command_item_set_show_for_tooltip,
         icon: Some("hourglass"),
         shortcut: None,
         menu: Menu::Source,
@@ -1172,8 +1189,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.locked.toggle",
-        title: "Locked",
-        tooltip: "Lock the source's picture so the preview does not select, move or resize it",
+        title: &t::command_item_locked_toggle,
+        tooltip: &t::command_item_locked_toggle_tooltip,
         icon: Some("lock"),
         shortcut: None,
         menu: Menu::Source,
@@ -1187,8 +1204,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.flip",
-        title: "Flip",
-        tooltip: "Mirror the source's picture on the canvas, as you see it",
+        title: &t::command_item_flip,
+        tooltip: &t::command_item_flip_tooltip,
         icon: Some("flip-h"),
         shortcut: None,
         menu: Menu::Source,
@@ -1199,8 +1216,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.rotate",
-        title: "Rotate",
-        tooltip: "Turn the source's picture by a quarter or half circle",
+        title: &t::command_item_rotate,
+        tooltip: &t::command_item_rotate_tooltip,
         icon: Some("rotate-cw"),
         shortcut: None,
         menu: Menu::Source,
@@ -1214,8 +1231,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.fit",
-        title: "Fit to canvas",
-        tooltip: "Fit, fill or stretch the source's picture to the canvas",
+        title: &t::command_item_fit,
+        tooltip: &t::command_item_fit_tooltip,
         icon: Some("fit"),
         shortcut: None,
         menu: Menu::Source,
@@ -1229,8 +1246,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.align",
-        title: "Center",
-        tooltip: "Center the source's picture on the canvas",
+        title: &t::command_item_align,
+        tooltip: &t::command_item_align_tooltip,
         icon: Some("center"),
         shortcut: None,
         menu: Menu::Source,
@@ -1244,8 +1261,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.reset_transform",
-        title: "Reset transform",
-        tooltip: "Undo flips and rotation and show the picture at its own size",
+        title: &t::command_item_reset_transform,
+        tooltip: &t::command_item_reset_transform_tooltip,
         icon: Some("reset"),
         shortcut: None,
         menu: Menu::Source,
@@ -1256,8 +1273,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.muted.toggle",
-        title: "Muted",
-        tooltip: "Mute or unmute the source's sound",
+        title: &t::command_source_muted_toggle,
+        tooltip: &t::command_source_muted_toggle_tooltip,
         icon: Some("speaker-off"),
         shortcut: None,
         menu: Menu::Source,
@@ -1271,8 +1288,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.mixer_hidden.toggle",
-        title: "Hidden from Mixer",
-        tooltip: "Keep the source out of the Mixer; it is still heard",
+        title: &t::command_source_mixer_hidden_toggle,
+        tooltip: &t::command_source_mixer_hidden_toggle_tooltip,
         icon: Some("eye-off"),
         shortcut: None,
         menu: Menu::Source,
@@ -1286,8 +1303,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.monitor",
-        title: "Monitor",
-        tooltip: "Hear the source on the monitor: off, with the outputs, or on the monitor only",
+        title: &t::command_source_monitor,
+        tooltip: &t::command_source_monitor_tooltip,
         icon: Some("headphones"),
         shortcut: None,
         menu: Menu::Source,
@@ -1301,8 +1318,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.monitor_solo.toggle",
-        title: "Solo in monitor",
-        tooltip: "While any source is soloed, the monitor plays only soloed sources; the outputs are unchanged",
+        title: &t::command_source_monitor_solo_toggle,
+        tooltip: &t::command_source_monitor_solo_toggle_tooltip,
         icon: Some("headphones"),
         shortcut: None,
         menu: Menu::Source,
@@ -1316,8 +1333,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.mixer.orientation",
-        title: "Mixer layout",
-        tooltip: "Arrange the Mixer in rows, in columns, or by the panel's shape",
+        title: &t::command_ui_mixer_orientation,
+        tooltip: &t::command_ui_mixer_orientation_tooltip,
         icon: Some("layout"),
         shortcut: None,
         menu: Menu::Source,
@@ -1333,8 +1350,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     // workspace, not layout history; the last two only while the panel is a grid.
     Entry {
         id: "ui.scenes.view",
-        title: "Scenes view",
-        tooltip: "Show the scenes as a list, or as a grid of large pictures",
+        title: &t::command_ui_scenes_view,
+        tooltip: &t::command_ui_scenes_view_tooltip,
         icon: Some("grid"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1348,8 +1365,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.scenes.tile_size",
-        title: "Tile size…",
-        tooltip: "How large the scenes grid draws each scene",
+        title: &t::command_ui_scenes_tile_size,
+        tooltip: &t::command_ui_scenes_tile_size_tooltip,
         icon: Some("expand"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1362,8 +1379,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.scenes.double_click_air",
-        title: "Double-click puts on air",
-        tooltip: "In the Scenes panel, a double-click on a scene puts it on air at once (in studio mode it runs the transition); off, a double-click renames it",
+        title: &t::command_ui_scenes_double_click_air,
+        tooltip: &t::command_ui_scenes_double_click_air_tooltip,
         icon: Some("broadcast"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1377,8 +1394,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "mixer.track.add",
-        title: "Add track",
-        tooltip: "Add a mix beside Master that sources can send to, for a recording's extra audio tracks or the stream",
+        title: &t::command_mixer_track_add,
+        tooltip: &t::command_mixer_track_add_tooltip,
         icon: Some("plus"),
         shortcut: None,
         menu: Menu::Source,
@@ -1390,8 +1407,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "mixer.track.rename",
-        title: "Rename track",
-        tooltip: "Give the track another name; the recording and stream settings follow",
+        title: &t::command_mixer_track_rename,
+        tooltip: &t::command_mixer_track_rename_tooltip,
         icon: Some("pencil"),
         shortcut: None,
         menu: Menu::Source,
@@ -1403,8 +1420,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.mixer.bus_filters",
-        title: "Filters…",
-        tooltip: "Compressor, limiter, EQ and other audio filters on this mix; Master's change everything that hears the main mix",
+        title: &t::command_ui_mixer_bus_filters,
+        tooltip: &t::command_ui_mixer_bus_filters_tooltip,
         icon: Some("filter"),
         shortcut: None,
         menu: Menu::Source,
@@ -1416,8 +1433,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "mixer.track.remove",
-        title: "Remove track",
-        tooltip: "Remove the track and the sends to it; refused while a recording or stream setting uses it",
+        title: &t::command_mixer_track_remove,
+        tooltip: &t::command_mixer_track_remove_tooltip,
         icon: Some("trash"),
         shortcut: None,
         menu: Menu::Source,
@@ -1428,8 +1445,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.sends",
-        title: "Send to tracks",
-        tooltip: "Which mixes the source is heard in: Master and each track",
+        title: &t::command_source_sends,
+        tooltip: &t::command_source_sends_tooltip,
         icon: Some("speaker"),
         shortcut: None,
         menu: Menu::Source,
@@ -1443,8 +1460,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.mixer.send_levels",
-        title: "Send levels…",
-        tooltip: "How loud the source is in Master and in each track",
+        title: &t::command_ui_mixer_send_levels,
+        tooltip: &t::command_ui_mixer_send_levels_tooltip,
         icon: Some("sliders"),
         shortcut: None,
         menu: Menu::Source,
@@ -1457,8 +1474,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "mixer.hide_all",
-        title: "Hide all in Mixer",
-        tooltip: "Keep every source out of the Mixer; they are still heard",
+        title: &t::command_mixer_hide_all,
+        tooltip: &t::command_mixer_hide_all_tooltip,
         icon: Some("eye-off"),
         shortcut: None,
         menu: Menu::Source,
@@ -1469,8 +1486,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "mixer.hide_muted",
-        title: "Hide muted in Mixer",
-        tooltip: "Keep the muted sources out of the Mixer",
+        title: &t::command_mixer_hide_muted,
+        tooltip: &t::command_mixer_hide_muted_tooltip,
         icon: Some("speaker-off"),
         shortcut: None,
         menu: Menu::Source,
@@ -1481,8 +1498,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "mixer.unhide_all",
-        title: "Show all in Mixer",
-        tooltip: "Bring every hidden source back into the Mixer",
+        title: &t::command_mixer_unhide_all,
+        tooltip: &t::command_mixer_unhide_all_tooltip,
         icon: Some("eye"),
         shortcut: None,
         menu: Menu::Source,
@@ -1493,8 +1510,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "loudness.shown.toggle",
-        title: "Show loudness",
-        tooltip: "Measure the master mix in LUFS and show it on the Master strip",
+        title: &t::command_loudness_shown_toggle,
+        tooltip: &t::command_loudness_shown_toggle_tooltip,
         icon: Some("sliders"),
         shortcut: None,
         menu: Menu::Source,
@@ -1508,8 +1525,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "loudness.reset",
-        title: "Reset loudness",
-        tooltip: "Start the integrated loudness, range and true peak again from now",
+        title: &t::command_loudness_reset,
+        tooltip: &t::command_loudness_reset_tooltip,
         icon: Some("reset"),
         shortcut: None,
         menu: Menu::Source,
@@ -1520,8 +1537,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.duplicate",
-        title: "Duplicate source",
-        tooltip: "Make an independent copy of the source above it, with its own settings",
+        title: &t::command_source_duplicate,
+        tooltip: &t::command_source_duplicate_tooltip,
         icon: Some("copy"),
         shortcut: Some("Ctrl+D"),
         menu: Menu::Source,
@@ -1532,8 +1549,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.copy_attributes",
-        title: "Copy attributes",
-        tooltip: "Remember the source's settings to paste chosen parts onto other sources",
+        title: &t::command_source_copy_attributes,
+        tooltip: &t::command_source_copy_attributes_tooltip,
         icon: Some("copy"),
         shortcut: Some("Ctrl+Shift+C"),
         menu: Menu::Source,
@@ -1544,8 +1561,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.source.paste_attributes",
-        title: "Paste attributes…",
-        tooltip: "Choose which copied settings to paste onto which sources",
+        title: &t::command_ui_source_paste_attributes,
+        tooltip: &t::command_ui_source_paste_attributes_tooltip,
         icon: Some("import"),
         shortcut: Some("Ctrl+Shift+V"),
         menu: Menu::Source,
@@ -1556,8 +1573,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.source.reset",
-        title: "Reset source…",
-        tooltip: "Choose which of the source's settings go back to their defaults",
+        title: &t::command_ui_source_reset,
+        tooltip: &t::command_ui_source_reset_tooltip,
         icon: Some("reset"),
         shortcut: None,
         menu: Menu::Source,
@@ -1568,8 +1585,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.rename",
-        title: "Rename source",
-        tooltip: "Give the source another name",
+        title: &t::command_source_rename,
+        tooltip: &t::command_source_rename_tooltip,
         icon: Some("pencil"),
         shortcut: None,
         menu: Menu::Source,
@@ -1581,8 +1598,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.reload",
-        title: "Reload source",
-        tooltip: "Open the source again, for a window that was closed and opened again or a device that came back",
+        title: &t::command_source_reload,
+        tooltip: &t::command_source_reload_tooltip,
         icon: Some("refresh"),
         shortcut: None,
         menu: Menu::Source,
@@ -1593,8 +1610,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "media.next",
-        title: "Next picture",
-        tooltip: "Show the slide show's next picture with its transition",
+        title: &t::command_media_next,
+        tooltip: &t::command_media_next_tooltip,
         icon: Some("chevron-right"),
         shortcut: None,
         menu: Menu::Source,
@@ -1605,8 +1622,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "media.previous",
-        title: "Previous picture",
-        tooltip: "Show the slide show's previous picture with its transition",
+        title: &t::command_media_previous,
+        tooltip: &t::command_media_previous_tooltip,
         icon: Some("chevron-left"),
         shortcut: None,
         menu: Menu::Source,
@@ -1617,8 +1634,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.move",
-        title: "Move",
-        tooltip: "Move the source among the layers: forward, back, to the front or to the back",
+        title: &t::command_item_move,
+        tooltip: &t::command_item_move_tooltip,
         icon: Some("chevron-up"),
         shortcut: None,
         menu: Menu::Source,
@@ -1629,8 +1646,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.group",
-        title: "Group",
-        tooltip: "Group the selected sources so they move, resize, hide and lock together",
+        title: &t::command_item_group,
+        tooltip: &t::command_item_group_tooltip,
         icon: Some("layout"),
         shortcut: None,
         menu: Menu::Source,
@@ -1641,8 +1658,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.group.visible.toggle",
-        title: "Visible",
-        tooltip: "Show or hide every source of the group in the scene",
+        title: &t::command_ui_group_visible_toggle,
+        tooltip: &t::command_ui_group_visible_toggle_tooltip,
         icon: Some("eye"),
         shortcut: None,
         menu: Menu::Source,
@@ -1656,8 +1673,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.group.locked.toggle",
-        title: "Locked",
-        tooltip: "Lock the pictures of the whole group so the preview does not select, move or resize them",
+        title: &t::command_ui_group_locked_toggle,
+        tooltip: &t::command_ui_group_locked_toggle_tooltip,
         icon: Some("lock"),
         shortcut: None,
         menu: Menu::Source,
@@ -1671,8 +1688,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.group.rename",
-        title: "Rename group",
-        tooltip: "Give the group another name",
+        title: &t::command_ui_group_rename,
+        tooltip: &t::command_ui_group_rename_tooltip,
         icon: Some("pencil"),
         shortcut: None,
         menu: Menu::Source,
@@ -1683,8 +1700,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.group.remove",
-        title: "Remove from scene",
-        tooltip: "Remove every source of the group from this scene; a source is deleted only when no other scene has it",
+        title: &t::command_ui_group_remove,
+        tooltip: &t::command_ui_group_remove_tooltip,
         icon: Some("close"),
         shortcut: None,
         menu: Menu::Source,
@@ -1695,8 +1712,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.ungroup",
-        title: "Ungroup",
-        tooltip: "Dissolve the group of the selected source; its sources stay where they are",
+        title: &t::command_item_ungroup,
+        tooltip: &t::command_item_ungroup_tooltip,
         icon: Some("expand"),
         shortcut: None,
         menu: Menu::Source,
@@ -1707,8 +1724,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.align_items",
-        title: "Align",
-        tooltip: "Line the selected sources up on their left, right, top or bottom edge or on a centre line",
+        title: &t::command_item_align_items,
+        tooltip: &t::command_item_align_items_tooltip,
         icon: Some("center"),
         shortcut: None,
         menu: Menu::Source,
@@ -1722,8 +1739,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.distribute",
-        title: "Distribute",
-        tooltip: "Spread three or more selected sources so the gaps between them are equal",
+        title: &t::command_item_distribute,
+        tooltip: &t::command_item_distribute_tooltip,
         icon: Some("expand"),
         shortcut: None,
         menu: Menu::Source,
@@ -1737,8 +1754,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.settings",
-        title: "Source settings…",
-        tooltip: "Open the Source settings window for this source (mode, frame rate, cursor)",
+        title: &t::command_source_settings,
+        tooltip: &t::command_source_settings_tooltip,
         icon: Some("gear"),
         shortcut: None,
         menu: Menu::Source,
@@ -1749,8 +1766,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.properties.show",
-        title: "Properties",
-        tooltip: "Open the Properties panel on a tab of the selected source",
+        title: &t::command_ui_properties_show,
+        tooltip: &t::command_ui_properties_show_tooltip,
         icon: Some("sliders"),
         shortcut: None,
         menu: Menu::Source,
@@ -1761,8 +1778,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "item.remove",
-        title: "Remove from scene",
-        tooltip: "Remove the source from this scene; it is deleted only when no other scene has it",
+        title: &t::command_item_remove,
+        tooltip: &t::command_item_remove_tooltip,
         icon: Some("close"),
         shortcut: None,
         menu: Menu::Source,
@@ -1774,8 +1791,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "source.delete",
-        title: "Delete source",
-        tooltip: "Delete the source from the scene collection",
+        title: &t::command_source_delete,
+        tooltip: &t::command_source_delete_tooltip,
         icon: Some("trash"),
         shortcut: None,
         menu: Menu::Source,
@@ -1786,8 +1803,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "canvas.studio_mode.toggle",
-        title: "Studio mode",
-        tooltip: "Prepare the next scene in Preview while Program stays on air",
+        title: &t::command_canvas_studio_mode_toggle,
+        tooltip: &t::command_canvas_studio_mode_toggle_tooltip,
         icon: Some("copy"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1801,8 +1818,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "collection.direct_transition",
-        title: "Transition outside studio mode",
-        tooltip: "How the picture changes when you switch scenes while studio mode is off",
+        title: &t::command_collection_direct_transition,
+        tooltip: &t::command_collection_direct_transition_tooltip,
         icon: Some("transition"),
         shortcut: None,
         menu: Menu::Scene,
@@ -1816,8 +1833,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "canvas.transition",
-        title: "Transition",
-        tooltip: "Put the preview scene on air (studio mode)",
+        title: &t::command_canvas_transition,
+        tooltip: &t::command_canvas_transition_tooltip,
         icon: Some("transition"),
         shortcut: Some("Ctrl+Enter"),
         menu: Menu::Scene,
@@ -1828,8 +1845,8 @@ const ENTRIES_MAIN: &[Entry] = &[
     },
     Entry {
         id: "ui.transition.rehearse",
-        title: "Rehearse on Preview",
-        tooltip: "Play the transition on the Preview picture only; nothing goes on air",
+        title: &t::command_ui_transition_rehearse,
+        tooltip: &t::command_ui_transition_rehearse_tooltip,
         icon: Some("play"),
         shortcut: None,
         menu: Menu::Scene,

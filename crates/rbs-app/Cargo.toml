@@ -45,8 +45,15 @@ slint = { version = "=1.18.1", default-features = false, features = ["std", "bac
 # Slint's own list of open in-window popups, so the preview layer hides only while one
 # overlaps the picture (src/popups.rs, ADR-0034 decision 4). Internal crate of Slint:
 # exactly the version `slint` is pinned to (already built through it);
-# tests/popup_covers.rs fails if an upgrade changes what it reads.
-i-slint-core = { version = "=1.18.1", default-features = false }
+# tests/popup_covers.rs fails if an upgrade changes what it reads. Feature `tr`: the
+# run-time translator of `@tr` in src/translator.rs (ADR-0273 decision 4), checked by
+# tests/all/translator.rs.
+i-slint-core = { version = "=1.18.1", default-features = false, features = ["tr"] }
+# The `Translator` trait that feature takes (ADR-0273 decision 4); small, pure Rust.
+tr = { version = "0.1", default-features = false }
+# The operating system's language for "Use the system language" (ADR-0273 decisions 4
+# and 6); already in the lock file through Slint.
+sys-locale = "0.3"
 # The Program panel attaches the preview layer to the window (ADR-0034, ADR-0036).
 raw-window-handle = "0.6"
 # The platform shell port: what the app asks of the OS around its windows (ADR-0222).

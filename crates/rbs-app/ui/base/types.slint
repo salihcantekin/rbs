@@ -1966,6 +1966,12 @@ export global Studio {
     in property <bool> way-back;
     callback set-on-close(int);
     callback set-experience(int);
+    // The Language row (Settings, General, ADR-0273 decision 6): "Use the system
+    // language", English, each offered language by its own name, then "More languages…".
+    // Built by the app in the language shown; the index is the entry in use.
+    in property <[string]> language-options;
+    in property <int> language-index;
+    callback set-language(int);
     // Studio mode (Settings, General, ADR-0098): a transition also puts the old
     // program scene in preview. Off by default.
     in property <bool> swap-after-transition;
@@ -2106,6 +2112,11 @@ export global Studio {
     // (`id`, `action` as in `AddOnRowData`).
     in property <[AddOnRowData]> add-on-rows;
     callback add-on-action(string, int);
+    // The language list (ADR-0273 decision 10): the line beside Check for languages,
+    // and true while a check runs.
+    in property <string> add-on-language-status;
+    in property <bool> add-on-checking;
+    callback add-on-check();
 
     // Settings › Advanced (ADR-0158): Log detail as an index of Errors only, Warnings,
     // Normal, Detailed, Everything; `log-env` is RBS_LOG while it sets the levels.

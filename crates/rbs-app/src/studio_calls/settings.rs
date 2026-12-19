@@ -2,6 +2,13 @@
 
 use crate::ui::GlobalsOf;
 use rbs_app::background;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use rbs_app::background::OnClose;
 
 use crate::UiError;
@@ -20,6 +27,10 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(on_set_experience, |app, i: i32| {
         Ctx::set_experience(app, background::Experience::from_index(i));
     });
+    // Settings, General, Language (ADR-0273 decision 6): shows at once.
+    on!(on_set_language, |app, i: i32| {
+        crate::language_page::picked(app, i);
+    });
     // Settings, General (ADR-0056 decision 1): takes effect at once.
     on!(on_set_on_close, |app, i: i32| {
         let on_close = if i == 1 {
@@ -30,7 +41,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
         if on_close.supported() && app.bg.on_close != on_close {
             app.bg.on_close = on_close;
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
         }
     });
@@ -39,7 +52,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
         if app.bg.exclude_own_window != on {
             app.bg.exclude_own_window = on;
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
             let exclude = app.bg.exclude_own_window;
             app.main.globals().set_exclude_own_window(exclude);
@@ -81,7 +96,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
                 w.globals().set_show_tbar(on);
             }
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
         }
     });
@@ -94,7 +111,9 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
                 w.globals().set_show_settings_button(on);
             }
             if let Err(e) = background::save(&app.config, &app.bg) {
-                app.show_error(UiError::Other(format!("The setting was not saved: {e}")));
+                app.show_error(UiError::Other(t(&Msg::app_setting_not_saved(
+                    e.to_string(),
+                ))));
             }
         }
     });

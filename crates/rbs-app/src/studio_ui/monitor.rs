@@ -7,6 +7,13 @@
 //! only while the monitor is wanted) or the Audio settings page (decision 7).
 
 use rbs_api::types as api;
+use rbs_ui::text::Message as Msg;
+
+/// `message` in the window's words.
+fn t(message: &Msg) -> String {
+    rbs_app::host_text::text(message)
+}
+
 use rbs_app::studio_host::Update;
 use rbs_scene::model::SourceMonitor;
 use rbs_ui::fader;
@@ -99,8 +106,8 @@ impl MonitorUi {
             .devices
             .iter()
             .find(|d| d.is_default)
-            .map(|d| format!("System default ({})", d.name))
-            .unwrap_or_else(|| "System default".to_owned());
+            .map(|d| t(&Msg::app_sm_system_default_named(d.name.as_str())))
+            .unwrap_or_else(|| t(&Msg::app_sm_system_default()));
         let mut devices = vec![default_name.clone()];
         devices.extend(self.devices.iter().map(|d| d.name.clone()));
         let (device, device_name) = match &s.device {
@@ -129,9 +136,9 @@ impl MonitorUi {
                 "No playback device can be used on this computer.".to_owned(),
             )
         } else if let Some(e) = &s.error {
-            (2, format!("{e} Trying again."))
+            (2, t(&Msg::app_sm_trying_again(e.as_str())))
         } else if s.playing {
-            (1, format!("Playing · {latency}"))
+            (1, t(&Msg::app_sm_playing(latency.as_str())))
         } else if s.wanted {
             (0, "Opening the device…".to_owned())
         } else {

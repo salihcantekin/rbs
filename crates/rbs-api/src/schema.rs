@@ -1311,6 +1311,10 @@ fn list_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
             pair::<Empty, AddOnList>(WireRequest::AddonList)?,
         ),
         (
+            "addon.check".into(),
+            pair::<Empty, Empty>(WireRequest::AddonCheck)?,
+        ),
+        (
             "stream.destination.set_enabled".into(),
             pair::<SetDestinationEnabled, Empty>(WireRequest::StreamDestinationSetEnabled)?,
         ),

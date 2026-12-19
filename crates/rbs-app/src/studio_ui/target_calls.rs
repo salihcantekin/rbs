@@ -175,10 +175,11 @@ mod tests {
                     available: false,
                     status: AddOnStatus::NotInstalled,
                 }],
+                language_list: Default::default(),
             })),
             &mut out,
         );
-        assert_eq!(ui.add_ons.len(), 1);
+        assert_eq!(ui.add_ons.add_ons.len(), 1);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -174,7 +174,9 @@ fn chord_of(b: &Value, from: Platform, here: Platform) -> Result<Chord, Message>
     };
     let chord = Chord::new(mods, key).map_err(|e| Message::import_chord_refused(&e))?;
     if let Some(why) = chord.app_problem(here) {
-        return Err(Message::import_chord_refused(why));
+        return Err(Message::import_shortcut_refused(rbs_ui::text::show_entry(
+            why,
+        )));
     }
     Ok(chord)
 }
