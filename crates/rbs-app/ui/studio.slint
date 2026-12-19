@@ -559,11 +559,23 @@ component GroupRowView inherits Rectangle {
         confirmed => { Sources.remove-group(data.group-id); }
         VerticalLayout {
             alignment: center;
+            // As a member's row: an hourglass when every member has a show duration,
+            // and showing the group then starts its timed show (ADR-0105).
             IconButton {
-                icon: data.group-hidden ? IconName.eye-off : IconName.eye;
-                name: data.group-hidden ? @tr("Show group {}", data.group-name) : @tr("Hide group {}", data.group-name);
-                checked: data.group-hidden;
-                clicked => { Sources.set-group-visible(data.group-id, data.group-hidden); }
+                icon: data.group-timed
+                    ? IconName.hourglass
+                    : (data.group-hidden ? IconName.eye-off : IconName.eye);
+                name: data.group-hidden
+                    ? (data.group-timed ? @tr("Timed show group {}", data.group-name) : @tr("Show group {}", data.group-name))
+                    : @tr("Hide group {}", data.group-name);
+                checked: data.group-timed ? false : data.group-hidden;
+                clicked => {
+                    if data.group-timed && data.group-hidden {
+                        Sources.show-group(data.group-id);
+                    } else {
+                        Sources.set-group-visible(data.group-id, data.group-hidden);
+                    }
+                }
             }
         }
         VerticalLayout {

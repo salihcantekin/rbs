@@ -103,3 +103,48 @@ fn a_member_row_selects_and_removes_only_that_member() {
     click(&w, group);
     assert_eq!(*calls.borrow(), ["source 102", "remove 102", "group 7"]);
 }
+
+/// The group row's button of a hidden group whose members all have a show duration:
+/// its accessible name says it starts a timed show, and a click asks for the group's
+/// timed show, not a lasting Show (Salih 2026-12-19).
+#[test]
+fn a_timed_hidden_group_row_starts_its_timed_show() {
+    i_slint_backend_testing::init_no_event_loop();
+    let w = SourcesProbe::new().expect("the probe");
+    w.window().set_size(slint::LogicalSize::new(340.0, 300.0));
+    w.show().expect("show");
+    w.global::<Studio>().set_state(1);
+    let g = w.global::<Sources>();
+    let timed = |id: i32, name: &str, head: bool| SourceData {
+        visible: false,
+        group_hidden: true,
+        group_timed: true,
+        show_for_ms: 5000,
+        ..row(id, name, head)
+    };
+    g.set_sources(ModelRc::new(VecModel::from(vec![
+        timed(1, "Logo", true),
+        timed(2, "Clock", false),
+    ])));
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    let c = calls.clone();
+    g.on_show_group(move |id| c.borrow_mut().push(format!("timed {id}")));
+    let c = calls.clone();
+    g.on_set_group_visible(move |id, on| c.borrow_mut().push(format!("visible {id} {on}")));
+    slint::platform::update_timers_and_animations();
+
+    let button: Vec<_> = i_slint_backend_testing::ElementHandle::find_by_accessible_label(
+        &w,
+        "Timed show group Pair",
+    )
+    .collect();
+    assert_eq!(button.len(), 1, "the group row's hourglass");
+    assert!(
+        i_slint_backend_testing::ElementHandle::find_by_accessible_label(&w, "Show group Pair")
+            .next()
+            .is_none(),
+        "no lasting Show on a timed group"
+    );
+    button[0].invoke_accessible_default_action();
+    assert_eq!(*calls.borrow(), ["timed 7"]);
+}

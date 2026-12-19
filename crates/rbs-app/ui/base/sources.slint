@@ -66,6 +66,9 @@ export global Sources {
     callback select-group(int /* group */);
     callback rename-group(int /* group */, string /* name */);
     callback set-group-visible(int /* group */, bool /* visible */);
+    // The hourglass of a group whose members all have a show duration: every hidden
+    // member shows for its own time, live (as Show now in the group's Properties).
+    callback show-group(int /* group */);
     callback set-group-locked(int /* group */, bool /* locked */);
     // Delete on a group's row, once confirmed: every member leaves the scene, one step.
     callback remove-group(int /* group */);
