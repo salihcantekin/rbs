@@ -15728,10 +15728,6 @@ msgctxt "app-words.this-key-cannot-be-used-in-a-shortcut"
 msgid "This key cannot be used in a shortcut"
 msgstr ""
 
-msgctxt "app-words.unknown-scancode"
-msgid "Unknown scancode"
-msgstr ""
-
 msgctxt "app-words.give-it-a-name"
 msgid "Give it a name."
 msgstr ""

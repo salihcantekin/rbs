@@ -270,9 +270,7 @@ mod os {
                             Err(Refusal::TakenByOtherApp)
                         }
                         Err(global_hotkey::Error::FailedToRegister(why))
-                            if why.contains(rbs_ui::text::show(
-                                &rbs_ui::text::Message::app_w_unknown_scancode(),
-                            )) =>
+                            if why.contains("Unknown scancode") =>
                         {
                             Err(Refusal::Unsupported)
                         }

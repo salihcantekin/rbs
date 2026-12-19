@@ -221,8 +221,6 @@ messages! {
     /// Shown by the window as it is.
     app_w_this_key_cannot_be_used_in_a_shortcut = "app-words.this-key-cannot-be-used-in-a-shortcut": "This key cannot be used in a shortcut";
     /// Shown by the window as it is.
-    app_w_unknown_scancode = "app-words.unknown-scancode": "Unknown scancode";
-    /// Shown by the window as it is.
     app_w_give_it_a_name = "app-words.give-it-a-name": "Give it a name.";
     /// Shown by the window as it is.
     app_w_dark = "app-words.dark": "Dark";
