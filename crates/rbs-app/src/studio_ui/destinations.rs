@@ -311,9 +311,9 @@ impl Editor {
             return Err(self.problem.clone());
         }
         if self.draft.server.trim().is_empty() {
-            return Err(
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_enter_the_server_first()).into(),
-            );
+            return Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_enter_the_server_first(),
+            ));
         }
         let mut next = all.clone();
         let order = self
@@ -629,8 +629,7 @@ impl super::StudioUi {
         if self.dest_pending.is_some() {
             return Err(rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_wait_until_the_last_change_is_saved(),
-            )
-            .into());
+            ));
         }
         let canvas = role(self.settings_canvas);
         if !self
@@ -641,8 +640,7 @@ impl super::StudioUi {
         {
             return Err(rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_that_destination_is_no_longer_there(),
-            )
-            .into());
+            ));
         }
         self.dest_pending = Some(Pending::Remove(id));
         self.send(rbs_app::studio_host::Command::SaveDestinationKey(id, None));

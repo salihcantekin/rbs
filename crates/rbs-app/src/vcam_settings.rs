@@ -288,30 +288,28 @@ impl Page {
             (Some(Work::Adding), _, _) => (
                 rbs_ui::text::show(
                     &rbs_ui::text::Message::app_w_adding_the_camera_windows_may_ask_for(),
-                )
-                .into(),
+                ),
                 0,
             ),
             (Some(Work::Removing), _, _) => (
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_removing_the_camera()).into(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_removing_the_camera()),
                 0,
             ),
             (Some(Work::RemovingAll), _, _) => (
                 rbs_ui::text::show(
                     &rbs_ui::text::Message::app_w_removing_the_camera_from_windows_windows_asks(),
-                )
-                .into(),
+                ),
                 0,
             ),
             (_, None, _) => (
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_checking_the_camera()).into(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_checking_the_camera()),
                 0,
             ),
             (_, Some(InstallState::Unsupported { reason }), _) => {
                 (t(&Msg::app_vc_unavailable(reason)), 0)
             }
             (_, Some(InstallState::NotInstalled), _) => (
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_added()).into(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_added()),
                 0,
             ),
             (_, Some(InstallState::NeedsUpdate { reason }), _) => {
@@ -320,12 +318,11 @@ impl Page {
             (_, Some(InstallState::Installed), _) => (
                 rbs_ui::text::show(
                     &rbs_ui::text::Message::app_w_added_apps_on_this_computer_can_list(),
-                )
-                .into(),
+                ),
                 1,
             ),
             (_, Some(_), _) => (
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_added()).into(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_added()),
                 0,
             ),
         };
@@ -338,27 +335,21 @@ impl Page {
             String::new()
         } else if self.sending.is_some() {
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_stop_sending_to_change_the_picture())
-                .into()
         } else if self.pending {
             rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_applies_when_the_app_using_the_camera_closes(),
             )
-            .into()
         } else {
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_what_apps_get_rbs_scales_the_program())
-                .into()
         };
         let sending_text = match &self.sending {
-            None if self.starting => {
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_starting()).into()
-            }
+            None if self.starting => rbs_ui::text::show(&rbs_ui::text::Message::app_w_starting()),
             None if !self.installed() => {
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_add_the_camera_first()).into()
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_add_the_camera_first())
             }
             None => rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_not_sending_apps_show_a_still_picture(),
-            )
-            .into(),
+            ),
             Some(s) => {
                 let what = t(&Msg::app_vc_what(s.width, s.height, s.rate));
                 match s.counters {

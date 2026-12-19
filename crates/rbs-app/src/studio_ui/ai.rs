@@ -53,12 +53,9 @@ impl StudioUi {
         let lock = match rbs_remote_settings::try_lock(&self.config) {
             Ok(Some(lock)) => Some(lock),
             Ok(None) => {
-                self.ai_failure = Some(
-                    rbs_ui::text::show(
-                        &rbs_ui::text::Message::app_w_another_program_rbs_cli_is_changing_the(),
-                    )
-                    .into(),
-                );
+                self.ai_failure = Some(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_another_program_rbs_cli_is_changing_the(),
+                ));
                 return;
             }
             Err(e) => {
@@ -195,8 +192,7 @@ impl StudioUi {
             Ok(None) => {
                 self.ai_note = rbs_ui::text::show(
                     &rbs_ui::text::Message::app_w_another_program_rbs_cli_is_changing_the(),
-                )
-                .into();
+                );
                 return;
             }
             Err(e) => {
@@ -302,8 +298,7 @@ impl StudioUi {
                     1,
                     rbs_ui::text::show(
                         &rbs_ui::text::Message::app_w_the_ai_tools_token_was_revoked_press(),
-                    )
-                    .into(),
+                    ),
                 );
             }
             let n = self.ai_forward.read().1.len();

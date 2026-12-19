@@ -1925,9 +1925,9 @@ impl Ctx {
                 return;
             }
             let Ok(w) = SettingsWindow::new() else {
-                app.show_error(UiError::Other(
-                    show(&Message::app_w_the_settings_window_cannot_be_opened()).into(),
-                ));
+                app.show_error(UiError::Other(show(
+                    &Message::app_w_the_settings_window_cannot_be_opened(),
+                )));
                 return;
             };
             rbs_app::window_events::install(&w);

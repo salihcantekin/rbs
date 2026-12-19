@@ -381,10 +381,9 @@ fn open_with(ctx: &Ctx, app: &mut App, flow: Flow, repair: Option<u32>) {
         close(app);
     }
     let Ok(w) = GuestWindow::new() else {
-        app.show_error(crate::UiError::Other(
-            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_guest_window_cannot_be_opened())
-                .into(),
-        ));
+        app.show_error(crate::UiError::Other(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_guest_window_cannot_be_opened(),
+        )));
         return;
     };
     rbs_app::window_events::install(&w);

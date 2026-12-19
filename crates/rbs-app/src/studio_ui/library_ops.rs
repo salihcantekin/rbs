@@ -103,8 +103,7 @@ impl StudioUi {
         if self.wait.loading {
             return Err(rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_the_output_profile_is_still_loading(),
-            )
-            .into());
+            ));
         }
         Ok(())
     }

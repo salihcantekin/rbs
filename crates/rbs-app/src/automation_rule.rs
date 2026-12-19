@@ -90,12 +90,9 @@ pub fn open(ctx: &Ctx, app: &mut App, rule: Option<Map<String, Value>>) {
     let asked = WINDOW.with(|w| w.borrow().is_some());
     if !asked {
         let Ok(w) = RuleWindow::new() else {
-            app.show_error(UiError::Other(
-                rbs_ui::text::show(
-                    &rbs_ui::text::Message::app_w_the_rule_window_cannot_be_opened(),
-                )
-                .into(),
-            ));
+            app.show_error(UiError::Other(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_rule_window_cannot_be_opened(),
+            )));
             return;
         };
         rbs_app::window_events::install(&w);

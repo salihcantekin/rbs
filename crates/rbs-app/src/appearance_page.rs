@@ -509,8 +509,7 @@ pub fn opened(ctx: &Ctx, app: &mut App) {
             None => {
                 page.note = rbs_ui::text::show(
                     &rbs_ui::text::Message::app_w_themes_are_not_available_the_token_file(),
-                )
-                .into();
+                );
             }
         }
     }
@@ -643,12 +642,9 @@ pub fn reload(ctx: &Ctx, app: &mut App) {
     }
     let file = ctx.look.borrow().as_ref().map(|l| l.file.clone());
     let Some(file) = file else {
-        notes.push(
-            rbs_ui::text::show(
-                &rbs_ui::text::Message::app_w_themes_are_not_available_the_token_file(),
-            )
-            .into(),
-        );
+        notes.push(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_themes_are_not_available_the_token_file(),
+        ));
         app.show_error(super::UiError::Other(notes.join(" ")));
         return;
     };

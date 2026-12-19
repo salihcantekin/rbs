@@ -106,8 +106,7 @@ fn save(app: &mut App, url: &str, user: &str, password: &str) -> Result<(), Stri
     if !relay_is_valid(url, user, &check) {
         return Err(rbs_ui::text::show(
             &rbs_ui::text::Message::app_w_write_the_relay_as_turn_host_or(),
-        )
-        .into());
+        ));
     }
     if !password.is_empty() {
         keys.write(RELAY_ACCOUNT, &Secret::new(password))

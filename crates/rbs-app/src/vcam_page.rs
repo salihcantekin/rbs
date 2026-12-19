@@ -105,13 +105,11 @@ impl Camera {
             Some(s) => t(&Msg::app_vc_on(s.width, s.height, s.rate)),
             None if self.page.starting => {
                 rbs_ui::text::show(&rbs_ui::text::Message::app_w_starting_the_virtual_camera())
-                    .into()
             }
             None if !v.available || self.page.state.is_none() => String::new(),
             None if self.page.state != Some(InstallState::Installed) => rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_add_the_virtual_camera_in_settings_virtual(),
-            )
-            .into(),
+            ),
             None => String::new(),
         }
     }
@@ -332,11 +330,10 @@ fn words(e: &VcamError) -> String {
     match e {
         VcamError::Unsupported(why) | VcamError::PermissionDenied(why) => format!("{why}."),
         VcamError::NotInstalled => {
-            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_camera_is_not_added()).into()
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_camera_is_not_added())
         }
         VcamError::Busy => {
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_another_copy_of_rbs_is_already_using())
-                .into()
         }
         e => format!("{e}."),
     }

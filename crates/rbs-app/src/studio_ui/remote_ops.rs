@@ -427,8 +427,7 @@ impl StudioUi {
             Ok(None) => {
                 self.remote_note = rbs_ui::text::show(
                     &rbs_ui::text::Message::app_w_another_program_rbs_cli_is_changing_the_2(),
-                )
-                .into();
+                );
                 Err(Busy)
             }
             Err(e) => {

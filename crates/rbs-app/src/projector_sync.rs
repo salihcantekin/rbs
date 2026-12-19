@@ -129,12 +129,9 @@ impl App {
     pub(crate) fn projector_closed(&mut self, canvas: rbs_ui::projector::ProjectorCanvas) {
         self.close_projector(canvas);
         if canvas == rbs_ui::projector::ProjectorCanvas::HostView {
-            self.show_error(UiError::Notice(
-                rbs_ui::text::show(
-                    &rbs_ui::text::Message::app_w_host_view_closed_open_it_again_in(),
-                )
-                .into(),
-            ));
+            self.show_error(UiError::Notice(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_host_view_closed_open_it_again_in(),
+            )));
         }
     }
 }

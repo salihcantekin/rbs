@@ -44,12 +44,9 @@ pub fn open(ctx: &Ctx, app: &mut App) {
         return;
     }
     let Ok(w) = ObsImportWindow::new() else {
-        app.show_error(crate::UiError::Other(
-            rbs_ui::text::show(
-                &rbs_ui::text::Message::app_w_the_import_from_obs_window_cannot_be_opened(),
-            )
-            .into(),
-        ));
+        app.show_error(crate::UiError::Other(rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_import_from_obs_window_cannot_be_opened(),
+        )));
         return;
     };
     rbs_app::window_events::install(&w);

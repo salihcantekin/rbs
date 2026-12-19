@@ -2656,7 +2656,7 @@ impl StudioUi {
             self.record_form_mut().folder = folder;
             self.save_profile_form();
         } else {
-            self.profile_note = host_text(&Msg::app_w_the_folder_must_be_a_full_path()).into();
+            self.profile_note = host_text(&Msg::app_w_the_folder_must_be_a_full_path());
         }
         // The field shows the folder in use (also after a refused entry).
         self.folder_serial += 1;
@@ -2786,7 +2786,7 @@ impl StudioUi {
         let Some(long) = whole_side(long) else {
             self.output_size_note(
                 out,
-                host_text(&Msg::app_w_long_side_must_be_a_whole_number_of_pixels()).into(),
+                host_text(&Msg::app_w_long_side_must_be_a_whole_number_of_pixels()),
             );
             return;
         };
@@ -2847,7 +2847,7 @@ impl StudioUi {
         }
         self.output_size_note(
             out,
-            host_text(&Msg::app_w_this_canvas_has_no_other_prepared_size()).into(),
+            host_text(&Msg::app_w_this_canvas_has_no_other_prepared_size()),
         );
     }
 
@@ -3506,7 +3506,7 @@ impl StudioUi {
                 // The store has none (removed outside RBS): the settings say so too.
                 self.stream.key_saved = false;
                 self.save_stream();
-                self.st_note = host_text(&Msg::app_w_the_stream_did_not_start_no_stream()).into();
+                self.st_note = host_text(&Msg::app_w_the_stream_did_not_start_no_stream());
                 self.st_bad = true;
                 self.st_setup_note = true;
             }
@@ -3658,11 +3658,11 @@ impl StudioUi {
     /// the studio restarts: the old studio's preview ends with it.
     pub fn set_canvas_sides(&mut self, width: f32, height: f32, close_preview: impl FnOnce()) {
         let Some(width) = whole_side(width) else {
-            self.canvas_note = host_text(&Msg::app_w_canvas_width_must_be_a_whole_number()).into();
+            self.canvas_note = host_text(&Msg::app_w_canvas_width_must_be_a_whole_number());
             return;
         };
         let Some(height) = whole_side(height) else {
-            self.canvas_note = host_text(&Msg::app_w_canvas_height_must_be_a_whole_number()).into();
+            self.canvas_note = host_text(&Msg::app_w_canvas_height_must_be_a_whole_number());
             return;
         };
         let next = CanvasProfile {
@@ -3700,12 +3700,11 @@ impl StudioUi {
         }
         if self.rec_state != rec_state::OFF {
             self.canvas_note =
-                host_text(&Msg::app_w_stop_the_recording_before_changing_the_canvas()).into();
+                host_text(&Msg::app_w_stop_the_recording_before_changing_the_canvas());
             return;
         }
         if self.st_state != st_state::OFF {
-            self.canvas_note =
-                host_text(&Msg::app_w_end_the_stream_before_changing_the_canvas()).into();
+            self.canvas_note = host_text(&Msg::app_w_end_the_stream_before_changing_the_canvas());
             return;
         }
         if let Some(why) = next.problem() {
@@ -3714,7 +3713,7 @@ impl StudioUi {
         }
         if self.state != 1 || self.host.is_none() {
             // The canvas is part of the scene collection, which the studio keeps.
-            self.canvas_note = host_text(&Msg::app_w_the_canvas_can_be_changed_once_the()).into();
+            self.canvas_note = host_text(&Msg::app_w_the_canvas_can_be_changed_once_the());
             return;
         }
         self.canvas = next;
@@ -4355,10 +4354,12 @@ impl StudioUi {
     pub(super) fn can_switch_collection(&self) -> Result<(), String> {
         self.idle_for(Doing::SwitchCollections)?;
         if self.state != 1 || self.host.is_none() {
-            return Err(host_text(&Msg::app_w_scene_collections_can_be_switched_once_the()).into());
+            return Err(host_text(
+                &Msg::app_w_scene_collections_can_be_switched_once_the(),
+            ));
         }
         if self.switching.is_some() || self.canvas_restarting || self.wait.loading {
-            return Err(host_text(&Msg::app_w_the_studio_is_still_restarting()).into());
+            return Err(host_text(&Msg::app_w_the_studio_is_still_restarting()));
         }
         Ok(())
     }
@@ -4521,14 +4522,14 @@ impl StudioUi {
         match (collection, op) {
             (_, "import" | "export") => Ok(()),
             (true, "rename") if restarting => {
-                Err(host_text(&Msg::app_w_the_studio_is_still_restarting()).into())
+                Err(host_text(&Msg::app_w_the_studio_is_still_restarting()))
             }
             (_, "rename") => Ok(()),
             (false, "delete") => {
                 if self.user.profiles().len() < 2 {
-                    return Err(
-                        host_text(&Msg::app_w_the_only_output_profile_cannot_be_deleted()).into(),
-                    );
+                    return Err(host_text(
+                        &Msg::app_w_the_only_output_profile_cannot_be_deleted(),
+                    ));
                 }
                 self.idle_for(Doing::DeleteProfile)
             }

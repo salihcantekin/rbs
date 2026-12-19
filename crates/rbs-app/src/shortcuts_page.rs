@@ -137,9 +137,9 @@ fn mod_names(platform: Platform) -> [String; 4] {
 }
 
 fn hint(platform: Platform) -> String {
-    let mut s = String::from(rbs_ui::text::show(
+    let mut s = rbs_ui::text::show(
         &rbs_ui::text::Message::app_w_shortcuts_run_commands_while_an_rbs_window(),
-    ));
+    );
     match platform {
         Platform::MacOs => {
             s.push(' ');

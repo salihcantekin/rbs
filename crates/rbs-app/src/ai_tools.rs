@@ -130,33 +130,27 @@ pub fn line(tool: Tool, mcp: &Path, token_file: &Path, shell: Shell) -> Line {
         Tool::ClaudeDesktop => Line {
             place: rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_paste_into_claude_desktop_config_json(),
-            )
-            .into(),
+            ),
             help: merge("mcpServers"),
             text: file("mcpServers", false),
         },
         Tool::Cursor => Line {
-            place:
-                rbs_ui::text::show(&rbs_ui::text::Message::app_w_paste_into_mcp_json_in_cursor())
-                    .into(),
+            place: rbs_ui::text::show(&rbs_ui::text::Message::app_w_paste_into_mcp_json_in_cursor()),
             help: merge("mcpServers"),
             text: file("mcpServers", false),
         },
         Tool::VsCode => Line {
             place: rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_paste_into_mcp_json_vs_code_user(),
-            )
-            .into(),
+            ),
             help: merge("servers"),
             text: file("servers", true),
         },
         Tool::ClaudeCode => Line {
             place: match shell {
-                Shell::Sh => {
-                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_run_in_a_terminal()).into()
-                }
+                Shell::Sh => rbs_ui::text::show(&rbs_ui::text::Message::app_w_run_in_a_terminal()),
                 Shell::PowerShell => {
-                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_run_in_powershell()).into()
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_run_in_powershell())
                 }
             },
             help: again,
@@ -169,8 +163,7 @@ pub fn line(tool: Tool, mcp: &Path, token_file: &Path, shell: Shell) -> Line {
         Tool::Other => Line {
             place: rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_the_command_that_starts_the_mcp_server_stdio(),
-            )
-            .into(),
+            ),
             help: again,
             text: command,
         },

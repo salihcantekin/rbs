@@ -103,12 +103,10 @@ impl Refusal {
         match self {
             Refusal::TakenByOtherApp => {
                 rbs_ui::text::show(&rbs_ui::text::Message::app_w_another_app_uses_this_shortcut())
-                    .into()
             }
             Refusal::Unsupported => rbs_ui::text::show(
                 &rbs_ui::text::Message::app_w_this_key_cannot_be_a_global_shortcut_here(),
-            )
-            .into(),
+            ),
             Refusal::Other(why) => {
                 rbs_ui::text::show(&rbs_ui::text::Message::app_w_shortcut_refused(why))
             }
@@ -316,8 +314,7 @@ pub use os::system;
 pub fn system(_on_event: fn(u32, bool)) -> Result<Box<dyn GlobalKeys>, String> {
     Err(rbs_ui::text::show(
         &rbs_ui::text::Message::app_w_global_shortcuts_are_not_available_on_this(),
-    )
-    .into())
+    ))
 }
 
 #[cfg(test)]
