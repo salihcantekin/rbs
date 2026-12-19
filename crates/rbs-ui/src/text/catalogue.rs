@@ -65,6 +65,7 @@ pub mod app_filters;
 pub mod app_guest_view;
 pub mod app_guests;
 pub mod app_language;
+pub mod app_language_pack;
 pub mod app_main;
 pub mod app_misc;
 pub mod app_pages;
@@ -135,6 +136,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     app_guest_view::ENTRIES,
     app_guests::ENTRIES,
     app_language::ENTRIES,
+    app_language_pack::ENTRIES,
     app_main::ENTRIES,
     app_misc::ENTRIES,
     app_pages::ENTRIES,
@@ -194,6 +196,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     app_guest_view::ENTRIES,
     app_guests::ENTRIES,
     app_language::ENTRIES,
+    app_language_pack::ENTRIES,
     app_main::ENTRIES,
     app_misc::ENTRIES,
     app_pages::ENTRIES,

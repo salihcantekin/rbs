@@ -62,7 +62,7 @@ impl StudioUi {
         }
         if ticket == super::add_calls::ADD_ONS_TICKET {
             if let Ok(Response::AddOnList(list)) = result {
-                self.add_ons = list.add_ons;
+                self.add_ons = list;
             }
             return;
         }

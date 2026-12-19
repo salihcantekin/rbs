@@ -2112,6 +2112,11 @@ export global Studio {
     // (`id`, `action` as in `AddOnRowData`).
     in property <[AddOnRowData]> add-on-rows;
     callback add-on-action(string, int);
+    // The language list (ADR-0273 decision 10): the line beside Check for languages,
+    // and true while a check runs.
+    in property <string> add-on-language-status;
+    in property <bool> add-on-checking;
+    callback add-on-check();
 
     // Settings › Advanced (ADR-0158): Log detail as an index of Errors only, Warnings,
     // Normal, Detailed, Everything; `log-env` is RBS_LOG while it sets the levels.

@@ -2567,6 +2567,17 @@ export component AddOnsSettings inherits Rectangle {
                     clicked => { Studio.add-on-action(r.id, r.action); }
                 }
             }
+            SettingRow {
+                // find: none (a download, not a setting).
+                label: @tr("Languages");
+                help: Studio.add-on-language-status;
+                fill: false;
+                Button {
+                    text: @tr("Check for languages");
+                    enabled: !Studio.add-on-checking;
+                    clicked => { Studio.add-on-check(); }
+                }
+            }
         }
     }
 }

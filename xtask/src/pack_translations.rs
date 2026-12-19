@@ -24,6 +24,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<usize, String> {
         return Err(USAGE.into());
     };
     let out = Path::new(out);
+    // The folder is emptied first: refuse anything but a `translations` folder.
+    if out.file_name().and_then(|n| n.to_str()) != Some("translations") {
+        return Err(format!(
+            "{}: the folder must be named `translations`",
+            out.display()
+        ));
+    }
     let text = fs::read_to_string(root.join(INDEX)).map_err(|e| format!("{INDEX}: {e}"))?;
     let shipped = shipped(&text)?;
     if out.exists() {
@@ -39,6 +46,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<usize, String> {
                 lang.path,
                 bytes.len(),
                 lang.size
+            ));
+        }
+        let sha = sha_hex(&bytes);
+        if sha != lang.sha256 {
+            return Err(format!(
+                "{}: SHA-256 {sha}, but {INDEX} says {}",
+                lang.path, lang.sha256
             ));
         }
         let po = String::from_utf8(bytes).map_err(|_| format!("{}: not UTF-8", lang.path))?;
@@ -64,6 +78,15 @@ struct Shipped {
     version: u32,
     path: String,
     size: u64,
+    sha256: String,
+}
+
+fn sha_hex(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The entries with `shipped = true`. A shipped entry that breaks a rule fails the
@@ -85,20 +108,33 @@ fn shipped(index: &str) -> Result<Vec<Shipped>, String> {
         }
         let text = |k: &str| e.get(k).and_then(toml::Value::as_str).map(str::to_owned);
         let number = |k: &str| e.get(k).and_then(toml::Value::as_integer);
-        let (Some(tag), Some(name), Some(version), Some(path), Some(size)) = (
+        let (Some(tag), Some(name), Some(version), Some(path), Some(size), Some(sha256)) = (
             text("tag"),
             text("name"),
             number("version"),
             text("path"),
             number("size"),
+            text("sha256"),
         ) else {
             return Err(format!(
                 "{INDEX}: a shipped entry lacks tag, name, version, path or size"
             ));
         };
-        let tag_ok = !tag.is_empty()
-            && tag.len() <= 35
-            && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        // The same rule as `rbs_add_ons::language::check_tag`.
+        let mut parts = tag.split('-');
+        let tag_ok = tag.len() <= 35
+            && parts.next().is_some_and(|p| {
+                (2..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic())
+            })
+            && parts.all(|p| {
+                (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric())
+            });
+        if out
+            .iter()
+            .any(|s: &Shipped| s.tag.eq_ignore_ascii_case(&tag))
+        {
+            return Err(format!("{INDEX}: `{tag}` is shipped twice"));
+        }
         let path_ok = path.starts_with("translations/")
             && path.ends_with(".po")
             && !path
@@ -115,6 +151,7 @@ fn shipped(index: &str) -> Result<Vec<Shipped>, String> {
             version,
             path,
             size,
+            sha256,
         });
     }
     Ok(out)
@@ -191,5 +228,10 @@ mod tests {
         assert!(shipped("format = 2\n").is_err());
         assert_eq!(shipped("format = 1\n").unwrap(), []);
         assert!(shipped(&index.replace("translations/tr/3.po", "../tr/3.po")).is_err());
+        let twice = index.replace("tag = \"de\"", "tag = \"TR\"").replace(
+            "path = \"translations/de/1.po\"",
+            "shipped = true\npath = \"translations/de/1.po\"",
+        );
+        assert!(shipped(&twice).is_err());
     }
 }

@@ -182,7 +182,7 @@ impl AddOns {
 
     /// Versions on disk whose marker names that version.
     fn marked_versions(&self, entry: &Entry) -> Vec<Version> {
-        self.marked_versions_in(&self.dir(entry), &|_: &Path| true)
+        self.marked_versions_in(&self.dir(entry), &|p: &Path| self.read_marker(p).is_some())
     }
 
     /// Versions in `dir` whose marker names that version and passes `extra`.
@@ -364,7 +364,7 @@ impl AddOns {
     /// the catalog's version, the previous one, every higher one and every directory
     /// whose name is not a version.
     pub fn clean(&self, entry: &Entry) -> Result<(), InstallError> {
-        self.clean_below(&entry.id, &entry.version, |_| true)
+        self.clean_below(&entry.id, &entry.version, |p| self.read_marker(p).is_some())
     }
 
     /// Removes versions lower than the highest marked version below `reference`

@@ -114,7 +114,7 @@ impl StudioUi {
             attributes_clipboard: None,
             permissions: (Vec::new(), None),
             permissions_serial: 0,
-            add_ons: Vec::new(),
+            add_ons: super::add_calls::no_add_ons(),
             open_add_on: None,
             adding: false,
             reveal_shape: false,

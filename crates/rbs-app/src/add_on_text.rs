@@ -1,7 +1,8 @@
 //! The words of Settings › Add-ons (ADR-0145 decision 9): one row per catalog entry,
 //! from what `addon.list` and `addon.changed` report. Pure.
 
-use rbs_api::types::{AddOnFailReason, AddOnInfo, AddOnStatus};
+use rbs_api::types::{AddOnFailReason, AddOnInfo, AddOnStatus, LanguageListState};
+use rbs_ui::text::Message;
 use rbs_ui::text::Message as Msg;
 
 /// `message` in the window's words.
@@ -176,6 +177,52 @@ pub fn row(info: &AddOnInfo) -> Row {
     r
 }
 
+/// The row of a language pack (`kind` `language`, ADR-0273 decision 10).
+/// `shipped_only`: the language's file comes in the package and no pack of it is
+/// installed, so there is nothing to remove.
+pub fn language_row(info: &AddOnInfo, shipped_only: bool) -> Row {
+    let mut r = row(info);
+    if !info.available {
+        return r;
+    }
+    let download = || {
+        info.size.map_or_else(String::new, |size| {
+            crate::host_text::text(&Message::app_language_pack_download(size))
+        })
+    };
+    match &info.status {
+        AddOnStatus::NotInstalled | AddOnStatus::Other | AddOnStatus::UpdateAvailable { .. } => {
+            r.help = download();
+        }
+        AddOnStatus::Installed { .. } if shipped_only => {
+            r.help = crate::host_text::text(&Message::app_language_pack_shipped());
+            r.value.clear();
+            r.action = Action::None;
+        }
+        AddOnStatus::Installed { .. } => r.help.clear(),
+        AddOnStatus::Downloading { .. }
+        | AddOnStatus::Verifying
+        | AddOnStatus::Installing
+        | AddOnStatus::Failed { .. } => {}
+    }
+    r
+}
+
+/// The status line beside **Check for languages**.
+pub fn language_list_status(state: &LanguageListState) -> String {
+    let message = match state {
+        LanguageListState::NotFetched | LanguageListState::Other => {
+            Message::app_language_pack_not_checked()
+        }
+        LanguageListState::Fetching => Message::app_language_pack_checking(),
+        LanguageListState::Fetched { languages } => {
+            Message::app_language_pack_available(*languages)
+        }
+        LanguageListState::Failed { .. } => Message::app_language_pack_failed(),
+    };
+    crate::host_text::text(&message)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,6 +289,77 @@ mod tests {
         assert_eq!(
             (r.value.as_str(), r.action),
             ("Not available for this computer", Action::None)
+        );
+    }
+
+    fn turkish(status: AddOnStatus) -> AddOnInfo {
+        AddOnInfo {
+            id: "org.rbs.language.tr".into(),
+            kind: "language".into(),
+            name: "Türkçe".into(),
+            summary: String::new(),
+            version: "2".into(),
+            size: Some(137_000),
+            unpacked_size: Some(137_000),
+            available: true,
+            status,
+        }
+    }
+
+    #[test]
+    fn language_rows_show_their_size_or_that_they_ship() {
+        let r = language_row(&turkish(AddOnStatus::NotInstalled), false);
+        assert_eq!(
+            (r.help.as_str(), r.action),
+            ("137.0 KB download.", Action::Download)
+        );
+        let shipped = AddOnStatus::Installed {
+            version: "1".into(),
+        };
+        let r = language_row(&turkish(shipped.clone()), true);
+        assert_eq!(
+            (r.help.as_str(), r.value.as_str(), r.action),
+            ("Ships with RBS.", "", Action::None)
+        );
+        let r = language_row(&turkish(shipped), false);
+        assert_eq!((r.help.as_str(), r.action), ("", Action::Remove));
+        let newer = AddOnStatus::UpdateAvailable {
+            installed: "1".into(),
+            available: "2".into(),
+        };
+        let r = language_row(&turkish(newer), true);
+        assert_eq!(
+            (r.help.as_str(), r.action),
+            ("137.0 KB download.", Action::Update)
+        );
+        let mut unknown = turkish(AddOnStatus::NotInstalled);
+        unknown.available = false;
+        assert_eq!(language_row(&unknown, false).action, Action::None);
+    }
+
+    #[test]
+    fn the_check_status_names_each_list_state() {
+        assert_eq!(
+            language_list_status(&LanguageListState::NotFetched),
+            "Not checked yet"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Fetching),
+            "Checking…"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Fetched { languages: 3 }),
+            "3 languages available"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Fetched { languages: 1 }),
+            "1 language available"
+        );
+        assert_eq!(
+            language_list_status(&LanguageListState::Failed {
+                reason: AddOnFailReason::Network
+            }),
+            "Could not reach GitHub"
         );
     }
 
