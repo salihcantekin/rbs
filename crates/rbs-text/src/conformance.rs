@@ -10,7 +10,6 @@ pub fn run(renderer: &dyn TextRenderer) -> Result<(), String> {
     picture_is_the_box(renderer)?;
     empty_text_is_transparent(renderer)?;
     text_draws_ink(renderer)?;
-    background_fills_the_box(renderer)?;
     alignment_moves_the_ink(renderer)?;
     fit_keeps_the_ink_inside(renderer)?;
     a_cut_is_reported(renderer)?;
@@ -76,18 +75,6 @@ fn text_draws_ink(r: &dyn TextRenderer) -> Result<(), String> {
     let p = draw(r, &b)?;
     if ink_count(&p) == 0 {
         return Err("a text drew nothing".to_owned());
-    }
-    Ok(())
-}
-
-fn background_fills_the_box(r: &dyn TextRenderer) -> Result<(), String> {
-    let mut b = TextBlock::new("A", [50, 30]);
-    b.background = Some([10, 20, 30, 255]);
-    let p = draw(r, &b)?;
-    for (x, y) in [(0, 0), (49, 0), (0, 29), (49, 29)] {
-        if p.pixel(x, y) != Some([10, 20, 30, 255]) {
-            return Err(format!("the background does not reach ({x}, {y})"));
-        }
     }
     Ok(())
 }

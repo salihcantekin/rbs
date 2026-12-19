@@ -3,7 +3,8 @@
 //! `parley` lays out and shapes the text (line breaking, bidi, font fallback through
 //! `fontique`, which enumerates the system's fonts); `swash` turns glyphs into coverage
 //! masks, stroked masks for the outline, and colour bitmaps for emoji. The picture is
-//! composed here on the CPU: background, blurred shadow, outline, fill, colour glyphs.
+//! composed here on the CPU: blurred shadow, outline, fill, colour glyphs (an item's
+//! background is drawn by the compositor, ADR-0274).
 //!
 //! Fonts and layout contexts are built lazily on the first call and dropped by
 //! [`TextRenderer::trim`], so a registered renderer with no text source holds no font

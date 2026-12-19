@@ -47,7 +47,7 @@ Settings (keys in `types::keys`; ranges are the `rbs_text` constants):
 | `line_spacing`, `letter_spacing` | Float | 1, 0 | 0.5 to 3, -50 to 200 px |
 | `outline_width`, `outline_color` | Float, Text | 0 (none), `#000000` | 0 to 64 px |
 | `shadow_color`, `shadow_x`, `shadow_y`, `shadow_blur` | Text, Float | none (no shadow), 0 | ±256 px, 0 to 64 px |
-| `background`, `padding` | Text, Float | none, 0 | 0 to 1024 px |
+| `padding` | Float | 0 | 0 to 1024 px: space between the box edge and the text |
 | `fields` | Bool | false | `{...}` fields in `text` ("Live kinds") |
 | `format` | Text | per kind | a clock or timer pattern ("Live kinds") |
 | `target` | Text | none | a countdown's time of day, `HH:mm` or `HH:mm:ss` |
@@ -56,6 +56,8 @@ Settings (keys in `types::keys`; ranges are the `rbs_text` constants):
 | `keys_hold_ms` | Int | 1500 | 300 to 10 000 ms: how long a `keys` text keeps a shortcut after its key is released (ADR-0266 decision 2) |
 
 The keys, kinds, ranges and defaults are `TEXT_SCHEMA` (ADR-0213 step d); the window's Kind and Alignment lists come from `KINDS` and `ALIGNS`. The text-like keys have a length: `file` 4096, `font` and `format` 256, `target` 8 characters; `duration_ms` is at most a year. What the schema cannot say (the box area, the `target` form) is `text_rules`, checked on an edit only when it touches `width`, `height` or `target`. Option keys (ADR-0133; owner, 2026-12-03): the look, `font` to `padding` and the box (`width`, `height`), so Reset source and Paste attributes change how a text looks and never what it shows (`kind`, `text`, `file`, `file_lines`, `fields`, `format`, `target`, `duration_ms`, `end_text`, `keys_hold_ms`). A number key accepts an integer. `validate_text` refuses any other key, a value of the wrong kind or out of range (`InvalidSetting` naming the key), an unknown `kind` and a missing box. `read_text_lenient` never fails: it gives a wrong kind its default, clamps a value out of range (a box over the pixel cap keeps its width and is shortened; a text too long is cut to its first characters), reads an unknown `kind` as `text`, and returns every key it changed for `SourceSettingsAdjusted`. Tabular figures are on for every live kind and for `fields`.
+
+**No `background` key (ADR-0274).** A text's fill behind the letters is the item's Background in its style (scene model `ItemStyle::background`), drawn by the compositor in the item's box, so it follows the shape, takes a gradient and motion, and does not scroll with a scrolling text. The old `background` setting is moved there when a scene file older than format 40 is read (user-data spec, "Scene format 40"); a key still present afterwards (a source no item shows, or a value that is not a colour) is dropped by `read_text_lenient` and reported in `SourceSettingsAdjusted`, and `validate_text` refuses it like any unknown key.
 
 **Still or not.** `is_still` answers from the class for every type except text; a text source is still only when `kind` is `text` (or absent) and `fields` is off. `rbs-record`'s picture form (`video_as: auto` writes images only for a still source; `image` on a text that is not still is `ImageOnMovingSource`) and the host's `set_record_separately` `video_as` check ask `is_still`. Recording sound separately is refused for a text source like any picture-only source (`AudioOnPictureOnly`), whatever its settings. Tests: `rbs-sources` `text::tests`, `rbs-record` `iso::tests::a_text_source_is_still_only_as_plain_text`.
 

@@ -35,7 +35,7 @@ pub struct TextBlock {
     pub italic: bool, pub fill: Fill, pub box_size: [u32; 2], pub align: Align,
     pub valign: VAlign, pub wrap: bool, pub overflow: Overflow, pub line_spacing: f32,
     pub letter_spacing: f32, pub outline: Option<Outline>, pub shadow: Option<Shadow>,
-    pub background: Option<Rgba>, pub padding: f32, pub tabular_figures: bool,
+    pub padding: f32, pub tabular_figures: bool,
 }
 impl TextBlock {
     pub fn new(text: impl Into<String>, box_size: [u32; 2]) -> Self; // white, 72 px, system UI font
@@ -66,7 +66,7 @@ Invariants:
 
 1. `render` of a valid block returns a picture of exactly `box_size`; an invalid block is `InvalidSetting` and draws nothing.
 2. The layout area is the box less `padding` on each side and less the space the outline and shadow take (outline width; shadow blur plus offset on that side). Outline and shadow are drawn inside the box.
-3. Draw order: background over the whole box, the shadow (the blurred silhouette of fill and outline, moved by the offset), the outline, the fill (colour or gradient across the box, 0 degrees top to bottom as the colour source), colour glyphs.
+3. Draw order (the picture is transparent where nothing is drawn; a fill behind the text is the item's Background, ADR-0274): the shadow (the blurred silhouette of fill and outline, moved by the offset), the outline, the fill (colour or gradient across the box, 0 degrees top to bottom as the colour source), colour glyphs.
 4. `wrap` breaks lines at the area width. With `wrap` off each `\n` starts a line and the block of lines is placed in the area by `align`; with `wrap` on each line is aligned within the area width. `valign` places the block of lines in the area height.
 5. `Fit` shrinks the font (and letter spacing) by a binary search of at most `FIT_MAX_STEPS` layouts down to `FIT_MIN_SCALE`, then clips. `Clip` cuts at the box edges. `Ellipsis` behaves as `Clip` in the first adapter step; the "…" ending is a follow-up.
 6. `cut_to_fit` is set when the text, at the scale it was drawn, is larger than the layout area, so part of it is cut at the box: `Clip` or `Ellipsis` with too much text, or `Fit` at `FIT_MIN_SCALE`. An empty text is never cut. It is a note, never an error (ADR-0150 decision 10).
@@ -86,4 +86,4 @@ Not real time. `rbs-text-parley` builds its font collection lazily on the first 
 
 ## Conformance tests
 
-`rbs_text::conformance::run(&dyn TextRenderer)`: the picture is the box for several sizes; an empty text is transparent; a text draws ink; the background reaches every corner; left, centre and right move the ink in that order; `Fit` shrinks a line that is too long; a clipped line reports `cut_to_fit` and the same line in a box of its measured size, or an empty text, does not; an outline adds pixels; size 0 and a zero-width box are refused; `measure` is repeatable, wraps when narrower and adds the padding exactly; the same block draws the same picture twice. `rbs-text-test` and `rbs-text-parley` run it; the parley tests load the bundled font `crates/rbs-text-parley/tests/fonts/inter-subset.otf` (a subset of Inter, SIL OFL 1.1, licence beside it) with no system fonts, so they give the same result on every machine.
+`rbs_text::conformance::run(&dyn TextRenderer)`: the picture is the box for several sizes; an empty text is transparent; a text draws ink; left, centre and right move the ink in that order; `Fit` shrinks a line that is too long; a clipped line reports `cut_to_fit` and the same line in a box of its measured size, or an empty text, does not; an outline adds pixels; size 0 and a zero-width box are refused; `measure` is repeatable, wraps when narrower and adds the padding exactly; the same block draws the same picture twice. `rbs-text-test` and `rbs-text-parley` run it; the parley tests load the bundled font `crates/rbs-text-parley/tests/fonts/inter-subset.otf` (a subset of Inter, SIL OFL 1.1, licence beside it) with no system fonts, so they give the same result on every machine.

@@ -14,19 +14,22 @@ pub const NAME: &str = "scene_build";
 pub const NEEDS: &[&str] = &["scene.list", "edit.apply"];
 
 /// Most sources one build takes: each needs up to three operations, plus the scene's,
-/// within `edit.apply`'s 64.
+/// within `edit.apply`'s 64. A source with a `style` needs a fourth.
 pub const MAX_SOURCES: usize = 21;
+
+/// `edit.apply`'s most operations (protocol 1.164).
+const MAX_OPERATIONS: usize = 64;
 
 /// Keys of a source entry that the tool itself fills in `source.add`.
 const OWN_KEYS: &[&str] = &[
-    "type", "name", "settings", "layout", "scene", "kind", "type_id",
+    "type", "name", "settings", "layout", "style", "scene", "kind", "type_id",
 ];
 
 /// Its entry in `tools/list`.
 pub fn tool() -> Value {
     json!({
         "name": NAME,
-        "description": "Create a scene, or add to the scene of that name, with its sources, as ONE undo step named after the scene. Each source: `type` (a type id such as org.rbs.source.text, or a kind such as text, image, color, browser, screen, window, camera), optional `name`, `settings` (as source.set_settings), `layout` {position: [x, y], size: [w, h]} in canvas pixels, and any other source.add field (text, path, url, adapter, target, stamp, with_audio). Find capture targets with source.targets first. Answers the scene id and the new source ids. If any step is refused nothing changes.",
+        "description": "Create a scene, or add to the scene of that name, with its sources, as ONE undo step named after the scene. Each source: `type` (a type id such as org.rbs.source.text, or a kind such as text, image, color, browser, screen, window, camera), optional `name`, `settings` (as source.set_settings), `layout` {position: [x, y], size: [w, h]} in canvas pixels, optional `style` (as item.set_style's: shape, radius, border, background; a text's background is set here), and any other source.add field (text, path, url, adapter, target, stamp, with_audio). Find capture targets with source.targets first. Answers the scene id and the new source ids. If any step is refused nothing changes.",
         "inputSchema": {
             "type": "object",
             "required": ["scene", "sources"],
@@ -43,6 +46,7 @@ pub fn tool() -> Value {
                             "type": { "type": "string" },
                             "name": { "type": "string" },
                             "settings": { "type": "object" },
+                            "style": { "type": "object" },
                             "layout": {
                                 "type": "object",
                                 "required": ["position", "size"],
@@ -121,6 +125,19 @@ fn source_operations(
             }
             ops.push(op("item.set_box", set));
         }
+        if let Some(style) = entry.get("style") {
+            let mut set = json!({ "item": from(at, "item"), "style": style });
+            if let Some(c) = canvas {
+                set["canvas"] = c.into();
+            }
+            ops.push(op("item.set_style", set));
+        }
+    }
+    if ops.len() > MAX_OPERATIONS {
+        return Err(format!(
+            "this build needs {} operations, more than {MAX_OPERATIONS}: send fewer sources or styles",
+            ops.len()
+        ));
     }
     Ok(adds)
 }

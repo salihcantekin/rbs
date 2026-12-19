@@ -200,8 +200,6 @@ pub mod keys {
     pub const SHADOW_Y: &str = "shadow_y";
     /// Float, text: shadow blur radius, 0 to 64.
     pub const SHADOW_BLUR: &str = "shadow_blur";
-    /// Text, text: background colour of the box; absent = transparent.
-    pub const BACKGROUND: &str = "background";
     /// Float, text: space inside the box edge, 0 to 1024.
     pub const PADDING: &str = "padding";
     /// Bool, text: `{time}`, `{date}`, `{scene}` ... fields in `text`. Default false.

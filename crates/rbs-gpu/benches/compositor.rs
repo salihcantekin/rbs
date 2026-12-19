@@ -11,8 +11,9 @@
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use rbs_gpu::{
-    CanvasDesc, Compositor, GpuContext, GpuRequest, Layer, LayerShape, LayerStyle, ScaleKernel,
-    TextureDesc, TextureId, TexturePool, Transfer, YuvConverter, YuvFormat, readback, yuv,
+    CanvasDesc, Compositor, GpuContext, GpuRequest, Layer, LayerMotion, LayerShape, LayerStyle,
+    ScaleKernel, TextureDesc, TextureId, TexturePool, Transfer, YuvConverter, YuvFormat, readback,
+    yuv,
 };
 
 const W: u32 = 1920;
@@ -680,7 +681,7 @@ fn spans(c: &mut Criterion) {
 
 /// The styled tiles with a border gradient (ADR-0214): every styled tile
 /// ("composite_gradient") and every other one ("composite_gradient_mixed", which switches
-/// between the solid and the gradient pipeline).
+/// between the solid and the gradient pipeline), then [`background_cases`].
 fn gradient_cases(
     group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
     ctx: &GpuContext,
@@ -709,6 +710,57 @@ fn gradient_cases(
             })
             .collect();
         group.bench_with_input(BenchmarkId::new(name, count), &graded, |b, layers| {
+            b.iter(|| {
+                comp.render(ctx, pool, layers, canvas).expect("render");
+                ctx.wait_idle().expect("wait");
+            });
+        });
+    }
+    background_cases(group, ctx, pool, comp, canvas, styled, count);
+}
+
+/// The styled tiles with an item background (ADR-0274): a solid one on every tile
+/// ("composite_background"), a moving gradient on every tile
+/// ("composite_background_moving") and a solid one on every other tile
+/// ("composite_background_mixed", which switches between the pipelines).
+/// `composite_styled` against main is the cost when no item has one.
+fn background_cases(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    ctx: &GpuContext,
+    pool: &TexturePool,
+    comp: &mut Compositor,
+    canvas: TextureId,
+    styled: &[Layer],
+    count: usize,
+) {
+    ctx.prepare_backgrounds(false);
+    for (name, every, moving) in [
+        ("composite_background", 1usize, false),
+        ("composite_background_moving", 1, true),
+        ("composite_background_mixed", 2, false),
+    ] {
+        let filled: Vec<Layer> = styled
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let mut l = *l;
+                if i > 0 && i % every == 0 {
+                    l.style = if moving {
+                        l.style
+                            .with_background([16, 24, 48, 200], [120, 30, 170, 200], 90.0)
+                            .with_background_motion(LayerMotion {
+                                rotate: false,
+                                speed: 0.5,
+                            })
+                    } else {
+                        l.style
+                            .with_background([16, 24, 48, 200], [16, 24, 48, 200], 0.0)
+                    };
+                }
+                l
+            })
+            .collect();
+        group.bench_with_input(BenchmarkId::new(name, count), &filled, |b, layers| {
             b.iter(|| {
                 comp.render(ctx, pool, layers, canvas).expect("render");
                 ctx.wait_idle().expect("wait");

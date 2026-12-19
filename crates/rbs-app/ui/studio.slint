@@ -12,7 +12,7 @@ import { ReplayControls, ReplaySettings } from "replay.slint";
 import { SourceOptions, TimedShowOptions, ShowHideFields, GroupShowHideFields } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
 import { ScenesGrid, TileSizePopover } from "scenes_grid.slint";
-import { FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
+import { BorderLook, FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
 import { Sources } from "base/sources.slint";
 import { Mixer } from "base/mixer.slint";
 import { Outputs } from "base/outputs.slint";
@@ -2835,46 +2835,56 @@ component FillLine inherits Rectangle {
     }
 }
 
-// A solid border's colour (ADR-0053): a swatch that opens the colour picker, beside its
-// text (never colour alone, U7). `chosen` reports a new colour text.
-component BorderColourField inherits HorizontalLayout {
-    in property <SourceData> data;
+// A solid border's or background's colour (ADR-0053, ADR-0274): a swatch that opens
+// the colour picker, beside its text (never colour alone, U7). `chosen` reports a new
+// colour text.
+component LookColourField inherits HorizontalLayout {
+    in property <BorderLook> look;
+    in property <string> pick-label;
+    in property <string> label;
+    in property <bool> enabled: true;
     callback chosen(string);
     // The colour that stands. The field's text is set from it whenever it changes,
     // because setting the text after an edit ends the field's binding.
-    property <string> colour-text: data.border-look.color;
+    property <string> colour-text: look.color;
     changed colour-text => { colour.text = colour-text; }
     spacing: Tokens.size-field-gap;
     ColorPicker {
-        label: @tr("Choose the border colour of {}", data.name);
-        value: data.border-look.swatch;
-        enabled: !data.locked;
+        label: root.pick-label;
+        value: look.swatch;
+        enabled: root.enabled;
         picked(c) => {
-            if c != data.border-look.color { root.chosen(c); }
+            if c != look.color { root.chosen(c); }
         }
     }
     colour := TextField {
-        label: @tr("Border colour of {}", data.name);
-        text: data.border-look.color;
-        enabled: !data.locked;
+        label: root.label;
+        text: look.color;
+        enabled: root.enabled;
         accepted(t) => {
-            if t != data.border-look.color { root.chosen(t); }
+            if t != look.color { root.chosen(t); }
             // A refused colour goes back to the one that stands; an accepted one
             // arrives through `colour-text`.
-            self.text = data.border-look.color;
+            self.text = look.color;
         }
     }
 }
 
-// Shape and border of a picture (ADR-0053), under its position and size. Every change
-// is one undo step. The border is solid or a two-colour gradient (ADR-0214).
+// Shape, border and background of a picture (ADR-0053), under its position and size.
+// Every change is one undo step. The border and the background are solid or a
+// two-colour gradient (ADR-0214, ADR-0274).
 component StyleFields inherits Section {
     in property <SourceData> data;
     LookAnchor { }
     // The gradient's end colour, "" for a solid border, so an edit of another field keeps it.
     property <string> end: data.border-look.gradient ? data.border-look.color2 : "";
+    // The same for the background.
+    property <string> bg-end: data.background-look.gradient ? data.background-look.color2 : "";
     function edit(shape: int, radius: float, border: bool, width: float, colour: string, colour2: string, angle: float, gesture: int) {
         Sources.set-source-style(data.id, shape, radius, border, width, colour, colour2, angle, gesture);
+    }
+    function edit-background(on: bool, colour: string, colour2: string, angle: float, gesture: int) {
+        Sources.set-source-background(data.id, on, colour, colour2, angle, gesture);
     }
     title: @tr("Shape and border");
     id: "properties.shape";
@@ -2963,8 +2973,11 @@ component StyleFields inherits Section {
         }
         if !data.border-look.gradient: Field {
             label: @tr("Colour");
-            BorderColourField {
-                data: root.data;
+            LookColourField {
+                look: data.border-look;
+                pick-label: @tr("Choose the border colour of {}", data.name);
+                label: @tr("Border colour of {}", data.name);
+                enabled: !data.locked;
                 chosen(c) => {
                     root.edit(data.shape, data.radius, true, data.border-width, c, "", 0, 0);
                 }
@@ -3039,6 +3052,115 @@ component StyleFields inherits Section {
             text: data.border-look.gradient
                 ? @tr("Drawn inside the edge, so the box stays the same. The gradient runs across the whole box; 0° is top to bottom, 90° left to right. Colours as #rrggbb, or #rrggbbaa with transparency. A moving border makes the canvas redraw every frame while it is shown.")
                 : @tr("Drawn inside the edge, so the box stays the same. Colour as #rrggbb, or #rrggbbaa with transparency.");
+        }
+    }
+    // The box filled under the picture, inside the shape (ADR-0274). It stays still
+    // while a scrolling picture moves across it.
+    ToggleRow {
+        text: @tr("Background");
+        checked: data.background;
+        enabled: !data.locked;
+        toggled(on) => {
+            root.edit-background(on, data.background-look.color, root.bg-end, data.background-look.angle, 0);
+        }
+    }
+    Shown {
+        shown: data.background;
+        Field {
+            label: @tr("Fill");
+            SegmentedControl {
+                label: @tr("Background fill of {}", data.name);
+                options: [@tr("Solid"), @tr("Gradient")];
+                index: data.background-look.gradient ? 1 : 0;
+                enabled: !data.locked;
+                selected(i) => {
+                    if (i == 1) != data.background-look.gradient {
+                        root.edit-background(true, data.background-look.color, i == 1 ? "auto" : "", data.background-look.angle, 0);
+                    }
+                }
+            }
+        }
+        if !data.background-look.gradient: Field {
+            label: @tr("Colour");
+            LookColourField {
+                look: data.background-look;
+                pick-label: @tr("Choose the background colour of {}", data.name);
+                label: @tr("Background colour of {}", data.name);
+                enabled: !data.locked;
+                chosen(c) => {
+                    root.edit-background(true, c, "", 0, 0);
+                }
+            }
+        }
+        if data.background-look.gradient: Field {
+            label: @tr("Colours and angle");
+            HorizontalLayout {
+                spacing: Tokens.size-field-gap;
+                GradientBar {
+                    horizontal-stretch: 1;
+                    start-label: @tr("Choose the start colour of the background of {}", data.name);
+                    end-label: @tr("Choose the end colour of the background of {}", data.name);
+                    start: data.background-look.swatch;
+                    end: data.background-look.swatch2;
+                    enabled: !data.locked;
+                    start-picked(c) => {
+                        if c != data.background-look.color {
+                            root.edit-background(true, c, root.bg-end, data.background-look.angle, 0);
+                        }
+                    }
+                    end-picked(c) => {
+                        if c != data.background-look.color2 {
+                            root.edit-background(true, data.background-look.color, c, data.background-look.angle, 0);
+                        }
+                    }
+                }
+                NumberField {
+                    label: @tr("Background gradient angle of {}", data.name);
+                    horizontal-stretch: 0;
+                    width: Tokens.size-control-md * 2.5;
+                    unit: "°";
+                    minimum: Sources.limit-min("border-angle");
+                    maximum: Sources.limit-max("border-angle");
+                    value: data.background-look.angle;
+                    enabled: !data.locked;
+                    edited(v) => {
+                        root.edit-background(true, data.background-look.color, root.bg-end, v, self.gesture);
+                    }
+                }
+            }
+        }
+        if data.background-look.gradient: Field {
+            label: @tr("Motion");
+            SegmentedControl {
+                label: @tr("Background gradient motion of {}", data.name);
+                options: [@tr("Off"), @tr("Slide"), @tr("Rotate")];
+                index: data.background-look.motion;
+                enabled: !data.locked;
+                selected(i) => {
+                    if i != data.background-look.motion {
+                        Sources.set-background-motion(data.id, i, 0, 0);
+                    }
+                }
+            }
+        }
+        if data.background-look.gradient && data.background-look.motion != 0: Field {
+            label: @tr("Speed");
+            NumberField {
+                label: @tr("Background gradient speed of {}", data.name);
+                unit: data.background-look.motion == 1 ? @tr("cycles/min") : @tr("°/s");
+                minimum: Sources.limit-min(data.background-look.motion == 1 ? "border-slide-speed" : "border-rotate-speed");
+                maximum: Sources.limit-max(data.background-look.motion == 1 ? "border-slide-speed" : "border-rotate-speed");
+                value: data.background-look.speed;
+                enabled: !data.locked;
+                edited(v) => {
+                    Sources.set-background-motion(data.id, data.background-look.motion, v, self.gesture);
+                }
+            }
+        }
+        Hint {
+            text: data.background-look.gradient
+                ? @tr("Fills the box under the picture and stays still while the picture scrolls. The gradient runs across the whole box; 0° is top to bottom, 90° left to right. A moving background makes the canvas redraw every frame while it is shown.")
+                : @tr("Fills the box under the picture and stays still while the picture scrolls. Colour as #rrggbb, or #rrggbbaa with transparency.");
         }
     }
 }
@@ -5261,38 +5383,17 @@ component TextFields inherits VerticalLayout {
             }
         }
     }
-    FeatureSection {
-        title: @tr("Background");
-        id: "properties.text-background";
-        summary: t.background ? @tr("{} · {} px", t.background-color, t.padding) : "";
-        on: t.background;
-        toggled(on) => { Sources.set-text-effect(t.id, 2, on); }
-        HorizontalLayout {
-            spacing: Tokens.size-field-gap;
-            Field {
-                horizontal-stretch: 1;
-                label: @tr("Colour");
-                ColourEntry {
-                    pick-label: @tr("Choose the background colour of {}", data.name);
-                    label: @tr("Background colour of {}", data.name);
-                    value: t.background-color;
-                    swatch: t.background-swatch;
-                    picked(c) => { Sources.set-text-value(t.id, "background", c); }
-                }
-            }
-            Field {
-                horizontal-stretch: 1;
-                label: @tr("Padding");
-                NumberField {
-                    minimum: Sources.limit-min("text.padding");
-                    maximum: Sources.limit-max("text.padding");
-                    label: @tr("Background padding of {} in pixels", data.name);
-                    unit: @tr("px");
-                    value: t.padding;
-                    enabled: t.background;
-                    edited(v) => { Sources.set-text-number(t.id, "padding", v, self.gesture); }
-                }
-            }
+    // The space between the text and the edge of its box; the box's background is in
+    // the Shape and border section (ADR-0274).
+    Field {
+        label: @tr("Padding");
+        NumberField {
+            minimum: Sources.limit-min("text.padding");
+            maximum: Sources.limit-max("text.padding");
+            label: @tr("Padding of {} in pixels", data.name);
+            unit: @tr("px");
+            value: t.padding;
+            edited(v) => { Sources.set-text-number(t.id, "padding", v, self.gesture); }
         }
     }
     HorizontalLayout {
@@ -5467,7 +5568,7 @@ component SourceProperties inherits VerticalLayout {
         + (tab == 1 && root.filter-open ? "properties.filter-settings," : "")
         + (tab == 2 ? "properties.sound,properties.sync," : "")
         + (tab == 2 && !data.picture ? "properties.recording,properties.audio-filters," + (root.filter-open ? "properties.filter-settings," : "") : "")
-        + (tab == 4 ? "properties.text-outline,properties.text-shadow,properties.text-background," : "")
+        + (tab == 4 ? "properties.text-outline,properties.text-shadow," : "")
         + (tab == 5 ? "properties.browser-css,properties.browser-automation,properties.browser-behaviour," : "")
         + (data.picture && Experience.advanced ? "properties.timed-show," : "")
         + "properties.options";

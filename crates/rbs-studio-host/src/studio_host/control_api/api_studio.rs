@@ -88,7 +88,7 @@ impl ApiTarget<'_> {
                     })?
                 };
                 host.apply(notify);
-                Ok(Response::SourceAdded(SourceAdded { source: id.get() }))
+                Ok(Response::SourceAdded(host.source_added(id)))
             }
             C::SourceAdd(p) => {
                 if p.text.is_some() {
@@ -149,7 +149,7 @@ impl ApiTarget<'_> {
                     // Its Visible area starts at its windows (ADR-0212).
                     host.list_window_areas(id, true, notify);
                 }
-                Ok(Response::SourceAdded(SourceAdded { source: id.get() }))
+                Ok(Response::SourceAdded(host.source_added(id)))
             }
             C::SourceSetCompanionAudio(p) => {
                 let picture = SourceId::from_raw(p.source);

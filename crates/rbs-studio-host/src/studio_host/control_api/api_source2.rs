@@ -164,7 +164,7 @@ impl ApiTarget<'_> {
             C::SourceAddSample(p) => {
                 let id = host.add_sample(&p.sample).map_err(|e| refused(&e))?;
                 host.apply(notify);
-                Ok(Response::SourceAdded(SourceAdded { source: id.get() }))
+                Ok(Response::SourceAdded(host.source_added(id)))
             }
             // Routed elsewhere by `ApiTarget::run`.
             _ => Err(rbs_api::control::unsupported(&command)),

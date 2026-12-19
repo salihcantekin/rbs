@@ -20,6 +20,7 @@ pub const EDIT_APPLY_METHODS: &[&str] = &[
     "item.add",
     "item.set_box",
     "item.set_visible",
+    "item.set_style",
 ];
 
 /// `edit.apply` (protocol 1.164).

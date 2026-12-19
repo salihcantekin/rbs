@@ -1,4 +1,5 @@
-//! Shape, border and shadow of an item's picture (ADR-0053, ADR-0214), split out of
+//! Shape, border, shadow and background of an item's picture (ADR-0053, ADR-0214,
+//! ADR-0274), split out of
 //! `types.rs`.
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,34 @@ pub struct ItemStyle {
     /// A shadow under the shape; saved, not drawn yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<StyleShadow>,
+    /// A fill of the box under the picture, inside the shape (protocol 1.171,
+    /// ADR-0274). `item.set_style` replaces the whole style, so leaving it out removes a
+    /// background.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<StyleBackground>,
+}
+
+/// A background (ADR-0274): a colour or, as a border's, a gradient that may move.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct StyleBackground {
+    /// `#rrggbb` or `#rrggbbaa`. With `color2`, the colour the gradient starts with.
+    pub color: String,
+    /// The end colour of a linear gradient across the box. Absent: one colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color2: Option<String>,
+    /// The gradient's direction in degrees, -360 to 360: 0 runs top to bottom, 90 left to
+    /// right. Only with `color2`; absent means 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<f32>,
+    /// `"slide"` or `"rotate"`, as a border's. Only with `color2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anim: Option<String>,
+    /// Slide: cycles per second, 0.05 to 4. Rotate: degrees per second, 5 to 360. Only
+    /// with `anim`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anim_speed: Option<f32>,
 }
 
 /// A border (ADR-0053).

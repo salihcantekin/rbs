@@ -150,8 +150,6 @@ pub struct TextBlock {
     pub outline: Option<Outline>,
     /// Shadow, if any.
     pub shadow: Option<Shadow>,
-    /// Background colour of the whole box, if any.
-    pub background: Option<Rgba>,
     /// Space between the box edge and the layout area, in pixels.
     pub padding: f32,
     /// Use tabular (equal-width) figures when the font has them, so a clock does not
@@ -182,7 +180,6 @@ impl TextBlock {
             letter_spacing: 0.0,
             outline: None,
             shadow: None,
-            background: None,
             padding: 0.0,
             tabular_figures: false,
         }

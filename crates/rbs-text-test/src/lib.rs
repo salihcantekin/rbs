@@ -170,9 +170,6 @@ impl TextRenderer for FakeTextRenderer {
             h: bh,
             px: vec![0; bw as usize * bh as usize * 4],
         };
-        if let Some(bg) = block.background {
-            c.rect(0.0, 0.0, bw as f32, bh as f32, bg);
-        }
         let left = block.padding + ext[0];
         let top = block.padding
             + ext[1]

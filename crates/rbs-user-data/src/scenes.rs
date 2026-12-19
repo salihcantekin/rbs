@@ -101,6 +101,7 @@ mod border_motion;
 mod buses;
 mod early;
 mod groups;
+mod item_background;
 mod nesting;
 mod show_style;
 mod transitions;
@@ -870,6 +871,9 @@ struct StyleDoc {
     border: Option<BorderDoc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shadow: Option<ShadowDoc>,
+    /// The box fill under the picture (format 40, ADR-0274).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    background: Option<item_background::BackgroundDoc>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -952,6 +956,10 @@ impl StyleDoc {
                 blur: wide(sh.blur),
                 color: color_doc(sh.color),
             }),
+            background: s
+                .background
+                .as_ref()
+                .map(item_background::BackgroundDoc::of),
         }
     }
 
@@ -998,9 +1006,14 @@ impl StyleDoc {
             )),
             None => None,
         };
+        let background = match &self.background {
+            Some(b) => Some(b.background()?),
+            None => None,
+        };
         Ok(ItemStyle::new(shape)
             .with_border(border)
-            .with_shadow(shadow))
+            .with_shadow(shadow)
+            .with_background(background))
     }
 }
 
@@ -1208,9 +1221,13 @@ fn later(found: u32, keys: &'static str, since: u32) -> BodyError {
 
 impl Document for SceneCollection {
     const KIND: &'static str = "scene-collection";
-    const FORMAT: u32 = 39;
+    const FORMAT: u32 = 40;
 
     fn write_format(&self) -> u32 {
+        // An older build refuses an item style's `background` (ADR-0274).
+        if item_background::needs_40(self) {
+            return 40;
+        }
         // An older build refuses a group's `opacity` and `show_style` (ADR-0272).
         if groups::needs_39(self) {
             return 39;
@@ -1406,6 +1423,14 @@ impl Document for SceneCollection {
         buses::refuse_before_36(from, body)?;
         show_style::refuse_before_37(from, body)?;
         groups::refuse_before_39(from, body)?;
+        // `upgrade` runs once per format step: the check runs on each step before the
+        // migration, which runs only on the last one (39), so it never sees its own work.
+        if from < 40 && item_background::has_background(body) {
+            return Err(later(from, "item `background`", 40));
+        }
+        if from == 39 {
+            item_background::migrate_text_background(body);
+        }
         buses::refuse_before_38(from, body)?;
         let inactive = body
             .get("scenes")
@@ -1436,7 +1461,7 @@ impl Document for SceneCollection {
         if from < 35 && border_motion::has_border_key(body, &["anim", "anim_speed"]) {
             return Err(later(from, "border `anim`/`anim_speed`", 35));
         }
-        if (28..=38).contains(&from) {
+        if (28..=39).contains(&from) {
             return Ok(());
         }
         let direct = body

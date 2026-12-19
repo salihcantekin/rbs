@@ -164,6 +164,12 @@ pub struct GpuContext {
     /// The scrolling border gradient pipelines, built when a scrolling layer's border has
     /// a gradient (ADR-0214).
     pub(crate) gradient_wrap: std::sync::OnceLock<crate::compositor::GradientWrapSet>,
+    /// The background pipelines (ADR-0274), indexed by the border gradient bit: built
+    /// on the first [`GpuContext::prepare_backgrounds`]; empty on a device where no item
+    /// ever had a background (P13).
+    pub(crate) background: std::sync::OnceLock<[crate::compositor::GradientSet; 2]>,
+    /// The scrolling background pipelines, indexed like `background`.
+    pub(crate) background_wrap: std::sync::OnceLock<[crate::compositor::GradientWrapSet; 2]>,
 }
 
 impl GpuContext {
@@ -388,6 +394,8 @@ impl GpuContext {
             wrap: std::sync::OnceLock::new(),
             gradient: std::sync::OnceLock::new(),
             gradient_wrap: std::sync::OnceLock::new(),
+            background: std::sync::OnceLock::new(),
+            background_wrap: std::sync::OnceLock::new(),
         })
     }
 
@@ -499,6 +507,45 @@ impl GpuContext {
             self.gradient_wrap.get().is_some()
         } else {
             self.gradient.get().is_some()
+        }
+    }
+
+    /// Builds the background pipelines of this device if they do not exist yet
+    /// (ADR-0274): the styled pipelines with `BACKGROUND` set, with and without the
+    /// border gradient, and with `scrolling` also the scrolling ones (which build the
+    /// scrolling pipelines first). Compiles shaders: call from the control thread before
+    /// a layer list with a background is sent, never from `Node::process`. Cheap after
+    /// the first call.
+    pub fn prepare_backgrounds(&self, scrolling: bool) {
+        use crate::compositor::{GradientSet, GradientWrapSet};
+        const SOLID: [(&str, f64); 1] = [("BACKGROUND", 1.0)];
+        const BOTH: [(&str, f64); 2] = [("BACKGROUND", 1.0), ("GRADIENT", 1.0)];
+        self.background.get_or_init(|| {
+            [
+                GradientSet::with(self, &SOLID),
+                GradientSet::with(self, &BOTH),
+            ]
+        });
+        if scrolling {
+            self.prepare_scrolling();
+            if let Some(wrap) = self.wrap.get() {
+                self.background_wrap.get_or_init(|| {
+                    [
+                        GradientWrapSet::with(self, wrap, &SOLID),
+                        GradientWrapSet::with(self, wrap, &BOTH),
+                    ]
+                });
+            }
+        }
+    }
+
+    /// Whether the background pipelines for a layer that scrolls (`scrolling`) or not
+    /// are built (ADR-0274).
+    pub fn backgrounds_ready(&self, scrolling: bool) -> bool {
+        if scrolling {
+            self.background_wrap.get().is_some()
+        } else {
+            self.background.get().is_some()
         }
     }
 

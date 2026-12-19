@@ -582,9 +582,14 @@ impl Host {
         filters: Vec<(&'static dyn FilterType, Settings)>,
         records: &mut Vec<rbs_scene::Undo>,
     ) -> Result<(), Refusal> {
-        if let Some(style) = look.style {
+        if let Some(mut style) = look.style {
             let (_, item) = self.placement(source, item)?;
             let (item_id, mut layout) = (item.id, self.shown_layout(item));
+            // A look without a background (every built-in shape) keeps the item's
+            // background (ADR-0274).
+            if style.background.is_none() {
+                style.background = layout.style.background;
+            }
             let own = item
                 .overrides
                 .contains_key(&self.canvas)

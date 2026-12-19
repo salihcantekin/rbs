@@ -1,5 +1,5 @@
-//! An item style as the JSON tests send it, and the border gradient (protocol 1.133,
-//! ADR-0214).
+//! An item style as the JSON tests send it, the border gradient (protocol 1.133,
+//! ADR-0214) and the item background (protocol 1.171, ADR-0274).
 
 use super::*;
 
@@ -16,6 +16,7 @@ pub fn style() -> ItemStyle {
             anim_speed: None,
         }),
         shadow: None,
+        background: None,
     }
 }
 
@@ -47,4 +48,40 @@ fn a_border_gradient_round_trips_and_a_solid_border_writes_no_gradient_keys() {
     // A border written by a 1.132 client (no gradient keys) still reads.
     let old: ItemStyle = serde_json::from_value(solid).unwrap();
     assert_eq!(old, style());
+}
+
+#[test]
+fn an_item_background_round_trips_and_an_unset_one_writes_no_key() {
+    let plain = serde_json::to_value(style()).unwrap();
+    assert!(plain.get("background").is_none());
+    let mut filled = style();
+    filled.background = Some(StyleBackground {
+        color: "#000000b3".into(),
+        color2: Some("#1e3c78ff".into()),
+        angle: Some(90.0),
+        anim: Some("slide".into()),
+        anim_speed: Some(0.5),
+    });
+    round_trip(&filled);
+    let value = serde_json::to_value(&filled).unwrap();
+    assert_eq!(value["background"]["color"], "#000000b3");
+    assert_eq!(value["background"]["anim"], "slide");
+    // A 1.170 client's style (no background key) still reads.
+    let old: ItemStyle = serde_json::from_value(plain).unwrap();
+    assert_eq!(old, style());
+}
+
+/// `source.add`'s answer, with and without the placed item (protocol 1.171).
+#[test]
+fn source_added_names_the_placed_item_only_when_there_is_one() {
+    let none = SourceAdded {
+        source: 9,
+        item: None,
+    };
+    round_trip(&none);
+    assert!(serde_json::to_value(none).unwrap().get("item").is_none());
+    round_trip(&SourceAdded {
+        source: 9,
+        item: Some(4),
+    });
 }

@@ -257,7 +257,7 @@ export global Sources {
     callback set-text-number(int /* id */, string /* key */, float /* value */, int /* gesture: a dragged field's, 0 for none */);
     callback set-text-flag(int /* id */, string /* key */, bool /* value */);
     // Outline, Shadow and Background on or off.
-    callback set-text-effect(int /* id */, int /* 0 outline, 1 shadow, 2 background */, bool /* on */);
+    callback set-text-effect(int /* id */, int /* 0 outline, 1 shadow */, bool /* on */);
     callback set-text-countdown(int /* id */, bool /* until a time */, string /* target */, int /* length in seconds */, int /* gesture: a dragged field's, 0 for none */);
     callback choose-text-font(int /* id */);
     callback choose-text-file(int /* id */);
@@ -402,6 +402,10 @@ export global Sources {
     // Motion of a gradient border (ADR-0214 phase 2): `kind` 0 off, 1 slide, 2 rotate; a changed kind
     // starts at its default speed (`speed` ignored then when 0).
     callback set-border-motion(int /* id */, int /* kind */, float /* speed */, int /* gesture */);
+    // The box's background under the picture (ADR-0274): `colour` "" starts from the default
+    // colour; `colour2` as for the border. Motion as `set-border-motion`.
+    callback set-source-background(int /* id */, bool /* on */, string /* colour */, string /* colour2 */, float /* gradient angle */, int /* gesture */);
+    callback set-background-motion(int /* id */, int /* kind */, float /* speed */, int /* gesture */);
     callback set-source-style(int /* id */, int /* shape */, float /* radius */, bool /* border */, float /* width */, string /* colour */, string /* colour2 */, float /* gradient angle */, int /* gesture: a dragged field's, 0 for none */);
     // Scroll (ADR-0150 decision 12): direction 0 left, 1 right, 2 up, 3 down; repeat 0 loop, 1 once; start 0 inside, 1 outside.
     callback set-source-scroll(int /* id */, bool /* on */, int /* direction */, float /* speed */, float /* gap */, int /* repeat */, int /* start */, float /* fade */, int /* gesture */);

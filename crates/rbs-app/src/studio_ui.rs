@@ -3976,7 +3976,7 @@ impl StudioUi {
         self.patch_text(id, text_props::flag_patch(key, value));
     }
 
-    /// Outline (0), Shadow (1) or Background (2) on or off.
+    /// Outline (0) or Shadow (1) on or off.
     pub fn set_text_effect(&mut self, id: i32, effect: i32, on: bool) {
         let Some(patch) = self
             .text_settings

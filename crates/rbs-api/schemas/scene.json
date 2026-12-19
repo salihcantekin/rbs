@@ -1491,6 +1491,17 @@
           "additionalProperties": false,
           "description": "Shape, border and shadow of a picture (ADR-0053). Lengths are in the item's box\nunits (canvas pixels for an item on the canvas); colours are `#rrggbb` or\n`#rrggbbaa`, sRGB with straight alpha. `{}` is the plain picture.",
           "properties": {
+            "background": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StyleBackground"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A fill of the box under the picture, inside the shape (protocol 1.171,\nADR-0274). `item.set_style` replaces the whole style, so leaving it out removes a\nbackground."
+            },
             "border": {
               "anyOf": [
                 {
@@ -2247,6 +2258,50 @@
               "type": "object"
             }
           ]
+        },
+        "StyleBackground": {
+          "additionalProperties": false,
+          "description": "A background (ADR-0274): a colour or, as a border's, a gradient that may move.",
+          "properties": {
+            "angle": {
+              "description": "The gradient's direction in degrees, -360 to 360: 0 runs top to bottom, 90 left to\nright. Only with `color2`; absent means 0.",
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "anim": {
+              "description": "`\"slide\"` or `\"rotate\"`, as a border's. Only with `color2`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "anim_speed": {
+              "description": "Slide: cycles per second, 0.05 to 4. Rotate: degrees per second, 5 to 360. Only\nwith `anim`.",
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "color": {
+              "description": "`#rrggbb` or `#rrggbbaa`. With `color2`, the colour the gradient starts with.",
+              "type": "string"
+            },
+            "color2": {
+              "description": "The end colour of a linear gradient across the box. Absent: one colour.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "color"
+          ],
+          "type": "object"
         },
         "StyleBorder": {
           "additionalProperties": false,

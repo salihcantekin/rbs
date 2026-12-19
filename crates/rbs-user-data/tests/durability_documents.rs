@@ -25,10 +25,10 @@ use rbs_core::media::Size;
 use rbs_core::timing::FrameRate;
 use rbs_graph::node::NodeTypeId;
 use rbs_scene::model::{
-    Border, BorderGradient, BusId, Crop, DisplayChrome, Fallback, GlideEasing, GradientMotion,
-    ItemContent, ItemStyle, Layout, LeftOut, MotionKind, SHOW_MOTION_SLIDE, SceneScope,
-    SettingValue, Settings, Shadow, Shape, ShowMotion, ShowStyle, SourceMonitor, SourceRegion,
-    SwipeDirection,
+    Background, Border, BorderGradient, BusId, Crop, DisplayChrome, Fallback, GlideEasing,
+    GradientMotion, ItemContent, ItemStyle, Layout, LeftOut, MotionKind, SHOW_MOTION_SLIDE,
+    SceneScope, SettingValue, Settings, Shadow, Shape, ShowMotion, ShowStyle, SourceMonitor,
+    SourceRegion, SwipeDirection,
 };
 use rbs_scene::{SceneCollection, SceneError, Undo};
 use rbs_ui::shortcut::ShortcutsDoc;
@@ -592,11 +592,15 @@ fn show() -> SceneCollection {
         Layout::new([0.0, 420.0], [1080.0, 1080.0])
             .with_crop(Crop::new(420, 0, 420, 0))
             .with_style(
-                ItemStyle::new(Shape::Rectangle { radius: 24.0 }).with_shadow(Some(Shadow::new(
-                    [4.0, 6.0],
-                    12.0,
-                    [0, 0, 0, 128],
-                ))),
+                ItemStyle::new(Shape::Rectangle { radius: 24.0 })
+                    .with_shadow(Some(Shadow::new([4.0, 6.0], 12.0, [0, 0, 0, 128])))
+                    // An item background with a sliding gradient (format 40, ADR-0274).
+                    .with_background(Some(
+                        Background::new([16, 24, 48, 200]).with_gradient(Some(
+                            BorderGradient::new([60, 20, 90, 200], 90.0)
+                                .with_motion(Some(GradientMotion::new(MotionKind::Slide, 0.5))),
+                        )),
+                    )),
             ),
     )
     .unwrap();

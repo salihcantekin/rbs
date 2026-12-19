@@ -366,7 +366,6 @@ fn every_result_and_event_type_round_trips() {
         seq: seq.clone(),
         data: vec![source()],
     });
-    round_trip(&SourceAdded { source: 9 });
     round_trip(&TokenList {
         tokens: vec![TokenInfo {
             name: "Stream Deck".into(),

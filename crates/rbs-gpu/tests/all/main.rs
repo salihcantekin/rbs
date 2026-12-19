@@ -17,6 +17,7 @@ mod interop_d3d12;
 mod interop_dmabuf;
 mod interop_metal;
 mod interop_metal_yuv;
+mod item_background;
 mod motion;
 mod node;
 mod pool;

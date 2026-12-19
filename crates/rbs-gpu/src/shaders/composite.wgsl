@@ -128,11 +128,21 @@ struct StyleGpu {
     border: vec4<f32>,
     // Gradient variant only: the end colour, sRGB, straight alpha. Unused otherwise.
     border2: vec4<f32>,
+    // Background variant only (`BACKGROUND`, ADR-0274): the background's start and end
+    // colours, sRGB, straight alpha, and (sin, cos) of its angle, its slide phase,
+    // unused. Unused otherwise.
+    bg: vec4<f32>,
+    bg2: vec4<f32>,
+    bg_dir: vec4<f32>,
 };
 
 // A border gradient (ADR-0214): set by the pipeline, so the solid pipelines compile
 // without any of it. In that variant `size.zw` holds (sin, cos) of the angle.
 override GRADIENT: bool = false;
+
+// A box background under the picture (ADR-0274): set by the pipeline, so pipelines
+// without it compile without any of it.
+override BACKGROUND: bool = false;
 
 @group(0) @binding(1) var<storage, read> styles: array<StyleGpu>;
 
@@ -291,9 +301,28 @@ fn border_colour(st: StyleGpu, local: vec2<f32>) -> vec4<f32> {
     }
     // A sliding gradient (ADR-0214 phase 2): `shape.w` shifts t by 0 to 2 and folds it
     // back, so one cycle runs start to end and back; 0 leaves t as it is.
-    let u = fract((t + st.shape.w) * 0.5) * 2.0;
-    t = select(u, 2.0 - u, u > 1.0);
-    let c = mix(st.border, st.border2, t);
+    let c = mix(st.border, st.border2, gradient_t(t, st.shape.w));
+    return vec4<f32>(srgb_to_linear(c.rgb) * c.a, c.a);
+}
+
+// A gradient position `t` (0 to 1) shifted by a slide `phase` (0 to 2) and folded back,
+// so one cycle runs start to end and back; phase 0 leaves t as it is (ADR-0214).
+fn gradient_t(t: f32, phase: f32) -> f32 {
+    let u = fract((t + phase) * 0.5) * 2.0;
+    return select(u, 2.0 - u, u > 1.0);
+}
+
+// The background colour at box position `local` (ADR-0274): the sRGB lerp from the
+// start to the end colour along the angle across the whole box, as the border gradient,
+// converted to linear premultiplied. A solid background has two equal colours.
+fn background_colour(st: StyleGpu, local: vec2<f32>) -> vec4<f32> {
+    let dir = st.bg_dir.xy;
+    let half_extent = (abs(st.size.x * dir.x) + abs(st.size.y * dir.y)) * 0.5;
+    var t = 0.0;
+    if (half_extent > 1e-6) {
+        t = clamp(dot(local - st.size.xy * 0.5, dir) / (2.0 * half_extent) + 0.5, 0.0, 1.0);
+    }
+    let c = mix(st.bg, st.bg2, gradient_t(t, st.bg_dir.z));
     return vec4<f32>(srgb_to_linear(c.rgb) * c.a, c.a);
 }
 
@@ -334,5 +363,10 @@ fn styled_at(in: StyledOut, shape_unit: vec2<f32>, c: vec4<f32>) -> vec4<f32> {
     // Border over the picture inside the shape, nothing outside it.
     let t = select(0.0, (outer - inner) / outer, outer > 0.0);
     let border = border_colour(st, local);
-    return (border * t + c * (1.0 - border.a * t)) * outer * l.params.x;
+    // The background under the picture, at the shape position (ADR-0274).
+    var under = c;
+    if (BACKGROUND) {
+        under = c + background_colour(st, local) * (1.0 - c.a);
+    }
+    return (border * t + under * (1.0 - border.a * t)) * outer * l.params.x;
 }

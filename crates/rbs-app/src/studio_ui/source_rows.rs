@@ -110,6 +110,8 @@ impl StudioUi {
             border: style.border.is_some(),
             border_width: border.width,
             border_look: border_style::look(&border),
+            background: style.background.is_some(),
+            background_look: border_style::background_look(style.background.as_ref()),
             crop_l: crop.left as i32,
             crop_t: crop.top as i32,
             crop_r: crop.right as i32,

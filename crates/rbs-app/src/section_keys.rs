@@ -3,7 +3,7 @@
 
 /// Sections that start closed (ADR-0078): the workspace lists them when the user
 /// opens them, under the id with this suffix, so an old file keeps them closed.
-pub(crate) const CLOSED_BY_DEFAULT: [&str; 10] = [
+pub(crate) const CLOSED_BY_DEFAULT: [&str; 9] = [
     "properties.options",
     "properties.timed-show",
     "properties.show-hide",
@@ -12,7 +12,6 @@ pub(crate) const CLOSED_BY_DEFAULT: [&str; 10] = [
     "mixer.loudness",
     "properties.text-outline",
     "properties.text-shadow",
-    "properties.text-background",
     "properties.scroll",
 ];
 pub(crate) const OPENED_SUFFIX: &str = "-open";
@@ -48,7 +47,7 @@ const fn e(id: &'static str, tab: i32, title: &'static str, words: &'static str)
     }
 }
 
-pub(crate) const ENTRIES: [Entry; 16] = [
+pub(crate) const ENTRIES: [Entry; 15] = [
     e(
         "properties.position",
         0,
@@ -71,7 +70,7 @@ pub(crate) const ENTRIES: [Entry; 16] = [
         "properties.shape",
         0,
         "Shape and border",
-        "rectangle circle ellipse triangle arrow corner radius rounded border width fill colour color gradient angle motion speed",
+        "rectangle circle ellipse triangle arrow corner radius rounded border width fill colour color gradient angle motion speed background",
     ),
     e(
         "properties.show-hide",
@@ -111,12 +110,6 @@ pub(crate) const ENTRIES: [Entry; 16] = [
         4,
         "Shadow",
         "colour color offset x y blur",
-    ),
-    e(
-        "properties.text-background",
-        4,
-        "Background",
-        "colour color padding fit box",
     ),
     e(
         "properties.browser-css",
@@ -214,6 +207,12 @@ mod tests {
     #[test]
     fn a_field_label_answers_for_its_section() {
         assert!(matches("properties.shape", "Shape and border", "radius"));
+        // The item Background (ADR-0274) lives in the Style card, not the Text tab.
+        assert!(matches(
+            "properties.shape",
+            "Shape and border",
+            "background"
+        ));
         assert!(!matches("properties.crop", "Crop", "radius"));
         assert!(matches(
             "properties.position",

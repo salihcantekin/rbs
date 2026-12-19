@@ -52,11 +52,11 @@ use rbs_record::{
     TransitionOnce, TransitionPhase, VideoSettings, VirtualCameraSettings,
 };
 use rbs_scene::model::{
-    Border, BorderGradient, CanvasId, Crop, DisplayChrome, FilterId, GradientMotion, ItemContent,
-    ItemId, ItemStyle, Layout, MAX_SCROLL_SPEED, MIN_SCROLL_SPEED, MasterAudio, MotionKind,
-    RecordSeparately, Scene, SceneId, SceneItem, SceneScope, Scroll, ScrollDirection, ScrollRepeat,
-    ScrollStart, SettingValue, Settings, Shadow, Shape, Source, SourceAudio, SourceId,
-    SourceRegion, VideoAs,
+    Background, Border, BorderGradient, CanvasId, Crop, DisplayChrome, FilterId, GradientMotion,
+    ItemContent, ItemId, ItemStyle, Layout, MAX_SCROLL_SPEED, MIN_SCROLL_SPEED, MasterAudio,
+    MotionKind, RecordSeparately, Scene, SceneId, SceneItem, SceneScope, Scroll, ScrollDirection,
+    ScrollRepeat, ScrollStart, SettingValue, Settings, Shadow, Shape, Source, SourceAudio,
+    SourceId, SourceRegion, VideoAs,
 };
 use rbs_scene::{
     AutoLayout, CenterAxis, ChromeFill, FitMode, Removed, SceneError, SceneLevel, Undo,

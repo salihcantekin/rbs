@@ -7571,16 +7571,6 @@ msgid "Choose the fill of {}"
 msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
-msgctxt "BorderColourField"
-msgid "Choose the border colour of {}"
-msgstr ""
-
-#: crates/rbs-app/ui/studio.slint
-msgctxt "BorderColourField"
-msgid "Border colour of {}"
-msgstr ""
-
-#: crates/rbs-app/ui/studio.slint
 msgctxt "StyleFields"
 msgid "Shape and border"
 msgstr ""
@@ -7710,6 +7700,16 @@ msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
 msgctxt "StyleFields"
+msgid "Choose the border colour of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Border colour of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
 msgid "Colours and angle"
 msgstr ""
 
@@ -7787,6 +7787,67 @@ msgctxt "StyleFields"
 msgid ""
 "Drawn inside the edge, so the box stays the same. Colour as #rrggbb, or "
 "#rrggbbaa with transparency."
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Background"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Background fill of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Choose the background colour of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Background colour of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Choose the start colour of the background of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Choose the end colour of the background of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Background gradient angle of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Background gradient motion of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid "Background gradient speed of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid ""
+"Fills the box under the picture and stays still while the picture scrolls. "
+"The gradient runs across the whole box; 0° is top to bottom, 90° left to "
+"right. A moving background makes the canvas redraw every frame while it is "
+"shown."
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "StyleFields"
+msgid ""
+"Fills the box under the picture and stays still while the picture scrolls. "
+"Colour as #rrggbb, or #rrggbbaa with transparency."
 msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
@@ -9203,32 +9264,12 @@ msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
 msgctxt "TextFields"
-msgid "Background"
-msgstr ""
-
-#: crates/rbs-app/ui/studio.slint
-msgctxt "TextFields"
-msgid "{} · {} px"
-msgstr ""
-
-#: crates/rbs-app/ui/studio.slint
-msgctxt "TextFields"
-msgid "Choose the background colour of {}"
-msgstr ""
-
-#: crates/rbs-app/ui/studio.slint
-msgctxt "TextFields"
-msgid "Background colour of {}"
-msgstr ""
-
-#: crates/rbs-app/ui/studio.slint
-msgctxt "TextFields"
 msgid "Padding"
 msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
 msgctxt "TextFields"
-msgid "Background padding of {} in pixels"
+msgid "Padding of {} in pixels"
 msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
@@ -19482,6 +19523,14 @@ msgctxt "item.border-needs-color2"
 msgid "border angle, anim and anim_speed need color2 (a gradient)"
 msgstr ""
 
+msgctxt "item.background-anim-values"
+msgid "background anim is \"slide\" or \"rotate\", and anim_speed needs it"
+msgstr ""
+
+msgctxt "item.background-needs-color2"
+msgid "background angle, anim and anim_speed need color2 (a gradient)"
+msgstr ""
+
 msgctxt "item.scene-scope-fields-only"
 msgid "canvas, keep_scale and gesture are for the scene scope."
 msgstr ""
@@ -24328,10 +24377,6 @@ msgstr ""
 
 msgctxt "param.org.rbs.source.text.angle"
 msgid "Gradient angle"
-msgstr ""
-
-msgctxt "param.org.rbs.source.text.background"
-msgid "Background"
 msgstr ""
 
 msgctxt "param.org.rbs.source.text.color"
