@@ -1117,7 +1117,7 @@ impl Host {
                 glide: s.glide,
                 record_separately: s.record_separately,
                 placed: placed.contains(&s.id),
-                device: rbs_sources::exclusive_device_of(&s.type_id, &s.settings),
+                device: self.exclusive_device_of(&s.type_id, &s.settings),
             })
             .collect();
         sources.sort_by_key(|s| s.name.to_lowercase());

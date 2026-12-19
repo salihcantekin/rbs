@@ -37,6 +37,11 @@ pub const WINDOW_AREAS: CapabilityKey = CapabilityKey::new_static("capture.windo
 /// the OS does not draw now and grab it (ADR-0212). Absent for a kind: `Unsupported`,
 /// and a UI does not offer "Show it and take a picture".
 pub const REGION_GRAB_SHOW: CapabilityKey = CapabilityKey::new_static("capture.region_grab.show");
+/// Set of target kinds whose device serves one session at a time: a second `open` of
+/// the same target takes the device from the first session, which then fails as busy
+/// (Media Foundation cameras). Absent for a kind: several sessions of one target run
+/// side by side (AVFoundation cameras), and the host lets several sources use it.
+pub const ONE_SESSION: CapabilityKey = CapabilityKey::new_static("capture.one_session");
 /// Flag: HDR delivery for HDR displays.
 pub const HDR: CapabilityKey = CapabilityKey::new_static("capture.hdr");
 /// Flag: `open` and `start` return at once, without waiting on the OS or a device, so

@@ -120,6 +120,9 @@ pub struct TestCaptureFactory {
     /// What `window_areas` answers for any display or application; `None`: the
     /// adapter cannot list windows (no `capture.window_areas`).
     window_areas: Option<rbs_capture::WindowAreas>,
+    /// Cameras serve one session at a time (`capture.one_session`, as Media
+    /// Foundation); `false`: several sessions share one, as AVFoundation.
+    one_session_cameras: bool,
     /// `window_areas` calls.
     area_lists: AtomicUsize,
 }
@@ -219,6 +222,7 @@ impl TestCaptureFactory {
             opens: AtomicUsize::new(0),
             shown_grabs: AtomicUsize::new(0),
             window_areas: None,
+            one_session_cameras: true,
             area_lists: AtomicUsize::new(0),
         }
     }
@@ -370,6 +374,12 @@ impl TestCaptureFactory {
         self
     }
 
+    /// Cameras that several sessions share (no `capture.one_session`), as on macOS.
+    pub fn with_shared_cameras(mut self) -> Self {
+        self.one_session_cameras = false;
+        self
+    }
+
     /// Lists `areas` as the windows of every display and application (ADR-0210,
     /// ADR-0212) and declares `capture.window_areas`.
     pub fn with_window_areas(mut self, areas: rbs_capture::WindowAreas) -> Self {
@@ -502,6 +512,14 @@ impl AdapterFactory for TestCaptureFactory {
             .with(caps::MEMORY, set(&[MemoryKind::System.as_str()]))
             .with(caps::CURSOR, CapabilityValue::Flag(false))
             .with(caps::COLOR_OVERRIDE, CapabilityValue::Flag(true))
+            .with(
+                caps::ONE_SESSION,
+                set(if self.one_session_cameras {
+                    &["camera"]
+                } else {
+                    &[]
+                }),
+            )
             .with(
                 caps::MAPPING,
                 set(&[

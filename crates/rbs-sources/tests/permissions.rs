@@ -256,3 +256,17 @@ fn a_monitor_without_a_permission_needs_none() {
     );
     assert_eq!(prompts.load(std::sync::atomic::Ordering::Relaxed), 0);
 }
+
+/// `any_capture_option` (a camera source with no `adapter` setting): true while one
+/// registered adapter declares `capture.one_session` for cameras, false when none does.
+#[test]
+fn any_capture_option_follows_the_registered_adapters() {
+    let one = |capture: TestCaptureFactory| {
+        let mut reg = SourceTypes::new();
+        reg.register_capture(Arc::new(capture)).unwrap();
+        reg.probe();
+        reg.any_capture_option(&rbs_capture::caps::ONE_SESSION, TargetKind::Camera)
+    };
+    assert!(one(TestCaptureFactory::new()));
+    assert!(!one(TestCaptureFactory::new().with_shared_cameras()));
+}

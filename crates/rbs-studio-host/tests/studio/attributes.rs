@@ -96,17 +96,21 @@ fn next<T>(rx: &Receiver<Update>, mut pick: impl FnMut(Update) -> Option<T>) -> 
 }
 
 fn start() -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
+    start_with(TestCaptureFactory::new())
+}
+
+fn start_with(
+    capture: TestCaptureFactory,
+) -> Option<(StudioHost, Receiver<Update>, ApiServer, Client)> {
     let gpu = gpu()?;
     let (tx, updates) = mpsc::channel();
     let mut config = HostConfig::desktop();
     config.preview = None;
     let host = StudioHost::spawn(
         config,
-        || {
+        move || {
             let mut a = RecordAdapters::new();
-            a.sources
-                .register_capture(Arc::new(TestCaptureFactory::new()))
-                .unwrap();
+            a.sources.register_capture(Arc::new(capture)).unwrap();
             a.sources
                 .register_audio(Arc::new(TestAudioBackend::new()))
                 .unwrap();
@@ -275,6 +279,90 @@ fn a_second_source_of_one_camera_rests_while_the_first_has_it() {
     assert_ne!(row(&mut c, first)["status"]["state"], "failed");
     ok(&c.call("source.delete", json!({"source": first})));
     assert_ne!(row(&mut c, second)["status"]["state"], "failed");
+}
+
+/// Where several sessions share a camera (macOS, no `capture.one_session`), two
+/// sources of one camera both run: nothing rests.
+#[test]
+fn two_sources_of_a_shared_camera_both_run() {
+    let Some((_host, _updates, _api, mut c)) =
+        start_with(TestCaptureFactory::new().with_shared_cameras())
+    else {
+        return;
+    };
+    let first = add(&mut c, "camera", "Camera");
+    let second = add(&mut c, "camera", "Camera 2");
+    assert_ne!(row(&mut c, first)["status"]["state"], "failed");
+    assert_ne!(row(&mut c, second)["status"]["state"], "failed");
+}
+
+/// Two sources of one camera in two scenes (a camera takes one session): the one
+/// in the scene on air runs after each switch.
+#[test]
+fn the_camera_in_the_scene_on_air_runs_after_scene_switches() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let scenes = c.call("scene.list", json!({}));
+    let first_scene = ok(&scenes)["data"]["scenes"][0]["id"].clone();
+    let first = add(&mut c, "camera", "BRIO");
+    let added = c.call("scene.add", json!({"name": "Other"}));
+    let other = ok(&added)["scene"].clone();
+    ok(&c.call("scene.switch", json!({"scene": other})));
+    let second = add(&mut c, "camera", "BRIO 2");
+    for _ in 0..2 {
+        assert_ne!(row(&mut c, second)["status"]["state"], "failed");
+        ok(&c.call("scene.switch", json!({"scene": first_scene})));
+        assert_ne!(row(&mut c, first)["status"]["state"], "failed");
+        ok(&c.call("scene.switch", json!({"scene": other})));
+    }
+}
+
+/// Removing the resting second source of a camera (its only placement, so the
+/// source goes) leaves the first one running.
+#[test]
+fn removing_the_resting_second_source_of_a_camera_keeps_the_first_running() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let first = add(&mut c, "camera", "BRIO");
+    let second = add(&mut c, "camera", "BRIO 2");
+    let item = row(&mut c, second)["item"].clone();
+    ok(&c.call("item.remove", json!({"item": item})));
+    assert!(!names(&mut c).contains(&"BRIO 2".to_owned()));
+    assert_ne!(row(&mut c, first)["status"]["state"], "failed");
+}
+
+/// A camera placed twice in one scene (Add source of a camera in use places it
+/// again): removing one placement keeps the source, its other placement and its
+/// picture running.
+#[test]
+fn removing_one_placement_of_a_camera_placed_twice_keeps_the_other() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let cam = add(&mut c, "camera", "BRIO");
+    let placed = c.call("item.add", json!({"source": cam}));
+    let second = ok(&placed)["item"].clone();
+    let items = |c: &mut Client| -> Vec<Value> {
+        sources(c)
+            .into_iter()
+            .filter(|s| s["id"] == cam)
+            .map(|s| s["item"].clone())
+            .collect()
+    };
+    assert_eq!(items(&mut c).len(), 2);
+    ok(&c.call("item.remove", json!({"item": second})));
+    let left = items(&mut c);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_ne!(left[0], second);
+    assert_ne!(row(&mut c, cam)["status"]["state"], "failed");
+    // The first placement removed instead: the second one keeps the source.
+    let again = c.call("item.add", json!({"source": cam}));
+    ok(&again);
+    ok(&c.call("item.remove", json!({"item": left[0]})));
+    assert_eq!(items(&mut c).len(), 1);
+    assert_ne!(row(&mut c, cam)["status"]["state"], "failed");
 }
 
 #[test]

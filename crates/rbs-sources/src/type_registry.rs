@@ -143,7 +143,9 @@ pub struct SourceType {
     /// Whether one source at most may capture each of its targets: a device that takes
     /// one client at a time, such as a camera, where a second open takes the device
     /// from the first. A second source of the same target is placed as the existing
-    /// source when added, refused when retargeted, and rests while another runs.
+    /// source when added, refused when retargeted, and rests while another runs, where
+    /// the capture adapter declares `capture.one_session` for the kind (the studio host
+    /// checks that; macOS cameras are shared and do not).
     pub one_source_per_target: bool,
     /// The built-in code that runs it.
     pub(crate) family: SourceClass,
