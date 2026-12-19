@@ -256,6 +256,27 @@ fn a_camera_copy_starts_in_standby() {
     assert_eq!(ok(&made)["active"], false);
 }
 
+/// Two sources of one camera, both active and placed (a second Add source through
+/// the API): the second rests and says which source has the camera, instead of taking
+/// the device from the first, which on Windows made both pictures flicker as each
+/// restart preempted the other. Deleting the first lets the second run.
+#[test]
+fn a_second_source_of_one_camera_rests_while_the_first_has_it() {
+    let Some((_host, _updates, _api, mut c)) = start() else {
+        return;
+    };
+    let first = add(&mut c, "camera", "BRIO");
+    let second = add(&mut c, "camera", "BRIO 2");
+    assert_ne!(first, second);
+    let status = row(&mut c, second)["status"].clone();
+    assert_eq!(status["state"], "failed", "{status}");
+    let reason = status["reason"].as_str().unwrap();
+    assert!(reason.starts_with("BRIO uses this camera"), "{reason}");
+    assert_ne!(row(&mut c, first)["status"]["state"], "failed");
+    ok(&c.call("source.delete", json!({"source": first})));
+    assert_ne!(row(&mut c, second)["status"]["state"], "failed");
+}
+
 #[test]
 fn a_scene_with_new_sources_copies_them_and_a_shared_copy_does_not() {
     let Some((_host, _updates, _api, mut c)) = start() else {

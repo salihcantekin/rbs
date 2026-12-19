@@ -73,4 +73,6 @@ messages! {
     app_sn_saved = "app-studio-notes.saved": "Saved {path}", path: Path;
     /// Sn saved dropped.
     app_sn_saved_dropped = "app-studio-notes.saved-dropped": "Saved {path} ({dropped} of {frames} frames dropped)", path: Path, dropped: Int, frames: Int;
+    /// Sn camera placed again.
+    app_sn_camera_placed_again = "app-studio-notes.camera-placed-again": "{name} already uses this camera, so it was added to the scene again.", name: Name;
 }

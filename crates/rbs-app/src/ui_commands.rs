@@ -85,7 +85,14 @@ impl App {
 
 pub(super) fn chosen(app: &mut App, index: i32) -> bool {
     usize::try_from(index).is_ok_and(|index| {
-        choose_picker(app, index).unwrap_or_else(|| app.studio.choose_add_picker(index))
+        choose_picker(app, index).unwrap_or_else(|| {
+            let note = app.studio.placed_again_note(index);
+            let chosen = app.studio.choose_add_picker(index);
+            if let Some(note) = note.filter(|_| chosen) {
+                app.show_error(crate::UiError::Notice(note));
+            }
+            chosen
+        })
     })
 }
 

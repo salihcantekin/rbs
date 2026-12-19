@@ -15095,6 +15095,10 @@ msgctxt "app-studio-notes.saved-dropped"
 msgid "Saved {path} ({dropped} of {frames} frames dropped)"
 msgstr ""
 
+msgctxt "app-studio-notes.camera-placed-again"
+msgid "{name} already uses this camera, so it was added to the scene again."
+msgstr ""
+
 msgctxt "app-test-computer.over-lines"
 msgid "over {lines}p"
 msgstr ""
@@ -22423,6 +22427,10 @@ msgstr ""
 
 msgctxt "source.ndi-trademark"
 msgid "NDI® is a registered trademark of Vizrt NDI AB"
+msgstr ""
+
+msgctxt "source.camera-used-by-other-source"
+msgid "{name} uses this camera. Use Add existing source to show one camera twice."
 msgstr ""
 
 msgctxt "source-error.unknown-type"

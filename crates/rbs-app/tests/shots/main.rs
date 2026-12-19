@@ -13,6 +13,7 @@ mod app_capture_shots;
 mod automation_shots;
 mod border_gradient_shots;
 mod browser_props_shots;
+mod camera_again_shots;
 mod camera_colour_shots;
 mod connection_line_shots;
 mod cursor_track_shots;

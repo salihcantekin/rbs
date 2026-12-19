@@ -60,6 +60,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Adding a camera that a source already uses no longer makes both pictures flicker on Windows: Add source places the existing source again and says so, and a second source of the same camera in an older scene collection rests and names the source that uses the camera.
 - Turkish: theme colour names, Background removal settings, encoder presets, remote access levels and device send fields are translated; numbers show a decimal comma; Settings › Recording is "Kayıt".
 - Voice check window: it shows the loudness goal, background noise and speech settings the suggestion aims at before Start (changeable there), and then one step at a time in large type; the text to read aloud appears only when it is time to read.
 - Turkish: panel titles, toolbar buttons, menus, command names, built-in workspace names, option lists, Add-ons rows and the remaining window texts no longer stay in English.

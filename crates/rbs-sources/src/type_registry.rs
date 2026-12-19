@@ -140,6 +140,11 @@ pub struct SourceType {
     /// `media.state`, so a media-ended automation rule can name it (ADR-0200
     /// decision 13). The Rule window offers only such sources there.
     pub plays_to_end: bool,
+    /// Whether one source at most may capture each of its targets: a device that takes
+    /// one client at a time, such as a camera, where a second open takes the device
+    /// from the first. A second source of the same target is placed as the existing
+    /// source when added, refused when retargeted, and rests while another runs.
+    pub one_source_per_target: bool,
     /// The built-in code that runs it.
     pub(crate) family: SourceClass,
 }
@@ -203,6 +208,7 @@ impl SourceType {
                 )
             ),
             plays_to_end,
+            one_source_per_target: family == SourceClass::Capture(TargetKind::Camera),
             family,
         }
     }
@@ -356,6 +362,29 @@ pub fn source_type(type_id: &NodeTypeId) -> Option<&'static SourceType> {
     registry().find(type_id.as_str())
 }
 
+/// The device a source of `type_id` capturing `target` from `adapter` holds, when its
+/// type takes one source per target ([`SourceType::one_source_per_target`]): two
+/// sources with the same key would open one device twice. `None` for every other type
+/// and for a source with no target yet.
+pub fn exclusive_device(type_id: &NodeTypeId, adapter: &str, target: &str) -> Option<String> {
+    if target.is_empty() || !source_type(type_id).is_some_and(|t| t.one_source_per_target) {
+        return None;
+    }
+    Some(format!("{adapter}\u{1f}{target}"))
+}
+
+/// [`exclusive_device`] of a stored source, from its `adapter` and `target` settings.
+pub fn exclusive_device_of(
+    type_id: &NodeTypeId,
+    settings: &rbs_scene::model::Settings,
+) -> Option<String> {
+    let text = |key: &str| match settings.get(key) {
+        Some(rbs_scene::model::SettingValue::Text(t)) => t.as_str(),
+        _ => "",
+    };
+    exclusive_device(type_id, text(keys::ADAPTER), text(keys::TARGET))
+}
+
 /// The English labels of every built-in source type and of the built-in video and
 /// audio filter types: names, fields, help sentences and option labels, for the
 /// translation catalogue (ADR-0213 decision 9, ADR-0273 decision 7). Types a plugin
@@ -434,6 +463,40 @@ mod tests {
                 types::APPLICATION_SOURCE
             ]
         );
+    }
+
+    #[test]
+    fn a_camera_target_names_its_device_and_other_types_none() {
+        let camera = NodeTypeId::new_static(types::CAMERA_SOURCE);
+        let display = NodeTypeId::new_static(types::DISPLAY_SOURCE);
+        let brio = exclusive_device(&camera, "mf", "cam:brio");
+        assert!(brio.is_some());
+        assert_eq!(brio, exclusive_device(&camera, "mf", "cam:brio"));
+        assert_ne!(brio, exclusive_device(&camera, "mf", "cam:other"));
+        assert_ne!(brio, exclusive_device(&camera, "avf", "cam:brio"));
+        assert_eq!(exclusive_device(&camera, "mf", ""), None);
+        assert_eq!(exclusive_device(&display, "wgc", "display:1"), None);
+        let mut settings = rbs_scene::model::Settings::new();
+        settings.insert(
+            keys::ADAPTER.into(),
+            rbs_scene::model::SettingValue::Text("mf".into()),
+        );
+        settings.insert(
+            keys::TARGET.into(),
+            rbs_scene::model::SettingValue::Text("cam:brio".into()),
+        );
+        assert_eq!(exclusive_device_of(&camera, &settings), brio);
+    }
+
+    #[test]
+    fn only_cameras_take_one_source_per_target() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let one: Vec<_> = reg
+            .types()
+            .filter(|t| t.one_source_per_target)
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(one, [types::CAMERA_SOURCE]);
     }
 
     #[test]

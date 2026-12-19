@@ -82,8 +82,8 @@ pub use registry::{
     VideoSource, activity_traits, apply_media_live, option_keys, validate_settings,
 };
 pub use type_registry::{
-    LiveKeys, SourcePort, SourceType, SourceTypeRegistry, Stillness, Tracks, label_entries,
-    source_type,
+    LiveKeys, SourcePort, SourceType, SourceTypeRegistry, Stillness, Tracks, exclusive_device,
+    exclusive_device_of, label_entries, source_type,
 };
 pub use types::{SOURCE_CATEGORIES, source_category};
 
