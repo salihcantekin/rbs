@@ -14,3 +14,12 @@
 # A change here merges only with the owner's own approval on its pull request
 # (CLAUDE.md, "The gate"). A breaking format change moves to `translations/v2/`.
 format = 1
+
+[[language]]
+tag = "tr"
+name = "Türkçe"
+version = 1
+shipped = true
+path = "translations/tr/1.po"
+size = 269033
+sha256 = "4d3627cb7b27881cc8a7b9e44070f69fcbac1308c688d67978bc563b5fb887ff"
