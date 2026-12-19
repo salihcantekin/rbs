@@ -21259,10 +21259,6 @@ msgctxt "AddOnsSettings"
 msgid "Choose language…"
 msgstr "Dil seç…"
 
-msgctxt "VoiceCheckWindow"
-msgid "Then read the text below aloud"
-msgstr "Sonra aşağıdaki metni yüksek sesle okuyun"
-
 msgctxt "app-words.the-live-badge"
 msgid "the Live badge"
 msgstr "Canlı rozeti"
