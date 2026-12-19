@@ -38,8 +38,8 @@ pub(crate) fn settings_search(app: &mut App, text: &str) {
                 section: section(name),
             },
             Found::Setting(hit) => SettingsHit {
-                title: hit.setting.title.into(),
-                path: match hit.card_title() {
+                title: hit.setting.title_text().into(),
+                path: match hit.card_title_text() {
                     Some(card) => format!("{} › {card}", settings_section_title(hit.place.section)),
                     None => settings_section_title(hit.place.section),
                 }

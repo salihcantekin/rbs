@@ -62,6 +62,24 @@ impl Setting {
         let entry = crate::text::entry(&format!("setting.{}", self.key))?;
         Some(crate::text::Message::new(entry, Vec::new()))
     }
+
+    /// The title as the window shows it: in the language set with
+    /// `text::set_language`, English until one is (and for an entry the catalogue
+    /// lacks). Search results, the Settings window's hit list and the RBS menu's
+    /// "Settings: …" rows use this, never the English [`Setting::title`].
+    pub fn title_text(&self) -> String {
+        self.title_message()
+            .map_or_else(|| self.title.to_owned(), |m| crate::text::show(&m))
+    }
+
+    /// [`Setting::title_text`] in `shown`'s words, English for `None`: without the
+    /// global language.
+    pub fn title_in(&self, shown: Option<&crate::text::Catalogue>) -> String {
+        self.title_message().map_or_else(
+            || self.title.to_owned(),
+            |m| crate::text::show_in(&m, shown),
+        )
+    }
 }
 
 const fn at(section: &'static str, card: &'static str) -> Place {
@@ -1376,6 +1394,20 @@ impl Hit {
         }
         find(self.place.card).map(|c| c.title)
     }
+
+    /// The card's title for a row as the window shows it ([`Setting::title_text`]),
+    /// `None` for a card.
+    pub fn card_title_text(&self) -> Option<String> {
+        self.card_title_with(&Setting::title_text)
+    }
+
+    /// The card's title for a row as `shown` words it, `None` for a card.
+    pub fn card_title_with(&self, shown: &dyn Fn(&Setting) -> String) -> Option<String> {
+        if self.setting.is_card() {
+            return None;
+        }
+        find(self.place.card).map(shown)
+    }
 }
 
 /// The entries whose words hold every word of `query` (case-insensitive), one hit per
@@ -1387,6 +1419,18 @@ impl Hit {
 /// for a blank query. `section_title` names a section
 /// (`rbs_ui::command::settings_section_title`).
 pub fn search(query: &str, context: &str, section_title: &dyn Fn(&str) -> String) -> Vec<Hit> {
+    search_with(query, context, section_title, &Setting::title_text)
+}
+
+/// [`search`] with the titles as `shown` words them: the shown title and the English
+/// title both count (spec `settings-search.md`), so a Turkish word and an English one
+/// find the same setting.
+pub fn search_with(
+    query: &str,
+    context: &str,
+    section_title: &dyn Fn(&str) -> String,
+    shown: &dyn Fn(&Setting) -> String,
+) -> Vec<Hit> {
     let words: Vec<Folded> = query.split_whitespace().map(Folded::of).collect();
     if words.is_empty() {
         return Vec::new();
@@ -1395,17 +1439,18 @@ pub fn search(query: &str, context: &str, section_title: &dyn Fn(&str) -> String
     let mut first = Vec::new();
     let mut rest = Vec::new();
     for s in SETTINGS {
-        let own = Folded::of(s.title);
+        let title = format!("{} {}", s.title, shown(s));
+        let own = Folded::of(&title);
         for p in s.places {
             let hit = Hit {
                 setting: s,
                 place: *p,
             };
             let card = hit.card_title().unwrap_or("");
+            let shown_card = hit.card_title_with(shown).unwrap_or_default();
             let text = Folded::of(&format!(
-                "{} {card} {} {}",
+                "{} {card} {shown_card} {title} {}",
                 section_title(p.section),
-                s.title,
                 s.words
             ));
             let in_text = |w: &Folded| text.contains(w);
@@ -1630,5 +1675,68 @@ mod tests {
         let h = search("replay buffer", "", &settings_section_title);
         assert_eq!(h[0].setting.key, "settings.recording.replay");
         assert_eq!(h[0].card_title(), None);
+    }
+
+    /// A small Turkish catalogue: the Experience card and its Language row.
+    fn turkish() -> crate::text::Catalogue {
+        let t = |id: &str, en: &str, tr: &str| crate::text::Translated {
+            id: id.to_owned(),
+            msgid: en.to_owned(),
+            msgid_plural: None,
+            forms: vec![tr.to_owned()],
+        };
+        crate::text::Catalogue::translated(
+            [
+                t(
+                    "setting.settings.general.experience",
+                    "Experience",
+                    "Deneyim",
+                ),
+                t("setting.general.language", "Language", "Dil"),
+            ],
+            |_| 0,
+        )
+    }
+
+    #[test]
+    fn hits_show_card_and_setting_titles_in_the_language_shown() {
+        // The RBS menu showed "Settings: General › Experience › Language" in Turkish.
+        let tr = turkish();
+        let shown = |s: &Setting| s.title_in(Some(&tr));
+        let hits = search_with("dil", "", &settings_section_title, &shown);
+        let hit = hits
+            .iter()
+            .find(|h| h.setting.key == "general.language")
+            .expect("the Language row is found");
+        assert_eq!(hit.card_title_with(&shown).as_deref(), Some("Deneyim"));
+        assert_eq!(
+            crate::command::settings_hit_title_with("Ayarlar", hit, &shown),
+            format!(
+                "Ayarlar: {} › Deneyim › Dil",
+                settings_section_title("general")
+            )
+        );
+        // English without a language.
+        let english = |s: &Setting| s.title_in(None);
+        assert_eq!(hit.card_title_with(&english).as_deref(), Some("Experience"));
+        assert_eq!(hit.setting.title_in(None), "Language");
+    }
+
+    #[test]
+    fn search_matches_the_shown_title_and_the_english_one() {
+        let tr = turkish();
+        let shown = |s: &Setting| s.title_in(Some(&tr));
+        let keys = |q: &str| -> Vec<&str> {
+            search_with(q, "", &settings_section_title, &shown)
+                .into_iter()
+                .map(|h| h.setting.key)
+                .collect()
+        };
+        // The translated card title finds the card and its rows; English still works.
+        assert!(keys("deneyim").contains(&"settings.general.experience"));
+        assert!(keys("deneyim").contains(&"general.language"));
+        assert!(keys("experience").contains(&"settings.general.experience"));
+        // A word only the translated row title holds puts that row first.
+        assert_eq!(keys("dil").first(), Some(&"general.language"));
     }
 }

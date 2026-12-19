@@ -24,11 +24,22 @@ pub fn settings_section_title(section: &str) -> String {
 
 /// A settings search hit as the RBS menu titles it: "Settings: Recording › Encoding ›
 /// Video encoder", or "Settings: Recording › Replay buffer" for a card.
+/// Every part is in the language shown (`Setting::title_text`).
 pub fn settings_hit_title(settings: &str, hit: &crate::settings_index::Hit) -> String {
+    settings_hit_title_with(settings, hit, &crate::settings_index::Setting::title_text)
+}
+
+/// [`settings_hit_title`] with the card and setting titles as `shown` words them.
+pub fn settings_hit_title_with(
+    settings: &str,
+    hit: &crate::settings_index::Hit,
+    shown: &dyn Fn(&crate::settings_index::Setting) -> String,
+) -> String {
     let section = settings_section_title(hit.place.section);
-    match hit.card_title() {
-        Some(card) => format!("{settings}: {section} › {card} › {}", hit.setting.title),
-        None => format!("{settings}: {section} › {}", hit.setting.title),
+    let title = shown(hit.setting);
+    match hit.card_title_with(shown) {
+        Some(card) => format!("{settings}: {section} › {card} › {title}"),
+        None => format!("{settings}: {section} › {title}"),
     }
 }
 
