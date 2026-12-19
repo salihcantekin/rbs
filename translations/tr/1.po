@@ -18979,7 +18979,7 @@ msgstr "Görünüm"
 
 msgctxt "param.org.rbs.filter.pointer-halo.style.help"
 msgid "Laser: a red dot. Turn off Show the cursor below so only the dot shows."
-msgstr "Lazer: kırmızı bir nokta. Yalnızca nokta görünsün diye aşağıdaki "İmleci göster" seçeneğini kapatın."
+msgstr "Lazer: kırmızı bir nokta. Yalnızca nokta görünsün diye aşağıdaki \"İmleci göster\" seçeneğini kapatın."
 
 msgctxt "param.org.rbs.filter.pointer-halo.style.option.halo"
 msgid "Halo"
