@@ -516,7 +516,12 @@ impl StudioUi {
             .iter()
             .map(|t| TokenRow {
                 name: t.name.as_str().into(),
-                access: Access::describe(t.scopes).into(),
+                access: Access::of(t.scopes)
+                    .map_or_else(
+                        || Access::describe(t.scopes),
+                        super::window_texts::access_label,
+                    )
+                    .into(),
                 copy: self.token_copyable(t),
             })
             .collect();

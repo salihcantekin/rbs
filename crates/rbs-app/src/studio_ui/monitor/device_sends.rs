@@ -354,7 +354,10 @@ impl StudioUi {
                     .iter()
                     .filter(|f| v.shown.contains(&f.key.as_str()) && f.key != VOLUME)
                     .map(|f| {
-                        let mut f = f.clone();
+                        let mut f = rbs_app::setting_fields::translated(
+                            rbs_sources::device_send::DEVICE_SEND_TYPE,
+                            f,
+                        );
                         // The switch names its send ("Send 1").
                         if f.key == ENABLED {
                             f.label.clone_from(&v.title);

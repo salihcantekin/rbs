@@ -19,6 +19,36 @@ pub fn rust_part() -> String {
     let mut out = rbs_ui::text::export_pot();
     let mut labels = rbs_sources::label_entries();
     labels.extend(crate::option_lists::label_entries());
+    // Background removal registers at start-up (ADR-0179), outside the built-in list.
+    rbs_params::labels::push_name(
+        &mut labels,
+        rbs_filters_segment::TYPE_ID,
+        rbs_filters_segment::NAME,
+    );
+    rbs_params::labels::push_fields(
+        &mut labels,
+        rbs_filters_segment::TYPE_ID,
+        rbs_filters_segment::fields(),
+    );
+    rbs_params::labels::push_doc_fields(
+        &mut labels,
+        rbs_sources::device_send::DEVICE_SEND_TYPE,
+        &rbs_sources::device_send::FIELDS,
+    );
+    for a in rbs_remote_settings::Access::ALL {
+        let ctx = format!("access.{}", a.word());
+        labels.push(rbs_params::labels::LabelEntry::new(
+            format!("{ctx}.hint"),
+            a.hint(),
+        ));
+        labels.push(rbs_params::labels::LabelEntry::new(ctx, a.label()));
+    }
+    for t in rbs_ui::tokens::THEMEABLE {
+        labels.push(rbs_params::labels::LabelEntry::new(
+            t.label_context(),
+            t.label,
+        ));
+    }
     rbs_params::labels::tidy(&mut labels);
     for l in &labels {
         out.push_str(&rbs_ui::text::pot_entry(&l.context, &l.msgid, None));
