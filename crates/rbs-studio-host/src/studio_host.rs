@@ -109,6 +109,7 @@ mod monitor;
 mod network;
 mod obs_import_api;
 mod on_air;
+mod one_device;
 pub mod problems;
 pub mod protection;
 pub use guest_host::PeerFactoryHandle;
@@ -1037,6 +1038,8 @@ impl Host {
         self.prune_monitor_solo();
         self.mark_scene_changes();
         let run = self.run_collection();
+        // A second source of one camera rests in the run copy (`one_device.rs`).
+        let run = self.with_resting(run, &self.resting_duplicates());
         let cues = match self.begin_held_cues() {
             Ok(cues) => cues,
             Err(item) => {
@@ -1324,6 +1327,7 @@ impl Host {
             return Vec::new();
         };
         let this = scene.id;
+        let resting = self.resting_duplicates();
         scene
             .items
             .iter()
@@ -1337,7 +1341,12 @@ impl Host {
                 // Match by id: a rename must not make a running source look Idle and
                 // drop it from the Mixer.
                 let state = states.iter().find(|st| st.source == s.id);
+                let holder = resting.get(&s.id).and_then(|h| self.collection.source(*h));
                 let status = match state {
+                    // In English, as the control API's other reasons.
+                    None if let Some(h) = holder => SourceStatus::Failed(
+                        Message::source_camera_used_by_other_source(&h.name).english(),
+                    ),
                     None => SourceStatus::Idle,
                     Some(st) => match (&st.failed, st.fault) {
                         (Some(why), Some(fault)) if fault != SourceFault::Other => {

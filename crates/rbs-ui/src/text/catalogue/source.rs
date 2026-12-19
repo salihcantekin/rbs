@@ -103,4 +103,6 @@ messages! {
     source_ndi_local_network = "source.ndi-local-network": "No NDI sources found. Check Settings › Privacy › Local Network and allow RBS.";
     #[doc = "NDI® is a registered trademark of Vizrt NDI AB"]
     source_ndi_trademark = "source.ndi-trademark": "NDI® is a registered trademark of Vizrt NDI AB";
+    #[doc = "{name} uses this camera. Use Add existing source to show one camera twice."]
+    source_camera_used_by_other_source = "source.camera-used-by-other-source": "{name} uses this camera. Use Add existing source to show one camera twice.", name: Name;
 }

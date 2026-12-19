@@ -45,6 +45,10 @@ pub struct SourceEntry {
     /// included). A source placed nowhere (left behind by a removed scene, or the
     /// stinger's video) is not offered by "Add existing source". Not in the control API.
     pub placed: bool,
+    /// The camera it captures, when its type takes one source per target
+    /// (`rbs_sources::exclusive_device`): Add source places this source again instead
+    /// of opening the device a second time. Not in the control API.
+    pub device: Option<String>,
 }
 
 /// The scenes and sources of the collection, as the Scenes panel and the source

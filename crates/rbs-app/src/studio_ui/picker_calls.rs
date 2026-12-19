@@ -2,7 +2,7 @@
 //! system, "Searchable picker"): opening and closing it, the filter, a pick, "Look
 //! again", the pictures of display and window rows (ADR-0077) and what it shows.
 
-use rbs_app::studio_host::{Command, SourceEntry, SourceKind, SourceRow};
+use rbs_app::studio_host::{Command, SourceEntry, SourceKind, SourceRow, Target};
 use rbs_scene::model::SourceId;
 use rbs_ui::text::Message as Msg;
 
@@ -111,7 +111,12 @@ impl StudioUi {
                 // A camera without a microphone of its own adds just the camera.
                 let with_sound =
                     audio && !target.picker && (kind != SourceKind::Camera || target.mic.is_some());
-                self.add_target(kind, target, with_sound, false);
+                // A camera another source already captures is placed again: a second
+                // source would take the device from the first (`one_device.rs`).
+                match self.capturing_source(kind, &target).map(|s| s.id) {
+                    Some(id) => self.add_existing_source(id.get() as i32),
+                    None => self.add_target(kind, target, with_sound, false),
+                }
             }
             Some(add_picker::Pick::Existing(id)) => self.add_existing_source(id.get() as i32),
             Some(add_picker::Pick::Font(id, family)) => {
@@ -121,6 +126,26 @@ impl StudioUi {
         }
         self.add_picker = None;
         true
+    }
+
+    /// The source that already captures `target`'s device, when `kind` takes one source
+    /// per target (a camera): Add source places it again instead of adding a source.
+    fn capturing_source(&self, kind: SourceKind, target: &Target) -> Option<&SourceEntry> {
+        capturing(&self.scene_list.as_ref()?.sources, kind, target)
+    }
+
+    /// The note for choosing row `index` of the Add source dialog when it places a
+    /// source again instead of adding one (see [`Self::choose_add_picker`]); asked
+    /// before the choice, which closes the dialog.
+    pub fn placed_again_note(&self, index: usize) -> Option<String> {
+        let Some(add_picker::Pick::Target(kind, target)) = self.add_picker.as_ref()?.pick(index)
+        else {
+            return None;
+        };
+        let source = self.capturing_source(*kind, target)?;
+        Some(rbs_ui::text::show(&Msg::app_sn_camera_placed_again(
+            &source.name,
+        )))
     }
 
     /// What the dialog shows now, once after each change.
@@ -203,12 +228,25 @@ pub(super) fn existing_choices(
         .collect()
 }
 
+/// The source of `sources` that captures `target`'s device, when `kind` takes one
+/// source per target (`rbs_sources::exclusive_device`).
+fn capturing<'a>(
+    sources: &'a [SourceEntry],
+    kind: SourceKind,
+    target: &Target,
+) -> Option<&'a SourceEntry> {
+    let device = rbs_sources::exclusive_device(&kind.type_id(), &target.adapter, &target.target)?;
+    sources
+        .iter()
+        .find(|s| s.device.as_deref() == Some(device.as_str()))
+}
+
 #[cfg(test)]
 mod tests {
     use rbs_app::studio_host::{SourceEntry, SourceKind};
     use rbs_scene::model::SourceId;
 
-    use super::existing_choices;
+    use super::{capturing, existing_choices};
     use crate::studio_ui::multi_select::member_tests::row;
 
     fn entry(id: u32, placed: bool, global: bool) -> SourceEntry {
@@ -222,6 +260,7 @@ mod tests {
             glide: None,
             record_separately: Default::default(),
             placed,
+            device: None,
         }
     }
 
@@ -244,5 +283,33 @@ mod tests {
             .map(|(id, _, _)| id.get())
             .collect();
         assert_eq!(ids, [1, 2]);
+    }
+
+    /// Add source of a camera another source captures finds that source (it is placed
+    /// again); another camera, or a display of the same target id, finds none.
+    #[test]
+    fn a_camera_in_use_is_found_by_its_device_and_other_kinds_never() {
+        let target = |adapter: &str, id: &str| rbs_app::studio_host::Target {
+            name: id.into(),
+            adapter: adapter.into(),
+            target: id.into(),
+            is_default: false,
+            size: None,
+            app: None,
+            recent: None,
+            picker: false,
+            mic: None,
+            sound: false,
+            presence: None,
+            display: None,
+        };
+        let camera = SourceKind::Camera;
+        let mut brio = entry(7, true, false);
+        brio.device = rbs_sources::exclusive_device(&camera.type_id(), "mf", "cam:brio");
+        let sources = [entry(1, true, false), brio];
+        let found = capturing(&sources, camera, &target("mf", "cam:brio"));
+        assert_eq!(found.map(|s| s.id), Some(SourceId::from_raw(7)));
+        assert!(capturing(&sources, camera, &target("mf", "cam:other")).is_none());
+        assert!(capturing(&sources, SourceKind::Screen, &target("mf", "cam:brio")).is_none());
     }
 }
