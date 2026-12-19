@@ -103,3 +103,39 @@ fn add_ons_screenshots() {
         }
     }
 }
+
+/// The Languages row with its two buttons, Dark only, in English and in the repository's
+/// newest Turkish file.
+#[test]
+#[ignore = "a tool: writes screenshots for the owner's approval"]
+fn language_row_screenshots() {
+    let dir = std::path::PathBuf::from(std::env::var_os("RBS_SHOTS_DIR").expect("RBS_SHOTS_DIR"));
+    let po = dir.join("po");
+    std::fs::create_dir_all(&po).unwrap();
+    let backend = i_slint_backend_testing::TestingBackend::new(
+        i_slint_backend_testing::TestingBackendOptions {
+            renderer_name: Some("skia".into()),
+            ..Default::default()
+        },
+    );
+    slint::platform::set_platform(Box::new(backend)).expect("the testing platform");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let index = std::fs::read_to_string(root.join("translations/index.toml")).unwrap();
+    let list = rbs_add_ons::language::parse_index(&index).unwrap();
+    let turkish = list.languages.iter().find(|l| l.tag == "tr").unwrap();
+    std::fs::copy(root.join(turkish.path.to_string()), po.join("tr.po")).unwrap();
+    let offered = rbs_app::languages::available(Some(&po), &[]);
+    let file = TokenFile::built_in().unwrap();
+    let installed = AddOnStatus::Installed {
+        version: "156.0.30".into(),
+    };
+    page(
+        &file,
+        Base::Dark,
+        installed.clone(),
+        "dark-languages-en",
+        &dir,
+    );
+    rbs_app::languages::show(offered.first()).expect("Turkish shows");
+    page(&file, Base::Dark, installed, "dark-languages-tr", &dir);
+}
