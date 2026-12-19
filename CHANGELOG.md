@@ -58,7 +58,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
-- Voice check: the text to read aloud no longer shows during the countdown and the quiet phase, so it is not read too early; its box says the text appears there when the count ends.
+- Voice check window: it shows the loudness goal, background noise and speech settings the suggestion aims at before Start (changeable there), and then one step at a time in large type; the text to read aloud appears only when it is time to read.
 - A source's Disappear no longer jumps back or vanishes when another source comes up at the same moment, and its Sources row says "Leaving" while it disappears.
 - Add source › Existing source also lists a source the scene already shows, so it can be placed a second time with its own position and size.
 - Automation: a Media ended rule now runs when the video ends within 10 seconds of switching to its scene by hand (it waits for the hold to pass), the rule's Source list shows only media files and slide shows, and the Rule window warns when the chosen source has Loop on (which never ends) with a Turn off Loop button.

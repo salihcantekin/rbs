@@ -1,6 +1,6 @@
-//! Screenshots of the Voice check window (ADR-0236) in the quiet phase and while the
-//! text is read, in Dark at scale factor 2, for the owner's approval of the change that
-//! hides the read-aloud text until it is time to read (CLAUDE.md rule 16, owner
+//! Screenshots of the Voice check window (ADR-0236) before a check, in the quiet
+//! phase and while the text is read, in Dark at scale factor 2, for the owner's approval of the change that
+//! shows the goals before Start and one step at a time (CLAUDE.md rule 16, owner
 //! 2026-12-19). Raw RGBA files in `RBS_SHOTS_DIR`:
 //!
 //! `RBS_SHOTS_DIR=/tmp/shots cargo test --workspace --test shots voice_check_shots:: -- --ignored`
@@ -26,9 +26,17 @@ fn shot(file: &TokenFile, name: &str, phase: i32, seconds: i32, dir: &std::path:
     )
     .expect("the tokens apply");
     let sources: Vec<SharedString> = vec!["Shure MV7+".into()];
+    let targets: Vec<SharedString> = vec![
+        "As the Loudness card (−14 LUFS)".into(),
+        "Streaming (−14 LUFS)".into(),
+        "Podcast (−16 LUFS)".into(),
+        "Broadcast (−23 LUFS)".into(),
+    ];
     w.global::<Mixer>().set_voice(VoiceCheckData {
         sources: ModelRc::new(VecModel::from(sources)),
         source: 0,
+        targets: ModelRc::new(VecModel::from(targets)),
+        can_start: true,
         phase,
         seconds,
         ..Default::default()
@@ -61,6 +69,7 @@ fn voice_check_screenshots() {
     );
     slint::platform::set_platform(Box::new(backend)).expect("the testing platform");
     let file = TokenFile::built_in().expect("the built-in tokens");
+    shot(&file, "0-before-start", 0, 0, &dir);
     shot(&file, "1-stay-quiet", 1, 2, &dir);
     shot(&file, "2-read-aloud", 2, 7, &dir);
 }
