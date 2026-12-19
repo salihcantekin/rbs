@@ -130,7 +130,7 @@ pub enum Kind {
 pub struct Themeable {
     /// Token name.
     pub name: &'static str,
-    /// Name in words (English until Fluent strings exist).
+    /// Name in English; [`Themeable::shown_label`] gives it in the language shown.
     pub label: &'static str,
     /// Editor group and file table.
     pub group: Group,
@@ -181,6 +181,20 @@ const fn motion(name: &'static str, label: &'static str) -> Themeable {
 }
 
 use Group::{Shapes, SpacingAndSize};
+
+impl Themeable {
+    /// The translation context of the label (ADR-0273 decision 7): `token.<name>`.
+    #[must_use]
+    pub fn label_context(&self) -> String {
+        format!("token.{}", self.name)
+    }
+
+    /// The label in the language shown.
+    #[must_use]
+    pub fn shown_label(&self) -> String {
+        crate::text::label(&self.label_context(), self.label)
+    }
+}
 
 /// Every token a theme may set, in editor order. Not here, refused in a theme: the
 /// fixed live colours (rule U12), window sizes and keyboard steps.

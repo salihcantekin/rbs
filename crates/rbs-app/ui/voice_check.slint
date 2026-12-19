@@ -1,12 +1,13 @@
 // The Voice check window (ADR-0236): opened from Settings › Audio › Voice check, centred
 // over the studio, so the steps of a check are in front of the user instead of at the
-// bottom of a page. First it says what will happen and offers Start; a short "get ready"
-// countdown follows, then "Stay quiet" with the seconds left (the room's noise), then
-// the text to read aloud in large type with the seconds left (the voice), then the
+// bottom of a page. First it says what will happen, shows the goals the suggestion aims
+// at (the card's settings, changeable here) and offers Start. Then one step at a time,
+// in large type: a short "get ready" countdown, "Stay quiet" with the seconds left (the
+// room's noise), the text to read aloud with the seconds left (the voice), and the
 // measurements and the suggested filters with Apply. Cancel, Escape or closing the
 // window ends a check that runs. The state is the `Mixer.voice` the card also shows.
 import { Theme, Tokens } from "tokens.slint";
-import { StatusLine, DialogActions, OverlayHost, ScrollArea, SettingRow, SettingValue } from "components.slint";
+import { StatusLine, DialogActions, OverlayHost, ScrollArea, SegmentedControl, Select, SettingRow, SettingValue } from "components.slint";
 import { SettingsStatus } from "settings.slint";
 import { Mixer } from "base/mixer.slint";
 
@@ -27,14 +28,15 @@ component Countdown inherits VerticalLayout {
     Text {
         text: root.caption;
         color: Theme.text-secondary;
-        font-size: Tokens.type-caption-size;
+        font-size: Tokens.type-title-size;
+        wrap: word-wrap;
         horizontal-alignment: center;
     }
 }
 
-// The text read aloud: large while it is read, dimmed while the user waits for it.
+// The text read aloud, large, shown only in the reading step: before it, the window
+// shows one step at a time (owner, 2026-12-19).
 component ReadAloud inherits Rectangle {
-    in property <bool> now;
     background: Theme.surface-raised;
     border-radius: Tokens.radius-lg;
     min-height: inner.min-height;
@@ -43,9 +45,9 @@ component ReadAloud inherits Rectangle {
         padding: Tokens.space-4;
         Text {
             text: @tr("Hello, and welcome. I am checking how my microphone sounds, so I talk the way I always do, at my usual distance from it. Today is a good day to try something new, and I will keep reading until the check ends.");
-            color: root.now ? Theme.text-primary : Theme.text-secondary;
+            color: Theme.text-primary;
             font-size: Tokens.type-heading-size;
-            font-weight: root.now ? Tokens.type-heading-weight : Tokens.type-body-weight;
+            font-weight: Tokens.type-heading-weight;
             wrap: word-wrap;
         }
     }
@@ -123,93 +125,150 @@ export component VoiceCheckWindow inherits Window {
             }
 
             // Before a check, or after one failed: what will happen.
-            if !root.busy && (root.phase == 0 || root.phase == 5): VerticalLayout {
-                spacing: Tokens.space-3;
-                Text {
-                    text: @tr("The check takes about 15 seconds:");
-                    color: Theme.text-primary;
-                    font-size: Tokens.type-body-size;
-                    wrap: word-wrap;
-                }
-                Text {
-                    text: @tr("1. Sit where you usually speak, at your usual distance from the microphone, with the room as it is when you stream.");
-                    color: Theme.text-primary;
-                    font-size: Tokens.type-body-size;
-                    wrap: word-wrap;
-                }
-                Text {
-                    text: @tr("2. After Start, a countdown gives you 3 seconds to get ready.");
-                    color: Theme.text-primary;
-                    font-size: Tokens.type-body-size;
-                    wrap: word-wrap;
-                }
-                Text {
-                    text: @tr("3. Stay quiet for 3 seconds: do not speak or type. RBS listens to the room.");
-                    color: Theme.text-primary;
-                    font-size: Tokens.type-body-size;
-                    wrap: word-wrap;
-                }
-                Text {
-                    text: @tr("4. Then read the text that appears aloud for 10 seconds, in your normal voice.");
-                    color: Theme.text-primary;
-                    font-size: Tokens.type-body-size;
-                    wrap: word-wrap;
-                }
-                Text {
-                    text: @tr("Nothing changes until you press Apply at the end.");
-                    color: Theme.text-secondary;
-                    font-size: Tokens.type-caption-size;
-                    wrap: word-wrap;
-                }
-                if Mixer.voice.live: StatusLine {
-                    tone: 2;
-                    text: @tr("You are live: what you say during the check goes out.");
-                }
-                if root.phase == 5 && Mixer.voice.status != "": SettingsStatus {
-                    text: Mixer.voice.status;
-                    tone: Mixer.voice.tone;
+            // It scrolls when a status line (live, or why the last check failed) adds to it.
+            if !root.busy && (root.phase == 0 || root.phase == 5): ScrollArea {
+                vertical-stretch: 1;
+                content-height: intro.preferred-height;
+                intro := VerticalLayout {
+                    spacing: Tokens.space-3;
+                    Text {
+                        text: @tr("The check takes about 15 seconds:");
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("1. Sit where you usually speak, at your usual distance from the microphone, with the room as it is when you stream.");
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("2. After Start, a countdown gives you 3 seconds to get ready.");
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("3. Stay quiet for 3 seconds: do not speak or type. RBS listens to the room.");
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("4. Then read the text that appears aloud for 10 seconds, in your normal voice.");
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-body-size;
+                        wrap: word-wrap;
+                    }
+                    // The goals the suggestion aims at: the same settings as the Voice check
+                    // card, so the user sees what the check suggests for before starting.
+                    Text {
+                        text: @tr("The suggestion aims at:");
+                        color: Theme.text-primary;
+                        font-size: Tokens.type-title-size;
+                        font-weight: Tokens.type-title-weight;
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        spacing: Tokens.space-1;
+                        SettingRow {
+                            // find: none (the Voice check window; its Settings card is indexed).
+                            divider: false;
+                            label: @tr("Loudness goal");
+                            summary: @tr("How loud your voice should end up");
+                            hint: @tr("Streaming sites play at about −14 LUFS, podcasts at −16, TV at −23.");
+                            Select {
+                                label: @tr("Loudness goal");
+                                options: Mixer.voice.targets;
+                                index: Mixer.voice.target;
+                                selected(i) => { Mixer.voice-target(i); }
+                            }
+                        }
+                        SettingRow {
+                            // find: none (the Voice check window; its Settings card is indexed).
+                            label: @tr("Background noise");
+                            summary: @tr("How hard to remove it");
+                            hint: @tr("Auto removes noise only when it can be heard. Strong also quiets the pauses.");
+                            SegmentedControl {
+                                label: @tr("Background noise");
+                                options: [@tr("Auto"), @tr("Off"), @tr("Light"), @tr("Strong")];
+                                index: Mixer.voice.noise;
+                                selected(i) => { Mixer.voice-noise(i); }
+                            }
+                        }
+                        SettingRow {
+                            // find: none (the Voice check window; its Settings card is indexed).
+                            label: @tr("Speech");
+                            summary: @tr("How much the level may vary");
+                            hint: @tr("Even compresses more, so quiet and loud words end up closer.");
+                            SegmentedControl {
+                                label: @tr("Speech");
+                                options: [@tr("Natural"), @tr("Even")];
+                                index: Mixer.voice.speech;
+                                selected(i) => { Mixer.voice-speech(i); }
+                            }
+                        }
+                    }
+                    Text {
+                        text: @tr("Nothing changes until you press Apply at the end.");
+                        color: Theme.text-secondary;
+                        font-size: Tokens.type-caption-size;
+                        wrap: word-wrap;
+                    }
+                    if Mixer.voice.live: StatusLine {
+                        tone: 2;
+                        text: @tr("You are live: what you say during the check goes out.");
+                    }
+                    if root.phase == 5 && Mixer.voice.status != "": SettingsStatus {
+                        text: Mixer.voice.status;
+                        tone: Mixer.voice.tone;
+                    }
                 }
             }
 
-            // Get ready: the check starts when the count ends.
+            // Get ready, then the quiet phase: one step alone, in large type, in the middle
+            // of the window; the text to read comes in the next step.
             if root.ready > 0: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
                 spacing: Tokens.space-4;
                 Text {
                     text: @tr("Get ready");
                     color: Theme.text-primary;
-                    font-size: Tokens.type-heading-size;
-                    font-weight: Tokens.type-heading-weight;
+                    font-size: Tokens.type-display-size;
+                    font-weight: Tokens.type-display-weight;
                     horizontal-alignment: center;
                 }
                 Countdown {
                     seconds: root.ready;
                     caption: @tr("Then stay quiet");
                 }
-                ReadAloud { now: false; }
             }
 
-            // Opening the microphone, then the quiet phase.
             if root.ready == 0 && root.phase == 1: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
                 spacing: Tokens.space-4;
                 Text {
                     text: Mixer.voice.seconds > 0 ? @tr("Stay quiet") : @tr("Opening the microphone…");
                     color: Theme.text-primary;
-                    font-size: Tokens.type-heading-size;
-                    font-weight: Tokens.type-heading-weight;
-                    horizontal-alignment: center;
-                }
-                if Mixer.voice.seconds > 0: Countdown {
-                    seconds: Mixer.voice.seconds;
-                    caption: @tr("Then read the text below aloud");
-                }
-                Text {
-                    text: @tr("Do not speak or type. RBS listens to the room.");
-                    color: Theme.text-secondary;
-                    font-size: Tokens.type-body-size;
+                    font-size: Tokens.type-display-size;
+                    font-weight: Tokens.type-display-weight;
                     horizontal-alignment: center;
                     wrap: word-wrap;
                 }
-                ReadAloud { now: false; }
+                Text {
+                    text: @tr("Do not speak or type. RBS listens to the room.");
+                    color: Theme.text-primary;
+                    font-size: Tokens.type-heading-size;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                if Mixer.voice.seconds > 0: Countdown {
+                    seconds: Mixer.voice.seconds;
+                    caption: @tr("Then you read a short text aloud");
+                }
             }
 
             // Reading aloud.
@@ -226,7 +285,7 @@ export component VoiceCheckWindow inherits Window {
                     seconds: Mixer.voice.seconds;
                     caption: @tr("Seconds left: keep reading until the count ends");
                 }
-                ReadAloud { now: true; }
+                ReadAloud { }
             }
 
             if root.ready == 0 && root.phase == 3: Text {
@@ -270,7 +329,8 @@ export component VoiceCheckWindow inherits Window {
                 }
             }
 
-            Rectangle { vertical-stretch: 1; }
+            // Keeps the buttons at the bottom; the intro's scroll area does that itself.
+            if root.busy || (root.phase != 0 && root.phase != 5): Rectangle { vertical-stretch: 1; }
 
             if !root.busy && root.phase != 4: DialogActions {
                 cancel-text: @tr("Close");

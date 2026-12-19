@@ -243,9 +243,14 @@ pub fn number_text(v: f32, step: f32, unit: &str) -> String {
     // slider (`ValueReadout`); the editor's `text-at` does the same during a drag.
     if unit == "Hz" && v.abs() >= 1000.0 {
         let prec = if v.abs() < 10_000.0 { 2 } else { 1 };
-        return format!("{:.prec$} kHz", v / 1000.0);
+        return format!("{} kHz", rbs_ui::text::decimal(f64::from(v) / 1000.0, prec));
     }
-    format!("{v:.prec$}{}", suffix(unit), prec = d as usize)
+    let digits = usize::try_from(d).unwrap_or(0);
+    format!(
+        "{}{}",
+        rbs_ui::text::decimal(f64::from(v), digits),
+        suffix(unit)
+    )
 }
 
 /// The sound sources a ducker's key can be, in row order: `(source id, name)`.

@@ -8,13 +8,23 @@ pub(super) fn vertical_setup() -> String {
     host_text(&Msg::app_w_set_up_the_vertical_stream_in_settings())
 }
 
+/// An access level's label in the language shown (`access.<word>`).
+pub(super) fn access_label(a: Access) -> String {
+    rbs_ui::text::label(&format!("access.{}", a.word()), a.label())
+}
+
+/// An access level's one-line hint in the language shown (`access.<word>.hint`).
+fn access_hint(a: Access) -> String {
+    rbs_ui::text::label(&format!("access.{}.hint", a.word()), a.hint())
+}
+
 impl StudioUi {
     /// The fixed word lists a window shows (option lists, access levels), in the
     /// language shown: once per window, and again on every language switch
     /// (ADR-0273 decision 6).
     pub fn attach_texts(g: &Globals<'_>) {
-        g.set_rc_accesses(strings(Access::ALL.iter().map(|a| a.label().to_owned())));
-        g.set_rc_access_hints(strings(Access::ALL.iter().map(|a| a.hint().to_owned())));
+        g.set_rc_accesses(strings(Access::ALL.iter().map(|a| access_label(*a))));
+        g.set_rc_access_hints(strings(Access::ALL.iter().map(|a| access_hint(*a))));
         option_choices::attach_option_lists(g);
     }
 

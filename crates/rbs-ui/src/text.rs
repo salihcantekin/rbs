@@ -175,6 +175,17 @@ pub fn label(context: &str, english: &str) -> String {
     shown(|s| label_in(s.and_then(|s| s.translation.as_deref()), context, english))
 }
 
+/// `value` with `decimals` digits after the decimal separator of the language shown
+/// (ADR-0273 decision 8): `1,4` in Turkish, `1.4` in English.
+#[must_use]
+pub fn decimal(value: f64, decimals: usize) -> String {
+    let separator = shown(|s| {
+        s.and_then(|s| s.translation.as_deref())
+            .map_or('.', |t| t.rules().decimal_separator)
+    });
+    number::format_decimal(value, decimals, separator)
+}
+
 /// A schema type's name (`param.<type id>`) in the language shown.
 #[must_use]
 pub fn param_name(type_id: &str, english: &str) -> String {

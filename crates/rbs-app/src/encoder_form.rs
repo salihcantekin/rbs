@@ -104,10 +104,9 @@ impl EncoderForm {
             .into_iter()
             .filter(|m| constant_quality || *m != RateMode::ConstantQuality)
             .filter(|m| options.rate_controls.is_empty() || has(m.capability()))
-            .map(|m| (m.label().to_owned(), m))
+            .map(|m| (mode_label(m), m))
             .collect();
-        let rate_modes =
-            Choices::with_current(modes, profile.rate_control, |m| m.label().to_owned());
+        let rate_modes = Choices::with_current(modes, profile.rate_control, |m| mode_label(*m));
 
         let auto = t(&Msg::app_ef_auto_peak(
             profile.video_kbps.saturating_mul(3) / 2,
@@ -127,9 +126,9 @@ impl EncoderForm {
             .iter()
             .map(|q| {
                 let label = match q {
-                    14 => "14 (best, largest files)".to_owned(),
-                    23 => "23 (default)".to_owned(),
-                    36 => "36 (smallest files)".to_owned(),
+                    14 => t(&Msg::app_w_quality_best()),
+                    23 => t(&Msg::app_w_quality_default()),
+                    36 => t(&Msg::app_w_quality_smallest()),
                     q => q.to_string(),
                 };
                 (label, *q)
@@ -141,7 +140,7 @@ impl EncoderForm {
             .iter()
             .map(|s| {
                 let label = if *s == 2 {
-                    "2 s (default)".to_owned()
+                    t(&Msg::app_w_keyframe_default())
                 } else {
                     format!("{s} s")
                 };
@@ -174,9 +173,9 @@ impl EncoderForm {
 
         let presets = Preset::ALL
             .into_iter()
-            .map(|p| (p.label().to_owned(), p))
+            .map(|p| (preset_label(p), p))
             .collect();
-        let presets = Choices::with_current(presets, profile.preset, |p| p.label().to_owned());
+        let presets = Choices::with_current(presets, profile.preset, |p| preset_label(*p));
 
         let most = options
             .b_frames_for(profile.video_codec.id().as_str())
@@ -205,6 +204,24 @@ impl EncoderForm {
             padding_available: options.cbr_padding,
         }
     }
+}
+
+/// A rate control's name in the language shown (CBR and VBR stay as they are).
+fn mode_label(m: RateMode) -> String {
+    match m {
+        RateMode::ConstantQuality => t(&Msg::app_w_constant_quality()),
+        m => m.label().to_owned(),
+    }
+}
+
+/// An encoder preset's name in the language shown.
+fn preset_label(p: Preset) -> String {
+    let m = match p {
+        Preset::Quality => rbs_ui::text::Message::app_w_preset_quality(),
+        Preset::Balanced => rbs_ui::text::Message::app_w_preset_balanced(),
+        Preset::Speed => rbs_ui::text::Message::app_w_preset_speed(),
+    };
+    rbs_ui::text::show(&m)
 }
 
 #[cfg(test)]

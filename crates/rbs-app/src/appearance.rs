@@ -822,7 +822,7 @@ impl AppearanceUi {
                 };
                 TokenRow {
                     name: t.name,
-                    label: t.label.to_owned(),
+                    label: t.shown_label(),
                     value,
                     overridden: overridden || d.invalid.contains_key(t.name),
                     problem,
@@ -865,11 +865,14 @@ impl AppearanceUi {
 }
 
 /// A token's label in words, for warnings.
-fn label_of(token: &str) -> &'static str {
+fn label_of(token: &str) -> String {
     if token == "color.state.live" {
-        return "the Live badge";
+        return t(&Msg::app_w_the_live_badge());
     }
-    rbs_ui::tokens::themeable(token).map_or("another colour", |t| t.label)
+    rbs_ui::tokens::themeable(token).map_or_else(
+        || t(&Msg::app_w_another_colour()),
+        rbs_ui::tokens::Themeable::shown_label,
+    )
 }
 
 /// The warnings of `problems` that concern the row `token`, in words with labels
@@ -886,8 +889,8 @@ pub fn warnings_for(problems: &[ThemeProblem], token: &str) -> Vec<String> {
                 need,
             }) => {
                 let n = t(&Msg::app_ap_contrast(
-                    format!("{ratio:.1}"),
-                    need.to_string(),
+                    rbs_ui::text::decimal(f64::from(*ratio), 1),
+                    rbs_ui::text::decimal(f64::from(*need), usize::from(need.fract() != 0.0)),
                 ));
                 if fg == "color.state.live" && bg == token {
                     (t(&Msg::app_ap_live_badge_hard(n.as_str())), true)

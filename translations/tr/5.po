@@ -19785,10 +19785,6 @@ msgctxt "TransitionCaption"
 msgid "Move\n{} ms"
 msgstr "Taşıma\n{} ms"
 
-msgctxt "VoiceCheckWindow"
-msgid "Then read the text below aloud"
-msgstr "Sonra aşağıdaki metni yüksek sesle okuyun"
-
 msgctxt "app-add-ons.action-download"
 msgid "Download"
 msgstr "İndir"
@@ -21262,67 +21258,3 @@ msgstr "Yalnızca bu sahne için ayarlanan ses düzeyleri ve sessize almalar kal
 msgctxt "AddOnsSettings"
 msgid "Choose language…"
 msgstr "Dil seç…"
-
-msgctxt "StyleFields"
-msgid "Choose the border colour of {}"
-msgstr "{} kenarlık rengini seç"
-
-msgctxt "StyleFields"
-msgid "Border colour of {}"
-msgstr "{} kenarlık rengi"
-
-msgctxt "StyleFields"
-msgid "Background"
-msgstr "Arka plan"
-
-msgctxt "StyleFields"
-msgid "Background fill of {}"
-msgstr "{} arka plan dolgusu"
-
-msgctxt "StyleFields"
-msgid "Choose the background colour of {}"
-msgstr "{} arka plan rengini seç"
-
-msgctxt "StyleFields"
-msgid "Background colour of {}"
-msgstr "{} arka plan rengi"
-
-msgctxt "StyleFields"
-msgid "Choose the start colour of the background of {}"
-msgstr "{} arka planının başlangıç rengini seç"
-
-msgctxt "StyleFields"
-msgid "Choose the end colour of the background of {}"
-msgstr "{} arka planının bitiş rengini seç"
-
-msgctxt "StyleFields"
-msgid "Background gradient angle of {}"
-msgstr "{} arka plan degrade açısı"
-
-msgctxt "StyleFields"
-msgid "Background gradient motion of {}"
-msgstr "{} arka plan degrade hareketi"
-
-msgctxt "StyleFields"
-msgid "Background gradient speed of {}"
-msgstr "{} arka plan degrade hızı"
-
-msgctxt "TextFields"
-msgid "Padding of {} in pixels"
-msgstr "{} dolgusu, piksel cinsinden"
-
-msgctxt "item.background-anim-values"
-msgid "background anim is \"slide\" or \"rotate\", and anim_speed needs it"
-msgstr "arka plan anim değeri \"slide\" veya \"rotate\" olmalı ve anim_speed buna ihtiyaç duyar"
-
-msgctxt "item.background-needs-color2"
-msgid "background angle, anim and anim_speed need color2 (a gradient)"
-msgstr "arka plan açısı, anim ve anim_speed için color2 (bir degrade) gerekir"
-
-msgctxt "StyleFields"
-msgid "Fills the box under the picture and stays still while the picture scrolls. The gradient runs across the whole box; 0° is top to bottom, 90° left to right. A moving background makes the canvas redraw every frame while it is shown."
-msgstr "Resmin altında kutuyu doldurur ve resim kayarken yerinde kalır. Degrade bütün kutu boyunca uzanır; 0° yukarıdan aşağıya, 90° soldan sağadır. Hareketli bir arka plan, gösterildiği sürece tuvalin her karede yeniden çizilmesine yol açar."
-
-msgctxt "StyleFields"
-msgid "Fills the box under the picture and stays still while the picture scrolls. Colour as #rrggbb, or #rrggbbaa with transparency."
-msgstr "Resmin altında kutuyu doldurur ve resim kayarken yerinde kalır. Renk #rrggbb biçiminde, saydamlık için #rrggbbaa."
