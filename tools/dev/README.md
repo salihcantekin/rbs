@@ -83,6 +83,9 @@ profiles (no extra target folders or worktrees on the Mac).
 
 Sample scenes and profiles (ADR-0227): the builds copy `samples/` next to the program (inside `RBS.app/Contents/Resources` on the Mac). `cargo run` from a checkout has no such folder: set `RBS_SAMPLES_DIR=<checkout>/samples`. `--fresh-config` shows the first-run page with its "Add sample scenes" switch.
 
+On macOS `run.sh` prints RBS's output and ends when RBS quits. Ctrl-C ends only the script; RBS
+keeps running.
+
 Windows: `.\tools\dev\run.ps1` with `-Release`, `-Build`, `-UiDev`, `-TestBrowser`,
 `-FreshConfig`, `-Config <dir>`, `-Log <levels>`. Arguments after `--` go to the app.
 
