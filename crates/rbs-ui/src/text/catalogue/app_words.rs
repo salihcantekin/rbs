@@ -696,6 +696,8 @@ messages! {
     app_w_quality_default = "app-words.quality-default": "23 (default)";
     /// Quality level 36.
     app_w_quality_smallest = "app-words.quality-smallest": "36 (smallest files)";
+    /// A camera's frame rate: none stored, it follows the canvas.
+    app_w_rate_same_as_canvas = "app-words.rate-same-as-canvas": "Same as canvas ({fps} fps)", fps: Int;
     /// Keyframe interval 2 s.
     app_w_keyframe_default = "app-words.keyframe-default": "2 s (default)";
 }

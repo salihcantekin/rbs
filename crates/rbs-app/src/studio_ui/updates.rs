@@ -221,7 +221,7 @@ impl StudioUi {
     }
 
     pub(super) fn source_settings_changed(&mut self, view: SourceSettingsView) {
-        let (mut data, choices) = source_settings_data(&view);
+        let (mut data, choices) = source_settings_data(&view, self.canvas.fps);
         // The item this window edits is the placement selected when it opened, on
         // the canvas Properties edited then (ADR-0204 decision 4, ADR-0189).
         if let Some((item, canvas)) = self.source_settings_view.1

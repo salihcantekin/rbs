@@ -413,10 +413,9 @@ impl Host {
                 );
             }
             Some(SourceKind::Camera) => {
-                let (w, h, fps) = CAMERA_SIZE;
+                let (w, h) = CAMERA_SIZE;
                 settings.insert(keys::WIDTH.into(), SettingValue::Int(w));
                 settings.insert(keys::HEIGHT.into(), SettingValue::Int(h));
-                settings.insert(keys::FPS.into(), SettingValue::Int(fps));
             }
             Some(SourceKind::Browser) => {
                 let (w, h) = browser_size(canvas.size.width, canvas.size.height);

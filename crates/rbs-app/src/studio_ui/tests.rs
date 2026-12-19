@@ -315,14 +315,14 @@ pub(crate) fn camera_view(size: Option<(u32, u32)>, fps: Option<u32>) -> SourceS
 
 #[test]
 fn a_camera_offers_its_modes_and_the_rates_of_the_chosen_one() {
-    let (data, choices) = source_settings_data(&camera_view(Some((640, 360)), Some(24)));
+    let (data, choices) = source_settings_data(&camera_view(Some((640, 360)), Some(24)), 50);
     assert_eq!(data.mode_index, 1);
-    // 640 x 360 runs at 15..=30: 15, 20, 24, 25, 30; the stored 24 is the fourth entry... third.
-    assert_eq!(data.rate_index, 2);
-    assert_eq!(data.rates.row_count(), 5);
+    // 640 x 360 runs at 15..=30: Same as canvas, 15, 20, 24, 25, 30.
+    assert_eq!(data.rate_index, 3);
+    assert_eq!(data.rates.row_count(), 6);
     assert!(!data.has_cursor);
     // Choosing the first mode and its first rate sets size and rate, not the cursor.
-    let patch = choices.patch(0, 0, true, (2, 2), (false, true));
+    let patch = choices.patch(0, 1, true, (2, 2), (false, true));
     assert_eq!(patch["width"], 1920);
     assert_eq!(patch["height"], 1080);
     assert_eq!(patch["fps"], 30);
@@ -336,7 +336,7 @@ fn a_camera_with_a_colour_choice_sends_it_and_automatic_removes_it() {
     let mut view = camera_view(None, None);
     view.has_color = true;
     view.color_range = 2;
-    let (data, choices) = source_settings_data(&view);
+    let (data, choices) = source_settings_data(&view, 50);
     assert!(data.has_color);
     assert_eq!((data.color_matrix, data.color_range), (0, 2));
     let patch = choices.patch(-1, -1, true, (2, 1), (false, true));
@@ -364,21 +364,44 @@ fn a_camera_lists_each_size_once_largest_first_with_all_its_rates() {
         mode(1280, 720, 5, 10),
         mode(1280, 960, 30, 30),
     ];
-    let (data, choices) = source_settings_data(&view);
+    let (data, choices) = source_settings_data(&view, 50);
     assert_eq!(
         choices.modes,
         [(1920, 1080), (1280, 960), (1280, 720), (640, 480)]
     );
-    assert_eq!(choices.rates[0], [30, 60]);
-    assert_eq!(choices.rates[2], [5, 10]);
+    assert_eq!(choices.rates[0], [None, Some(30), Some(60)]);
+    assert_eq!(choices.rates[2], [None, Some(5), Some(10)]);
     assert_eq!(data.mode_labels.row_count(), 4);
-    assert_eq!((data.mode_index, data.rate_index), (0, 1));
+    assert_eq!((data.mode_index, data.rate_index), (0, 2));
+}
+
+/// Owner, 2026-12-19: a camera set to 30 fps on a 50 fps canvas flickered under 50 Hz
+/// light, and the window offered no way back to the canvas rate.
+#[test]
+fn a_camera_can_go_back_to_the_canvas_rate() {
+    use slint::Model as _;
+    let hd = Some((1920, 1080));
+    let (data, choices) = source_settings_data(&camera_view(hd, None), 50);
+    assert_eq!(data.rate_index, 0);
+    assert_eq!(data.rates.row_data(0).unwrap(), "Same as canvas (50 fps)");
+    // Picking it removes the stored rate; picking a rate stores it.
+    let back = choices.patch(0, 0, true, (0, 0), (false, true));
+    assert!(back["fps"].is_null());
+    assert_eq!(choices.patch(0, 1, true, (0, 0), (false, true))["fps"], 30);
+    // A stored rate the mode does not list shows as itself, not as the canvas's.
+    let (data, _) = source_settings_data(&camera_view(hd, Some(144)), 50);
+    let shown = data.rates.row_data(data.rate_index as usize).unwrap();
+    assert_eq!(shown, "144 fps");
+    // The choice is there for a camera whose stored size is not listed, too.
+    let (data, choices) = source_settings_data(&camera_view(Some((800, 600)), Some(30)), 50);
+    assert_eq!((data.mode_index, data.rate_index), (-1, 1));
+    assert!(choices.patch(-1, 0, true, (0, 0), (false, true))["fps"].is_null());
 }
 
 #[test]
 fn nothing_chosen_leaves_the_stored_values() {
-    let (data, choices) = source_settings_data(&camera_view(None, None));
-    assert_eq!((data.mode_index, data.rate_index), (-1, -1));
+    let (data, choices) = source_settings_data(&camera_view(None, None), 50);
+    assert_eq!((data.mode_index, data.rate_index), (-1, 0));
     assert!(
         choices
             .patch(-1, -1, true, (0, 0), (false, true))
@@ -401,7 +424,7 @@ fn a_screen_has_rates_and_a_cursor_choice_and_shows_a_stored_odd_rate() {
         has_color: true,
         ..camera_view(None, None)
     };
-    let (data, choices) = source_settings_data(&view);
+    let (data, choices) = source_settings_data(&view, 50);
     assert!(data.has_cursor && !data.cursor);
     let last = data.rates.row_count() - 1;
     assert_eq!(data.rate_index as usize, last, "144 is kept and shown last");

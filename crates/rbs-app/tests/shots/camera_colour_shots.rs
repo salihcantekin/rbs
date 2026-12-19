@@ -1,5 +1,5 @@
 //! Screenshots of a camera's Source settings window with the colour space and range
-//! rows (ADR-0175), in Dark and Light, for the owner's approval of the visual change
+//! rows (ADR-0175), in Dark, for the owner's approval of the visual change
 //! (CLAUDE.md rule 16). It writes raw RGBA files to `RBS_SHOTS_DIR` with Skia's real
 //! pixels; it is not a check, so it is ignored and run by hand:
 //!
@@ -19,7 +19,14 @@ fn strings(v: &[&str]) -> ModelRc<SharedString> {
 }
 
 fn camera(range: i32) -> SourceSettingsData {
-    let rates = strings(&["24 fps", "25 fps", "30 fps", "50 fps", "60 fps"]);
+    let rates = strings(&[
+        "Same as canvas (50 fps)",
+        "24 fps",
+        "25 fps",
+        "30 fps",
+        "50 fps",
+        "60 fps",
+    ]);
     SourceSettingsData {
         id: 3,
         name: "Cam Link 4K".into(),
@@ -37,7 +44,7 @@ fn camera(range: i32) -> SourceSettingsData {
         mode_labels: strings(&["1920 \u{d7} 1080", "1280 \u{d7} 720"]),
         mode_index: 0,
         rates,
-        rate_index: 2,
+        rate_index: 0,
         cursor: true,
         has_color: true,
         color_matrix: 0,
@@ -82,8 +89,6 @@ fn camera_colour_screenshots() {
     );
     slint::platform::set_platform(Box::new(backend)).expect("the testing platform");
     let file = TokenFile::built_in().unwrap();
-    for (base, b) in [(Base::Dark, "dark"), (Base::Light, "light")] {
-        shot(&file, base, &format!("camera-auto-{b}"), 0, &dir);
-        shot(&file, base, &format!("camera-full-{b}"), 2, &dir);
-    }
+    shot(&file, Base::Dark, "camera-auto-dark", 0, &dir);
+    shot(&file, Base::Dark, "camera-full-dark", 2, &dir);
 }
