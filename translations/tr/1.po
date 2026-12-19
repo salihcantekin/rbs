@@ -9967,6 +9967,10 @@ msgctxt "ReadAloud"
 msgid "Hello, and welcome. I am checking how my microphone sounds, so I talk the way I always do, at my usual distance from it. Today is a good day to try something new, and I will keep reading until the check ends."
 msgstr "Merhaba ve hoş geldiniz. Mikrofonumun nasıl ses verdiğini kontrol ediyorum, bu yüzden her zamanki gibi, ona her zamanki uzaklığımda konuşuyorum. Bugün yeni bir şey denemek için güzel bir gün ve kontrol bitene kadar okumaya devam edeceğim."
 
+msgctxt "ReadAloud"
+msgid "The text to read aloud appears here when the count ends."
+msgstr "Yüksek sesle okunacak metin, sayım bitince burada çıkacak."
+
 msgctxt "VoiceCheckWindow"
 msgid "Voice check"
 msgstr "Ses kontrolü"

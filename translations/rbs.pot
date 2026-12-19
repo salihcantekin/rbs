@@ -13035,6 +13035,11 @@ msgid ""
 msgstr ""
 
 #: crates/rbs-app/ui/voice_check.slint
+msgctxt "ReadAloud"
+msgid "The text to read aloud appears here when the count ends."
+msgstr ""
+
+#: crates/rbs-app/ui/voice_check.slint
 msgctxt "VoiceCheckWindow"
 msgid "Voice check"
 msgstr ""

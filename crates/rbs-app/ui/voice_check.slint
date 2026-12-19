@@ -1,7 +1,8 @@
 // The Voice check window (ADR-0236): opened from Settings › Audio › Voice check, centred
 // over the studio, so the steps of a check are in front of the user instead of at the
 // bottom of a page. First it says what will happen and offers Start; a short "get ready"
-// countdown follows, then "Stay quiet" with the seconds left (the room's noise), then
+// countdown follows, then "Stay quiet" with the seconds left (the room's noise; the
+// text's box is already there, empty but for a line saying the text appears there), then
 // the text to read aloud in large type with the seconds left (the voice), then the
 // measurements and the suggested filters with Apply. Cancel, Escape or closing the
 // window ends a check that runs. The state is the `Mixer.voice` the card also shows.
@@ -32,7 +33,10 @@ component Countdown inherits VerticalLayout {
     }
 }
 
-// The text read aloud: large while it is read, dimmed while the user waits for it.
+// The text read aloud. While the user waits for it (the "get ready" count and the quiet
+// phase) the box keeps its size, so the window does not jump, but the text itself is
+// hidden and a short line says it will appear here: shown early, it read as "start
+// reading now" (owner, 2026-12-19).
 component ReadAloud inherits Rectangle {
     in property <bool> now;
     background: Theme.surface-raised;
@@ -43,11 +47,27 @@ component ReadAloud inherits Rectangle {
         padding: Tokens.space-4;
         Text {
             text: @tr("Hello, and welcome. I am checking how my microphone sounds, so I talk the way I always do, at my usual distance from it. Today is a good day to try something new, and I will keep reading until the check ends.");
-            color: root.now ? Theme.text-primary : Theme.text-secondary;
+            color: Theme.text-primary;
+            // The same size and weight while hidden, so the box is as tall as when read.
             font-size: Tokens.type-heading-size;
-            font-weight: root.now ? Tokens.type-heading-weight : Tokens.type-body-weight;
+            font-weight: Tokens.type-heading-weight;
             wrap: word-wrap;
+            opacity: root.now ? 1 : 0;
+            // Hidden text is not read out either: the line below says what comes.
+            accessible-label: root.now ? self.text : "";
         }
+    }
+    if !root.now: Text {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: @tr("The text to read aloud appears here when the count ends.");
+        color: Theme.text-secondary;
+        font-size: Tokens.type-body-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
     }
 }
 
