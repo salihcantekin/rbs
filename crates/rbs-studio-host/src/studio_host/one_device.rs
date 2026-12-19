@@ -28,15 +28,19 @@ impl Host {
         settings: &rbs_scene::model::Settings,
     ) -> Option<String> {
         let device = rbs_sources::exclusive_device_of(type_id, settings)?;
-        let adapter = device.split('\u{1f}').next().unwrap_or_default();
-        self.adapters
-            .sources
-            .capture_option(
-                &rbs_core::registry::AdapterId::new(adapter),
-                &rbs_capture::caps::ONE_SESSION,
-                rbs_capture::TargetKind::Camera,
-            )
-            .then_some(device)
+        let (option, camera) = (
+            &rbs_capture::caps::ONE_SESSION,
+            rbs_capture::TargetKind::Camera,
+        );
+        let sources = &self.adapters.sources;
+        let one_session = match settings.get(rbs_sources::types::keys::ADAPTER) {
+            Some(rbs_scene::model::SettingValue::Text(a)) if !a.is_empty() => {
+                sources.capture_option(&rbs_core::registry::AdapterId::new(a), option, camera)
+            }
+            // No adapter named: it runs on whichever adapter lists the target.
+            _ => sources.any_capture_option(option, camera),
+        };
+        one_session.then_some(device)
     }
 
     /// The sources that rest because another source holds their device, each with the

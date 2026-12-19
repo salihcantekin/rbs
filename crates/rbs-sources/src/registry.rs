@@ -710,6 +710,19 @@ impl SourceTypes {
         })
     }
 
+    /// [`Self::capture_option`] for a source with no `adapter` setting, which runs on
+    /// whichever adapter lists its target: true when any registered capture adapter
+    /// declares `option` for `kind`.
+    pub fn any_capture_option(
+        &self,
+        option: &rbs_core::capability::CapabilityKey,
+        kind: rbs_capture::TargetKind,
+    ) -> bool {
+        self.capture
+            .ids()
+            .any(|id| self.capture_option(id, option, kind))
+    }
+
     /// The audio input adapters, to set a preference order or the user's choice.
     pub fn audio_adapters(&mut self) -> &mut Registry<dyn AudioBackend> {
         &mut self.audio

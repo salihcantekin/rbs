@@ -282,7 +282,7 @@ fn a_second_source_of_one_camera_rests_while_the_first_has_it() {
 }
 
 /// Where several sessions share a camera (macOS, no `capture.one_session`), two
-/// sources of one camera both run, also after scene switches: nothing rests.
+/// sources of one camera both run: nothing rests.
 #[test]
 fn two_sources_of_a_shared_camera_both_run() {
     let Some((_host, _updates, _api, mut c)) =
