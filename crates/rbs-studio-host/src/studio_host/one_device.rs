@@ -1,7 +1,8 @@
 //! One running source per camera (a type with `one_source_per_target`): a second
 //! source of the same device rests instead of taking the device from the first.
 //!
-//! A camera takes one client at a time on Windows: a second open preempts the first,
+//! A camera takes one client at a time on Windows (its adapter declares
+//! `capture.one_session`; macOS cameras do not and are left alone): a second open preempts the first,
 //! whose node fails as busy, is restarted (ADR-0024) and preempts the second in turn,
 //! so both pictures flicker. ADR-0133 decision 3 already says one of the two shows as
 //! unavailable; this keeps that one closed instead of retrying. Which source runs:
@@ -17,6 +18,27 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::*;
 
 impl Host {
+    /// [`rbs_sources::exclusive_device_of`] where the source's capture adapter says a
+    /// camera serves one session at a time (`capture.one_session`, Media Foundation);
+    /// `None` where several sessions share a camera (AVFoundation), so two sources of
+    /// one camera both run there, as before this rule.
+    pub(super) fn exclusive_device_of(
+        &self,
+        type_id: &NodeTypeId,
+        settings: &rbs_scene::model::Settings,
+    ) -> Option<String> {
+        let device = rbs_sources::exclusive_device_of(type_id, settings)?;
+        let adapter = device.split('\u{1f}').next().unwrap_or_default();
+        self.adapters
+            .sources
+            .capture_option(
+                &rbs_core::registry::AdapterId::new(adapter),
+                &rbs_capture::caps::ONE_SESSION,
+                rbs_capture::TargetKind::Camera,
+            )
+            .then_some(device)
+    }
+
     /// The sources that rest because another source holds their device, each with the
     /// source that holds it. Empty when no device has two active, placed sources.
     pub(super) fn resting_duplicates(&self) -> BTreeMap<SourceId, SourceId> {
@@ -25,7 +47,7 @@ impl Host {
             if s.standby() {
                 continue;
             }
-            if let Some(device) = rbs_sources::exclusive_device_of(&s.type_id, &s.settings) {
+            if let Some(device) = self.exclusive_device_of(&s.type_id, &s.settings) {
                 by_device.entry(device).or_default().push(s.id);
             }
         }

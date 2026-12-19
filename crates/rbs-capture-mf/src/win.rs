@@ -409,6 +409,9 @@ impl AdapterFactory for MfCaptureFactory {
             )
             .with(caps::CURSOR, CapabilityValue::Flag(false))
             .with(caps::COLOR_OVERRIDE, CapabilityValue::Flag(true))
+            // A second open of one camera preempts the first
+            // (MF_E_VIDEO_RECORDING_DEVICE_PREEMPTED).
+            .with(caps::ONE_SESSION, set(&["camera"]))
             .with(caps::FRAME_RATE_MAX, CapabilityValue::Int(MAX_RATE))
             .with(
                 caps::FRAMES_IN_FLIGHT,
