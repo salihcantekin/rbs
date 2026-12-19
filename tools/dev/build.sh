@@ -54,8 +54,8 @@ os=$(uname -s)
 
 step() { printf '\n== %s\n' "$*"; }
 
-# Removes incremental folders over the cap and warns when the target directory is big.
-prune_target() {
+# Removes incremental folders over the cap.
+prune_incremental() {
     cap_kb=$(( ${RBS_INCREMENTAL_CAP_GB:-20} * 1024 * 1024 ))
     for inc in "$target"/*/incremental; do
         [ -d "$inc" ] || continue
@@ -65,15 +65,39 @@ prune_target() {
             rm -rf "$inc"
         fi
     done
-    if [ -d "$target" ]; then
-        kb=$(du -sk "$target" | cut -f1)
-        if [ "$kb" -gt $(( ${RBS_TARGET_WARN_GB:-120} * 1024 * 1024 )) ]; then
-            printf '\nNote: %s is %s GB. A profile you do not use can go, for example\n' "$target" "$(( kb / 1024 / 1024 ))"
-            printf '      cargo clean --profile dev   (target/debug, tests and debug builds)\n'
-        fi
+}
+
+# Warns when the target directory is big. Reading its size takes half a minute or more, and
+# doing that before the first line of output looked like a script that does nothing. So it
+# runs beside the build, and a build that ends first does not wait for it.
+size_file=$(mktemp "${TMPDIR:-/tmp}/rbs-target-size.XXXXXX")
+size_pid=
+stop_size_check() {
+    if [ -n "$size_pid" ]; then kill "$size_pid" 2>/dev/null || true; fi
+    rm -f "$size_file"
+}
+trap stop_size_check EXIT
+trap 'exit 130' INT TERM HUP
+
+start_size_check() {
+    [ -d "$target" ] || return 0
+    # Files come and go during a build, so du may complain; its total is still good.
+    du -sk "$target" > "$size_file" 2>/dev/null &
+    size_pid=$!
+}
+
+warn_big_target() {
+    kb=$(cut -f1 "$size_file")
+    [ -n "$kb" ] || return 0
+    if [ "$kb" -gt $(( ${RBS_TARGET_WARN_GB:-120} * 1024 * 1024 )) ]; then
+        printf '\nNote: %s is %s GB. A profile you do not use can go, for example\n' "$target" "$(( kb / 1024 / 1024 ))"
+        printf '      cargo clean --profile dev   (target/debug, tests and debug builds)\n'
     fi
 }
-prune_target
+
+step "Checking incremental build data in $target"
+prune_incremental
+start_size_check
 
 # The oldest macOS the app runs on (Info.plist LSMinimumSystemVersion), for every build
 # this script makes, the browser runner's included. Without it rustc targets 10.12 on an
@@ -132,3 +156,4 @@ fi
 if [ "$browser" = 0 ] && [ "$app" = 1 ]; then
     echo "No browser runner built: browser sources show helper_missing."
 fi
+warn_big_target

@@ -23,7 +23,7 @@
 # On macOS the app runs from RBS.app/Contents/MacOS/rbs so it keeps the bundle's name,
 # icon and privacy grants. It is started with `open` (never by running the executable
 # from a shell: macOS would attribute the privacy grants to the terminal); the output
-# goes to $TMPDIR/rbs-run.log, which this script follows.
+# goes to $TMPDIR/rbs-run.log, which this script follows until RBS quits.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 target=${CARGO_TARGET_DIR:-$root/target}
@@ -97,10 +97,25 @@ if [ "$(uname -s)" = Darwin ] && [ -x "$out/RBS.app/Contents/MacOS/rbs" ]; then
         eval "val=\${$var:-}"
         if [ -n "$val" ]; then env_args="$env_args --env $var=$val"; fi
     done
-    echo "RBS.app started through open; its output is in $log_file (Ctrl-C stops following it)"
+    echo "RBS.app started through open; its output is in $log_file (Ctrl-C stops following it, RBS keeps running)"
+    # `open -W` returns when this RBS quits, and the script ends with it. Both helpers run
+    # in the background so that Ctrl-C or a closed terminal window reaches the trap at once;
+    # it stops the helpers, never RBS.
+    open_pid=
+    tail_pid=
+    trap 'kill $open_pid $tail_pid 2>/dev/null || true' EXIT
+    trap 'exit 130' INT TERM HUP
+    tail -n +1 -f "$log_file" &
+    tail_pid=$!
     # shellcheck disable=SC2086 # the env flags are words
-    open -n $env_args --stdout "$log_file" --stderr "$log_file" "$app" --args "$@"
-    exec tail -n +1 -f "$log_file"
+    open -n -W $env_args --stdout "$log_file" --stderr "$log_file" "$app" --args "$@" &
+    open_pid=$!
+    status=0
+    wait "$open_pid" || status=$?
+    # Let tail print the last lines RBS wrote.
+    sleep 1
+    if [ "$status" = 0 ]; then echo "RBS has quit."; fi
+    exit "$status"
 fi
 exe=$out/rbs
 if [ ! -x "$exe" ]; then
