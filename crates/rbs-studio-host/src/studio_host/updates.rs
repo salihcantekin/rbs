@@ -93,6 +93,9 @@ pub enum Update {
     /// An add-on's status changed (ADR-0145): an install's progress or end, a clean
     /// or a removal. Settings › Add-ons asks for the whole list when it opens.
     AddOnChanged(api::AddOnChanged),
+    /// A check of the language list ended (`addon.check`, ADR-0273 decision 10): the
+    /// list's state; each language's status came before as [`Update::AddOnChanged`].
+    AddOnChecked(api::AddOnChecked),
     /// Show this add-on in Settings › Add-ons: Add Source › Browser was chosen while
     /// the browser engine is missing, and no source was added (ADR-0145 decision 8).
     OpenAddOn(String),

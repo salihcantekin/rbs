@@ -328,9 +328,9 @@ pub struct StudioUi {
     /// Counts the statuses the host sent, so the first-run page knows an answer is
     /// newer than its request.
     pub permissions_serial: u64,
-    /// Every add-on as the host last reported it (ADR-0145); Settings › Add-ons reads
-    /// it. Empty until the page was first shown.
-    pub add_ons: Vec<rbs_api::types::AddOnInfo>,
+    /// Every add-on and the language list as the host last reported them (ADR-0145,
+    /// ADR-0273); Settings › Add-ons reads it. Empty until the page was first shown.
+    pub add_ons: rbs_api::types::AddOnList,
     /// Set when the host asks to show an add-on in Settings › Add-ons (Add Source ›
     /// Browser without its engine, ADR-0145 decision 8); the shell takes it.
     pub open_add_on: Option<String>,
@@ -4602,11 +4602,8 @@ impl StudioUi {
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
             Update::TBarReset => self.tbar_resets = self.tbar_resets.wrapping_add(1),
             Update::OpenAddOn(id) => self.open_add_on = Some(id),
-            Update::AddOnChanged(changed) => {
-                if let Some(row) = self.add_ons.iter_mut().find(|a| a.id == changed.id) {
-                    row.status = changed.status;
-                }
-            }
+            Update::AddOnChanged(changed) => self.add_on_changed(changed),
+            Update::AddOnChecked(checked) => self.add_on_checked(checked),
             Update::Thumbnail {
                 adapter,
                 target,

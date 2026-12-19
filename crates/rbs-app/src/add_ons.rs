@@ -18,20 +18,27 @@ pub fn system_setup() -> Option<AddOnsSetup> {
         fetch: Arc::new(rbs_add_ons_sys::SysFetch::new()),
         unpack: Arc::new(rbs_add_ons_sys::SysUnpack),
         clock: Arc::new(rbs_core::time::MonotonicClock::new()),
-        shipped_languages: shipped_languages_dir(),
+        shipped_languages: crate::languages::dir(),
     })
 }
 
-/// The `translations` folder the package ships, if this run has one (ADR-0273
-/// decision 5): next to the program, else (macOS bundle) `../Resources/translations`.
-/// One check of the disk at start; the files are read only when asked.
-pub fn shipped_languages_dir() -> Option<std::path::PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let here = exe.parent()?;
-    [
-        here.join("translations"),
-        here.join("../Resources/translations"),
-    ]
-    .into_iter()
-    .find(|p| p.is_dir())
+/// The language packs installed from Settings › Add-ons (ADR-0273 decision 10), for
+/// the Language row: one listing of the add-ons folder and one marker read per pack.
+/// The Language row compares them with the shipped files itself.
+pub fn installed_language_packs() -> Vec<crate::languages::Pack> {
+    let Some(root) = default_root() else {
+        return Vec::new();
+    };
+    let store = rbs_add_ons::AddOns::new(root, Arc::new(rbs_add_ons_sys::SysFs));
+    store
+        .installed_languages()
+        .into_iter()
+        .filter_map(|p| {
+            Some(crate::languages::Pack {
+                tag: p.file.file_stem()?.to_str()?.to_owned(),
+                version: p.version.as_str().parse().ok()?,
+                path: p.file,
+            })
+        })
+        .collect()
 }

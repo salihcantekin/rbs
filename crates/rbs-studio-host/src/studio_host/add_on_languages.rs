@@ -287,10 +287,11 @@ impl Drop for CheckReply {
 }
 
 impl Host {
-    fn publish_checked(&mut self) {
+    fn publish_checked(&mut self, notify: &dyn Fn(Update)) {
         let checked = api::AddOnChecked {
             language_list: self.add_ons.language_list_state(),
         };
+        notify(Update::AddOnChecked(checked.clone()));
         self.events
             .changed(StateKey::topic(Topic::AddonChecked), || {
                 EventPayload::AddonChecked(checked)
@@ -299,7 +300,7 @@ impl Host {
 
     /// `addon.check`: fetches the language list on a thread and answers at once; the
     /// end arrives on `addon.checked` and each language's `addon.changed`.
-    pub(super) fn addon_check(&mut self) -> Result<(), ApiError> {
+    pub(super) fn addon_check(&mut self, notify: &dyn Fn(Update)) -> Result<(), ApiError> {
         if matches!(self.add_ons.languages.state, ListState::Fetching) {
             return Err(busy("the language list is being fetched"));
         }
@@ -325,7 +326,7 @@ impl Host {
                 ApiError::new(ErrorKind::Failed, format!("cannot start the check: {e}"))
             })?;
         self.add_ons.languages.state = ListState::Fetching;
-        self.publish_checked();
+        self.publish_checked(notify);
         Ok(())
     }
 
@@ -360,7 +361,7 @@ impl Host {
             let place = self.add_ons.language_place(i);
             self.publish_language(place, &shipped, notify);
         }
-        self.publish_checked();
+        self.publish_checked(notify);
     }
 
     /// Publishes `addon.changed` for the language at `place`.

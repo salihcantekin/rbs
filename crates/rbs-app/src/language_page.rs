@@ -1,8 +1,9 @@
 //! Settings › General › Language (ADR-0273 decision 6): the row, the stored choice and
 //! the live switch.
 //!
-//! The offered languages are listed once at start (one folder listing, no file read
-//! while English shows, P13) and again when the user picks a language, so a language
+//! The offered languages are listed once at start (a listing of the shipped folder and
+//! of the add-ons folder, no `.po` read while English shows, P13), again when the user
+//! picks a language, and after a language pack is installed or removed, so a language
 //! installed meanwhile is found.
 
 use std::cell::RefCell;
@@ -31,12 +32,18 @@ thread_local! {
 }
 
 fn list() {
-    let packs: &[languages::Pack] = &[]; // Add-ons packs arrive with ADR-0273 step (f).
+    let packs = rbs_app::add_ons::installed_language_packs();
     OFFERED.with_borrow_mut(|o| {
-        o.languages = languages::available(languages::dir().as_deref(), packs);
+        o.languages = languages::available(languages::dir().as_deref(), &packs);
         o.locale = languages::system_locale();
         o.pushed = None;
     });
+}
+
+/// A language pack was installed or removed in Settings › Add-ons: the row lists again.
+pub(crate) fn packs_changed(app: &App) {
+    list();
+    push(app);
 }
 
 /// At start, once the main window exists: shows the stored language.
