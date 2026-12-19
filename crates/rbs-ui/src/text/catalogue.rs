@@ -77,6 +77,7 @@ pub mod app_studio_notes;
 pub mod app_test_computer;
 pub mod app_vcam;
 pub mod app_voice_check;
+pub mod app_words;
 pub mod attribute;
 pub mod audio;
 pub mod automation;
@@ -150,6 +151,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     app_test_computer::ENTRIES,
     app_vcam::ENTRIES,
     app_voice_check::ENTRIES,
+    app_words::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,
@@ -212,6 +214,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     app_test_computer::ENTRIES,
     app_vcam::ENTRIES,
     app_voice_check::ENTRIES,
+    app_words::ENTRIES,
     attribute::ENTRIES,
     audio::ENTRIES,
     automation::ENTRIES,

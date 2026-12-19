@@ -142,9 +142,14 @@ impl App {
         o.set_name_error("".into());
         o.set_name_value("".into());
         o.set_name_title(format!("Remove the rule {name}?").into());
-        o.set_name_detail("It stops running and cannot be brought back.".into());
-        o.set_name_confirm("Remove".into());
-        o.set_name_cancel("Keep".into());
+        o.set_name_detail(
+            rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_it_stops_running_and_cannot_be_brought_back(),
+            )
+            .into(),
+        );
+        o.set_name_confirm(rbs_ui::text::show(&rbs_ui::text::Message::app_w_remove()).into());
+        o.set_name_cancel(rbs_ui::text::show(&rbs_ui::text::Message::app_w_keep()).into());
         o.set_name_ask(false);
         o.set_name_open(true);
         crate::window_place::raise(self.main.window());

@@ -184,8 +184,10 @@ pub fn build(guests: &[Guest], studio_mode: bool) -> Model {
                 || t(&Msg::app_g_live()),
                 |(w, h)| t(&Msg::app_g_live_size(w, h)),
             ),
-            Link::Connecting => "Connecting…".to_string(),
-            _ => "Disconnected".to_string(),
+            Link::Connecting => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_connecting()).to_string()
+            }
+            _ => rbs_ui::text::show(&rbs_ui::text::Message::app_w_disconnected()).to_string(),
         };
         rows.push(Row {
             source: g.source,

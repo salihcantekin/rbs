@@ -130,7 +130,10 @@ impl App {
         self.close_projector(canvas);
         if canvas == rbs_ui::projector::ProjectorCanvas::HostView {
             self.show_error(UiError::Notice(
-                "Host view closed. Open it again in Settings › Guests.".into(),
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_host_view_closed_open_it_again_in(),
+                )
+                .into(),
             ));
         }
     }

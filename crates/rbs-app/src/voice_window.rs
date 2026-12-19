@@ -44,7 +44,10 @@ pub fn open(ctx: &Ctx, app: &mut App) {
     }
     let Ok(w) = VoiceCheckWindow::new() else {
         app.show_error(UiError::Other(
-            "The Voice check window cannot be opened.".into(),
+            rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_voice_check_window_cannot_be_opened(),
+            )
+            .into(),
         ));
         return;
     };

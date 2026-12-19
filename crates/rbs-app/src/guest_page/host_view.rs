@@ -18,7 +18,7 @@ pub(super) fn host_air(shares: &[GuestShareRow]) -> Option<GuestHostOnAir> {
 /// The Host view's title: its name, and what the host does with the picture.
 pub(super) fn host_view_title(on_air: Option<GuestHostOnAir>) -> String {
     let base = crate::projector::title(rbs_ui::projector::ProjectorCanvas::HostView);
-    match super::host_air_text(on_air) {
+    match super::host_air_text(on_air).as_str() {
         "" => base,
         air => format!("{base} · {}", air.trim_end_matches('.')),
     }

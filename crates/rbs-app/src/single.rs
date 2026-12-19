@@ -101,7 +101,10 @@ pub fn open_second_copy() -> Result<(), String> {
             if signal_other_copy(&folder) {
                 Ok(())
             } else {
-                Err("The second copy of RBS is already running.".to_owned())
+                Err(rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_the_second_copy_of_rbs_is_already_running(),
+                )
+                .to_owned())
             }
         }
         Claim::Owner(lock) => {

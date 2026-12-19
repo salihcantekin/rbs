@@ -1057,8 +1057,8 @@ impl App {
             Ask::SharedLevels(id) => return self.ask_shared_levels(id),
             Ask::RemoveRule(id) => return self.ask_remove_rule(id),
             Ask::Workspace | Ask::Track(_) => (
-                "Save as new workspace".to_owned(),
-                "Save",
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_save_as_new_workspace()),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_save()),
                 String::new(),
                 true,
             ),
@@ -1926,7 +1926,10 @@ impl Ctx {
             }
             let Ok(w) = SettingsWindow::new() else {
                 app.show_error(UiError::Other(
-                    "The settings window cannot be opened.".into(),
+                    rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_the_settings_window_cannot_be_opened(),
+                    )
+                    .into(),
                 ));
                 return;
             };

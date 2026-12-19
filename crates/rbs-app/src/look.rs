@@ -277,10 +277,10 @@ pub fn resolve(
 }
 
 /// The name a built-in theme shows in the UI.
-pub fn base_label(base: Base) -> &'static str {
+pub fn base_label(base: Base) -> String {
     match base {
-        Base::Dark => "Dark",
-        Base::Light => "Light",
+        Base::Dark => rbs_ui::text::show(&rbs_ui::text::Message::app_w_dark()),
+        Base::Light => rbs_ui::text::show(&rbs_ui::text::Message::app_w_light()),
     }
 }
 

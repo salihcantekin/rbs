@@ -69,16 +69,28 @@ pub(crate) struct RowState {
 }
 
 /// The words for a refused `guest.return.set`, never an id.
-pub(crate) fn refusal_text(reason: &str) -> &'static str {
+pub(crate) fn refusal_text(reason: &str) -> String {
     match reason {
-        "guest_not_live" => "This guest is not connected yet.",
-        "guest_return_unsupported" => "This guest's RBS cannot receive a return sound.",
-        "check_skipped" => "The check was skipped, so nothing is sent.",
-        "guest_no_headphones" => "This guest has not said whether they use headphones.",
-        "no_encoder_slot" => "All encoders are in use.",
-        "too_many_returns" => "Four guests already get a return sound.",
-        "no_such_source" => "A source to send no longer exists.",
-        _ => "The sound could not be sent.",
+        "guest_not_live" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_guest_is_not_connected_yet())
+        }
+        "guest_return_unsupported" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_guest_s_rbs_cannot_receive_a())
+        }
+        "check_skipped" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_the_check_was_skipped_so_nothing_is_sent(),
+        ),
+        "guest_no_headphones" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_guest_has_not_said_whether_they())
+        }
+        "no_encoder_slot" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_all_encoders_are_in_use())
+        }
+        "too_many_returns" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_four_guests_already_get_a_return_sound(),
+        ),
+        "no_such_source" => "A source to send no longer exists.".to_owned(),
+        _ => rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_sound_could_not_be_sent()),
     }
 }
 
@@ -94,9 +106,17 @@ fn reason_of(e: &ApiError) -> String {
 /// The sentence for the answer of `headphones: false`.
 pub(crate) fn echo_text(added: u32) -> String {
     match added {
-        0 => "Your microphones already cancel echo.".to_string(),
-        1 => "Echo cancellation was added to 1 microphone. Remove it from the microphone's Filters if you do not want it.".to_string(),
-        n => format!("Echo cancellation was added to {n} microphones. Remove it from a microphone's Filters if you do not want it."),
+        0 => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_your_microphones_already_cancel_echo())
+                .to_string()
+        }
+        1 => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_echo_cancellation_was_added_to_1_microphone(),
+        )
+        .to_string(),
+        n => format!(
+            "Echo cancellation was added to {n} microphones. Remove it from a microphone's Filters if you do not want it."
+        ),
     }
 }
 
@@ -111,16 +131,22 @@ pub(crate) fn answered(ticket: u64, result: &Result<Response, ApiError>) -> bool
                 }
             }
             Ok(_) => {}
-            Err(_) => {
-                FEED_TEXT.with(|t| *t.borrow_mut() = "The choice could not be saved.".to_string())
-            }
+            Err(_) => FEED_TEXT.with(|t| {
+                *t.borrow_mut() = rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_the_choice_could_not_be_saved(),
+                )
+                .to_string()
+            }),
         }
         return true;
     }
     if DEVICES_ASKED.get() == Some(ticket) {
         DEVICES_ASKED.set(None);
         if let Ok(Response::MonitorDevices(list)) = result {
-            let mut v = vec![(String::new(), "System default".to_string())];
+            let mut v = vec![(
+                String::new(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_system_default()).to_string(),
+            )];
             v.extend(
                 list.devices
                     .iter()
@@ -224,7 +250,7 @@ pub(crate) fn push(w: &SettingsWindow) {
     let names: Vec<SharedString> = DEVICES.with(|d| {
         let d = d.borrow();
         if d.is_empty() {
-            vec!["System default".into()]
+            vec![rbs_ui::text::show(&rbs_ui::text::Message::app_w_system_default()).into()]
         } else {
             d.iter().map(|(_, n)| n.as_str().into()).collect()
         }

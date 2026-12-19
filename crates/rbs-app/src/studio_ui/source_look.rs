@@ -9,24 +9,46 @@ use rbs_app::studio_host::{SourceRow, SourceStatus};
 use rbs_core::fault::SourceFault;
 
 /// The reason a source is unavailable, in plain words for its kind (ADR-0077).
-pub(super) fn unavailable_text(fault: SourceFault, kind: Option<SourceKind>) -> &'static str {
+pub(super) fn unavailable_text(fault: SourceFault, kind: Option<SourceKind>) -> String {
     use SourceKind as K;
     match (fault, kind) {
-        (SourceFault::TargetGone, Some(K::Window)) => "Window closed",
-        (SourceFault::TargetGone, Some(K::Screen)) => "Display disconnected",
-        (SourceFault::TargetGone, Some(K::Camera)) => "Camera unplugged",
-        (SourceFault::TargetGone, Some(K::AudioInput)) => "Microphone not found",
-        (SourceFault::TargetGone, Some(K::SystemAudio)) => "Audio output not found",
-        (SourceFault::TargetGone, Some(K::ApplicationAudio | K::Application)) => {
-            "Application not running"
+        (SourceFault::TargetGone, Some(K::Window)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_window_closed())
         }
-        (SourceFault::TargetGone, _) => "Source not found",
-        (SourceFault::PermissionDenied, Some(K::Camera)) => "Camera access denied",
-        (SourceFault::PermissionDenied, Some(K::AudioInput)) => "Microphone access denied",
-        (SourceFault::PermissionDenied, _) => "Access denied",
-        (SourceFault::Busy, Some(K::Camera)) => "Camera in use by another app",
-        (SourceFault::Busy, _) => "In use by another app",
-        _ => "Not available",
+        (SourceFault::TargetGone, Some(K::Screen)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_display_disconnected())
+        }
+        (SourceFault::TargetGone, Some(K::Camera)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_camera_unplugged())
+        }
+        (SourceFault::TargetGone, Some(K::AudioInput)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_microphone_not_found())
+        }
+        (SourceFault::TargetGone, Some(K::SystemAudio)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_audio_output_not_found())
+        }
+        (SourceFault::TargetGone, Some(K::ApplicationAudio | K::Application)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_application_not_running())
+        }
+        (SourceFault::TargetGone, _) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_source_not_found())
+        }
+        (SourceFault::PermissionDenied, Some(K::Camera)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_camera_access_denied())
+        }
+        (SourceFault::PermissionDenied, Some(K::AudioInput)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_microphone_access_denied())
+        }
+        (SourceFault::PermissionDenied, _) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_access_denied())
+        }
+        (SourceFault::Busy, Some(K::Camera)) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_camera_in_use_by_another_app())
+        }
+        (SourceFault::Busy, _) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_in_use_by_another_app())
+        }
+        _ => rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_available()),
     }
 }
 
@@ -72,7 +94,9 @@ pub(super) fn hidden_note(t: &Target) -> &'static str {
 }
 
 /// The status of a source whose type is not installed here (ADR-0221 decision 5).
-pub(super) const TYPE_MISSING: &str = "This source's type is not installed. Its settings are kept.";
+pub(super) fn type_missing() -> String {
+    rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_source_s_type_is_not_installed())
+}
 
 /// The status text of a source's row and whether it is healthy. A guest source shows
 /// its pairing's state, as the guest poll last read it.
@@ -81,15 +105,25 @@ pub(super) fn row_status(r: &SourceRow) -> (String, bool) {
     // runtime is not installed) never runs: the row says so instead of looking idle
     // (ADR-0221 decision 5, the sentence of `control-api.md`).
     if r.type_missing {
-        return (TYPE_MISSING.to_owned(), false);
+        return (type_missing(), false);
     }
     match &r.status {
         SourceStatus::Running if r.kind == Some(SourceKind::Guest) => {
-            crate::guest_page::source_line(r.id.get())
-                .unwrap_or_else(|| ("Connecting…".to_owned(), false))
+            crate::guest_page::source_line(r.id.get()).unwrap_or_else(|| {
+                (
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_connecting()).to_owned(),
+                    false,
+                )
+            })
         }
-        SourceStatus::Running => ("Running".to_owned(), true),
-        SourceStatus::Idle => ("Not shown, closed".to_owned(), true),
+        SourceStatus::Running => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_running()).to_owned(),
+            true,
+        ),
+        SourceStatus::Idle => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_shown_closed()).to_owned(),
+            true,
+        ),
         SourceStatus::Failed(why) => (format!("Not running: {why}"), false),
         SourceStatus::Unavailable { fault, .. } => {
             (unavailable_text(*fault, r.kind).to_owned(), false)
@@ -147,10 +181,10 @@ mod tests {
             "an idle source of an installed type is fine"
         );
         r.type_missing = true;
-        assert_eq!(row_status(&r), (TYPE_MISSING.to_owned(), false));
+        assert_eq!(row_status(&r), (type_missing(), false));
         // Whatever the studio reports, the missing type is the reason shown.
         r.status = SourceStatus::Failed("no adapter".into());
-        assert_eq!(row_status(&r), (TYPE_MISSING.to_owned(), false));
+        assert_eq!(row_status(&r), (type_missing(), false));
     }
 
     #[test]

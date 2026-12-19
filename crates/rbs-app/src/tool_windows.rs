@@ -115,7 +115,10 @@ pub(crate) fn open_source_settings(ctx: &Ctx, app: &mut App, id: i32) {
     }
     let Ok(w) = SourceSettingsWindow::new() else {
         app.show_error(UiError::Other(
-            "The source settings window cannot be opened.".into(),
+            rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_source_settings_window_cannot_be_opened(),
+            )
+            .into(),
         ));
         return;
     };
@@ -204,7 +207,10 @@ pub(crate) fn open_sync_measure(ctx: &Ctx, app: &mut App, id: i32) {
     }
     let Ok(w) = SyncMeasureWindow::new() else {
         app.show_error(UiError::Other(
-            "The Measure sync offset window cannot be opened.".into(),
+            rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_measure_sync_offset_window_cannot_be(),
+            )
+            .into(),
         ));
         return;
     };
@@ -257,7 +263,9 @@ pub(crate) fn open_attributes(ctx: &Ctx, app: &mut App, id: i32, paste: bool) {
         return;
     }
     let Ok(w) = AttributesWindow::new() else {
-        app.show_error(UiError::Other("This window cannot be opened.".into()));
+        app.show_error(UiError::Other(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_window_cannot_be_opened()).into(),
+        ));
         return;
     };
     rbs_app::window_events::install(&w);

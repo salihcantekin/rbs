@@ -31,7 +31,7 @@ impl ArrangeOp {
 impl StudioUi {
     /// The items of the selected sources that have a picture, or why the command cannot
     /// run: Align needs two, Distribute three.
-    pub fn arrange_items(&self, op: ArrangeOp) -> Result<Vec<u32>, &'static str> {
+    pub fn arrange_items(&self, op: ArrangeOp) -> Result<Vec<u32>, String> {
         let need = op.needs();
         let items: Vec<u32> = self
             .picked
@@ -45,9 +45,13 @@ impl StudioUi {
         if items.len() >= need {
             Ok(items)
         } else if need == 2 {
-            Err("Select two or more sources with a picture first (Ctrl or Cmd+click).")
+            Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_select_two_or_more_sources_with_a(),
+            ))
         } else {
-            Err("Select three or more sources with a picture first (Ctrl or Cmd+click).")
+            Err(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_select_three_or_more_sources_with_a(),
+            ))
         }
     }
 

@@ -176,10 +176,34 @@ pub struct PanelInfo {
 
 /// Built-in panels, in Panels menu order.
 pub const BUILT_IN_PANELS: &[PanelInfo] = &[
-    info("rbs.scenes", &T::panel_scenes, UpdateRate::OnChange, false, false),
-    info("rbs.sources", &T::panel_sources, UpdateRate::OnChange, false, false),
-    info("rbs.preview", &T::panel_preview, UpdateRate::Display, false, true),
-    info("rbs.program", &T::panel_program, UpdateRate::Display, true, true),
+    info(
+        "rbs.scenes",
+        &T::panel_scenes,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.sources",
+        &T::panel_sources,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.preview",
+        &T::panel_preview,
+        UpdateRate::Display,
+        false,
+        true,
+    ),
+    info(
+        "rbs.program",
+        &T::panel_program,
+        UpdateRate::Display,
+        true,
+        true,
+    ),
     info(
         "rbs.properties",
         &T::panel_properties,
@@ -187,7 +211,13 @@ pub const BUILT_IN_PANELS: &[PanelInfo] = &[
         false,
         false,
     ),
-    info("rbs.mixer", &T::panel_mixer, UpdateRate::Hz(30), true, false),
+    info(
+        "rbs.mixer",
+        &T::panel_mixer,
+        UpdateRate::Hz(30),
+        true,
+        false,
+    ),
     info(
         "rbs.live-controls",
         &T::panel_live_controls,
@@ -202,12 +232,36 @@ pub const BUILT_IN_PANELS: &[PanelInfo] = &[
         false,
         false,
     ),
-    info("rbs.library", &T::panel_library, UpdateRate::OnChange, false, false),
-    info("rbs.outputs", &T::panel_outputs, UpdateRate::OnChange, false, false),
-    info("rbs.stats", &T::panel_stats, UpdateRate::Hz(1), false, false),
+    info(
+        "rbs.library",
+        &T::panel_library,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.outputs",
+        &T::panel_outputs,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
+    info(
+        "rbs.stats",
+        &T::panel_stats,
+        UpdateRate::Hz(1),
+        false,
+        false,
+    ),
     // Live control of remote guests (ADR-0208 rule 3b); listed only while the guest
     // feature is on (ADR-0209). Rows change a few times a minute, the meters not at all.
-    info("rbs.guests", &T::panel_guests, UpdateRate::OnChange, false, false),
+    info(
+        "rbs.guests",
+        &T::panel_guests,
+        UpdateRate::OnChange,
+        false,
+        false,
+    ),
     // The automation rules of the collection in use (ADR-0200 phase 2); closed in every
     // built-in workspace. Rows change when a rule runs or is edited.
     info(

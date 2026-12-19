@@ -61,10 +61,8 @@ pub(super) fn attach_option_lists(g: &Globals<'_>) {
     // first, then the schema's options.
     let choice = |key: &str, c: &'static [(&'static str, &'static str)]| {
         strings(
-            std::iter::once(t(&Msg::menu_automatic())).chain(
-                c.iter()
-                    .map(|(o, l)| param_option(CAMERA, key, o, l)),
-            ),
+            std::iter::once(t(&Msg::menu_automatic()))
+                .chain(c.iter().map(|(o, l)| param_option(CAMERA, key, o, l))),
         )
     };
     g.set_color_matrix_options(choice("color_matrix", rbs_sources::schema::COLOR_MATRICES));
@@ -91,11 +89,12 @@ pub(super) fn scene_transition_options(
     let default = if missing {
         t(&Msg::app_sm_default_named(t(&Msg::app_sm_missing_kind())))
     } else {
-        t(&Msg::app_sm_default_named(TRANSITION_KINDS.shown_label(collection)))
+        t(&Msg::app_sm_default_named(
+            TRANSITION_KINDS.shown_label(collection),
+        ))
     };
     strings(std::iter::once(default).chain(TRANSITION_KINDS.shown_labels()))
 }
-
 
 /// The collection's kind as the rail and the scene card show it: whether it is
 /// missing, and the scene card's options, whose Default names it.

@@ -74,7 +74,7 @@ pub enum Status {
 struct Entry {
     name: String,
     note: String,
-    badge: &'static str,
+    badge: String,
     badge_icon: &'static str,
     badge_accent: bool,
     group: String,
@@ -87,7 +87,7 @@ impl Entry {
         Self {
             name,
             note: String::new(),
-            badge: "",
+            badge: String::new(),
             badge_icon: "",
             badge_accent: false,
             group: String::new(),
@@ -137,7 +137,10 @@ impl AddPicker {
         let entries = sorted
             .into_iter()
             .map(|(id, name, kind)| {
-                let label = kind.map_or("Other", |k| k.label());
+                let label = kind.map_or_else(
+                    || rbs_ui::text::show(&rbs_ui::text::Message::app_w_other()),
+                    |k| k.label().to_owned(),
+                );
                 Entry {
                     note: label.to_owned(),
                     group: label.to_owned(),
@@ -162,14 +165,21 @@ impl AddPicker {
     pub fn fonts(source: SourceId, current: &str) -> Self {
         let system = Entry {
             group: if current.is_empty() {
-                "Current"
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_current())
             } else {
-                "All fonts"
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_all_fonts())
             }
             .to_owned(),
-            badge: if current.is_empty() { "Current" } else { "" },
+            badge: if current.is_empty() {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_current())
+            } else {
+                String::new()
+            },
             badge_accent: true,
-            ..Entry::new("System font".to_owned(), Pick::Font(source, String::new()))
+            ..Entry::new(
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_system_font()).to_owned(),
+                Pick::Font(source, String::new()),
+            )
         };
         Self {
             kind: None,
@@ -188,15 +198,15 @@ impl AddPicker {
         };
         self.waiting = false;
         let family = |f: &String| Entry {
-            group: "All fonts".to_owned(),
+            group: rbs_ui::text::show(&rbs_ui::text::Message::app_w_all_fonts()).to_owned(),
             ..Entry::new(f.clone(), Pick::Font(source, f.clone()))
         };
         if let Some(f) = families.iter().find(|f| *f == current) {
             self.entries.insert(
                 0,
                 Entry {
-                    group: "Current".to_owned(),
-                    badge: "Current",
+                    group: rbs_ui::text::show(&rbs_ui::text::Message::app_w_current()).to_owned(),
+                    badge: rbs_ui::text::show(&rbs_ui::text::Message::app_w_current()),
                     badge_accent: true,
                     ..family(f)
                 },
@@ -312,7 +322,7 @@ impl AddPicker {
                 note: e.note.clone(),
                 index,
                 icon: e.icon,
-                badge: e.badge.to_owned(),
+                badge: e.badge.clone(),
                 badge_icon: e.badge_icon,
                 badge_accent: e.badge_accent,
                 group: if starts {
@@ -372,26 +382,50 @@ impl AddPicker {
     }
 
     /// The header: the kind's icon and one line that says what to pick.
-    pub fn header(&self) -> (&'static str, &'static str) {
+    pub fn header(&self) -> (&'static str, String) {
         if self.is_fonts() {
-            return ("text", "The text is drawn in the font you pick.");
+            return (
+                "text",
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_the_text_is_drawn_in_the_font_you_pick(),
+                ),
+            );
         }
         match self.kind {
-            None => ("plus", "Place a source that other scenes already use."),
+            None => (
+                "plus",
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_place_a_source_that_other_scenes_already_use(),
+                ),
+            ),
             Some(k) => (
                 source_icon(Some(k)),
                 match k {
-                    SourceKind::Screen => "Choose the screen to capture.",
-                    SourceKind::Window => "Choose the window to capture.",
-                    SourceKind::Application => {
-                        "Choose the application to capture: all its windows, menus and pop-ups. For a single window, Window capture is lighter."
+                    SourceKind::Screen => rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_choose_the_screen_to_capture(),
+                    ),
+                    SourceKind::Window => rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_choose_the_window_to_capture(),
+                    ),
+                    SourceKind::Application => rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_choose_the_application_to_capture_all_its(),
+                    ),
+                    SourceKind::Camera => {
+                        rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose_the_camera_to_add())
                     }
-                    SourceKind::Camera => "Choose the camera to add.",
-                    SourceKind::AudioInput => "Choose the microphone or input to add.",
-                    SourceKind::SystemAudio => "Choose the sound output to capture.",
-                    SourceKind::ApplicationAudio => "Choose the application to hear.",
-                    SourceKind::Ndi => "Choose the NDI source on your local network.",
-                    _ => "Choose what to add.",
+                    SourceKind::AudioInput => rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_choose_the_microphone_or_input_to_add(),
+                    ),
+                    SourceKind::SystemAudio => rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_choose_the_sound_output_to_capture(),
+                    ),
+                    SourceKind::ApplicationAudio => rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_choose_the_application_to_hear(),
+                    ),
+                    SourceKind::Ndi => rbs_ui::text::show(
+                        &rbs_ui::text::Message::app_w_choose_the_ndi_source_on_your_local_network(),
+                    ),
+                    _ => rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose_what_to_add()),
                 },
             ),
         }
@@ -423,10 +457,9 @@ fn target_entry(kind: SourceKind, t: &Target, several_displays: bool) -> Entry {
         badge,
         badge_icon,
         group: if kind == SourceKind::Window {
-            t.app
-                .clone()
-                .filter(|a| !a.is_empty())
-                .unwrap_or_else(|| "Other windows".to_owned())
+            t.app.clone().filter(|a| !a.is_empty()).unwrap_or_else(|| {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_other_windows()).to_owned()
+            })
         } else {
             String::new()
         },
@@ -466,7 +499,7 @@ pub(super) fn target_detail(
     kind: SourceKind,
     t: &Target,
     several_displays: bool,
-) -> (String, &'static str, &'static str) {
+) -> (String, String, &'static str) {
     let mut note: Vec<String> = Vec::new();
     if let Some((w, h)) = t.size {
         note.push(format!("{w} × {h}"));
@@ -484,22 +517,39 @@ pub(super) fn target_detail(
         note.push(format!("On {d}"));
     }
     if t.mic.is_some() {
-        note.push("Has a microphone".to_owned());
+        note.push(rbs_ui::text::show(&rbs_ui::text::Message::app_w_has_a_microphone()).to_owned());
     }
     if t.recent.is_some() {
-        note.push("Used recently".to_owned());
+        note.push(rbs_ui::text::show(&rbs_ui::text::Message::app_w_used_recently()).to_owned());
     }
     if t.picker {
-        note.push("Opens the system's picker".to_owned());
+        note.push(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_opens_the_system_s_picker())
+                .to_owned(),
+        );
     }
     let (badge, badge_icon) = match (&t.mic, t.is_default) {
-        (Some(_), _) => ("Mic", "mic"),
-        (None, true) if kind == SourceKind::Screen => ("Main", ""),
-        (None, true) => ("Default", ""),
+        (Some(_), _) => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_mic()),
+            "mic",
+        ),
+        (None, true) if kind == SourceKind::Screen => {
+            (rbs_ui::text::show(&rbs_ui::text::Message::app_w_main()), "")
+        }
+        (None, true) => (
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_default()),
+            "",
+        ),
         (None, false) => match t.presence {
-            Some(TargetPresence::FullScreen) => ("Full screen", ""),
-            Some(TargetPresence::NotShown) => ("Not shown", ""),
-            Some(TargetPresence::Shown) | None => ("", ""),
+            Some(TargetPresence::FullScreen) => (
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_full_screen()),
+                "",
+            ),
+            Some(TargetPresence::NotShown) => (
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_shown()),
+                "",
+            ),
+            Some(TargetPresence::Shown) | None => (String::new(), ""),
         },
     };
     (note.join(" · "), badge, badge_icon)
@@ -776,7 +826,9 @@ mod tests {
             p.header(),
             (
                 "windows",
-                "Choose the application to capture: all its windows, menus and pop-ups. For a single window, Window capture is lighter."
+                String::from(
+                    "Choose the application to capture: all its windows, menus and pop-ups. For a single window, Window capture is lighter."
+                )
             )
         );
         assert!(p.offers_audio());
@@ -822,7 +874,10 @@ mod tests {
         p.answer(SourceKind::Screen, &[main]);
         let r = &p.rows()[0];
         assert_eq!((r.note.as_str(), r.badge.as_str()), ("2560 × 1440", "Main"));
-        assert_eq!(p.header(), ("monitor", "Choose the screen to capture."));
+        assert_eq!(
+            p.header(),
+            ("monitor", "Choose the screen to capture.".to_owned())
+        );
         // "Look again" waits for a new answer.
         assert_eq!(p.look_again(), Some(SourceKind::Screen));
         assert_eq!(p.status(), Status::Looking);

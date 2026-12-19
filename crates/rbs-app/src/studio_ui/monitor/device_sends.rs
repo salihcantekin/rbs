@@ -364,7 +364,7 @@ impl StudioUi {
                     .collect();
                 let left_out = SettingFieldData {
                     key: "left_out".into(),
-                    label: "Leave out".into(),
+                    label: rbs_ui::text::show(&rbs_ui::text::Message::app_w_leave_out()).into(),
                     help: "Sources the send does not play, such as the call itself, so the \
                            people on it do not hear themselves."
                         .into(),

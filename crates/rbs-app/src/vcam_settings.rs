@@ -179,7 +179,7 @@ pub struct Page {
     pub settings: VcamSettings,
     /// Why the camera cannot exist on this platform at all (no adapter); `None` when
     /// there is one.
-    pub no_adapter: Option<&'static str>,
+    pub no_adapter: Option<String>,
     /// The camera's state as last read; `None` until read.
     pub state: Option<InstallState>,
     /// Work in progress.
@@ -227,7 +227,7 @@ pub struct View {
 
 impl Page {
     /// A page for `settings`; `no_adapter` says why this platform has no camera.
-    pub fn new(settings: VcamSettings, no_adapter: Option<&'static str>) -> Self {
+    pub fn new(settings: VcamSettings, no_adapter: Option<String>) -> Self {
         Self {
             settings,
             no_adapter,
@@ -283,30 +283,51 @@ impl Page {
             && !matches!(self.state, Some(InstallState::Unsupported { .. }));
         let added = self.installed() || self.work == Some(Work::Adding) || self.confirming;
         let busy = self.work.is_some();
-        let (state, tone) = match (&self.work, &self.state, self.no_adapter) {
+        let (state, tone) = match (&self.work, &self.state, self.no_adapter.as_deref()) {
             (_, _, Some(why)) => (t(&Msg::app_vc_unavailable(why)), 0),
             (Some(Work::Adding), _, _) => (
-                "Adding the camera… Windows may ask for administrator approval.".into(),
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_adding_the_camera_windows_may_ask_for(),
+                )
+                .into(),
                 0,
             ),
-            (Some(Work::Removing), _, _) => ("Removing the camera…".into(), 0),
+            (Some(Work::Removing), _, _) => (
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_removing_the_camera()).into(),
+                0,
+            ),
             (Some(Work::RemovingAll), _, _) => (
-                "Removing the camera from Windows… Windows asks for administrator approval.".into(),
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_removing_the_camera_from_windows_windows_asks(),
+                )
+                .into(),
                 0,
             ),
-            (_, None, _) => ("Checking the camera…".into(), 0),
+            (_, None, _) => (
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_checking_the_camera()).into(),
+                0,
+            ),
             (_, Some(InstallState::Unsupported { reason }), _) => {
                 (t(&Msg::app_vc_unavailable(reason)), 0)
             }
-            (_, Some(InstallState::NotInstalled), _) => ("Not added".into(), 0),
+            (_, Some(InstallState::NotInstalled), _) => (
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_added()).into(),
+                0,
+            ),
             (_, Some(InstallState::NeedsUpdate { reason }), _) => {
                 (t(&Msg::app_vc_update_needed(reason)), 2)
             }
             (_, Some(InstallState::Installed), _) => (
-                "Added: apps on this computer can list RBS Virtual Camera.".into(),
+                rbs_ui::text::show(
+                    &rbs_ui::text::Message::app_w_added_apps_on_this_computer_can_list(),
+                )
+                .into(),
                 1,
             ),
-            (_, Some(_), _) => ("Not added".into(), 0),
+            (_, Some(_), _) => (
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_added()).into(),
+                0,
+            ),
         };
         let (state, tone) = match &self.note {
             Some(why) => (t(&Msg::app_vc_state_note(state.as_str(), why.as_str())), 2),
@@ -316,16 +337,28 @@ impl Page {
         let format_help = if !available {
             String::new()
         } else if self.sending.is_some() {
-            "Stop sending to change the picture.".into()
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_stop_sending_to_change_the_picture())
+                .into()
         } else if self.pending {
-            "Applies when the app using the camera closes.".into()
+            rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_applies_when_the_app_using_the_camera_closes(),
+            )
+            .into()
         } else {
-            "What apps get: RBS scales the program to this size.".into()
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_what_apps_get_rbs_scales_the_program())
+                .into()
         };
         let sending_text = match &self.sending {
-            None if self.starting => "Starting…".into(),
-            None if !self.installed() => "Add the camera first.".into(),
-            None => "Not sending: apps show a still picture.".into(),
+            None if self.starting => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_starting()).into()
+            }
+            None if !self.installed() => {
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_add_the_camera_first()).into()
+            }
+            None => rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_not_sending_apps_show_a_still_picture(),
+            )
+            .into(),
             Some(s) => {
                 let what = t(&Msg::app_vc_what(s.width, s.height, s.rate));
                 match s.counters {
@@ -406,7 +439,10 @@ mod tests {
 
     #[test]
     fn no_adapter_disables_everything() {
-        let p = Page::new(VcamSettings::default(), Some("Not available on macOS yet"));
+        let p = Page::new(
+            VcamSettings::default(),
+            Some("Not available on macOS yet".into()),
+        );
         let v = p.view();
         assert!(!v.available && !v.can_toggle && !v.can_send && !v.can_format);
         assert_eq!(

@@ -88,7 +88,8 @@ pub type Permissions = (
 fn keys_note(seen: bool, permissions: &Permissions) -> (String, i32) {
     if !seen {
         return (
-            "This system does not let apps see the keys you press.".to_owned(),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_system_does_not_let_apps_see())
+                .to_owned(),
             0,
         );
     }

@@ -50,7 +50,7 @@ pub const MAX_SHORT_SIDES: [u32; 4] = [1080, 720, 540, 360];
 
 /// The labels of *Send at most*: "Host's limit", then [`MAX_SHORT_SIDES`].
 pub fn send_at_most_labels() -> Vec<String> {
-    std::iter::once("Host's limit".to_string())
+    std::iter::once(rbs_ui::text::show(&rbs_ui::text::Message::app_w_host_s_limit()).to_string())
         .chain(MAX_SHORT_SIDES.iter().map(|s| format!("{s}p")))
         .collect()
 }

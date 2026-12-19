@@ -45,7 +45,10 @@ pub fn open(ctx: &Ctx, app: &mut App) {
     }
     let Ok(w) = ObsImportWindow::new() else {
         app.show_error(crate::UiError::Other(
-            "The Import from OBS window cannot be opened.".into(),
+            rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_import_from_obs_window_cannot_be_opened(),
+            )
+            .into(),
         ));
         return;
     };
@@ -59,7 +62,7 @@ pub fn open(ctx: &Ctx, app: &mut App) {
     w.set_key_place(t(&Msg::app_oi_key_place(app.studio.key_place)).into());
     if found.collections.is_empty() {
         w.set_nothing_found(
-            "No OBS settings were found on this computer. Choose a scene collection file: in OBS, Scene Collection › Export."
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_no_obs_settings_were_found_on_this())
                 .into(),
         );
     }
@@ -158,7 +161,10 @@ fn choose_file() {
         let Some(ctx) = crate::CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = crate::file_dialog::open_json("Choose an OBS scene collection").await;
+        let picked = crate::file_dialog::open_json(&rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_choose_an_obs_scene_collection(),
+        ))
+        .await;
         ctx.update(move |app| {
             let Some(imp) = app.obs_import.as_mut() else {
                 return;
@@ -223,7 +229,9 @@ impl ObsImport {
                 .profiles
                 .iter()
                 .map(|p| p.0.clone())
-                .chain(std::iter::once("No profile".to_owned())),
+                .chain(std::iter::once(
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_no_profile()).to_owned(),
+                )),
         ));
         let index = |i: usize, len: usize| i32::try_from(i.min(len)).unwrap_or(-1);
         w.set_collection_index(if self.found.collections.is_empty() {
@@ -269,8 +277,10 @@ impl ObsImport {
                         .collect();
                     if self.scenes.is_empty() {
                         problem = Some(
-                            "The file is not an OBS scene collection, or it has no scenes."
-                                .to_owned(),
+                            rbs_ui::text::show(
+                                &rbs_ui::text::Message::app_w_the_file_is_not_an_obs_scene(),
+                            )
+                            .to_owned(),
                         );
                     }
                     self.json = json;
@@ -353,7 +363,10 @@ impl ObsImport {
     fn check(&mut self) {
         let w = &self.window;
         if !self.scenes.iter().any(|s| s.1) {
-            w.set_problem("Choose at least one scene.".into());
+            w.set_problem(
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_choose_at_least_one_scene())
+                    .into(),
+            );
             return;
         }
         let planned = rbs_import_obs::plan(

@@ -338,9 +338,18 @@ fn a_label_is_found_by_context_and_english_or_stays_english() {
     let po = "msgid \"\"\nmsgstr \"\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\n\
               msgctxt \"option.easing.linear\"\nmsgid \"Linear\"\nmsgstr \"Doğrusal\"\n";
     let tr = Translation::parse("tr", po).unwrap();
-    assert_eq!(label_in(Some(&tr), "option.easing.linear", "Linear"), "Doğrusal");
+    assert_eq!(
+        label_in(Some(&tr), "option.easing.linear", "Linear"),
+        "Doğrusal"
+    );
     // Another context, reworded English, or no language: English.
-    assert_eq!(label_in(Some(&tr), "option.other.linear", "Linear"), "Linear");
-    assert_eq!(label_in(Some(&tr), "option.easing.linear", "Straight"), "Straight");
+    assert_eq!(
+        label_in(Some(&tr), "option.other.linear", "Linear"),
+        "Linear"
+    );
+    assert_eq!(
+        label_in(Some(&tr), "option.easing.linear", "Straight"),
+        "Straight"
+    );
     assert_eq!(label_in(None, "option.easing.linear", "Linear"), "Linear");
 }

@@ -173,7 +173,7 @@ pub struct PickerView {
     pub pictures: Vec<Option<slint::Image>>,
     /// The header's icon name and the line that says what to pick.
     pub icon: &'static str,
-    pub hint: &'static str,
+    pub hint: String,
     /// An empty answer can be asked again ("Look again").
     pub can_retry: bool,
     /// Show "Capture audio too" (displays and windows) and whether it is checked.

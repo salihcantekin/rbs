@@ -301,12 +301,9 @@ impl StudioUi {
             .map_or((PRESETS[0].lufs, loudness_settings::DEFAULT_LIMIT), |v| {
                 (v.target, v.true_peak_limit)
             });
-        g.set_loudness_targets(strings(
-            PRESETS
-                .iter()
-                .map(|p| p.label.to_owned())
-                .chain(std::iter::once("Custom".to_owned())),
-        ));
+        g.set_loudness_targets(strings(PRESETS.iter().map(|p| p.label.to_owned()).chain(
+            std::iter::once(rbs_ui::text::show(&rbs_ui::text::Message::app_w_custom()).to_owned()),
+        )));
         let index = match loudness_settings::preset_of(target) {
             Some(i) if !self.loudness.custom => i,
             _ => PRESETS.len(),

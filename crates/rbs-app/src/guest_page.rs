@@ -151,7 +151,7 @@ fn chip_text(shares: &[rbs_api::request::GuestShareRow]) -> String {
         .iter()
         .any(|s| !matches!(state(s.state), State::Failed | State::Closed));
     if waiting {
-        "Sharing: waiting for a guest".to_string()
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_sharing_waiting_for_a_guest()).to_string()
     } else {
         String::new()
     }
@@ -382,7 +382,8 @@ fn open_with(ctx: &Ctx, app: &mut App, flow: Flow, repair: Option<u32>) {
     }
     let Ok(w) = GuestWindow::new() else {
         app.show_error(crate::UiError::Other(
-            "The guest window cannot be opened.".into(),
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_guest_window_cannot_be_opened())
+                .into(),
         ));
         return;
     };
@@ -557,7 +558,7 @@ fn send(app: &App, call: &Call, flow: Flow) {
         app.studio.ask_quietly(command(call, &settings, flow))
     } else {
         {
-            let why = "The studio is not running.";
+            let why = rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_studio_is_not_running());
             DONE.with(|d| {
                 d.borrow_mut().push((
                     call.clone(),
@@ -1121,14 +1122,36 @@ fn guest_rows() -> ModelRc<crate::ui::GuestRowData> {
                         .find(|(id, _)| *id == l.source)
                         .map_or_else(|| t(&Msg::app_g_guest_n(l.source)), |(_, n)| n.clone());
                     let (state, tone, can_pair) = match l.state {
-                        State::Live => ("Live", 1, false),
-                        State::Failed => ("Not connected", 2, true),
-                        State::Closed => ("Not connected", 0, true),
-                        State::CheckPhrase => ("Compare the phrase", 3, false),
-                        State::Gathering => ("Preparing…", 0, false),
-                        State::WaitingForAnswer | State::Connecting | State::Pairing => {
-                            ("Connecting…", 3, false)
-                        }
+                        State::Live => (
+                            rbs_ui::text::show(&rbs_ui::text::Message::app_w_live()),
+                            1,
+                            false,
+                        ),
+                        State::Failed => (
+                            rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_connected()),
+                            2,
+                            true,
+                        ),
+                        State::Closed => (
+                            rbs_ui::text::show(&rbs_ui::text::Message::app_w_not_connected()),
+                            0,
+                            true,
+                        ),
+                        State::CheckPhrase => (
+                            rbs_ui::text::show(&rbs_ui::text::Message::app_w_compare_the_phrase()),
+                            3,
+                            false,
+                        ),
+                        State::Gathering => (
+                            rbs_ui::text::show(&rbs_ui::text::Message::app_w_preparing()),
+                            0,
+                            false,
+                        ),
+                        State::WaitingForAnswer | State::Connecting | State::Pairing => (
+                            rbs_ui::text::show(&rbs_ui::text::Message::app_w_connecting()),
+                            3,
+                            false,
+                        ),
                     };
                     let detail = match (&l.reason, l.size, l.state) {
                         (Some(r), _, State::Failed | State::Closed) => {
@@ -1183,12 +1206,14 @@ fn return_rows() -> ModelRc<crate::ui::GuestRowData> {
 
 /// The share card's line for what the host does with the program; empty while it
 /// neither records nor streams, or has not said.
-fn host_air_text(on_air: Option<rbs_api::request::GuestHostOnAir>) -> &'static str {
+fn host_air_text(on_air: Option<rbs_api::request::GuestHostOnAir>) -> String {
     use rbs_api::request::GuestHostOnAir as A;
     match on_air {
-        Some(A::Recording) => "The host is recording.",
-        Some(A::Live) => "The host is live.",
-        Some(A::None) | None => "",
+        Some(A::Recording) => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_host_is_recording())
+        }
+        Some(A::Live) => rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_host_is_live()),
+        Some(A::None) | None => String::new(),
     }
 }
 
@@ -1214,7 +1239,7 @@ fn push_shares(app: &App) {
     w.set_guest_add_text(if running {
         "".into()
     } else {
-        "The studio is not running.".into()
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_the_studio_is_not_running()).into()
     });
     SHARES.with(|l| {
         let l = l.borrow();

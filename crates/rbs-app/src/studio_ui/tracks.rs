@@ -112,18 +112,22 @@ impl Strips {
 
     /// Why `name` cannot name a track (other than track `except`), as the name prompt
     /// shows it; `None` when it can.
-    pub fn name_problem(&self, name: &str, except: Option<usize>) -> Option<&'static str> {
+    pub fn name_problem(&self, name: &str, except: Option<usize>) -> Option<String> {
         let taken = self
             .tracks
             .iter()
             .enumerate()
             .any(|(i, t)| Some(i) != except && t.view.name == name);
         if name.is_empty() {
-            Some("Give it a name.")
+            Some(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_give_it_a_name(),
+            ))
         } else if name == MAIN || name.eq_ignore_ascii_case("master") {
-            Some("Master is the main mix: choose another name.")
+            Some(rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_master_is_the_main_mix_choose_another_name(),
+            ))
         } else if taken {
-            Some("A track has this name.")
+            Some("A track has this name.".to_owned())
         } else {
             None
         }
@@ -556,7 +560,7 @@ mod tests {
     #[test]
     fn a_track_name_is_new_and_not_the_master() {
         let s = Strips::default();
-        assert_eq!(s.name_problem("", None), Some("Give it a name."));
+        assert_eq!(s.name_problem("", None), Some("Give it a name.".to_owned()));
         assert!(s.name_problem("main", None).is_some());
         assert!(s.name_problem("Master", None).is_some());
         assert_eq!(s.name_problem("Music", None), None);

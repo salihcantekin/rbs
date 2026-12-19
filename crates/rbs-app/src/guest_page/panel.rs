@@ -288,7 +288,7 @@ fn push(app: &App) {
             source: i32::try_from(r.source).unwrap_or(0),
             name: r.name.as_str().into(),
             detail: if leaving(r.source) {
-                "Disconnecting…".into()
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_disconnecting()).into()
             } else {
                 r.detail.as_str().into()
             },
@@ -337,10 +337,10 @@ fn push(app: &App) {
     g.set_guests_choices(ModelRc::new(VecModel::from(choices)));
     g.set_guests_confirm(match confirm {
         Some((_, slot)) => {
-            let name = guests
-                .iter()
-                .find(|g| g.source == slot)
-                .map_or("This slot", |g| g.name.as_str());
+            let name = guests.iter().find(|g| g.source == slot).map_or_else(
+                || rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_slot()),
+                |g| g.name.clone(),
+            );
             format!("{name} is on air. Replace it with this guest now?").into()
         }
         None => "".into(),

@@ -77,124 +77,169 @@ impl<T: Copy + PartialEq> OptionList<T> {
 
 /// The vertical canvas sizes offered by name (ADR-0093), tallest first; the window
 /// adds [`CUSTOM_SIZE`] after them for a size typed in.
-pub const VERTICAL_SIZES: OptionList<(u32, u32)> =
-    OptionList::new("vertical-sizes", &[((1080, 1920), "1080x1920"), ((720, 1280), "720x1280")]);
+pub const VERTICAL_SIZES: OptionList<(u32, u32)> = OptionList::new(
+    "vertical-sizes",
+    &[((1080, 1920), "1080x1920"), ((720, 1280), "720x1280")],
+);
 
 /// The last entry of the vertical size list: a size typed in.
 pub const CUSTOM_SIZE: &str = "Custom";
 
 /// How a glide or a transition moves (ADR-0100, ADR-0128).
-pub const EASING: OptionList<GlideEasing> = OptionList::new("easing", &[
-    (GlideEasing::Linear, "Linear"),
-    (GlideEasing::EaseInOut, "Ease in-out"),
-]);
+pub const EASING: OptionList<GlideEasing> = OptionList::new(
+    "easing",
+    &[
+        (GlideEasing::Linear, "Linear"),
+        (GlideEasing::EaseInOut, "Ease in-out"),
+    ],
+);
 
 /// The transition kinds, in the rail's order (ADR-0128, ADR-0140, ADR-0153).
-pub const TRANSITION_KINDS: OptionList<TransitionKind> = OptionList::new("transition-kinds", &[
-    (TransitionKind::Cut, "Cut"),
-    (TransitionKind::Fade, "Fade"),
-    (TransitionKind::Move, "Move"),
-    (TransitionKind::Swipe, "Swipe"),
-    (TransitionKind::Slide, "Slide"),
-    (TransitionKind::Stinger, "Stinger"),
-]);
+pub const TRANSITION_KINDS: OptionList<TransitionKind> = OptionList::new(
+    "transition-kinds",
+    &[
+        (TransitionKind::Cut, "Cut"),
+        (TransitionKind::Fade, "Fade"),
+        (TransitionKind::Move, "Move"),
+        (TransitionKind::Swipe, "Swipe"),
+        (TransitionKind::Slide, "Slide"),
+        (TransitionKind::Stinger, "Stinger"),
+    ],
+);
 
 /// The edge a Swipe or Slide moves towards (ADR-0128).
-pub const SWIPE_DIRECTIONS: OptionList<SwipeDirection> = OptionList::new("swipe-directions", &[
-    (SwipeDirection::Left, "Left"),
-    (SwipeDirection::Right, "Right"),
-    (SwipeDirection::Up, "Up"),
-    (SwipeDirection::Down, "Down"),
-]);
+pub const SWIPE_DIRECTIONS: OptionList<SwipeDirection> = OptionList::new(
+    "swipe-directions",
+    &[
+        (SwipeDirection::Left, "Left"),
+        (SwipeDirection::Right, "Right"),
+        (SwipeDirection::Up, "Up"),
+        (SwipeDirection::Down, "Down"),
+    ],
+);
 
 /// How an item appears or disappears (ADR-0252), by the motion's type id. A type
 /// id the list does not hold shows as the first (Cut).
-pub const SHOW_MOTIONS: OptionList<&'static str> = OptionList::new("show-motions", &[
-    (rbs_scene::SHOW_MOTION_CUT, "Cut"),
-    (rbs_scene::SHOW_MOTION_FADE, "Fade"),
-    (rbs_scene::SHOW_MOTION_SLIDE, "Slide"),
-    (rbs_scene::SHOW_MOTION_ZOOM, "Zoom"),
-]);
+pub const SHOW_MOTIONS: OptionList<&'static str> = OptionList::new(
+    "show-motions",
+    &[
+        (rbs_scene::SHOW_MOTION_CUT, "Cut"),
+        (rbs_scene::SHOW_MOTION_FADE, "Fade"),
+        (rbs_scene::SHOW_MOTION_SLIDE, "Slide"),
+        (rbs_scene::SHOW_MOTION_ZOOM, "Zoom"),
+    ],
+);
 
 /// The way a scrolling source moves (ADR-0150).
-pub const SCROLL_DIRECTIONS: OptionList<ScrollDirection> = OptionList::new("scroll-directions", &[
-    (ScrollDirection::Left, "Left"),
-    (ScrollDirection::Right, "Right"),
-    (ScrollDirection::Up, "Up"),
-    (ScrollDirection::Down, "Down"),
-]);
+pub const SCROLL_DIRECTIONS: OptionList<ScrollDirection> = OptionList::new(
+    "scroll-directions",
+    &[
+        (ScrollDirection::Left, "Left"),
+        (ScrollDirection::Right, "Right"),
+        (ScrollDirection::Up, "Up"),
+        (ScrollDirection::Down, "Down"),
+    ],
+);
 
 /// Whether a scroll repeats (ADR-0150).
-pub const SCROLL_REPEATS: OptionList<ScrollRepeat> =
-    OptionList::new("scroll-repeats", &[(ScrollRepeat::Loop, "Loop"), (ScrollRepeat::Once, "Once")]);
+pub const SCROLL_REPEATS: OptionList<ScrollRepeat> = OptionList::new(
+    "scroll-repeats",
+    &[(ScrollRepeat::Loop, "Loop"), (ScrollRepeat::Once, "Once")],
+);
 
 /// Where a scroll starts (ADR-0150).
-pub const SCROLL_STARTS: OptionList<ScrollStart> = OptionList::new("scroll-starts", &[
-    (ScrollStart::Inside, "Inside"),
-    (ScrollStart::Outside, "Outside"),
-]);
+pub const SCROLL_STARTS: OptionList<ScrollStart> = OptionList::new(
+    "scroll-starts",
+    &[
+        (ScrollStart::Inside, "Inside"),
+        (ScrollStart::Outside, "Outside"),
+    ],
+);
 
 /// What a scroll does when its source comes back (ADR-0152 phase 5).
-pub const SCROLL_RETURNS: OptionList<OnReturn> = OptionList::new("scroll-returns", &[
-    (OnReturn::Restart, "Start over"),
-    (OnReturn::Continue, "Continue"),
-]);
+pub const SCROLL_RETURNS: OptionList<OnReturn> = OptionList::new(
+    "scroll-returns",
+    &[
+        (OnReturn::Restart, "Start over"),
+        (OnReturn::Continue, "Continue"),
+    ],
+);
 
 /// "Runs" of a web page, a display, window, application or camera (ADR-0152).
-pub const PLACED_RUNS: OptionList<Run> = OptionList::new("placed-runs", &[
-    (Run::Placed, "While in a scene"),
-    (Run::Shown, "While shown"),
-    (Run::OnAir, "Only on air"),
-]);
+pub const PLACED_RUNS: OptionList<Run> = OptionList::new(
+    "placed-runs",
+    &[
+        (Run::Placed, "While in a scene"),
+        (Run::Shown, "While shown"),
+        (Run::OnAir, "Only on air"),
+    ],
+);
 
 /// "Runs" of a media file (ADR-0152). `placed` is left out until a film that no shown
 /// scene draws is really kept open (the engine prepares only scheduled nodes); a film
 /// saved with it shows no choice.
-pub const MEDIA_RUNS: OptionList<Run> =
-    OptionList::new("media-runs", &[(Run::Shown, "While shown"), (Run::OnAir, "Only on air")]);
+pub const MEDIA_RUNS: OptionList<Run> = OptionList::new(
+    "media-runs",
+    &[(Run::Shown, "While shown"), (Run::OnAir, "Only on air")],
+);
 
 /// "When it comes back" of a media file (ADR-0152).
-pub const MEDIA_RETURNS: OptionList<OnReturn> = OptionList::new("media-returns", &[
-    (OnReturn::Restart, "Start over"),
-    (OnReturn::Resume, "Resume where it stopped"),
-    (OnReturn::Continue, "Continue as if it kept playing"),
-]);
+pub const MEDIA_RETURNS: OptionList<OnReturn> = OptionList::new(
+    "media-returns",
+    &[
+        (OnReturn::Restart, "Start over"),
+        (OnReturn::Resume, "Resume where it stopped"),
+        (OnReturn::Continue, "Continue as if it kept playing"),
+    ],
+);
 
 /// "When it comes back" of a web page (ADR-0152).
-pub const BROWSER_RETURNS: OptionList<OnReturn> = OptionList::new("browser-returns", &[
-    (OnReturn::Continue, "Continue"),
-    (OnReturn::Restart, "Reload"),
-]);
+pub const BROWSER_RETURNS: OptionList<OnReturn> = OptionList::new(
+    "browser-returns",
+    &[
+        (OnReturn::Continue, "Continue"),
+        (OnReturn::Restart, "Reload"),
+    ],
+);
 
 /// "Keep running for", in seconds (ADR-0152 decision 3).
-pub const LINGERS: OptionList<u16> = OptionList::new("lingers", &[
-    (0, "Off"),
-    (5, "5 s"),
-    (10, "10 s"),
-    (30, "30 s"),
-    (60, "1 min"),
-    (300, "5 min"),
-]);
+pub const LINGERS: OptionList<u16> = OptionList::new(
+    "lingers",
+    &[
+        (0, "Off"),
+        (5, "5 s"),
+        (10, "10 s"),
+        (30, "30 s"),
+        (60, "1 min"),
+        (300, "5 min"),
+    ],
+);
 
 /// Settings › Advanced › Log detail (ADR-0158 decision 7), in [`LogDetail::ALL`] order.
-pub const LOG_DETAILS: OptionList<LogDetail> = OptionList::new("log-details", &[
-    (LogDetail::Errors, "Errors only"),
-    (LogDetail::Warnings, "Warnings"),
-    (LogDetail::Normal, "Normal"),
-    (LogDetail::Detailed, "Detailed"),
-    (LogDetail::Everything, "Everything"),
-]);
+pub const LOG_DETAILS: OptionList<LogDetail> = OptionList::new(
+    "log-details",
+    &[
+        (LogDetail::Errors, "Errors only"),
+        (LogDetail::Warnings, "Warnings"),
+        (LogDetail::Normal, "Normal"),
+        (LogDetail::Detailed, "Detailed"),
+        (LogDetail::Everything, "Everything"),
+    ],
+);
 
 /// Settings › Recording › Cursor size (ADR-0247 decision 9), in percent; every
 /// entry lies in `record_profile::CURSOR_LAYER_SIZE_RANGE`.
-pub const CURSOR_SIZES: OptionList<u32> = OptionList::new("cursor-sizes", &[
-    (50, "50 %"),
-    (75, "75 %"),
-    (100, "100 %"),
-    (150, "150 %"),
-    (200, "200 %"),
-    (300, "300 %"),
-]);
+pub const CURSOR_SIZES: OptionList<u32> = OptionList::new(
+    "cursor-sizes",
+    &[
+        (50, "50 %"),
+        (75, "75 %"),
+        (100, "100 %"),
+        (150, "150 %"),
+        (200, "200 %"),
+        (300, "300 %"),
+    ],
+);
 
 /// The first entry of an area's own log detail list: no level of its own.
 pub const LOG_AREA_SAME: &str = "Same as Log detail";

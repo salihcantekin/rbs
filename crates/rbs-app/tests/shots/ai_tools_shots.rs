@@ -85,9 +85,9 @@ fn shot(
         g.set_ai_autostart(true);
         let why = rbs_app::ai_tools::refusal_text;
         g.set_ai_actions(ModelRc::new(VecModel::from(vec![
-            action("21:43:30", "scene.switch", why("on_air")),
-            action("21:42:10", "record.start", why("irreversible")),
-            action("21:40:02", "source.add", why("network")),
+            action("21:43:30", "scene.switch", &why("on_air")),
+            action("21:42:10", "record.start", &why("irreversible")),
+            action("21:40:02", "source.add", &why("network")),
         ])));
     } else {
         g.set_ai_state(0);

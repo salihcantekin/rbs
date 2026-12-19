@@ -1641,7 +1641,7 @@ fn the_vertical_output_commands_follow_the_vertical_canvas_and_its_outputs() {
     assert!(!ui.vertical_stream_set_up());
     // Without a vertical server Go live vertical says where to set it up.
     let why = ui.go_live_vertical().unwrap_err();
-    assert_eq!(why, format!("Vertical canvas: {VERTICAL_SETUP}"));
+    assert_eq!(why, format!("Vertical canvas: {}", vertical_setup()));
     assert_eq!(ui.vertical_st, VerticalOut::Off);
     // Running outputs read as what the item does now, and stop or ask first.
     ui.vertical_st = VerticalOut::On;

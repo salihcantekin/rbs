@@ -21,8 +21,12 @@ impl App {
              at their shared levels again. You can undo this."
                 .into(),
         );
-        o.set_name_confirm("Use shared levels".into());
-        o.set_name_cancel("Keep own levels".into());
+        o.set_name_confirm(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_use_shared_levels()).into(),
+        );
+        o.set_name_cancel(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_keep_own_levels()).into(),
+        );
         o.set_name_ask(false);
         o.set_name_open(true);
         window_place::raise(self.main.window());

@@ -12,7 +12,7 @@ pub(crate) fn words(
     op: EntryOp,
     profile: &str,
     collection: &str,
-) -> (String, &'static str, String, bool) {
+) -> (String, String, String, bool) {
     let (what, current) = match kind {
         EntryKind::Profile => (Message::app_what_profile(), profile.to_owned()),
         EntryKind::Collection => (Message::app_what_collection(), collection.to_owned()),
@@ -21,25 +21,25 @@ pub(crate) fn words(
     match op {
         EntryOp::New => (
             say(Message::app_entry_new(what)),
-            "Create",
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_create()),
             String::new(),
             true,
         ),
         EntryOp::Duplicate => (
             say(Message::app_entry_duplicate(what)),
-            "Duplicate",
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_duplicate()),
             say(Message::app_entry_copy(current.as_str())),
             true,
         ),
         EntryOp::Rename => (
             say(Message::app_entry_rename(what)),
-            "Rename",
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_rename()),
             current,
             true,
         ),
         _ => (
             say(Message::app_entry_delete(current.as_str())),
-            "Delete",
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_delete()),
             String::new(),
             false,
         ),

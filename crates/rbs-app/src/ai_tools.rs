@@ -41,13 +41,13 @@ pub enum Tool {
 
 impl Tool {
     /// The name in the drop-down.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Tool::ClaudeDesktop => "Claude Desktop",
-            Tool::ClaudeCode => "Claude Code",
-            Tool::Cursor => "Cursor",
-            Tool::VsCode => "VS Code",
-            Tool::Other => "Other",
+            Tool::ClaudeDesktop => "Claude Desktop".to_owned(),
+            Tool::ClaudeCode => "Claude Code".to_owned(),
+            Tool::Cursor => "Cursor".to_owned(),
+            Tool::VsCode => "VS Code".to_owned(),
+            Tool::Other => rbs_ui::text::show(&rbs_ui::text::Message::app_w_other()),
         }
     }
 
@@ -128,24 +128,36 @@ pub fn line(tool: Tool, mcp: &Path, token_file: &Path, shell: Shell) -> Line {
     );
     match tool {
         Tool::ClaudeDesktop => Line {
-            place: "Paste into claude_desktop_config.json".into(),
+            place: rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_paste_into_claude_desktop_config_json(),
+            )
+            .into(),
             help: merge("mcpServers"),
             text: file("mcpServers", false),
         },
         Tool::Cursor => Line {
-            place: "Paste into mcp.json (in .cursor)".into(),
+            place:
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_paste_into_mcp_json_in_cursor())
+                    .into(),
             help: merge("mcpServers"),
             text: file("mcpServers", false),
         },
         Tool::VsCode => Line {
-            place: "Paste into mcp.json (VS Code user settings, or .vscode in a project)".into(),
+            place: rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_paste_into_mcp_json_vs_code_user(),
+            )
+            .into(),
             help: merge("servers"),
             text: file("servers", true),
         },
         Tool::ClaudeCode => Line {
             place: match shell {
-                Shell::Sh => "Run in a terminal".into(),
-                Shell::PowerShell => "Run in PowerShell".into(),
+                Shell::Sh => {
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_run_in_a_terminal()).into()
+                }
+                Shell::PowerShell => {
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_run_in_powershell()).into()
+                }
             },
             help: again,
             // PowerShell drops a bare `--` before some programs: quoted, it is a word.
@@ -155,7 +167,10 @@ pub fn line(tool: Tool, mcp: &Path, token_file: &Path, shell: Shell) -> Line {
             },
         },
         Tool::Other => Line {
-            place: "The command that starts the MCP server (stdio)".into(),
+            place: rbs_ui::text::show(
+                &rbs_ui::text::Message::app_w_the_command_that_starts_the_mcp_server_stdio(),
+            )
+            .into(),
             help: again,
             text: command,
         },
@@ -432,12 +447,20 @@ fn push(seen: &mut Seen, at: u64, method: &'static str, refused: Option<&'static
 }
 
 /// Why a refusal happened, for the page.
-pub fn refusal_text(reason: &str) -> &'static str {
+pub fn refusal_text(reason: &str) -> String {
     match reason {
-        "on_air" => "It would change what is on air.",
-        "network" => "It could reach another computer.",
-        "scopes" => "It asked for more than this token holds.",
-        _ => "It cannot be undone, and Allow actions that cannot be undone is off.",
+        "on_air" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_it_would_change_what_is_on_air())
+        }
+        "network" => {
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_it_could_reach_another_computer())
+        }
+        "scopes" => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_it_asked_for_more_than_this_token_holds(),
+        ),
+        _ => rbs_ui::text::show(
+            &rbs_ui::text::Message::app_w_it_cannot_be_undone_and_allow_actions(),
+        ),
     }
 }
 
