@@ -71,6 +71,8 @@ function Limit-Target {
     $cap = if ($env:RBS_INCREMENTAL_CAP_GB) { [int]$env:RBS_INCREMENTAL_CAP_GB } else { 20 }
     $warn = if ($env:RBS_TARGET_WARN_GB) { [int]$env:RBS_TARGET_WARN_GB } else { 120 }
     if (-not (Test-Path $target)) { return }
+    # Reading the size of a big target directory takes a while; say so first.
+    Step "Checking the size of $target"
     foreach ($dir in Get-ChildItem -LiteralPath $target -Directory) {
         $inc = Join-Path $dir.FullName 'incremental'
         if (-not (Test-Path $inc)) { continue }
