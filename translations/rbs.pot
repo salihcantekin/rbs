@@ -14722,16 +14722,16 @@ msgctxt "app-srt.listening"
 msgid "Waiting for a sender"
 msgstr ""
 
-msgctxt "app-srt.any-interface"
-msgid "All network interfaces (0.0.0.0)"
-msgstr ""
-
 msgctxt "app-srt.connected"
 msgid "Connected"
 msgstr ""
 
 msgctxt "app-srt.waiting"
 msgid "Waiting for the sender"
+msgstr ""
+
+msgctxt "app-srt.any-interface"
+msgid "All network interfaces (0.0.0.0)"
 msgstr ""
 
 msgctxt "app-srt.refused"
@@ -20280,6 +20280,18 @@ msgctxt "menu.network-sources"
 msgid "Network"
 msgstr ""
 
+msgctxt "menu.capture-sources"
+msgid "Capture"
+msgstr ""
+
+msgctxt "menu.audio-sources"
+msgid "Audio"
+msgstr ""
+
+msgctxt "menu.media-sources"
+msgid "Media"
+msgstr ""
+
 msgctxt "menu.grid-3x3"
 msgid "3 × 3 grid"
 msgstr ""
@@ -24953,7 +24965,7 @@ msgid "The size asked of the device; absent asks for the canvas size or its own.
 msgstr ""
 
 msgctxt "param.org.rbs.source.color"
-msgid "Colour"
+msgid "Shape"
 msgstr ""
 
 msgctxt "param.org.rbs.source.color.angle"
@@ -25712,10 +25724,6 @@ msgctxt "picker.what.camera"
 msgid "camera"
 msgstr ""
 
-msgctxt "picker.what.colour"
-msgid "colour"
-msgstr ""
-
 msgctxt "picker.what.display"
 msgid "display"
 msgstr ""
@@ -25754,6 +25762,10 @@ msgstr ""
 
 msgctxt "picker.what.screen-capture"
 msgid "screen capture"
+msgstr ""
+
+msgctxt "picker.what.shape"
+msgid "shape"
 msgstr ""
 
 msgctxt "picker.what.slide-show"

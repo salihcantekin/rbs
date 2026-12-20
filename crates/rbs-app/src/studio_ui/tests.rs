@@ -1813,3 +1813,81 @@ fn the_workspace_commands_run_and_say_why_they_cannot() {
     assert!(s.enabled(&cmd("ui.layout.undo")).is_err());
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn add_source_groups_similar_types_by_their_category_and_keeps_lone_ones_plain() {
+    use crate::menu_bar::Shown;
+    use rbs_ui::command::{Context, MenuItem, context_menu};
+    let (mut ui, d) = ui("add-source-groups");
+    ui.state = 1;
+    let ws = rbs_ui::builtin::edit();
+    let menu = |ui: &StudioUi| -> Vec<(String, Vec<String>)> {
+        let s = Shown {
+            workspace: &ws,
+            workspaces: &[],
+            studio: ui,
+            panels: Vec::new(),
+            themes: Vec::new(),
+            experience: crate::background::Experience::Pro,
+            density: Default::default(),
+            maximized: None,
+            camera: Default::default(),
+            replay: Default::default(),
+            can_undo: false,
+            can_redo: false,
+            projectors: Vec::new(),
+            displays: Vec::new(),
+        };
+        context_menu(Context::AddSource, &[], &s)
+            .into_iter()
+            .filter_map(|i| match i {
+                MenuItem::Command { id, .. } => Some((id.to_string(), Vec::new())),
+                MenuItem::Choices { title, choices, .. } => Some((
+                    title,
+                    choices.iter().map(|(_, run, _)| run.to_string()).collect(),
+                )),
+                _ => None,
+            })
+            .collect()
+    };
+    use SourceKind as K;
+    ui.kind_list = vec![
+        K::Screen,
+        K::Window,
+        K::Camera,
+        K::AudioInput,
+        K::SystemAudio,
+        K::Image,
+        K::Color,
+        K::Media,
+        K::Browser,
+        K::Text,
+        K::Srt,
+    ];
+    let rows = menu(&ui);
+    let titles: Vec<&str> = rows.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Capture",
+            "source.add?kind=camera",
+            "Audio",
+            "Media",
+            "source.add?kind=browser",
+            "source.add?kind=text",
+            // One network type here (no NDI runtime): a plain row, not a group.
+            "source.add?kind=org.rbs.source.srt",
+        ]
+    );
+    let media = &rows[3].1;
+    assert_eq!(
+        media,
+        &[
+            "source.add?kind=image",
+            "source.add?kind=color",
+            "source.add?kind=media"
+        ]
+    );
+    assert_eq!(K::Color.label(), "Shape");
+    let _ = std::fs::remove_dir_all(d);
+}

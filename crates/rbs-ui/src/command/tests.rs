@@ -958,13 +958,18 @@ impl CommandState for AddKinds {
         .collect()
     }
     fn choice_group(&self, id: &CommandId, value: &str) -> Option<(String, &'static str)> {
-        (id.base() == "source.add" && matches!(value, "ndi" | "org.rbs.source.srt"))
-            .then(|| ("Network".to_owned(), "globe"))
+        match (id.base(), value) {
+            ("source.add", "ndi" | "org.rbs.source.srt") => Some(("Network".to_owned(), "globe")),
+            // A group with one member here: it must stay a plain row.
+            ("source.add", "color") => Some(("Media".to_owned(), "image")),
+            _ => None,
+        }
     }
 }
 
 #[test]
 fn add_source_puts_grouped_choices_in_one_submenu_where_the_first_one_was() {
+    // Colour's Media group has one member here, so Colour stays a plain row.
     let items = context_menu(Context::AddSource, &[], &AddKinds);
     assert_eq!(
         ids(&items),

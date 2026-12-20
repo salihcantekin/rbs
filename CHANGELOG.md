@@ -42,6 +42,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- Add source menu is shorter: similar types sit in submenus (Capture, Audio, Media, Network) in every Add source menu, and the Colour source is now called Shape. Saved scenes and the control API are unchanged.
 - A new camera source runs at the canvas's frame rate instead of 30 fps; cameras already in a scene keep their rate.
 - A Text source's background colour moved to the item's Style card (Background); saved scenes move it there by themselves. The Text tab keeps Padding.
 - When a recording leaves separate video files out because this computer cannot take them all, the recording note now says so and points to Test this computer; the matching control API refusals say in plain words what to change.

@@ -15293,6 +15293,18 @@ msgctxt "menu.network-sources"
 msgid "Network"
 msgstr "Ağ"
 
+msgctxt "menu.capture-sources"
+msgid "Capture"
+msgstr "Yakalama"
+
+msgctxt "menu.audio-sources"
+msgid "Audio"
+msgstr "Ses"
+
+msgctxt "menu.media-sources"
+msgid "Media"
+msgstr "Medya"
+
 msgctxt "menu.stop-audio-recording"
 msgid "Stop audio recording"
 msgstr "Ses kaydını durdur"
@@ -19290,8 +19302,8 @@ msgid "The size asked of the device; absent asks for the canvas size or its own.
 msgstr "Cihazdan istenen boyut; boş bırakılırsa tuval boyutu veya cihazın kendi boyutu istenir."
 
 msgctxt "param.org.rbs.source.color"
-msgid "Colour"
-msgstr "Renk"
+msgid "Shape"
+msgstr "Şekil"
 
 msgctxt "param.org.rbs.source.color.angle"
 msgid "Angle"
@@ -22665,9 +22677,9 @@ msgctxt "picker.what.camera"
 msgid "camera"
 msgstr "kamera"
 
-msgctxt "picker.what.colour"
-msgid "colour"
-msgstr "renk"
+msgctxt "picker.what.shape"
+msgid "shape"
+msgstr "şekil"
 
 msgctxt "picker.what.display"
 msgid "display"

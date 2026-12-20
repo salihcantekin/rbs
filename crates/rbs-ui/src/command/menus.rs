@@ -112,7 +112,15 @@ fn group_choices(
                 );
         tagged.push((group, c));
     }
-    if heads.is_empty() {
+    // A group of one is no group: its choice stays a plain row.
+    for g in 0..heads.len() {
+        if tagged.iter().filter(|(t, _)| *t == Some(g)).count() < 2 {
+            for t in tagged.iter_mut().filter(|(t, _)| *t == Some(g)) {
+                t.0 = None;
+            }
+        }
+    }
+    if tagged.iter().all(|(t, _)| t.is_none()) {
         return (tagged.into_iter().map(|(_, c)| c).collect(), Vec::new());
     }
     let mut out = Vec::with_capacity(tagged.len());
