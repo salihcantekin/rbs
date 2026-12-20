@@ -334,6 +334,19 @@ fn the_scene_change_automation_asked_for_starts_no_hold() {
 }
 
 #[test]
+fn a_recording_rule_with_a_scene_left_from_another_event_still_runs() {
+    // The Rule window hides Scene for "Recording started" but keeps a value chosen
+    // under another event (owner, 2026-12-20): the trigger ignores it.
+    let r = rule(
+        1,
+        trigger("state", json!({"event": "recording_started", "scene": 3})),
+        vec![switch_to(2)],
+    );
+    let mut rig = Rig::new(vec![r]);
+    assert_eq!(requests(&rig.event(record(true))).len(), 1);
+}
+
+#[test]
 fn a_chain_of_automation_events_stops_at_three() {
     let mut rig = Rig::new(vec![rule(
         1,
@@ -752,7 +765,8 @@ fn settings_are_checked_by_the_type_schema() {
         json!({"event": "nope"}),
         json!({"event": "stream_started", "bogus": 1}),
         json!({"event": null}),
-        json!({"event": "stream_started", "scene": 2}),
+        // A scene kept with a non-scene event is ignored since protocol 1.173
+        // (a_recording_rule_with_a_scene_left_from_another_event_still_runs).
     ] {
         let mut rig = Rig::new(vec![rule(
             1,

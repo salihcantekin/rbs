@@ -16050,6 +16050,14 @@ msgctxt "app-words.choose-a-source"
 msgid "Choose a source"
 msgstr ""
 
+msgctxt "app-words.any-scene"
+msgid "Any scene"
+msgstr ""
+
+msgctxt "app-words.any-source"
+msgid "Any source"
+msgstr ""
+
 msgctxt "app-words.mon"
 msgid "Mon"
 msgstr ""

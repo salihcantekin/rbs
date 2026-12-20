@@ -241,7 +241,9 @@ use ui_routing::PendingUi;
 /// `addon.list` and add-ons of kind `language` (ADR-0273 decision 10).
 /// 1.171 adds `background` to an item style (`item.set_style`, `item.get`) and drops a
 /// text source's `background` setting (ADR-0274).
-pub const PROTOCOL_VERSION: &str = "1.171";
+/// 1.173 adds `also` to a setting field's `shown_when` (several options show it) and
+/// ignores a state trigger's scene kept with an event that is not a scene change.
+pub const PROTOCOL_VERSION: &str = "1.173";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.
