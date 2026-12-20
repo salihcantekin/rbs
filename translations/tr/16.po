@@ -22805,6 +22805,10 @@ msgctxt "app-srt.listening"
 msgid "Waiting for a sender"
 msgstr "Gönderici bekleniyor"
 
+msgctxt "app-srt.any-interface"
+msgid "All network interfaces (0.0.0.0)"
+msgstr "Tüm ağ arabirimleri (0.0.0.0)"
+
 msgctxt "app-srt.connected"
 msgid "Connected"
 msgstr "Bağlı"

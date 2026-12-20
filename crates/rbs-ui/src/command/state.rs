@@ -37,3 +37,8 @@ pub trait CommandState {
         None
     }
 }
+
+/// The pickers whose choices [`CommandState::choice_group`] may group. Menus built
+/// from a fixed shape (the macOS menu bar) nest groups only in these, so the others
+/// cost no extra slots.
+pub const GROUPED_PICKERS: [&str; 1] = ["source.add"];

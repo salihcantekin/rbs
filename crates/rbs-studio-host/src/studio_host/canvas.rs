@@ -476,6 +476,8 @@ impl Host {
         };
         self.studio = studio;
         self.clock = clock;
+        // The new studio's SRT sources are new instances: they start now too.
+        self.start_srt_sources();
         if let Some(held) = &mut self.program.held {
             held.cues = self.studio.held_cues().cloned().map(Ok);
         }

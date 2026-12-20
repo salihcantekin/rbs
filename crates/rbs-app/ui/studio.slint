@@ -4630,13 +4630,19 @@ component SrtCard inherits VerticalLayout {
     // The source's name, for the controls' accessible names.
     in property <string> name;
     spacing: Tokens.size-field-gap;
-    // The state in words; the neutral tone (the healthy tone has no contrast rule on
-    // this surface yet). A reason below says what is wrong.
+    // The state in words (the Source tab's own status line gives way to it); the
+    // neutral tone (the healthy tone has no contrast rule on this surface yet). A
+    // reason below says what is wrong; the connection's numbers right under it.
     StatusLine {
         text: card.state;
         tone: 0;
     }
-    if card.stats != "": Hint { text: card.stats; }
+    if card.stats != "": Text {
+        text: card.stats;
+        color: Theme.text-secondary;
+        font-size: Tokens.type-caption-size;
+        wrap: word-wrap;
+    }
     if card.reason != "": StatusLine {
         text: card.reason;
         tone: 2;
@@ -4653,7 +4659,8 @@ component SrtCard inherits VerticalLayout {
         // find: none (a source's card in Properties, not a Settings page).
         label: @tr("Paste URL");
         hint: @tr("An srt:// address from the sender fills the settings below. The address itself is not saved.");
-        control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+        // The box takes the row's width under its name, Fill in at its right.
+        stack: true;
         url := TextField {
             label: @tr("SRT URL of {}", root.name);
             placeholder: "srt://"; // tr: none (the URL scheme)
@@ -4670,6 +4677,7 @@ component SrtCard inherits VerticalLayout {
             text: @tr("Fill in");
             accessible-name: @tr("Fill in the settings of {} from the URL", root.name);
             kind: "secondary";
+            dense: true;
             enabled: url.text != "";
             clicked => {
                 Sources.srt-paste-url(card.id, url.text);
@@ -4759,7 +4767,8 @@ component SourceFields inherits VerticalLayout {
     spacing: Tokens.size-field-gap;
     init => { Sources.list-source-targets(data.id); }
     changed source-id => { Sources.list-source-targets(data.id); }
-    if data.ok: Text {
+    // An SRT source's card says its state itself (ADR-0275).
+    if data.ok && !data.srt: Text {
         vertical-alignment: center;
         text: data.status;
         color: Theme.text-primary;
@@ -4770,7 +4779,8 @@ component SourceFields inherits VerticalLayout {
     // Refused access (ADR-0141 decision 8; here, never in the Sources list), right
     // of the status: Allow shows the system's question, Fix permission opens
     // Settings › Permissions.
-    if !data.ok: StatusLine {
+    // An SRT source's card says why it does not play; this line stays for a permission.
+    if !data.ok && (!data.srt || data.perm-action != 0): StatusLine {
         tone: 2;
         text: data.status;
         if data.perm-action == 1: Button {
@@ -4798,7 +4808,8 @@ component SourceFields inherits VerticalLayout {
             dense: true;
             clicked => { Sources.reload-source(data.id); }
         }
-        if !data.media && !data.slides && !data.guest-loose: Button {
+        // SRT has no list of targets to refresh.
+        if !data.media && !data.slides && !data.guest-loose && !data.srt: Button {
             lead: IconName.refresh;
             text: @tr("Refresh list");
             dense: true;

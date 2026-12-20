@@ -14722,6 +14722,10 @@ msgctxt "app-srt.listening"
 msgid "Waiting for a sender"
 msgstr ""
 
+msgctxt "app-srt.any-interface"
+msgid "All network interfaces (0.0.0.0)"
+msgstr ""
+
 msgctxt "app-srt.connected"
 msgid "Connected"
 msgstr ""

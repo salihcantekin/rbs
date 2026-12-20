@@ -383,6 +383,8 @@ struct MenuModels {
     enabled: Rc<VecModel<bool>>,
     checked: Rc<VecModel<bool>>,
     choices: Rc<VecModel<ModelRc<MenuChoice>>>,
+    groups: Rc<VecModel<ModelRc<MenuGroup>>>,
+    after: Rc<VecModel<ModelRc<MenuChoice>>>,
     /// The values shown, so an unchanged menu bar is not rebuilt.
     shown: Option<menu_bar::Values>,
 }
@@ -404,30 +406,15 @@ impl MenuModels {
         }
         set_rows(&self.enabled, v.enabled.clone());
         set_rows(&self.checked, v.checked.clone());
-        if self.shown.as_ref().map(|s| &s.choices) != Some(&v.choices) {
-            let rows: Vec<ModelRc<MenuChoice>> = v
-                .choices
-                .iter()
-                .map(|list| {
-                    let items: Vec<MenuChoice> = list
-                        .iter()
-                        .map(|(title, id, checked)| {
-                            let icon = CommandId::parse(id)
-                                .ok()
-                                .and_then(|cid| rbs_ui::command::choice_icon(&cid, *checked))
-                                .unwrap_or("");
-                            MenuChoice {
-                                title: title.as_str().into(),
-                                id: id.as_str().into(),
-                                checked: *checked,
-                                icon: icons::menu_image(icon),
-                            }
-                        })
-                        .collect();
-                    ModelRc::from(Rc::new(VecModel::from(items)))
-                })
-                .collect();
-            self.choices.set_vec(rows);
+        if self
+            .shown
+            .as_ref()
+            .map(|s| (&s.choices, &s.groups, &s.after))
+            != Some((&v.choices, &v.groups, &v.after))
+        {
+            self.choices.set_vec(menu_lists(&v.choices));
+            self.after.set_vec(menu_lists(&v.after));
+            self.groups.set_vec(menu_groups(&v.groups));
         }
         self.shown = Some(v);
     }
@@ -438,6 +425,8 @@ impl MenuModels {
         g.set_enabled(ModelRc::from(self.enabled.clone()));
         g.set_checked(ModelRc::from(self.checked.clone()));
         g.set_choices(ModelRc::from(self.choices.clone()));
+        g.set_groups(ModelRc::from(self.groups.clone()));
+        g.set_after(ModelRc::from(self.after.clone()));
     }
 }
 
@@ -3850,6 +3839,7 @@ mod menu_rows_tests {
             checkable,
             checked,
             choices: Vec::new(),
+            groups: Vec::new(),
             reason: String::new(),
         }
     }
@@ -3871,7 +3861,7 @@ mod menu_rows_tests {
                 String::new()
             }
         };
-        let (rows, subs) = menu_rows(
+        let (rows, subs, _) = menu_rows(
             vec![item(context_menu::Kind::Command, true, true), sub],
             &label,
         );

@@ -429,6 +429,8 @@ export global ContextMenus {
     callback rows(string /* context */, string /* target */) -> [MenuRow];
     // The rows of the submenu at row `index` of the last menu made.
     callback submenu(int) -> [MenuRow];
+    // The rows of the submenu at row `row` of that submenu (a group of choices).
+    callback subsubmenu(int /* index */, int /* row */) -> [MenuRow];
     // The next row after `from` (wrapping) whose title starts with `letter`
     // (case-insensitive), or -1.
     pure callback find(/* rows */ [MenuRow], /* from */ int, /* letter */ string) -> int;
@@ -456,6 +458,8 @@ export global ContextMenus {
     in-out property <OverlayCover> cover;
     in-out property <bool> sub-open;
     in-out property <OverlayCover> sub-cover;
+    in-out property <bool> sub2-open;
+    in-out property <OverlayCover> sub2-cover;
     // Opens the menu of `context` for `target` under the window point (`x`, `y`), or
     // over it, `above` higher, when there is no room below; a menu that does not fit
     // on the right ends at `x + wide` (a button's right edge). Nothing opens when the
@@ -476,6 +480,7 @@ export global ContextMenus {
         if !root.open { return; }
         root.open = false;
         root.sub-open = false;
+        root.sub2-open = false;
         root.closed();
     }
 }
@@ -845,6 +850,8 @@ export struct Cover {
 // The menu bar's run-time values (menu_bar.rs): titles, enabled and checked states
 // indexed in the generated items' order, and each choice submenu's choices.
 export struct MenuChoice { title: string, id: string, checked: bool, icon: image }
+// A submenu inside a picker's submenu of the menu bar (Add source › Network).
+export struct MenuGroup { title: string, icon: image, choices: [MenuChoice] }
 
 export global Menus {
     in property <[string]> titles;
@@ -853,6 +860,9 @@ export global Menus {
     in property <[bool]> enabled;
     in property <[bool]> checked;
     in property <[[MenuChoice]]> choices;
+    // A grouped picker's submenus and the choices after them (`menu_bar::Values`).
+    in property <[[MenuGroup]]> groups;
+    in property <[[MenuChoice]]> after;
     // Runs a command registry id (ADR-0050).
     callback run(string);
 }

@@ -74,6 +74,16 @@ pub(super) fn filtered_out(
         .collect()
 }
 
+impl super::StudioUi {
+    /// The Sources list filter category (`rbs_sources::SOURCE_CATEGORIES`) of a
+    /// `source.add?kind=` value; `None` for a kind not installed. Add source groups
+    /// the `network` kinds, NDI and SRT, in one submenu (owner, 2026-12-20).
+    pub fn add_source_category(&self, api_id: &str) -> Option<&'static str> {
+        let kind = self.kind_at(self.kind_code_for_api(api_id)?)?;
+        Some(rbs_sources::source_category(kind.type_id().as_str()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// The filter card's labels (`names` in `main_window.slint`), in order.
