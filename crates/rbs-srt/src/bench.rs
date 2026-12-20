@@ -1,11 +1,17 @@
-//! Support for the receive benchmark (`benches/recv.rs`): a listener receiver
-//! connected to a synthetic caller, fed pre-built data packets. Not part of the
-//! adapter's API.
+//! Support for the receive benchmark (`benches/recv.rs`) and the receive path's
+//! allocation test (`tests/alloc_per_recv.rs`): a listener receiver connected to a
+//! synthetic caller, fed pre-built data packets, alone or behind the ingest
+//! driver. Not part of the adapter's API.
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use std::sync::Arc;
+
+use rbs_ingest::{IngestItem, IngestMode};
+
 use crate::crypto::{Entropy, KeyLength, RxKeys, kk};
+use crate::ingest::driver::{Driver, Shared, lock};
 use crate::packet::{self, Handshake, ctrl, hs};
 use crate::recv::{Config, Mode, Receiver};
 
@@ -147,6 +153,89 @@ impl RecvBench {
             .release(self.now, |payload, _, _| n += payload.len());
         while let Some(t) = self.rx.poll_transmit() {
             self.rx.recycle(t.data);
+        }
+        n
+    }
+}
+
+/// The ingest receive path: [`RecvBench`]'s receiver behind the ingest driver
+/// (release, batching, publish to the owner's queue), with an owner that takes and
+/// drops the chunks after every publish.
+pub struct IngestBench {
+    driver: Driver,
+    shared: Arc<Shared>,
+    packets: Vec<Vec<u8>>,
+    next: usize,
+    now: Duration,
+    taken: Vec<IngestItem>,
+    /// Chunks the owner still holds, oldest first (a slow consumer).
+    held: std::collections::VecDeque<IngestItem>,
+    hold: usize,
+}
+
+impl std::fmt::Debug for IngestBench {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IngestBench").finish_non_exhaustive()
+    }
+}
+
+impl IngestBench {
+    /// As [`RecvBench::new`], behind the driver. The owner keeps the last `hold`
+    /// items it took alive before dropping them (0: dropped at once).
+    pub fn new(encrypted: bool, count: usize, hold: usize) -> Option<Self> {
+        let RecvBench {
+            rx, packets, now, ..
+        } = RecvBench::new(encrypted, count)?;
+        let shared = Shared::new(16 << 20);
+        let driver = Driver::new(
+            rx,
+            IngestMode::Listener,
+            Arc::clone(&shared),
+            Arc::new(|| {}),
+        );
+        Some(Self {
+            driver,
+            shared,
+            packets,
+            next: 0,
+            now,
+            taken: Vec::with_capacity(4096),
+            held: std::collections::VecDeque::with_capacity(hold + 4096),
+            hold,
+        })
+    }
+
+    /// Packets not fed yet.
+    pub fn remaining(&self) -> usize {
+        self.packets.len() - self.next
+    }
+
+    /// Feeds the next packet `spacing` after the last, runs the timers, drops the
+    /// queued control packets, and takes and drops what the owner was given;
+    /// returns the bytes the owner took.
+    pub fn step(&mut self, spacing: Duration) -> usize {
+        let Some(p) = self.packets.get(self.next) else {
+            return 0;
+        };
+        self.next += 1;
+        self.now += spacing;
+        self.driver.datagram(self.now, PEER, p);
+        self.driver.timer(self.now);
+        while let Some(t) = self.driver.rx.poll_transmit() {
+            self.driver.rx.recycle(t.data);
+        }
+        lock(&self.shared.outbox).take(&mut self.taken);
+        let n = self
+            .taken
+            .iter()
+            .map(|i| match i {
+                IngestItem::Chunk(c) => c.data.len(),
+                _ => 0,
+            })
+            .sum();
+        self.held.extend(self.taken.drain(..));
+        while self.held.len() > self.hold {
+            self.held.pop_front();
         }
         n
     }

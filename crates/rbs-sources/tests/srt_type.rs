@@ -184,6 +184,80 @@ fn an_instance_is_standby_and_its_control_starts_and_stops_a_session() {
     );
 }
 
+fn caller_instance(fake: &FakeIngest) -> srt::SrtSource {
+    let settings: Settings = [
+        (keys::MODE.to_owned(), text("caller")),
+        (keys::ADDRESS.to_owned(), text("192.168.1.9")),
+    ]
+    .into();
+    let SourceInstance::Srt(s) = complete(fake)
+        .instantiate(&source(settings), &ctx())
+        .unwrap()
+    else {
+        panic!("expected an SRT instance");
+    };
+    *s
+}
+
+#[test]
+fn a_start_with_a_stale_ticket_does_nothing() {
+    let fake = FakeIngest::new();
+    let control = fake.control();
+    let s = caller_instance(&fake);
+    let older = s.control.start_ticket();
+    let newer = s.control.start_ticket();
+    s.control
+        .start_with(newer, srt::SrtSecrets::default())
+        .unwrap();
+    assert_eq!(control.configs().len(), 1);
+    // The older secrets read finishes last: dropped, the newer worker keeps running.
+    s.control
+        .start_with(older, srt::SrtSecrets::default())
+        .unwrap();
+    s.control.passphrase_needed_with(older);
+    assert_eq!(control.configs().len(), 1);
+    assert!(s.control.running());
+    assert_eq!(s.control.status().reason, None);
+    // A stop drops a start still reading its secrets.
+    let pending = s.control.start_ticket();
+    s.control.stop();
+    s.control
+        .start_with(pending, srt::SrtSecrets::default())
+        .unwrap();
+    assert!(!s.control.running());
+    assert_eq!(control.configs().len(), 1);
+}
+
+#[test]
+fn starts_from_many_threads_leave_one_worker_and_stop_every_session() {
+    let fake = FakeIngest::new();
+    let control = fake.control();
+    let s = caller_instance(&fake);
+    let c = &s.control;
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for _ in 0..10 {
+                    let ticket = c.start_ticket();
+                    c.start_with(ticket, srt::SrtSecrets::default()).unwrap();
+                }
+            });
+        }
+    });
+    c.stop();
+    assert!(!c.running());
+    // Every session a worker started was stopped: no orphan worker kept one. A hang
+    // guard only; the sessions stop synchronously with their joined workers.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while control.starts() != control.stops() || control.running() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "an orphan session runs"
+        );
+        std::thread::yield_now();
+    }
+}
+
 #[test]
 fn settings_are_checked_against_the_schema_and_its_rules() {
     let ok: Settings = [

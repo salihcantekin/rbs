@@ -458,6 +458,14 @@ fn ms(v: u64) -> Duration {
 
 impl Rig {
     fn new(mode: IngestMode, sps: &'static [u8]) -> Self {
+        Self::with_sink(mode, sps, |out, clock| Box::new(Sink(out, clock)))
+    }
+
+    fn with_sink(
+        mode: IngestMode,
+        sps: &'static [u8],
+        sink: impl FnOnce(Arc<Mutex<Out>>, Arc<TestClock>) -> Box<dyn SrtSink>,
+    ) -> Self {
         let clock = Arc::new(TestClock::new());
         clock.set(Timestamp::from_nanos(R0_MS * 1_000_000 - 1_000_000_000));
         let factory = FakeIngest::new();
@@ -487,7 +495,7 @@ impl Rig {
         });
         let worker = SrtWorker::new(
             session,
-            Box::new(Sink(Arc::clone(&out), Arc::clone(&clock))),
+            sink(Arc::clone(&out), Arc::clone(&clock)),
             make,
             Some(Arc::new(FakeAac)),
             WorkerConfig::new(mode, ms(200)),
@@ -592,7 +600,7 @@ impl Rig {
             if now >= until {
                 break;
             }
-            let mut next = due.min(until);
+            let mut next = due.unwrap_or(until).min(until);
             if let Some(r) = self.fake.next_release() {
                 next = next.min(r);
             }
@@ -959,6 +967,12 @@ fn sound_stays_within_one_block_of_the_pictures() {
     let first_sound = out.sound[0].0;
     let diff = first_picture.as_nanos().abs_diff(first_sound.as_nanos());
     assert!(diff <= 21_333_334, "{diff}");
+    // Sound of a picture's stream time plays at that picture's show time (decode time
+    // included): stream time 0 of both.
+    assert!(
+        diff <= 1_000_000,
+        "{diff} ns between picture and sound of PTS 0"
+    );
     assert!(
         out.sound
             .iter()
@@ -1085,4 +1099,134 @@ fn a_200_ppm_drift_over_two_minutes_keeps_pictures_on_time() {
 #[ignore = "slow: an hour of stream time"]
 fn slow_an_hour_of_200_ppm_drift_keeps_pictures_on_time() {
     play_with_drift(3600, 200);
+}
+
+#[test]
+fn a_source_capped_from_the_start_is_not_refused_for_want_of_a_keyframe() {
+    let mut rig = Rig::new(IngestMode::Listener, SPS_PYRAMID);
+    rig.connect();
+    rig.worker.set_capped(true);
+    for _ in 0..12 {
+        rig.gop(PLAIN, 30, 0);
+    }
+    rig.run_for(Duration::from_secs(11));
+    let status = rig.worker.status();
+    assert_ne!(status.detail, Some("no keyframe"));
+    assert_ne!(status.reason, Some(reasons::UNSUPPORTED_CONTENT));
+    assert!(rig.pictures().is_empty(), "capped: nothing decoded");
+    rig.worker.set_capped(false);
+    rig.run_to_end();
+    assert!(rig.worker.decoding());
+    assert!(
+        !rig.pictures().is_empty(),
+        "decodes from the next IDR once uncapped"
+    );
+}
+
+#[test]
+fn an_idle_worker_parks_until_rung_and_a_connected_one_reads_its_counters() {
+    let mut rig = Rig::new(IngestMode::Listener, SPS_PYRAMID);
+    rig.fake.state(IngestState::Listening);
+    let now = rig.clock.now();
+    assert_eq!(rig.worker.turn(now), None, "an idle listener has no timer");
+    assert_eq!(rig.worker.turn(now + ms(500)), None);
+    rig.connect();
+    let now = rig.clock.now() + Duration::from_secs(1);
+    rig.clock.set(now);
+    let due = rig
+        .worker
+        .turn(now)
+        .expect("connected: the counters are read");
+    assert!(due <= now + Duration::from_secs(10));
+}
+
+/// The worker's sink in the studio: pictures into the real [`GuestPictures`].
+struct GuestSink(Arc<crate::guest::handoff::GuestPictures>);
+
+impl SrtSink for GuestSink {
+    fn picture(&mut self, frame: VideoFrame) {
+        self.0.publish(frame);
+    }
+    fn sound(&mut self, _: Timestamp, _: u32, _: u16, _: &[f32]) {}
+    fn blank(&mut self) {
+        self.0.blank();
+    }
+    fn turned(&mut self) {
+        self.0.drop_returned();
+    }
+}
+
+#[test]
+fn depth_three_stays_within_the_decoder_surfaces_through_the_studio_hand_off() {
+    // The muxer's DTS lag equal to the depth (x264 and FFmpeg), and larger: the
+    // larger lag waits in the encoded queue, not in decoder surfaces.
+    for shift in [3, 6] {
+        depth_three_within_the_surfaces(shift);
+    }
+}
+
+fn depth_three_within_the_surfaces(shift: i64) {
+    use crate::guest::handoff::{Due, GuestPictures};
+    use std::collections::VecDeque;
+
+    let pictures = GuestPictures::new();
+    let shared = Arc::clone(&pictures);
+    let mut rig = Rig::with_sink(IngestMode::Listener, SPS_NO_RESTRICTION, move |_, _| {
+        Box::new(GuestSink(shared))
+    });
+    rig.connect();
+    for _ in 0..4 {
+        rig.gop(DEPTH_3, 4, shift);
+    }
+    // A 60 Hz render tick takes the due picture and keeps it shown; the two before it
+    // stay leased to GPU work in flight; older ones go back, as the node does.
+    let tick = Duration::from_nanos(16_666_667);
+    let mut next_tick = rig.clock.now();
+    let mut held: VecDeque<VideoFrame> = VecDeque::new();
+    let mut shown = 0u32;
+    let end = rig.last_release + Duration::from_secs(2);
+    let mut most = 0;
+    loop {
+        let now = rig.clock.now();
+        let due = rig.worker.turn(now);
+        if now >= next_tick {
+            if let Due::Picture(frame) = pictures.take(now) {
+                shown += 1;
+                held.push_back(frame);
+            }
+            while held.len() > 3 {
+                let Some(f) = held.pop_front() else { break };
+                if let Err(f) = pictures.give_back(f) {
+                    held.push_front(f);
+                    break;
+                }
+            }
+            next_tick = now + tick;
+        }
+        most = most.max(rig.surfaces.live.load(Ordering::Relaxed));
+        if now >= end {
+            break;
+        }
+        let mut next = due.unwrap_or(end).min(end).min(next_tick);
+        if let Some(r) = rig.fake.next_release() {
+            next = next.min(r);
+        }
+        rig.clock.set(next.max(now + Duration::from_micros(100)));
+    }
+    let status = rig.worker.status();
+    assert_eq!(status.reason, None, "{:?}", status.detail);
+    assert_eq!(rig.worker.depth(), 3);
+    assert_eq!(status.counts.late_pictures, 0, "shift {shift}");
+    assert_eq!(u64::from(shown), status.counts.pictures, "shift {shift}");
+    // Decoder output 1 + reorder 3 + waiting 1 + shown 1 + GPU 2 (spec step 9): the
+    // decoder never runs out of surfaces (`dropped_no_surface == 0`).
+    assert!(
+        most as usize <= DECODER_SURFACES,
+        "shift {shift}: {most} surfaces held at once, the cap is {DECODER_SURFACES}"
+    );
+    assert_eq!(
+        pictures.skipped(),
+        0,
+        "shift {shift}: a picture dropped unshown"
+    );
 }

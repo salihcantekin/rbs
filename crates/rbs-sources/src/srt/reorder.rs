@@ -8,7 +8,8 @@ use rbs_core::time::Timestamp;
 
 /// The deepest reordering an SRT source takes (ADR-0275 decision 7).
 pub const MAX_DEPTH: u8 = 3;
-/// Pictures the queue holds at most: the depth plus the one being handed on.
+/// Pictures the queue holds at most: the depth, the one just decoded and the one
+/// being handed on.
 const CAPACITY: usize = MAX_DEPTH as usize + 2;
 
 /// Decoded pictures waiting for their show time, lowest stamp first.
@@ -26,12 +27,23 @@ impl Reorder {
     }
 
     /// Adds a decoded picture. Returns the lowest picture when more than `depth + 1`
-    /// wait (its `depth` successors were decoded, so nothing can come before it).
+    /// wait (its `depth` successors were decoded, so nothing can come before it). The
+    /// worker does not decode while [`Self::full`], so this is a safety net only.
     pub fn push(&mut self, frame: VideoFrame, depth: u8) -> Option<VideoFrame> {
         let stamp = frame.timestamp();
         let at = self.waiting.partition_point(|f| f.timestamp() <= stamp);
         self.waiting.insert(at, frame);
         (self.waiting.len() > usize::from(depth) + 1).then(|| self.waiting.remove(0))
+    }
+
+    /// True when `depth + 1` pictures wait: the next access unit stays encoded until
+    /// the lowest is shown (spec step 9's surface budget: decoder output 1 + reorder
+    /// depth). That is never late: a picture stamped before the lowest would follow
+    /// `depth + 1` pictures in decode order and precede them in presentation order,
+    /// which a stream of this depth never has, so the next picture shows after the
+    /// lowest.
+    pub fn full(&self, depth: u8) -> bool {
+        self.waiting.len() > usize::from(depth)
     }
 
     /// The lowest picture when its stamp is not after `now`.

@@ -243,9 +243,12 @@ fn removing_a_handle_removes_both_entries() {
 #[test]
 fn a_source_that_left_before_its_secrets_were_read_starts_nothing() {
     let store = MemoryKeyStore::new();
-    let gone: Weak<SrtControl> = Weak::new();
+    let c = control(&marked_settings());
+    let ticket = c.start_ticket();
+    let gone = Arc::downgrade(&c);
+    drop(c);
     // Returns without a control to start; must not panic.
-    start_with_secrets(&store, SRT_SECRET_KEYS, &marked_settings(), &gone);
+    start_with_secrets(&store, SRT_SECRET_KEYS, &marked_settings(), &gone, ticket);
 }
 
 #[test]
@@ -291,12 +294,45 @@ fn a_marked_secret_this_computer_lacks_says_the_passphrase_is_needed() {
         SRT_SECRET_KEYS,
         &settings,
         &Arc::downgrade(&c),
+        c.start_ticket(),
     );
     assert_eq!(
         c.status().reason,
         Some(rbs_sources::srt::reasons::PASSPHRASE_NEEDED)
     );
     assert!(!c.running());
+}
+
+#[test]
+fn an_older_secrets_read_that_finishes_last_is_dropped() {
+    let settings = marked_settings();
+    let c = control(&settings);
+    let older = c.start_ticket();
+    let newer = c.start_ticket();
+    let store = MemoryKeyStore::new();
+    store
+        .write(
+            &account(REF, keys::PASSPHRASE).unwrap(),
+            &Secret::new("0123456789ab"),
+        )
+        .unwrap();
+    // The newer read (the value saved) finishes first...
+    start_with_secrets(
+        &store,
+        SRT_SECRET_KEYS,
+        &settings,
+        &Arc::downgrade(&c),
+        newer,
+    );
+    // ...then the older one, which found no value: dropped, not `srt_passphrase_needed`.
+    start_with_secrets(
+        &MemoryKeyStore::new(),
+        SRT_SECRET_KEYS,
+        &settings,
+        &Arc::downgrade(&c),
+        older,
+    );
+    assert_eq!(c.status().reason, None);
 }
 
 #[test]

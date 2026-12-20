@@ -10,7 +10,7 @@
 //! source is shown or capped, and reads its status. Standby holds no socket, thread,
 //! decoder or credential (P13).
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -100,6 +100,12 @@ struct Running {
     join: Option<JoinHandle<()>>,
 }
 
+/// One start's place in line ([`SrtControl::start_ticket`]): a start whose ticket is
+/// older than the newest one drawn does nothing, so a slow secrets read that finishes
+/// after a newer one cannot win.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartTicket(u64);
+
 /// The host's handle on one SRT source. Control thread.
 pub struct SrtControl {
     n: u32,
@@ -108,6 +114,12 @@ pub struct SrtControl {
     clock: Arc<dyn Clock>,
     flags: Arc<WorkerFlags>,
     running: Mutex<Option<Running>>,
+    /// Held from stopping the old worker until the new one is in `running`, so two
+    /// starts never both spawn (one worker and one session per source). `running`
+    /// itself is held only briefly, so `set_shown` and `status` never wait on a join.
+    starting: Mutex<()>,
+    /// The newest [`StartTicket`] drawn.
+    generation: AtomicU64,
     status: Arc<Mutex<SrtStatus>>,
     decoding: SrtDecoding,
     video: GuestDecoding,
@@ -135,6 +147,8 @@ impl SrtControl {
             clock,
             flags: Arc::new(flags),
             running: Mutex::new(None),
+            starting: Mutex::new(()),
+            generation: AtomicU64::new(0),
             status: Arc::new(Mutex::new(SrtStatus::default())),
             decoding,
             video,
@@ -176,11 +190,37 @@ impl SrtControl {
         config
     }
 
+    /// Draws the ticket of a new start: every earlier ticket is stale from now on.
+    /// Draw it on the control thread when the start is decided, before the secrets
+    /// are read, and pass it to [`Self::start_with`] or [`Self::passphrase_needed_with`].
+    pub fn start_ticket(&self) -> StartTicket {
+        StartTicket(self.generation.fetch_add(1, Ordering::AcqRel) + 1)
+    }
+
+    fn current(&self, ticket: StartTicket) -> bool {
+        self.generation.load(Ordering::Acquire) == ticket.0
+    }
+
     /// Active: makes the ingest session and the worker thread with `secrets`. A
     /// running worker is stopped first. Until this is called the status is
     /// *Connecting* with no reason.
     pub fn start(&self, secrets: SrtSecrets) -> Result<(), SrtStartError> {
-        self.stop();
+        self.start_with(self.start_ticket(), secrets)
+    }
+
+    /// [`Self::start`] for `ticket`: nothing (and `Ok`) when a newer ticket was drawn
+    /// meanwhile. Two calls never both leave a worker running: the old worker is
+    /// stopped and joined and the new one stored under one lock.
+    pub fn start_with(
+        &self,
+        ticket: StartTicket,
+        secrets: SrtSecrets,
+    ) -> Result<(), SrtStartError> {
+        let _starting = self.starting.lock().unwrap_or_else(|p| p.into_inner());
+        if !self.current(ticket) {
+            return Ok(());
+        }
+        self.stop_running();
         let ingest = self.decoding.ingest().ok_or(SrtStartError::NoIngest)?;
         let bell = Arc::new(Doorbell::default());
         let config = self.ingest_config(secrets, Arc::clone(&bell) as _);
@@ -213,19 +253,27 @@ impl SrtControl {
             self.video.thread_policy(),
         )
         .map_err(SrtStartError::Thread)?;
-        if let Ok(mut r) = self.running.lock() {
-            *r = Some(Running {
-                bell,
-                join: Some(join),
-            });
-        }
+        let mut r = self.running.lock().unwrap_or_else(|p| p.into_inner());
+        *r = Some(Running {
+            bell,
+            join: Some(join),
+        });
         Ok(())
     }
 
     /// A secret is marked saved but the store had none or refused: nothing starts and
     /// the status says `srt_passphrase_needed` until the next start.
     pub fn passphrase_needed(&self) {
-        self.stop();
+        self.passphrase_needed_with(self.start_ticket());
+    }
+
+    /// [`Self::passphrase_needed`] for `ticket`: nothing when a newer ticket was drawn.
+    pub fn passphrase_needed_with(&self, ticket: StartTicket) {
+        let _starting = self.starting.lock().unwrap_or_else(|p| p.into_inner());
+        if !self.current(ticket) {
+            return;
+        }
+        self.stop_running();
         if let Ok(mut s) = self.status.lock() {
             *s = SrtStatus {
                 state: SrtState::Refused,
@@ -236,8 +284,16 @@ impl SrtControl {
     }
 
     /// Standby: stops the worker and its session (bounded by the port's `STOP_BOUND`).
-    /// The last picture stays; [`Self::blank`] clears it.
+    /// A start whose secrets are still being read is dropped. The last picture stays;
+    /// [`Self::blank`] clears it.
     pub fn stop(&self) {
+        self.start_ticket();
+        let _starting = self.starting.lock().unwrap_or_else(|p| p.into_inner());
+        self.stop_running();
+    }
+
+    /// Stops and joins the running worker. The caller holds `starting`.
+    fn stop_running(&self) {
         let running = self.running.lock().ok().and_then(|mut r| r.take());
         if let Some(mut r) = running {
             self.flags.stop.store(true, Ordering::Relaxed);

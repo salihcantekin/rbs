@@ -9,9 +9,15 @@
 //!
 //! [`SrtWorker::turn`] is one pass at a given time: tests drive it on a `TestClock`
 //! with `rbs-ingest-test`'s fake and fake decoders. [`spawn`] runs it on its own thread
-//! `rbs-srt-<n>`, parked on the session's doorbell or its next due time. The drain,
-//! reorder and release path allocates nothing beyond reused buffers and logs nothing;
-//! counts are summarised once a minute.
+//! `rbs-srt-<n>`, parked on the session's doorbell until its next due time, or with no
+//! timer while nothing is due. The drain, reorder and release path logs nothing (counts
+//! are summarised once a minute) and reuses its buffers: access units are the
+//! demuxer's pooled `Vec`s, given back after decoding. One small allocation per
+//! access unit remains: `Bytes::from` a pooled `Vec` whose length is not its capacity
+//! allocates the shared header `bytes` keeps (freed when the decoder drops the packet;
+//! the payload is not copied). The `EncodedPacket` the decoder ports take holds a
+//! `Bytes`, so removing it would take a copy of every access unit into a reused
+//! `BytesMut` instead, which costs more than the allocation it saves.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -70,8 +76,8 @@ const MAX_SOUND_UNITS: usize = 512;
 const MAX_CONCEAL_FRAMES: i64 = 4;
 /// Samples per AAC frame at the coded rate.
 const AAC_FRAME: i64 = 1024;
-/// The longest the thread parks without a ring.
-const MAX_PARK: Duration = Duration::from_millis(250);
+/// How often a connected worker reads the port's counters for the status line.
+const STATS_EVERY: Duration = Duration::from_secs(1);
 /// How often the thread copies its counters to the shared status.
 const STATUS_EVERY: Duration = Duration::from_millis(250);
 /// Encoded units the queue reserves room for.
@@ -259,6 +265,9 @@ pub struct SrtWorker {
     phase: Phase,
     connected_at: Option<Timestamp>,
     first_picture: bool,
+    /// An IDR arrived since connecting (decoded or not: a capped source, or one whose
+    /// decoder cannot open, still has a keyframe to start from).
+    idr_seen: bool,
     program_seen: bool,
     /// Unsupported content: nothing is decoded until a new connection.
     refused: Option<&'static str>,
@@ -321,6 +330,7 @@ impl SrtWorker {
             phase: Phase::Idle,
             connected_at: None,
             first_picture: false,
+            idr_seen: false,
             program_seen: false,
             refused: None,
             sound_refused: None,
@@ -407,8 +417,9 @@ impl SrtWorker {
     }
 
     /// One pass at `now`: starts the session (with back-off after a failed start),
-    /// takes its items, decodes and hands on what is due. Returns the next due time.
-    pub fn turn(&mut self, now: Timestamp) -> Timestamp {
+    /// takes its items, decodes and hands on what is due. Returns the next due time;
+    /// `None` when nothing is due until the session rings.
+    pub fn turn(&mut self, now: Timestamp) -> Option<Timestamp> {
         if !self.started && self.retry_at.is_none_or(|t| t <= now) {
             match self.session.start() {
                 Ok(()) => {
@@ -442,8 +453,13 @@ impl SrtWorker {
             }
         }
         self.items = items;
-        self.decode_due(now);
-        self.release_due(now);
+        // A picture shown can let the next access unit decode (`decode_held`).
+        loop {
+            self.decode_due(now);
+            if !self.release_due(now) {
+                break;
+            }
+        }
         self.sound_due(now);
         self.check_time(now);
         self.read_stats(now);
@@ -451,27 +467,39 @@ impl SrtWorker {
         self.next_due(now)
     }
 
-    fn next_due(&self, now: Timestamp) -> Timestamp {
-        let mut next = now + MAX_PARK;
+    /// The next time a turn has work without a ring, or `None`: an idle listener or
+    /// a caller between the session's own state changes parks until rung (spec
+    /// "Shown or not, and zero cost"). While connected the port's counters are read
+    /// about once a second for the status line.
+    fn next_due(&self, now: Timestamp) -> Option<Timestamp> {
+        let mut next: Option<Timestamp> = None;
         let mut at = |t: Option<Timestamp>| {
             if let Some(t) = t {
-                next = next.min(t.max(now));
+                let t = t.max(now);
+                next = Some(next.map_or(t, |n| n.min(t)));
             }
         };
-        if let Some(pull) = self.pull.get() {
+        if let Some(pull) = self.pull.get()
+            && !self.decode_held()
+        {
             at(self.video_q.front().map(|u| sub_ns(u.mapped_dts, pull)));
+        }
+        if let Some(pull) = self.pull.get() {
             at(self
                 .sound_q
                 .front()
-                .map(|u| sub_ns(u.mapped_pts, pull) - SOUND_LEAD));
+                .map(|u| sub_ns(u.mapped_pts, pull) + self.config.decode_time - SOUND_LEAD));
         }
         at(self.reorder.next_due());
         at(self.retry_at);
         if let Phase::Lost(t, false) = self.phase {
             at(Some(t + LOST_HOLD));
         }
-        if self.phase == Phase::Connected && !self.first_picture {
-            at(self.connected_at.map(|t| t + KEYFRAME_TIMEOUT));
+        if self.phase == Phase::Connected {
+            if !self.idr_seen {
+                at(self.connected_at.map(|t| t + KEYFRAME_TIMEOUT));
+            }
+            at(self.stats_at.map(|t| t + STATS_EVERY));
         }
         if let Some(h) = self.hidden_since {
             at(Some(h + PICTURE_REST_AFTER));
@@ -538,6 +566,7 @@ impl SrtWorker {
         self.sps.clear();
         self.sps_size = None;
         self.first_picture = false;
+        self.idr_seen = false;
         self.program_seen = false;
         self.refused = None;
         self.sound_refused = None;
@@ -666,6 +695,7 @@ impl SrtWorker {
             self.demux.recycle(au.data);
             return;
         }
+        self.idr_seen |= au.keyframe;
         if self
             .last_dts
             .is_some_and(|l| (dts - l).abs() > JUMP_TICKS_90K)
@@ -802,13 +832,21 @@ impl SrtWorker {
         });
     }
 
+    /// True while `depth + 1` decoded pictures wait: the next access unit stays in
+    /// the encoded queue until the lowest is shown, so a sender whose DTS runs further
+    /// ahead of PTS than its reorder depth needs (a larger muxer shift) holds CPU
+    /// bytes instead of decoder surfaces (spec step 9; [`Reorder::full`]).
+    fn decode_held(&self) -> bool {
+        self.video.is_some() && self.reorder.full(self.depth.depth())
+    }
+
     /// Decodes every access unit whose decode time is due.
     fn decode_due(&mut self, now: Timestamp) {
         let Some(pull) = self.pull.get() else {
             return;
         };
         while let Some(front) = self.video_q.front() {
-            if sub_ns(front.mapped_dts, pull) > now {
+            if sub_ns(front.mapped_dts, pull) > now || self.decode_held() {
                 break;
             }
             let Some(unit) = self.video_q.pop_front() else {
@@ -919,12 +957,15 @@ impl SrtWorker {
         }
     }
 
-    /// Hands on every picture whose show time is due.
-    fn release_due(&mut self, now: Timestamp) {
+    /// Hands on every picture whose show time is due. True when any was.
+    fn release_due(&mut self, now: Timestamp) -> bool {
         let rest = self.resting(now);
+        let mut any = false;
         while let Some(frame) = self.reorder.pop_due(now) {
             hand_on(&mut *self.sink, &mut self.counts, frame, rest);
+            any = true;
         }
+        any
     }
 
     /// Decodes and feeds the sound due within [`SOUND_LEAD`].
@@ -933,7 +974,8 @@ impl SrtWorker {
             return;
         };
         while let Some(front) = self.sound_q.front() {
-            let at = sub_ns(front.mapped_pts, pull);
+            // The pictures' show time: sound of the same stream time plays with them.
+            let at = sub_ns(front.mapped_pts, pull) + self.config.decode_time;
             if at > now + SOUND_LEAD {
                 break;
             }
@@ -1038,8 +1080,10 @@ impl SrtWorker {
             self.sink.blank();
             self.phase = Phase::Lost(at, true);
         }
+        // An IDR that arrived counts even if nothing decoded it (capped, or the
+        // decoder failed to open): the stream is not intra refresh.
         if self.phase == Phase::Connected
-            && !self.first_picture
+            && !self.idr_seen
             && self.refused.is_none()
             && self
                 .connected_at
@@ -1053,7 +1097,7 @@ impl SrtWorker {
     fn read_stats(&mut self, now: Timestamp) {
         if self
             .stats_at
-            .is_some_and(|t| now.saturating_since(t) < Duration::from_secs(1))
+            .is_some_and(|t| now.saturating_since(t) < STATS_EVERY)
         {
             return;
         }
@@ -1148,6 +1192,19 @@ impl Doorbell {
             *r = true;
             self.bell.notify_one();
         }
+    }
+
+    /// Parks until rung. [`SrtControl::stop`](super::SrtControl::stop) rings after
+    /// setting the stop flag, and a ring before the park is kept, so no stop is lost.
+    pub fn park_until_rung(&self) {
+        let Ok(r) = self.rung.lock() else {
+            return;
+        };
+        let parked = self
+            .bell
+            .wait_while(r, |rung| !*rung)
+            .map(|mut r| *r = false);
+        drop(parked);
     }
 
     /// Parks up to `timeout` or until rung.
@@ -1259,9 +1316,16 @@ pub fn spawn(
                         c.decode_errors
                     );
                 }
-                let wait = next.saturating_since(clock.now()).min(MAX_PARK);
-                if !wait.is_zero() {
-                    bell.park(wait);
+                // Nothing due: parked until rung (a chunk, a state, a host flag or
+                // the stop), with no timer (P13).
+                match next {
+                    Some(next) => {
+                        let wait = next.saturating_since(clock.now());
+                        if !wait.is_zero() {
+                            bell.park(wait);
+                        }
+                    }
+                    None => bell.park_until_rung(),
                 }
             }
             worker.stop();

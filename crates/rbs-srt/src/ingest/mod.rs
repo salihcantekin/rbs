@@ -15,7 +15,7 @@
 //! - **Stop.** Sets a flag, wakes the thread (a datagram to its own socket and a
 //!   condition variable) and waits for it at most `STOP_BOUND`.
 
-mod driver;
+pub(crate) mod driver;
 mod io;
 
 #[cfg(test)]

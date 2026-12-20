@@ -25,7 +25,7 @@ pub enum AdtsError {
     BadLayer,
     /// A reserved sample rate index (13 to 15).
     BadSampleRate,
-    /// `frame_length` is shorter than the header.
+    /// `frame_length` does not exceed the header: the frame carries no raw data.
     BadLength,
 }
 
@@ -36,7 +36,7 @@ impl fmt::Display for AdtsError {
             Self::NoSync => "no ADTS sync word",
             Self::BadLayer => "ADTS layer is not 0",
             Self::BadSampleRate => "reserved ADTS sample rate index",
-            Self::BadLength => "ADTS frame shorter than its header",
+            Self::BadLength => "ADTS frame with no data after its header",
         })
     }
 }
@@ -87,7 +87,9 @@ impl AdtsHeader {
         let channel_config = ((h[2] & 0x01) << 2) | (h[3] >> 6);
         let frame_length =
             (usize::from(h[3] & 0x03) << 11) | (usize::from(h[4]) << 3) | usize::from(h[5] >> 5);
-        if frame_length < header_len {
+        // A frame must carry raw data: a header-only frame decodes to nothing, and
+        // accepting it would let 7 input bytes make one event (mpegts-demux invariant 1).
+        if frame_length <= header_len {
             return Err(AdtsError::BadLength);
         }
         Ok(Self {
@@ -114,6 +116,12 @@ impl AdtsHeader {
             ((self.sample_rate_index & 1) << 7) | (self.channel_config << 3),
         ]
     }
+}
+
+/// An ADTS header for AAC LC, for the demuxer tests.
+#[cfg(test)]
+pub(crate) fn tests_header(rate_index: u8, channels: u8, frame_length: usize) -> [u8; 7] {
+    tests::header(rate_index, channels, frame_length)
 }
 
 #[cfg(test)]
@@ -164,8 +172,14 @@ mod tests {
             AdtsHeader::parse(&header(3, 2, 6)),
             Err(AdtsError::BadLength)
         );
-        // CRC present: the header is 9 bytes, so 7 are too short and length 8 too.
-        let mut h = header(3, 2, 8).to_vec();
+        // A header-only frame carries no raw data.
+        assert_eq!(
+            AdtsHeader::parse(&header(3, 2, 7)),
+            Err(AdtsError::BadLength)
+        );
+        assert_eq!(AdtsHeader::parse(&header(3, 2, 8)).unwrap().frame_length, 8);
+        // CRC present: the header is 9 bytes, so 7 are too short and length 9 too.
+        let mut h = header(3, 2, 9).to_vec();
         h[1] = 0xf0;
         assert_eq!(AdtsHeader::parse(&h), Err(AdtsError::TooShort));
         h.extend_from_slice(&[0, 0]);

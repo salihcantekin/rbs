@@ -20,7 +20,7 @@ mod worker_tests;
 pub use decoding::SrtDecoding;
 pub use node::{
     SRT_SOUND_NODE_TYPE, SRT_SOURCE_TYPE, SrtControl, SrtSecrets, SrtSource, SrtSourceNode,
-    SrtStartError, srt_descriptor, srt_source,
+    SrtStartError, StartTicket, srt_descriptor, srt_source,
 };
 pub use settings::{
     SRT_LIVE_KEYS, SRT_NETWORK_KEYS, SRT_SECRET_KEYS, SrtSettings, SrtUrl, SrtUrlError,

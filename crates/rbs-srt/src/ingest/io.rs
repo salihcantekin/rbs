@@ -97,7 +97,8 @@ fn now(clock: &dyn Clock) -> Duration {
 }
 
 /// The thread body: runs until `stop`. A panic inside is caught, reported as
-/// after a loss, and the loop goes on (spec invariant 13).
+/// after a loss, the driver's connection state is reset, and the loop goes on
+/// (spec invariant 13).
 pub(crate) fn run(
     config: IoConfig,
     control: Arc<Control>,
@@ -119,6 +120,10 @@ pub(crate) fn run(
         } else if config.mode == IngestMode::Caller {
             driver.state(IngestState::Refused(RefusalReason::Rejected { code: 0 }));
         }
+        // The socket was dropped while unwinding; the receiver must not keep the
+        // old connection, or a listener would serve the old peer on its new socket.
+        driver.reset_after_panic();
+        *lock(&control.local) = None;
         let delay = backoff.lost(timestamp(t));
         if control.wait(delay) {
             break;

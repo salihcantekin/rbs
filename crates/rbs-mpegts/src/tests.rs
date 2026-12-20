@@ -966,3 +966,120 @@ fn property_random_continuity_counters_and_flags_never_panic() {
         check_invariants(&events);
     }
 }
+
+/// Events per fed byte: at most one per 6 bytes plus a few per call (a frame carried
+/// from the previous call, a completed unit, `Program`). Each ADTS frame is at least 8
+/// bytes and a 188-byte packet yields at most 23 frames, a discontinuity, a PCR and one
+/// completed video unit (spec invariant 1).
+const EVENTS_PER_BYTE_DIVISOR: usize = 6;
+const EVENTS_PER_CALL: usize = 8;
+
+/// Feeds `bytes` in chunks of `chunk` bytes and checks the event bound after every call.
+fn feed_checking_event_bound(bytes: &[u8], chunk: usize) -> (Vec<Event>, Counters) {
+    let mut demuxer = Demuxer::new();
+    let mut events = Vec::new();
+    for part in bytes.chunks(chunk) {
+        demuxer.feed(part);
+        let new = drain(&mut demuxer);
+        assert!(
+            new.len() <= part.len() / EVENTS_PER_BYTE_DIVISOR + EVENTS_PER_CALL,
+            "{} events from {} bytes",
+            new.len(),
+            part.len()
+        );
+        events.extend(new);
+    }
+    demuxer.flush();
+    let new = drain(&mut demuxer);
+    assert!(new.len() <= EVENTS_PER_CALL);
+    events.extend(new);
+    (events, demuxer.counters())
+}
+
+/// An unbounded audio PES holding `es`, in continuation packets.
+fn unbounded_audio_pes(w: &mut TsWriter, pts: u64, es: &[u8]) {
+    let start = pes_bytes(0xc0, Some(pts), None, &[], false);
+    let mut first = start;
+    let take = 184 - first.len();
+    first.extend_from_slice(&es[..take.min(es.len())]);
+    w.packet(AUDIO, true, Adaptation::default(), &first);
+    let mut rest = &es[take.min(es.len())..];
+    while !rest.is_empty() {
+        let n = w.packet(AUDIO, false, Adaptation::default(), rest);
+        rest = &rest[n..];
+    }
+}
+
+#[test]
+fn header_only_adts_frames_in_an_endless_audio_pes_make_no_events() {
+    // The review case: 2 MiB of 7-byte header-only ADTS frames in one unbounded PES.
+    let frame = crate::adts::tests_header(3, 2, 7);
+    let es: Vec<u8> = frame.iter().copied().cycle().take(2 << 20).collect();
+    let mut w = with_program();
+    unbounded_audio_pes(&mut w, 0, &es);
+    for chunk in [PACKET_SIZE, 7 * PACKET_SIZE, 1500, 1 << 20] {
+        let (events, counters) = feed_checking_event_bound(&w.out, chunk);
+        assert!(audio_units(&events).is_empty());
+        assert!(counters.adts_errors >= 1);
+        // The PES is cut at its size cap and nothing more is held.
+        assert!(counters.oversize_units >= 1);
+    }
+}
+
+#[test]
+fn smallest_adts_frames_are_capped_per_pes() {
+    // 8-byte frames (one raw byte), the smallest valid ones, in an endless audio PES.
+    let es: Vec<u8> = adts_frame(3, 2, &[0x21])
+        .into_iter()
+        .cycle()
+        .take(2 << 20)
+        .collect();
+    let mut w = with_program();
+    unbounded_audio_pes(&mut w, 0, &es);
+    // The stream recovers at the next PES.
+    w.pes(
+        AUDIO,
+        0xc0,
+        Some(900_000),
+        None,
+        &adts_frame(3, 2, &[5; 300]),
+        true,
+        None,
+    );
+    for chunk in [PACKET_SIZE, 1500, 1 << 20] {
+        let (events, counters) = feed_checking_event_bound(&w.out, chunk);
+        let audio = audio_units(&events);
+        assert_eq!(audio.len(), crate::es::MAX_FRAMES_PER_PES as usize + 1);
+        assert_eq!(audio.last().unwrap().pts, Some(900_000));
+        assert_eq!(counters.oversize_units, 1);
+    }
+}
+
+#[test]
+fn endless_audio_pes_of_real_frames_is_cut_at_its_size_cap() {
+    let es: Vec<u8> = adts_frame(3, 2, &[0x33; 593])
+        .into_iter()
+        .cycle()
+        .take(3 * crate::es::MAX_AUDIO_PES)
+        .collect();
+    let mut w = with_program();
+    unbounded_audio_pes(&mut w, 0, &es);
+    let (events, counters) = feed_checking_event_bound(&w.out, 1500);
+    let audio = audio_units(&events);
+    // Frames leave as they complete, up to the cap; then the PES is refused.
+    assert_eq!(audio.len(), crate::es::MAX_AUDIO_PES / 600);
+    assert!(audio.iter().all(|u| u.data.len() == 600 && !u.loss));
+    assert_eq!(counters.oversize_units, 1);
+}
+
+#[test]
+fn property_events_stay_proportional_to_fed_bytes() {
+    let (bytes, _) = sample_stream(40, 3);
+    for seed in 0..100 {
+        let mut rng = Rng::new(seed);
+        let damaged = damage(&mut rng, &bytes);
+        let chunk = 1 + rng.below(3000) as usize;
+        let (events, _) = feed_checking_event_bound(&damaged, chunk);
+        check_invariants(&events);
+    }
+}

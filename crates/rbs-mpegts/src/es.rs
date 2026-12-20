@@ -206,6 +206,14 @@ impl Pes {
             if let Some(remaining) = &mut self.remaining {
                 *remaining -= bytes.len();
             }
+            // Audio frames leave as soon as they are whole, so one packet's bytes make
+            // at most one carried frame plus what they hold (invariant 1).
+            if let Some(splitter) = splitter.as_deref_mut() {
+                if !splitter.split(self.pid, self.loss, end, sink, false) {
+                    self.refuse(Some(splitter));
+                    return;
+                }
+            }
         }
         if self.remaining == Some(0) {
             self.complete(sink, splitter);
@@ -261,7 +269,9 @@ impl Pes {
                 match (self.kind, splitter) {
                     (StreamKind::H264, _) => self.emit_video(sink),
                     (StreamKind::AacAdts, Some(splitter)) => {
-                        splitter.split(self.pid, self.loss, self.end, sink);
+                        if !splitter.split(self.pid, self.loss, self.end, sink, true) {
+                            splitter.lost();
+                        }
                     }
                     (StreamKind::AacAdts, None) => {}
                 }
@@ -304,12 +314,23 @@ impl Base {
     }
 }
 
-/// Splits AAC PES payloads into ADTS frames, carrying a frame split across PES packets.
+/// The most payload bytes of one audio PES. A bounded PES holds at most 65,526 bytes
+/// (`PES_packet_length` is 16 bits); an unbounded one (length 0, meant for video) is cut
+/// at the same size, so a sender cannot hold one audio PES open forever.
+pub(crate) const MAX_AUDIO_PES: usize = 64 * 1024;
+
+/// The most ADTS frames taken from one audio PES; the rest of the PES is refused and
+/// counted in `oversize_units`. Real muxers put one to a few dozen frames in a PES.
+pub(crate) const MAX_FRAMES_PER_PES: u32 = 1024;
+
+/// Splits AAC PES payloads into ADTS frames as their bytes arrive, carrying a frame split
+/// across PES packets.
 #[derive(Debug, Default)]
 pub(crate) struct AdtsSplitter {
-    /// Carried bytes of a frame from earlier PES packets, then this PES's payload.
+    /// Bytes not split yet: a carried partial frame from earlier PES packets, then this
+    /// PES's payload. At most one frame plus one packet payload between packets.
     buf: Vec<u8>,
-    /// Where this PES's payload starts in `buf`.
+    /// Where this PES's payload starts in `buf` (0 once it has been reached).
     pes_start: usize,
     pes_pts: Option<i64>,
     /// The stamp of the carried frame at `buf[0]`, when its PES gave one.
@@ -317,19 +338,26 @@ pub(crate) struct AdtsSplitter {
     base: Option<Base>,
     resync: bool,
     loss_next: bool,
+    /// Payload bytes of this PES so far.
+    pes_bytes: usize,
+    /// Frames emitted that started in this PES.
+    pes_frames: u32,
 }
 
 impl AdtsSplitter {
     pub(crate) fn begin_pes(&mut self, pts: Option<i64>) {
         self.pes_start = self.buf.len();
         self.pes_pts = pts;
+        self.pes_bytes = 0;
+        self.pes_frames = 0;
     }
 
-    /// Appends payload; false when the PES would exceed the limit.
+    /// Appends payload; false when the PES would exceed [`MAX_AUDIO_PES`].
     fn append(&mut self, bytes: &[u8]) -> bool {
-        if self.buf.len() + bytes.len() > MAX_ACCESS_UNIT + MAX_FRAME {
+        if self.pes_bytes + bytes.len() > MAX_AUDIO_PES {
             return false;
         }
+        self.pes_bytes += bytes.len();
         self.buf.extend_from_slice(bytes);
         true
     }
@@ -353,11 +381,15 @@ impl AdtsSplitter {
         };
     }
 
-    /// Emits every complete frame in `buf` and keeps a partial one.
-    fn split(&mut self, pid: u16, pes_loss: bool, end: u64, sink: &mut Sink) {
+    /// Emits every complete frame in `buf` and keeps a partial one. `last` is true when
+    /// the PES is complete: a frame whose successor is not in the buffer is then taken
+    /// while resyncing, and the stamp of a partial frame is carried to the next PES.
+    /// Before that, a resync waits for the successor's bytes, so the frames and stamps
+    /// do not depend on where packets end (invariant 14). False when the PES reached
+    /// [`MAX_FRAMES_PER_PES`] and the rest of it must be refused.
+    fn split(&mut self, pid: u16, pes_loss: bool, end: u64, sink: &mut Sink, last: bool) -> bool {
         let mut pos = 0;
-        let mut frame0_pts = self.carry_pts.take();
-        let mut pes_pts = self.pes_pts.take();
+        let mut within_cap = true;
         while pos < self.buf.len() {
             let rest = &self.buf[pos..];
             let header = match AdtsHeader::parse(rest) {
@@ -374,24 +406,34 @@ impl AdtsSplitter {
                 }
             };
             if self.resync {
-                let next = rest.get(header.frame_length..header.frame_length + 2);
-                if next.is_some_and(|n| n[0] != 0xff || n[1] & 0xf6 != 0xf0) {
-                    pos += next_sync(rest);
-                    continue;
+                match rest.get(header.frame_length..header.frame_length + 2) {
+                    Some(n) if n[0] != 0xff || n[1] & 0xf6 != 0xf0 => {
+                        pos += next_sync(rest);
+                        continue;
+                    }
+                    Some(_) => {}
+                    None if !last => break,
+                    None => {}
                 }
             }
             let Some(frame) = rest.get(..header.frame_length) else {
                 break;
             };
-            if pos < self.pes_start {
-                if let Some(pts) = frame0_pts.take() {
+            let in_pes = pos >= self.pes_start;
+            if in_pes && self.pes_frames >= MAX_FRAMES_PER_PES {
+                sink.counters.oversize_units += 1;
+                within_cap = false;
+                break;
+            }
+            if !in_pes {
+                if let Some(pts) = self.carry_pts.take() {
                     self.base = Some(Base {
                         pts,
                         rate: header.sample_rate,
                         samples: 0,
                     });
                 }
-            } else if let Some(pts) = pes_pts.take() {
+            } else if let Some(pts) = self.pes_pts.take() {
                 self.base = Some(Base {
                     pts,
                     rate: header.sample_rate,
@@ -422,21 +464,31 @@ impl AdtsSplitter {
                 adts: Some(header),
                 end_offset: end,
             }));
+            if in_pes {
+                self.pes_frames += 1;
+            }
             if let Some(base) = &mut self.base {
                 base.samples += u64::from(header.samples());
             }
             self.resync = false;
             pos += header.frame_length;
         }
-        // The PES stamp belongs to the first frame that starts in it: carry it with a
-        // partial frame that started in this PES.
-        self.carry_pts = if pos >= self.pes_start {
-            pes_pts
-        } else {
-            frame0_pts
-        };
+        let reached_pes = pos >= self.pes_start;
         self.buf.drain(..pos.min(self.buf.len()));
-        self.pes_start = 0;
+        self.pes_start = self.pes_start.saturating_sub(pos);
+        // What stays is a partial frame, a header waiting for its successor's first byte
+        // while resyncing, or fewer than 9 bytes.
+        debug_assert!(self.buf.len() <= MAX_FRAME + 1);
+        if last {
+            // The PES stamp belongs to the first frame that starts in it: carry it with a
+            // partial frame that started in this PES.
+            if reached_pes {
+                self.carry_pts = self.pes_pts.take();
+            }
+            self.pes_pts = None;
+            self.pes_start = 0;
+        }
+        within_cap
     }
 }
 

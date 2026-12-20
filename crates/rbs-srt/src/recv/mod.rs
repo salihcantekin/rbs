@@ -61,6 +61,10 @@ const ACK_HISTORY: usize = 64;
 /// Datagrams waiting to be sent; the I/O thread drains them after every call.
 const OUT_QUEUE: usize = 64;
 const MTU: u32 = 1500;
+/// The shortest time between two key derivations (PBKDF2, about a millisecond) on
+/// a connection: a KMREQ with a new salt sooner than this after the last derivation
+/// is dropped unanswered, the old keys stay, and the sender repeats its request.
+pub(crate) const KEY_DERIVATION_INTERVAL: Duration = Duration::from_secs(1);
 const INITIAL_RTT: Duration = Duration::from_millis(100);
 const INITIAL_RTT_VAR: Duration = Duration::from_millis(50);
 
@@ -216,11 +220,14 @@ pub struct Stats {
     pub undecryptable: u64,
     /// Datagrams ignored: another address, another socket id, or malformed.
     pub ignored: u64,
-    /// Handshake packets dropped by the rate limits.
+    /// Handshake packets dropped by the rate limits, and key refreshes with a new salt
+    /// dropped for coming sooner than `KEY_DERIVATION_INTERVAL` after the last
+    /// derivation.
     pub rate_limited: u64,
     /// Conclusions the listener rejected.
     pub refused: u64,
-    /// Handshake key derivations the listener ran (PBKDF2, the expensive step).
+    /// Key derivations run (PBKDF2, the expensive step): the listener's handshake
+    /// ones and each key refresh with a new salt.
     pub key_derivations: u64,
     /// Key material messages accepted after the handshake (key refreshes).
     pub key_refreshes: u64,
@@ -263,6 +270,9 @@ struct Conn {
     last_sent: Duration,
     /// Listener: the conclusion answer, sent again for a repeated conclusion.
     answer: Vec<u8>,
+    /// When the keys were last derived (the handshake's, then each refresh with a
+    /// new salt), for [`KEY_DERIVATION_INTERVAL`].
+    last_derivation: Duration,
     /// Packets and bytes since `rate_since`, for the ACK's rate fields.
     rate_packets: u32,
     rate_bytes: u64,
@@ -379,6 +389,17 @@ impl Receiver {
         if matches!(self.state, State::Calling(_)) {
             self.state = State::Idle;
         }
+        while let Some(t) = self.out.pop_front() {
+            self.recycle(t.data);
+        }
+        self.events.clear();
+    }
+
+    /// After a fault (a caught panic on the I/O thread): forgets any connection or
+    /// attempt, queued datagrams and events, as if just created. The next attempt
+    /// or the new socket starts clean.
+    pub(crate) fn reset_after_fault(&mut self) {
+        self.after_loss();
         while let Some(t) = self.out.pop_front() {
             self.recycle(t.data);
         }
@@ -718,7 +739,19 @@ impl Receiver {
         let State::Connected(c) = &mut self.state else {
             return;
         };
-        let result = match (&mut c.keys, KeyMaterial::parse(control.cif)) {
+        let parsed = KeyMaterial::parse(control.cif);
+        if let (Some(keys), Ok(km)) = (&c.keys, &parsed) {
+            if keys.needs_derivation(km) {
+                if now < c.last_derivation + KEY_DERIVATION_INTERVAL {
+                    // Too soon after the last derivation: keep the old keys.
+                    self.stats.rate_limited += 1;
+                    return;
+                }
+                c.last_derivation = now;
+                self.stats.key_derivations += 1;
+            }
+        }
+        let result = match (&mut c.keys, parsed) {
             (Some(keys), Ok(km)) => keys.accept(&km).map(|()| km),
             (None, _) => Err(CryptoError::BadSecret),
             (_, Err(e)) => Err(e),
@@ -995,6 +1028,7 @@ impl Receiver {
             last_heard: now,
             last_sent: now,
             answer: Vec::new(),
+            last_derivation: now,
             rate_packets: 0,
             rate_bytes: 0,
             rate_since: now,
@@ -1055,6 +1089,12 @@ impl Receiver {
     ) {
         if !self.cookies.check(from, now, h.cookie) {
             self.stats.ignored += 1;
+            return;
+        }
+        // The total limit guards the conclusion's work (up to one PBKDF2 derivation);
+        // a spoofed source never gets a valid cookie, so it cannot use up the total.
+        if !self.rate.allow_conclusion(now) {
+            self.stats.rate_limited += 1;
             return;
         }
         if let State::Connected(c) = &self.state {

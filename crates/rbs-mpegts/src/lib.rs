@@ -215,7 +215,8 @@ pub struct Counters {
     pub section_errors: u64,
     /// PES packets with a bad header, a length mismatch or cut short.
     pub pes_errors: u64,
-    /// Access units dropped for exceeding [`MAX_ACCESS_UNIT`].
+    /// Access units dropped for exceeding [`MAX_ACCESS_UNIT`], and audio PES refused for
+    /// exceeding 64 KiB or 1024 ADTS frames.
     pub oversize_units: u64,
     /// Invalid ADTS headers and resyncs.
     pub adts_errors: u64,

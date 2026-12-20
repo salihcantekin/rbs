@@ -113,8 +113,16 @@ impl Shared {
     }
 }
 
-/// Released chunks waiting for the next publish: one buffer per batch, split
-/// into the chunks without copying.
+/// Room the batch buffer gets when it is full: 64 packets of 1316 bytes. Chunks
+/// handed to the owner keep the old buffer alive, so a full buffer is replaced (or
+/// reclaimed in place once every chunk of it is dropped). The receive path's
+/// allocations are therefore bounded by the released bytes: at most two per
+/// `BATCH_ROOM` bytes (the buffer and, at its first split, its shared header),
+/// about 0.03 per 1316-byte packet (`tests/alloc_per_recv.rs`).
+pub(crate) const BATCH_ROOM: usize = 64 * 1316;
+
+/// Released chunks waiting for the next publish: one buffer for many batches,
+/// split into the chunks without copying.
 struct Batch {
     buf: BytesMut,
     marks: Vec<(usize, Duration, bool)>,
@@ -175,7 +183,7 @@ impl Driver {
             shared,
             wake,
             batch: Batch {
-                buf: BytesMut::with_capacity(64 * 1316),
+                buf: BytesMut::with_capacity(BATCH_ROOM),
                 marks: Vec::with_capacity(64),
                 last_publish: None,
             },
@@ -298,6 +306,11 @@ impl Driver {
             // Never backwards within a connection (drift corrections move the
             // base by microseconds).
             *last = (*last).max(at);
+            if batch.buf.capacity() - batch.buf.len() < payload.len() {
+                // Full: a new buffer with room for many packets, not one packet's
+                // growth (the hot-path bound above).
+                batch.buf.reserve(BATCH_ROOM.max(payload.len()));
+            }
             batch.buf.extend_from_slice(payload);
             batch.marks.push((batch.buf.len(), *last, gap));
             *released += payload.len() as u64;
@@ -325,6 +338,18 @@ impl Driver {
         }
         self.batch.marks.clear();
         self.wake.wake();
+    }
+
+    /// After a caught panic on the I/O thread: the receiver forgets its connection
+    /// or attempt (a listener listens again on its next socket), and released bytes
+    /// not yet published are dropped (the state already says the connection was
+    /// lost). Counters and the last published state are kept.
+    pub(crate) fn reset_after_panic(&mut self) {
+        self.rx.reset_after_fault();
+        self.batch.buf.clear();
+        self.batch.marks.clear();
+        self.outcomes.clear();
+        self.connected_at = None;
     }
 
     /// Ends the session's connection with a shutdown (on stop).

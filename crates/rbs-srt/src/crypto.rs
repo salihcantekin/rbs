@@ -380,14 +380,19 @@ impl RxKeys {
         Ok(km)
     }
 
+    /// Whether accepting `km` runs the key derivation (PBKDF2): its salt or key
+    /// length differs from the cached key-encrypting key's.
+    pub(crate) fn needs_derivation(&self, km: &KeyMaterial) -> bool {
+        !self
+            .kek
+            .as_ref()
+            .is_some_and(|(salt, len, _)| *salt == km.salt && *len == km.key_length)
+    }
+
     /// Installs the keys of a key material message. The key-encrypting key is
     /// derived only when the salt or length changed (a refresh keeps the salt).
     pub(crate) fn accept(&mut self, km: &KeyMaterial) -> Result<(), CryptoError> {
-        let cached = self
-            .kek
-            .as_ref()
-            .is_some_and(|(salt, len, _)| *salt == km.salt && *len == km.key_length);
-        if !cached {
+        if self.needs_derivation(km) {
             let kek = Kek::derive(&self.passphrase, &km.salt, km.key_length);
             self.kek = Some((km.salt, km.key_length, kek));
         }

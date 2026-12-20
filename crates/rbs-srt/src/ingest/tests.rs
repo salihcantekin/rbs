@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::net::UdpSocket;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -14,7 +14,7 @@ use rbs_core::time::{Clock, MonotonicClock, Timestamp};
 use rbs_ingest::conformance::ItemChecker;
 use rbs_ingest::{
     ConfigError, IngestConfig, IngestItem, IngestMode, IngestState, LossReason, RefusalReason,
-    Secret, StartError,
+    STOP_BOUND, Secret, StartError,
 };
 
 use super::driver::{Driver, Shared, timestamp};
@@ -291,43 +291,137 @@ fn a_caller_refused_for_its_passphrase_reports_a_final_refusal() {
     );
 }
 
-// ---- Sessions on loopback sockets (real time only as a hang guard). ----
-
-fn free_port() -> u16 {
-    UdpSocket::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+#[test]
+fn after_a_caught_panic_the_listener_serves_a_new_caller() {
+    let mut r = Rig::new(recv_config(Mode::Listener), 1 << 20, |_| {});
+    r.run(20 * MS, true);
+    r.stream(10, true);
+    assert!(r.driver.rx.is_connected());
+    // What `io::run` does after catching a panic, then the listener's next bind.
+    r.driver.state(IngestState::Lost(LossReason::NetworkError));
+    r.driver.reset_after_panic();
+    assert!(!r.driver.rx.is_connected());
+    assert!(
+        r.driver.rx.poll_transmit().is_none(),
+        "nothing left for the old peer"
+    );
+    r.driver.state(IngestState::Listening);
+    // A new caller (another socket id) connects and its stream flows.
+    let mut peer = Peer::new(PEER, RX, false, 7);
+    let now = r.now;
+    peer.call(now);
+    r.peer = peer;
+    r.run(20 * MS, true);
+    assert!(r.driver.rx.is_connected());
+    let before = r.chunks().len();
+    r.stream(10, true);
+    r.run(300 * MS, true);
+    assert_eq!(r.chunks().len() - before, 10);
+    assert_eq!(
+        r.states(),
+        vec![
+            IngestState::Listening,
+            IngestState::Connected,
+            IngestState::Lost(LossReason::NetworkError),
+            IngestState::Listening,
+            IngestState::Connected,
+        ]
+    );
 }
 
-fn session_config(mode: IngestMode, host: &str, port: u16) -> IngestConfig {
+// ---- Sessions on loopback sockets (real time only as a hang guard). ----
+
+/// The hang guard of a stop: the port's bound plus a margin for a loaded machine.
+const STOP_GUARD: Duration = Duration::from_millis(STOP_BOUND.as_millis() as u64 + 3000);
+/// The hang guard of a wait for items.
+const ITEM_GUARD: Duration = Duration::from_secs(10);
+
+/// The owner's wake: counts rings so a test waits on them instead of sleeping.
+#[derive(Default)]
+struct Bell {
+    rings: std::sync::Mutex<u64>,
+    rang: std::sync::Condvar,
+}
+
+impl Bell {
+    fn rings(&self) -> u64 {
+        *lock(&self.rings)
+    }
+
+    /// Waits for a ring after `seen`, at most `d`.
+    fn wait_past(&self, seen: u64, d: Duration) {
+        let guard = lock(&self.rings);
+        let _unused = self
+            .rang
+            .wait_timeout_while(guard, d, |n| *n == seen)
+            .map(|(g, _)| drop(g));
+    }
+}
+
+impl rbs_ingest::Wake for Bell {
+    fn wake(&self) {
+        *lock(&self.rings) += 1;
+        self.rang.notify_all();
+    }
+}
+
+fn session_config(mode: IngestMode, host: &str, port: u16, bell: &Arc<Bell>) -> IngestConfig {
     IngestConfig::new(
         mode,
         host,
         port,
         Arc::new(MonotonicClock::new()),
-        Arc::new(|| {}),
+        Arc::clone(bell) as Arc<dyn rbs_ingest::Wake>,
     )
     .with_latency(Duration::from_millis(40))
 }
 
-/// Takes items until `pred` holds for the whole list, or panics after 10 s.
+/// A socket on a free loopback port, held by the test for as long as it needs the
+/// port taken (never dropped and reused: another test could take the number).
+fn hold_port() -> (UdpSocket, u16) {
+    let socket = UdpSocket::bind("127.0.0.1:0").expect("a loopback port");
+    let port = socket.local_addr().expect("bound").port();
+    (socket, port)
+}
+
+/// A started listener session on a port the system picks (port 0 is refused by
+/// the factory's validation, so the session is made directly), and that port.
+fn listener_on_any_port(config: IngestConfig, bell: &Bell) -> (SrtIngestSession, u16) {
+    let mut s = SrtIngestSession::new(config);
+    s.start().unwrap();
+    let mut items = Vec::new();
+    take_until(&mut s, bell, &mut items, |i| !states_of(i).is_empty());
+    assert_eq!(states_of(&items), vec![IngestState::Listening]);
+    let port = lock(&s.control.local)
+        .expect("bound while listening")
+        .port();
+    (s, port)
+}
+
+/// Takes items until `pred` holds for the whole list, waiting on the session's
+/// wake between takes; panics after [`ITEM_GUARD`] (a hang guard).
 fn take_until(
-    s: &mut Box<dyn IngestSession>,
+    s: &mut dyn IngestSession,
+    bell: &Bell,
     items: &mut Vec<IngestItem>,
     pred: impl Fn(&[IngestItem]) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !pred(items) {
+    let deadline = Instant::now() + ITEM_GUARD;
+    loop {
+        // Read the ring count before taking: a ring after it is never missed.
+        let seen = bell.rings();
         s.take(items);
+        if pred(items) {
+            return;
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
         assert!(
-            Instant::now() < deadline,
+            !left.is_zero(),
             "items so far: {:?}, {:?}",
             states_of(items),
             s.stats()
         );
-        std::thread::sleep(Duration::from_millis(2));
+        bell.wait_past(seen, left);
     }
 }
 
@@ -341,65 +435,103 @@ fn states_of(items: &[IngestItem]) -> Vec<IngestState> {
         .collect()
 }
 
+/// `stop` returns, and the thread has ended (its socket is closed).
+fn stop_and_check(s: &mut SrtIngestSession) {
+    let t = Instant::now();
+    s.stop();
+    assert!(t.elapsed() < STOP_GUARD, "stop hung");
+    assert!(s.thread.is_none(), "the thread ended and was joined");
+    assert!(lock(&s.control.local).is_none(), "the socket is closed");
+}
+
+#[test]
+fn stop_wakes_a_blocked_receive_with_a_datagram() {
+    // The wake-up itself, without timing: `request_stop` sends one datagram to the
+    // bound address (an unspecified address is reached on loopback).
+    let (socket, port) = hold_port();
+    socket.set_read_timeout(Some(ITEM_GUARD)).unwrap();
+    let control = io::Control::new();
+    *lock(&control.local) = Some(SocketAddr::from(([0, 0, 0, 0], port)));
+    control.request_stop();
+    let mut buf = [0_u8; 8];
+    let (n, _) = socket.recv_from(&mut buf).expect("the wake-up datagram");
+    assert_eq!(&buf[..n], &[0]);
+    assert!(control.stopped());
+}
+
 #[test]
 fn create_validates_and_opens_nothing() {
+    let bell = Arc::new(Bell::default());
     let f = SrtIngestFactory;
     let caps = f.probe().unwrap();
     assert!(caps.get(&rbs_ingest::caps::SCHEMES).is_some());
-    let mut bad = session_config(IngestMode::Listener, "", 9000);
-    bad.port = 0;
+    let bad = session_config(IngestMode::Listener, "", 0, &bell);
     assert!(matches!(
         f.create(bad),
         Err(rbs_ingest::CreateError::InvalidConfig(
             ConfigError::InvalidPort
         ))
     ));
-    let port = free_port();
     let mut s = f
-        .create(session_config(IngestMode::Listener, "127.0.0.1", port))
+        .create(session_config(
+            IngestMode::Listener,
+            "127.0.0.1",
+            9000,
+            &bell,
+        ))
         .unwrap();
-    // Nothing bound before start.
-    drop(UdpSocket::bind(("127.0.0.1", port)).unwrap());
     let mut items = Vec::new();
     assert_eq!(s.take(&mut items), 0);
-    s.start().unwrap();
-    assert_eq!(s.start(), Err(StartError::AlreadyStarted));
-    take_until(&mut s, &mut items, |i| !states_of(i).is_empty());
-    assert_eq!(states_of(&items), vec![IngestState::Listening]);
-    let t = Instant::now();
-    s.stop();
-    assert!(
-        t.elapsed() < Duration::from_millis(500),
-        "woken, not timed out"
+    // Nothing bound and no thread before start.
+    let s2 = SrtIngestSession::new(session_config(
+        IngestMode::Listener,
+        "127.0.0.1",
+        9000,
+        &bell,
+    ));
+    assert!(s2.thread.is_none() && lock(&s2.control.local).is_none());
+    drop(s);
+    let (mut s, _port) = listener_on_any_port(
+        session_config(IngestMode::Listener, "127.0.0.1", 0, &bell),
+        &bell,
     );
-    // The port is free again at once.
-    drop(UdpSocket::bind(("127.0.0.1", port)).unwrap());
+    assert_eq!(s.start(), Err(StartError::AlreadyStarted));
+    stop_and_check(&mut s);
     s.stop();
 }
 
 #[test]
-fn a_taken_port_is_refused_and_bound_once_free() {
-    let port = free_port();
-    let holder = UdpSocket::bind(("127.0.0.1", port)).unwrap();
+fn a_taken_port_is_refused_and_a_host_name_never_bound() {
+    let bell = Arc::new(Bell::default());
+    let (_holder, port) = hold_port();
     let mut s = SrtIngestFactory
-        .create(session_config(IngestMode::Listener, "127.0.0.1", port))
+        .create(session_config(
+            IngestMode::Listener,
+            "127.0.0.1",
+            port,
+            &bell,
+        ))
         .unwrap();
     s.start().unwrap();
     let mut items = Vec::new();
-    take_until(&mut s, &mut items, |i| !states_of(i).is_empty());
+    take_until(s.as_mut(), &bell, &mut items, |i| !states_of(i).is_empty());
     assert_eq!(
         states_of(&items)[0],
         IngestState::Refused(RefusalReason::PortInUse)
     );
     s.stop();
-    drop(holder);
-    // A host name is never resolved by a listener.
+    // A host name is never resolved by a listener (refused before any bind).
     let mut s = SrtIngestFactory
-        .create(session_config(IngestMode::Listener, "localhost", port))
+        .create(session_config(
+            IngestMode::Listener,
+            "localhost",
+            port,
+            &bell,
+        ))
         .unwrap();
     s.start().unwrap();
     let mut items = Vec::new();
-    take_until(&mut s, &mut items, |i| !states_of(i).is_empty());
+    take_until(s.as_mut(), &bell, &mut items, |i| !states_of(i).is_empty());
     assert_eq!(
         states_of(&items)[0],
         IngestState::Refused(RefusalReason::BindFailed)
@@ -409,16 +541,24 @@ fn a_taken_port_is_refused_and_bound_once_free() {
 #[test]
 #[ignore = "slow: waits out the first 0.5 s bind back-off in real time"]
 fn slow_a_listener_binds_again_once_its_port_is_free() {
-    let port = free_port();
-    let holder = UdpSocket::bind(("127.0.0.1", port)).unwrap();
+    // The port is released and bound again by the session: a parallel test taking
+    // the same number in between would make this fail, so it stays out of the
+    // default run.
+    let bell = Arc::new(Bell::default());
+    let (holder, port) = hold_port();
     let mut s = SrtIngestFactory
-        .create(session_config(IngestMode::Listener, "127.0.0.1", port))
+        .create(session_config(
+            IngestMode::Listener,
+            "127.0.0.1",
+            port,
+            &bell,
+        ))
         .unwrap();
     s.start().unwrap();
     let mut items = Vec::new();
-    take_until(&mut s, &mut items, |i| !states_of(i).is_empty());
+    take_until(s.as_mut(), &bell, &mut items, |i| !states_of(i).is_empty());
     drop(holder);
-    take_until(&mut s, &mut items, |i| {
+    take_until(s.as_mut(), &bell, &mut items, |i| {
         states_of(i).contains(&IngestState::Listening)
     });
     assert_eq!(
@@ -431,43 +571,37 @@ fn slow_a_listener_binds_again_once_its_port_is_free() {
 }
 
 #[test]
-fn a_connecting_caller_stops_at_once() {
-    // Nothing listens on this port: the caller keeps repeating its handshake.
-    let port = free_port();
-    let mut s = SrtIngestFactory
-        .create(session_config(IngestMode::Caller, "127.0.0.1", port))
-        .unwrap();
+fn a_connecting_caller_stops_within_the_bound() {
+    // A socket that never answers: the caller keeps repeating its handshake.
+    let bell = Arc::new(Bell::default());
+    let (_silent, port) = hold_port();
+    let mut s = SrtIngestSession::new(session_config(IngestMode::Caller, "127.0.0.1", port, &bell));
     s.start().unwrap();
     let mut items = Vec::new();
-    take_until(&mut s, &mut items, |i| !states_of(i).is_empty());
+    take_until(&mut s, &bell, &mut items, |i| !states_of(i).is_empty());
     assert_eq!(states_of(&items), vec![IngestState::Connecting]);
-    let t = Instant::now();
-    drop(s);
-    assert!(t.elapsed() < Duration::from_millis(500));
+    stop_and_check(&mut s);
 }
 
 #[test]
 fn receives_what_our_own_sender_sends() {
     use rbs_core::media::{Bytes as MediaBytes, ChunkKind, ContainerId, MuxChunk};
     use rbs_transport::{TransportConfig, TransportFactory, TransportInput, TransportItem};
-    let port = free_port();
+    let bell = Arc::new(Bell::default());
     let clock = Arc::new(MonotonicClock::new());
-    let mut s = SrtIngestFactory
-        .create(
-            IngestConfig::new(
-                IngestMode::Listener,
-                "127.0.0.1",
-                port,
-                clock.clone(),
-                Arc::new(|| {}),
-            )
-            .with_latency(Duration::from_millis(40))
-            .with_stream_id(Secret::new("studio-feed")),
+    let (mut s, port) = listener_on_any_port(
+        IngestConfig::new(
+            IngestMode::Listener,
+            "127.0.0.1",
+            0,
+            clock.clone(),
+            Arc::clone(&bell) as Arc<dyn rbs_ingest::Wake>,
         )
-        .unwrap();
-    s.start().unwrap();
-    let mut items = Vec::new();
-    take_until(&mut s, &mut items, |i| !states_of(i).is_empty());
+        .with_latency(Duration::from_millis(40))
+        .with_stream_id(Secret::new("studio-feed")),
+        &bell,
+    );
+    let mut items = vec![IngestItem::State(IngestState::Listening)];
     let mut t = crate::SrtTransportFactory
         .create(
             &TransportConfig::new(
@@ -499,9 +633,6 @@ fn receives_what_our_own_sender_sends() {
         .unwrap();
     }
     let total = sent.len();
-    // The transport moves staged chunks to its I/O thread when polled.
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut events = Vec::new();
     let received = |i: &[IngestItem]| -> usize {
         i.iter()
             .map(|x| match x {
@@ -510,11 +641,19 @@ fn receives_what_our_own_sender_sends() {
             })
             .sum()
     };
-    while received(&items) < total {
+    // The transport moves staged chunks to its I/O thread only when polled, so
+    // the wait on the ingest's wake is cut into ticks that poll it.
+    let deadline = Instant::now() + ITEM_GUARD;
+    let mut events = Vec::new();
+    loop {
+        let seen = bell.rings();
         t.poll_events(&mut events);
         s.take(&mut items);
+        if received(&items) >= total {
+            break;
+        }
         assert!(Instant::now() < deadline, "{:?}", s.stats());
-        std::thread::sleep(Duration::from_millis(2));
+        bell.wait_past(seen, Duration::from_millis(10));
     }
     let mut got = Vec::new();
     let mut checker = ItemChecker::new(IngestMode::Listener);
@@ -532,7 +671,7 @@ fn receives_what_our_own_sender_sends() {
     );
     let _ = t.finish(Duration::from_millis(500));
     drop(t);
-    s.stop();
+    stop_and_check(&mut s);
     let st = s.stats();
     assert_eq!(st.connections, 1);
     assert_eq!(st.bytes_released, total as u64);

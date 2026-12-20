@@ -383,6 +383,48 @@ fn key_refresh_continues_across_the_switch() {
 }
 
 #[test]
+fn key_refresh_with_a_new_salt_derives_at_most_once_a_second() {
+    let mut cfg = config(Mode::Listener);
+    cfg.passphrase = Some(b"correct horse battery".to_vec().into());
+    let mut p = Pair::new(cfg, |peer| {
+        peer.passphrase = Some(b"correct horse battery".to_vec());
+    });
+    p.connect();
+    assert_eq!(p.rx.stats().key_derivations, 1);
+    let kmreq = |p: &Pair, seed: u64| {
+        let mut keys = RxKeys::new(b"correct horse battery");
+        let km = keys.generate(KeyLength::Aes128, &mut Seeded(seed)).unwrap();
+        let mut out = Vec::new();
+        packet::write_ext(
+            &mut out,
+            ctrl::EXT_KMREQ,
+            p.peer.ts(p.now),
+            p.peer.remote_id,
+        );
+        km.write(&mut out);
+        out
+    };
+    // A flood of new salts right after the handshake's derivation: none derives.
+    let now = p.now;
+    for seed in 100..200 {
+        let req = kmreq(&p, seed);
+        p.rx.handle(now, PEER, &req);
+    }
+    assert_eq!(p.rx.stats().key_derivations, 1);
+    assert_eq!(p.rx.stats().rate_limited, 100);
+    assert_eq!(p.rx.stats().key_refreshes, 0);
+    // A second later one derives; the rest of that second's flood does not.
+    let later = now + Duration::from_secs(1);
+    for seed in 200..300 {
+        let req = kmreq(&p, seed);
+        p.rx.handle(later, PEER, &req);
+    }
+    assert_eq!(p.rx.stats().key_derivations, 2);
+    assert_eq!(p.rx.stats().key_refreshes, 1);
+    assert_eq!(p.rx.stats().rate_limited, 199);
+}
+
+#[test]
 fn losses_reorder_and_duplicates_are_repaired_in_order() {
     let mut p = Pair::new(config(Mode::Listener), |_| {});
     p.connect();
@@ -658,6 +700,7 @@ fn handshakes_are_rate_limited_per_address_and_in_total() {
     assert_eq!(rx.stats().rate_limited, 5);
     // Next second: allowed again.
     assert!(cookie_for(&mut rx, now + Duration::from_secs(1), one).is_some());
+    // Inductions are limited only per address: one HMAC each, no state.
     let later = now + Duration::from_secs(2);
     let answered = (0..80_u8)
         .filter(|i| {
@@ -665,7 +708,7 @@ fn handshakes_are_rate_limited_per_address_and_in_total() {
             cookie_for(&mut rx, later, from).is_some()
         })
         .count();
-    assert_eq!(answered, 50);
+    assert_eq!(answered, 80);
     // A rate-limited conclusion never reaches the key derivation.
     let mut cfg = config(Mode::Listener);
     cfg.passphrase = Some(b"correct horse battery".to_vec().into());
@@ -688,6 +731,67 @@ fn handshakes_are_rate_limited_per_address_and_in_total() {
     rx.handle(next, one, &conclusion(5, cookie ^ 1, Some(&km)));
     assert_eq!(rx.stats().key_derivations, 0);
     rx.handle(next, one, &conclusion(5, cookie, Some(&km)));
+    assert_eq!(rx.stats().key_derivations, 1);
+    assert!(rx.is_connected());
+}
+
+#[test]
+fn spoofed_inductions_do_not_starve_a_real_caller() {
+    let now = Duration::from_secs(50);
+    let mut cfg = config(Mode::Listener);
+    cfg.passphrase = Some(b"correct horse battery".to_vec().into());
+    let mut rx = Receiver::new(cfg, Box::new(Seeded(1)), now);
+    // Far more inductions in one second than the total limit, from spoofed addresses.
+    for i in 0..=255_u8 {
+        for j in 0..2_u8 {
+            let from = SocketAddr::from(([203, 0, 113, i], 4000 + u16::from(j)));
+            assert!(cookie_for(&mut rx, now, from).is_some());
+        }
+    }
+    let real: SocketAddr = "192.0.2.9:5000".parse().unwrap();
+    let cookie = cookie_for(&mut rx, now, real).unwrap();
+    let mut keys = RxKeys::new(b"correct horse battery");
+    let km = keys.generate(KeyLength::Aes128, &mut Seeded(5)).unwrap();
+    rx.handle(now, real, &conclusion(5, cookie, Some(&km)));
+    assert_eq!(answer_kind(&mut rx), Some(hs::CONCLUSION));
+    assert!(rx.is_connected());
+    assert_eq!(rx.stats().rate_limited, 0);
+}
+
+#[test]
+fn conclusions_with_a_valid_cookie_are_limited_in_total() {
+    let now = Duration::from_secs(50);
+    let mut cfg = config(Mode::Listener);
+    cfg.passphrase = Some(b"correct horse battery".to_vec().into());
+    let mut rx = Receiver::new(cfg, Box::new(Seeded(1)), now);
+    // 50 callers with valid cookies and no key material: cheap refusals that still
+    // count against the total.
+    for i in 0..50_u8 {
+        let from = SocketAddr::from(([198, 51, 100, i], 4000));
+        let cookie = cookie_for(&mut rx, now, from).unwrap();
+        rx.handle(now, from, &conclusion(5, cookie, None));
+        assert_eq!(
+            answer_kind(&mut rx),
+            Some(hs::REJECT_FIRST + reject::UNSECURE)
+        );
+    }
+    let real: SocketAddr = "192.0.2.9:5000".parse().unwrap();
+    let cookie = cookie_for(&mut rx, now, real).unwrap();
+    let mut keys = RxKeys::new(b"correct horse battery");
+    let km = keys.generate(KeyLength::Aes128, &mut Seeded(5)).unwrap();
+    rx.handle(now, real, &conclusion(5, cookie, Some(&km)));
+    assert!(
+        rx.poll_transmit().is_none(),
+        "the 51st conclusion is dropped"
+    );
+    assert_eq!(rx.stats().rate_limited, 1);
+    assert_eq!(rx.stats().key_derivations, 0);
+    // A wrong cookie does not count against the total.
+    let next = now + Duration::from_secs(1);
+    for _ in 0..5 {
+        rx.handle(next, real, &conclusion(5, cookie ^ 1, Some(&km)));
+    }
+    rx.handle(next, real, &conclusion(5, cookie, Some(&km)));
     assert_eq!(rx.stats().key_derivations, 1);
     assert!(rx.is_connected());
 }

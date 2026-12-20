@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
 use rbs_scene::model::{SettingValue, Settings, SourceId};
-use rbs_sources::srt::{SrtControl, SrtSecrets, SrtUrl};
+use rbs_sources::srt::{SrtControl, SrtSecrets, SrtUrl, StartTicket};
 use rbs_sources::types::keys;
 use rbs_transport::Secret;
 use rbs_ui::text::Message;
@@ -55,10 +55,15 @@ pub fn reveal(
     secret_ref: &str,
     key: &str,
 ) -> Result<Option<Secret>, KeyStoreError> {
-    match account(secret_ref, key) {
-        Some(account) => store.read(&account),
-        None => Ok(None),
+    let value = match account(secret_ref, key) {
+        Some(account) => store.read(&account)?,
+        None => None,
+    };
+    // The window shows it: a crash report from now on redacts it.
+    if let Some(v) = &value {
+        rbs_crash::add_secret(v.expose());
     }
+    Ok(value)
 }
 
 /// The source's `secret_ref`, when it has a valid one.
@@ -213,9 +218,16 @@ pub(super) fn store_secrets(
         let failed =
             |e: KeyStoreError| Refusal::Failed(Message::app_g_password_not_saved(e.to_string()));
         match value {
-            Some(v) => store
-                .write(&account, &Secret::new(v.clone()))
-                .map_err(failed)?,
+            Some(v) => {
+                // Registered before anything could log it (rbs-crash). The value it
+                // replaces is not unregistered: knowing it would take a store read on
+                // the control thread (an OS prompt); the redaction list drops its
+                // oldest entries by itself.
+                rbs_crash::add_secret(v);
+                store
+                    .write(&account, &Secret::new(v.clone()))
+                    .map_err(failed)?
+            }
             None => store.remove(&account).map_err(failed)?,
         }
         if let Some(marker) = rbs_sources::secret_marker(key) {
@@ -373,10 +385,13 @@ impl SrtStarts {
             let secret_keys = rbs_sources::srt::SRT_SECRET_KEYS;
             let store = Arc::clone(store);
             let weak = Arc::downgrade(control);
+            // Drawn here, in apply order: a slower read of older secrets that finishes
+            // after this one's is dropped by the control.
+            let ticket = control.start_ticket();
             // Without a thread the source stays *Connecting* until its next start.
             let _ = std::thread::Builder::new()
                 .name("rbs-srt-secrets".into())
-                .spawn(move || start_with_secrets(&*store, secret_keys, &settings, &weak));
+                .spawn(move || start_with_secrets(&*store, secret_keys, &settings, &weak, ticket));
         }
         self.started.retain(|id, _| seen.contains(id));
         self.again.retain(|id| seen.contains(id));
@@ -384,12 +399,14 @@ impl SrtStarts {
 }
 
 /// Reads the secrets and starts the worker, or says `srt_passphrase_needed`. Nothing
-/// when the source left meanwhile.
+/// when the source left meanwhile, or when a newer start drew its ticket after
+/// `ticket` (the control drops a stale start).
 pub(super) fn start_with_secrets(
     store: &dyn KeyStore,
     secret_keys: &[&str],
     settings: &Settings,
     control: &Weak<SrtControl>,
+    ticket: StartTicket,
 ) {
     let secrets = read_secrets(store, secret_keys, settings);
     let Some(control) = control.upgrade() else {
@@ -397,8 +414,8 @@ pub(super) fn start_with_secrets(
     };
     match secrets {
         // A failed start shows in the source's status; the session retries by itself.
-        Ok(secrets) => drop(control.start(secrets)),
-        Err(SecretMissing) => control.passphrase_needed(),
+        Ok(secrets) => drop(control.start_with(ticket, secrets)),
+        Err(SecretMissing) => control.passphrase_needed_with(ticket),
     }
 }
 
