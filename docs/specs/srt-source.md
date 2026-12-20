@@ -93,7 +93,7 @@ One worker thread per Active source (`rbs-sources/src/srt/worker.rs`), parked on
 - **What the user sees.** A lost connection keeps the last picture for 1 s, then shows *Waiting for the sender* with a blank picture and silent sound. It never fails the scene, a recording or a stream.
 - **Status line:** state, RTT, loss, bit rate, effective latency (from `IngestStats`, read about once a second).
 
-**Reasons** (stable wire ids on `source.list` rows and `source.changed`; the port's reasons map as in [ingest-port.md](ingest-port.md#errors-and-refusal-reasons)):
+**Reasons** (stable wire ids, carried in `srt.reason` on `source.list` rows from protocol 1.172, see [control-api/sources.md](control-api/sources.md#protocol-1172-srt-status-on-source-rows-adr-0275-decisions-9-and-10); the port's reasons map as in [ingest-port.md](ingest-port.md#errors-and-refusal-reasons)):
 
 | Reason | Meaning |
 | --- | --- |
@@ -118,6 +118,7 @@ An SRT source counts toward the decode-session cap. The arbiter (`rbs-record/src
 - `source.add` by `type_id` `org.rbs.source.srt` counts as reaching the network (`Command::reaches_network`).
 - `source.set_settings` of a key in the record's network keys, for a caller without the `network` permission, is refused by `check_network` (`rbs-studio-host/src/studio_host/network.rs`) with `not_permitted` and reason `network`, through the record field (no new arm in the `match` on the window's source kind). See [control-api/clients.md](control-api/clients.md).
 - Secrets are write-only over the API. The audit event's `detail` never carries the address or a secret. Each path has a test.
+- **Status** (protocol 1.172): `source.list` rows of an Active SRT source carry `srt {state, reason?, detail?, rtt_ms?, loss_permille?, bit_rate?, latency_ms?, open_listener?}`, the status line's values and the reasons above (and `guest_decode_cap`). The row's `status` stays `running`. Like NDI's `ndi`, `source.changed` rows do not carry it (the counters change every second). Never an address, port, stream id or secret.
 
 ## Shown or not, and zero cost (decision 11, P13)
 
@@ -178,4 +179,5 @@ The port (`rbs-ingest`) and its fake (`rbs-ingest-test`) exist; see [ingest-port
 - **Network check and permission.** `check_network` reads `network_keys` from the record (and counts a pasted `url` of such a type); `prompt_first`, the permission-answered reopen and the needs-permission rows ask `SourceType::permission_for` (with the source's settings; a new source's empty settings for `prompt_first`).
 - **Decode sessions.** `rbs-record` `studio/guest.rs`: one arbiter over every instance whose record has `decode_sessions` (a `DecodeSession` trait implemented by the guest and SRT controls, no type match); ranks on air, shown, then hidden sources that decode while hidden (SRT); a holder keeps its decoder. A shown capped SRT source's health reason is `guest_decode_cap`; otherwise the worker's reason. The live `sound` key applies in place.
 - **Adapters.** `rbs-platform` registers `rbs_srt::SrtIngestFactory` through `SrtDecoding::add_ingest` (its probe opens nothing) and the AAC decoder on macOS (AudioToolbox) and Windows (Media Foundation); none on Linux, so the type is not installed there.
+- **Control API status** (protocol 1.172, after the Mac device test found only `running` on the rows of a waiting listener and a refused passphrase): `rbs_record::Studio::srt_status` (the worker's status, with `guest_decode_cap` while shown and capped; the health reason reads it too) and `api_convert::api_srt` fill `SourceInfo::srt` in `source.list` answers. A stopped worker keeps its last status, so a source that went to Standby with a reason still shows it until its next start.
 - **Window.** `studio_host::SourceKind::Srt` (not in `ALL`; listed after Text when installed), `SourceRow::srt` (settings with markers and the running control for the status line).

@@ -8,7 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
-- SRT source (Windows and macOS): receive a stream from a phone app, a hardware or software encoder or another computer over SRT, as listener (default) or caller, with an optional passphrase and stream id kept in the system's password store and a status line with round trip, loss and bit rate. NDI and SRT sources now sit under a new Network filter in Sources.
+- SRT source (Windows and macOS): receive a stream from a phone app, a hardware or software encoder or another computer over SRT, as listener (default) or caller, with an optional passphrase and stream id kept in the system's password store and a status line with round trip, loss and bit rate, which control API clients read as `srt` on `source.list` rows. NDI and SRT sources now sit under a new Network filter in Sources.
 - Background in an item's Style card for every source: a solid or gradient fill under the picture, inside its shape, with the same Motion as the border. It stays in the box, so a scrolling text (ticker) keeps one unbroken band, also in the gap between copies.
 - Settings › Add-ons › Check for languages: download more languages for RBS's windows from the RBS repository, update or remove them; installed languages appear in Settings › General › Language at once, and Choose language… leads there.
 - Settings › General › Language: choose the language of RBS's windows, or follow the system language (English when RBS does not have it). The change applies at once, without a restart.

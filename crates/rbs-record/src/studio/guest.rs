@@ -230,6 +230,26 @@ impl Studio {
         self.guests.srt.get(&source).map(Arc::clone)
     }
 
+    /// An SRT source instance's status as the control API and the health row tell it
+    /// (protocol 1.172, `srt-source.md` "Connection life"): the worker's, with the
+    /// decode cap's reason `guest_decode_cap` while a shown scene draws a capped
+    /// source and the worker has none. `None` when `source` has no SRT instance, or
+    /// one whose worker does not run and that has no reason (Standby).
+    pub fn srt_status(&self, source: SourceId) -> Option<rbs_sources::srt::SrtStatus> {
+        let control = self.guests.srt.get(&source)?;
+        let mut status = control.status();
+        if !control.running() && status.reason.is_none() {
+            return None;
+        }
+        if status.reason.is_none()
+            && control.capped()
+            && self.binder.level_of(source).0 >= Level::Shown
+        {
+            status.reason = Some("guest_decode_cap");
+        }
+        Some(status)
+    }
+
     /// Every SRT source instance's control handle, by source id: the host starts the
     /// ones it has not started yet.
     pub fn srt_controls(&self) -> impl Iterator<Item = (SourceId, &Arc<SrtControl>)> {

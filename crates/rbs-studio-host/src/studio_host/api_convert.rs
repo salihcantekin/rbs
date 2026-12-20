@@ -420,7 +420,31 @@ pub(super) fn with_input_counters(studio: &Studio, mut info: api::SourceInfo) ->
         dropped: s.link.dropped + s.counts.jitter_late + s.counts.jitter_overflow,
         reason: s.link.reason,
     });
+    info.srt = studio.srt_status(id).map(|s| api_srt(&s));
     info
+}
+
+/// An SRT source's live status as `source.list` carries it (protocol 1.172, ADR-0275
+/// decision 10): state, reason and counters, never an address, port, stream id or
+/// secret.
+pub(super) fn api_srt(s: &rbs_sources::srt::SrtStatus) -> api::SrtStreamInfo {
+    use rbs_sources::srt::SrtState as S;
+    api::SrtStreamInfo {
+        state: match s.state {
+            S::Connecting => api::SrtState::Connecting,
+            S::Listening => api::SrtState::Listening,
+            S::Connected => api::SrtState::Connected,
+            S::Waiting => api::SrtState::Waiting,
+            S::Refused => api::SrtState::Refused,
+        },
+        reason: s.reason.map(str::to_owned),
+        detail: s.detail.map(str::to_owned),
+        rtt_ms: s.rtt_ms,
+        loss_permille: s.loss_permille,
+        bit_rate: s.bitrate_bps,
+        latency_ms: s.effective_latency_ms,
+        open_listener: s.open_listener,
+    }
 }
 
 pub(super) fn api_source(row: &SourceRow) -> api::SourceInfo {
@@ -485,6 +509,7 @@ pub(super) fn api_source(row: &SourceRow) -> api::SourceInfo {
         input_resyncs: None,
         warm_up_ms: None,
         ndi: None,
+        srt: None,
         id: row.id.get(),
         name: row.name.clone(),
         kind: row.kind.and_then(api_kind),
@@ -779,6 +804,69 @@ mod named_type_tests {
         for k in SourceKind::ALL {
             let Some(a) = api_kind(k) else { continue };
             assert_eq!(a.type_id(), k.type_id().as_str());
+        }
+    }
+}
+
+#[cfg(test)]
+mod srt_tests {
+    use super::*;
+    use rbs_sources::srt::{SrtState, SrtStatus, reasons};
+
+    /// A waiting listener and a refused passphrase carry their reason ids on
+    /// `source.list` rows (protocol 1.172; the Mac device test saw only `running`);
+    /// a connected source carries its counters and no reason.
+    #[test]
+    fn an_srt_status_becomes_its_row_with_the_reason_id() {
+        let waiting = api_srt(&SrtStatus {
+            state: SrtState::Listening,
+            reason: Some(reasons::WAITING),
+            open_listener: true,
+            ..SrtStatus::default()
+        });
+        assert_eq!(waiting.state, api::SrtState::Listening);
+        assert_eq!(waiting.reason.as_deref(), Some("srt_waiting"));
+        assert!(waiting.open_listener);
+        assert_eq!(waiting.rtt_ms, None);
+
+        let refused = api_srt(&SrtStatus {
+            state: SrtState::Refused,
+            reason: Some(reasons::REJECTED_PASSPHRASE),
+            ..SrtStatus::default()
+        });
+        assert_eq!(refused.state, api::SrtState::Refused);
+        assert_eq!(refused.reason.as_deref(), Some("srt_rejected_passphrase"));
+
+        let unsupported = api_srt(&SrtStatus {
+            state: SrtState::Connected,
+            reason: Some(reasons::UNSUPPORTED_CONTENT),
+            detail: Some("HEVC"),
+            ..SrtStatus::default()
+        });
+        assert_eq!(unsupported.detail.as_deref(), Some("HEVC"));
+
+        let connected = api_srt(&SrtStatus {
+            state: SrtState::Connected,
+            rtt_ms: Some(4),
+            loss_permille: Some(2),
+            bitrate_bps: Some(8_000_000),
+            effective_latency_ms: Some(120),
+            ..SrtStatus::default()
+        });
+        assert_eq!(
+            serde_json::to_value(&connected).unwrap(),
+            serde_json::json!({"state": "connected", "rtt_ms": 4, "loss_permille": 2,
+                "bit_rate": 8_000_000, "latency_ms": 120})
+        );
+        for (s, a) in [
+            (SrtState::Connecting, api::SrtState::Connecting),
+            (SrtState::Waiting, api::SrtState::Waiting),
+        ] {
+            let row = api_srt(&SrtStatus {
+                state: s,
+                ..SrtStatus::default()
+            });
+            assert_eq!(row.state, a);
         }
     }
 }
