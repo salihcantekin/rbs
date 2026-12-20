@@ -240,6 +240,7 @@ impl Studio {
             ndi_controls: BTreeMap::new(),
             guests: guest::Guests::default(),
             media_controls: BTreeMap::new(),
+            held_media: BTreeSet::new(),
             text: None,
             slideshows: rbs_sources::slideshow::SlideshowHub::new(),
             text_io: (Arc::new(RealFileProbe), None),
