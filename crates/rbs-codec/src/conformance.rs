@@ -14,8 +14,10 @@
 //! The suites are test support: they allocate freely and are never used at runtime.
 
 mod aac;
+mod damage;
 
 pub use aac::{AAC_CLIP_TONE_HZ, AacClip, aac_clips, aac_decoder};
+pub use damage::{DAMAGE_FROM, DAMAGED_UNIT, damaged};
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
 pub use rbs_core::conformance::{Case, Outcome, PROBE_BUDGET, Report};
 use rbs_core::conformance::{flag, guarded, probe_case, set_values};
@@ -820,7 +822,9 @@ pub struct DecodeClip {
 /// codec is `InvalidInput`; a picture over `max_size` is refused; native pictures obey
 /// `max_surfaces`; an H.264 clip with B-frames submitted in decode order comes out in
 /// decode order with every packet's stamp and no picture dropped (`decode-order-stamps`,
-/// on a fresh session with [`b_frame_clip`]). Pictures are dropped between checks,
+/// on a fresh session with [`b_frame_clip`]); a `KeepDecoding` session does not gate
+/// after the platform fails on a damaged unit (`keeps-decoding-after-damage`, ADR-0276;
+/// skipped when the platform conceals without an error). Pictures are dropped between checks,
 /// which must release their leases.
 pub fn video_decoder(factory: &dyn VideoDecoderFactory, clip: &DecodeClip) -> Report {
     let mut report = Report::default();
@@ -973,6 +977,7 @@ pub fn video_decoder(factory: &dyn VideoDecoderFactory, clip: &DecodeClip) -> Re
             decode_order_case(d.as_mut(), &b_frame_clip())
         });
         report.check("decode-order-stamps", r);
+        damage::keeps_decoding_case(&mut report, factory);
     }
     report
 }
