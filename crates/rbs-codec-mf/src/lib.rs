@@ -1,7 +1,9 @@
 //! Media Foundation adapters on Windows: AAC-LC for the RBS encoder port
 //! (`docs/specs/output-ports.md`) through Microsoft's AAC encoder MFT
 //! (`CLSID_AACMFTEncoder`), and the live H.264 decoder of the video decoder port
-//! ([`decode`]; `docs/specs/backend-ports.md`, "Live video decode").
+//! ([`decode`]; `docs/specs/backend-ports.md`, "Live video decode"), and the live AAC
+//! decoder of the audio decoder port over Microsoft's AAC decoder MFT ([`aac_decode`];
+//! "Live decoders", ADR-0275 decision 7).
 //!
 //! The AAC encoder:
 //!
@@ -28,6 +30,7 @@
 //!
 //! Licence: Media Foundation is part of Windows; the bindings are MIT OR Apache-2.0.
 
+pub mod aac_decode;
 pub mod decode;
 
 #[cfg(any(windows, feature = "testing"))]
@@ -52,6 +55,7 @@ pub const SAMPLE_RATES: [u32; 2] = [44_100, 48_000];
 /// 12000, 16000, 20000 or 24000), for every channel count.
 pub const BITRATES: [u64; 4] = [96_000, 128_000, 160_000, 192_000];
 
+pub use aac_decode::MfAacDecoderFactory;
 pub use decode::MfH264DecoderFactory;
 pub use platform::MfAacFactory;
 

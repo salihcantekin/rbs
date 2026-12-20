@@ -29,6 +29,7 @@ mod region_preview;
 mod replay;
 mod scenes;
 mod source_types;
+mod srt_sources;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod stacks;
 mod stream;

@@ -90,6 +90,9 @@ pub struct SourceRow {
     /// A slide show's stored settings (the Source tab shows them, ADR-0171); `None`
     /// for every other kind.
     pub slideshow: Option<Settings>,
+    /// An SRT source's settings and running control (ADR-0275); `None` for every
+    /// other kind.
+    pub srt: Option<SrtRow>,
     /// Why a browser source is not running, as the control API says it
     /// (`browser_runtime_missing`, `browser_runtime_mismatch`, `browser_cap`).
     pub browser_reason: Option<&'static str>,
@@ -139,6 +142,38 @@ pub struct SourceRow {
     /// The policy in force for a source whose type offers a choice of `run`
     /// (ADR-0152); `None` for every other type, where Properties shows nothing.
     pub activity: Option<ActivityChoice>,
+}
+
+/// An SRT source as the window shows it (ADR-0275).
+#[derive(Clone)]
+pub struct SrtRow {
+    /// Its stored settings: the markers (`has_passphrase`, `has_stream_id`) and
+    /// `secret_ref`, never a secret value (those are in the credential store).
+    pub settings: Settings,
+    /// The running source's control while it is Active, `None` in Standby: its
+    /// `status()` (state, reason, RTT, loss, bit rate, effective latency) is read about
+    /// once a second for the status line.
+    pub control: Option<Arc<rbs_sources::srt::SrtControl>>,
+}
+
+impl std::fmt::Debug for SrtRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Rule 20: the address and port stay out of a debug line.
+        f.debug_struct("SrtRow")
+            .field("running", &self.control.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for SrtRow {
+    fn eq(&self, other: &Self) -> bool {
+        self.settings == other.settings
+            && match (&self.control, &other.control) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
 }
 
 /// A source's activity policy in force, as Properties shows it (ADR-0152).
@@ -280,6 +315,7 @@ impl PartialEq for SourceRow {
             && self.browser == other.browser
             && self.slideshow == other.slideshow
             && self.browser_reason == other.browser_reason
+            && self.srt == other.srt
             && self.cap_has == other.cap_has
             && self.cap_l == other.cap_l
             && self.cap_t == other.cap_t
@@ -368,7 +404,11 @@ impl Host {
                     SourceStatus::Unavailable {
                         fault: SourceFault::PermissionDenied,
                         ..
-                    } => PermissionKind::of_type(&r.kind?.type_id()),
+                    } => {
+                        // The record's per-source question (ADR-0275 decision 4).
+                        let s = self.collection.source(r.id)?;
+                        rbs_sources::source_type(&s.type_id)?.permission_for(&s.settings)
+                    }
                     _ => None,
                 })
                 .collect();

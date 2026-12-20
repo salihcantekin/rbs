@@ -39,6 +39,7 @@ pub mod scroll;
 pub mod show_motion;
 pub mod slideshow;
 pub mod slideshow_files;
+pub mod srt;
 pub mod still;
 mod still_backgrounds;
 pub mod stinger;
@@ -83,7 +84,7 @@ pub use registry::{
 };
 pub use type_registry::{
     LiveKeys, SourcePort, SourceType, SourceTypeRegistry, Stillness, Tracks, exclusive_device,
-    exclusive_device_of, label_entries, source_type,
+    exclusive_device_of, is_secret_marker, label_entries, secret_marker, source_type,
 };
 pub use types::{SOURCE_CATEGORIES, source_category};
 

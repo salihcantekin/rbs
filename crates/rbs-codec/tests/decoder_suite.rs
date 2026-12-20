@@ -4,12 +4,12 @@
 
 use std::collections::VecDeque;
 
-use rbs_codec::caps;
 use rbs_codec::conformance::{self, DecodeClip};
 use rbs_codec::{
     CreateError, DecoderStats, VideoDecodeError, VideoDecoder, VideoDecoderConfig,
     VideoDecoderFactory,
 };
+use rbs_codec::{caps, h264};
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
 use rbs_core::media::{
     BitstreamFormat, Bytes, CodecId, ColorSpace, EncodedPacket, PixelFormat, PlaneLayout, Size,
@@ -30,6 +30,10 @@ enum Fault {
     FlushKeepsSession,
     ResetDoesNotGate,
     AcceptsForeignCodec,
+    /// Holds every picture until `flush` and hands them out in presentation order.
+    PresentationOrder,
+    /// Drops the picture of the fourth packet after each keyframe.
+    DropsAPicture,
 }
 
 struct FakeFactory(Fault);
@@ -55,7 +59,8 @@ impl VideoDecoderFactory for FakeFactory {
             fault: self.0,
             max: config.max_size,
             have_key: false,
-            have_size: false,
+            size: None,
+            since_key: 0,
             pictures: 0,
             queue: VecDeque::new(),
         }))
@@ -66,51 +71,67 @@ struct Fake {
     fault: Fault,
     max: Size,
     have_key: bool,
-    have_size: bool,
+    /// The stream's picture size, once a keyframe gave one.
+    size: Option<Size>,
+    since_key: u32,
     pictures: u64,
     queue: VecDeque<VideoFrame>,
 }
 
 impl VideoDecoder for Fake {
     fn output_format(&self) -> Option<VideoFormat> {
-        self.have_size
-            .then(|| VideoFormat::new(SIZE, PixelFormat::Nv12, ColorSpace::BT709_LIMITED))
+        self.size
+            .map(|size| VideoFormat::new(size, PixelFormat::Nv12, ColorSpace::BT709_LIMITED))
     }
     fn submit(&mut self, p: &EncodedPacket) -> Result<(), VideoDecodeError> {
         if p.codec() != CodecId::H264 && self.fault != Fault::AcceptsForeignCodec {
             return Err(VideoDecodeError::InvalidInput("codec".into()));
         }
         if p.keyframe() {
-            // The fake bitstream: width and height as two big-endian u16.
+            // A real H.264 keyframe (the suite's B-frame clip) gives its size in the
+            // SPS; the fake bitstream gives width and height as two big-endian u16.
             let d = p.data();
-            if d.len() < 4 {
-                return Err(VideoDecodeError::InvalidInput("short".into()));
-            }
-            let (w, h) = (
-                u32::from(d[0]) << 8 | u32::from(d[1]),
-                u32::from(d[2]) << 8 | u32::from(d[3]),
-            );
+            let sps = h264::nal_units(d)
+                .find(|n| h264::nal_type(n) == Some(h264::NAL_SPS))
+                .and_then(|n| h264::parse_sps(n).ok());
+            let (w, h) = match sps {
+                Some(sps) => (sps.size.width, sps.size.height),
+                None if d.len() < 4 => {
+                    return Err(VideoDecodeError::InvalidInput("short".into()));
+                }
+                None => (
+                    u32::from(d[0]) << 8 | u32::from(d[1]),
+                    u32::from(d[2]) << 8 | u32::from(d[3]),
+                ),
+            };
             if self.fault != Fault::IgnoresMaxSize && (w > self.max.width || h > self.max.height) {
                 return Err(VideoDecodeError::InvalidInput("too large".into()));
             }
             self.have_key = true;
-            self.have_size = true;
+            self.since_key = 0;
+            self.size = Some(if sps.is_some() { Size::new(w, h) } else { SIZE });
         } else if !self.have_key && self.fault != Fault::DecodesBeforeKeyframe {
             return Err(VideoDecodeError::NeedKeyframe);
         }
-        let format = VideoFormat::new(SIZE, PixelFormat::Nv12, ColorSpace::BT709_LIMITED);
-        let data = Bytes::from(vec![0u8; 64 * 48 * 3 / 2]);
+        self.since_key += 1;
+        if self.fault == Fault::DropsAPicture && self.since_key == 4 {
+            return Ok(());
+        }
+        let size = self.size.unwrap_or(SIZE);
+        let (w, h) = (size.width as usize, size.height as usize);
+        let format = VideoFormat::new(size, PixelFormat::Nv12, ColorSpace::BT709_LIMITED);
+        let data = Bytes::from(vec![0u8; w * h * 3 / 2]);
         let frame = SystemFrame::new(
             format,
             data,
             &[
                 PlaneLayout {
                     offset: 0,
-                    stride: 64,
+                    stride: w,
                 },
                 PlaneLayout {
-                    offset: 64 * 48,
-                    stride: 64,
+                    offset: w * h,
+                    stride: w,
                 },
             ],
         )
@@ -125,7 +146,9 @@ impl VideoDecoder for Fake {
         Ok(())
     }
     fn drain(&mut self, out: &mut Vec<VideoFrame>) -> Result<(), VideoDecodeError> {
-        out.extend(self.queue.drain(..));
+        if self.fault != Fault::PresentationOrder {
+            out.extend(self.queue.drain(..));
+        }
         Ok(())
     }
     fn stats(&self) -> DecoderStats {
@@ -140,7 +163,12 @@ impl VideoDecoder for Fake {
         Ok(())
     }
     fn flush(&mut self, out: &mut Vec<VideoFrame>) -> Result<(), VideoDecodeError> {
-        self.drain(out)?;
+        if self.fault == Fault::PresentationOrder {
+            self.queue
+                .make_contiguous()
+                .sort_by_key(VideoFrame::timestamp);
+        }
+        out.extend(self.queue.drain(..));
         if self.fault != Fault::FlushKeepsSession {
             self.have_key = false;
         }
@@ -190,7 +218,41 @@ fn a_correct_decoder_passes() {
         "reset-then-keyframe",
         "foreign-codec",
         "max-size",
+        "decode-order-stamps",
     ]);
+}
+
+#[test]
+fn the_b_frame_clip_is_in_decode_order_with_every_stamp() {
+    let clip = conformance::b_frame_clip();
+    assert_eq!(clip.packets.len(), 12);
+    assert!(clip.packets[0].keyframe());
+    assert!(clip.packets[1..].iter().all(|p| !p.keyframe()));
+    assert!(clip.packets.iter().all(|p| p.dts() <= p.pts()));
+    assert!(clip.packets.windows(2).all(|w| w[0].dts() < w[1].dts()));
+    // Not in presentation order, and every stamp once.
+    let mut pts: Vec<Timestamp> = clip.packets.iter().map(EncodedPacket::pts).collect();
+    assert!(pts.windows(2).any(|w| w[0] > w[1]));
+    pts.sort();
+    pts.dedup();
+    assert_eq!(pts.len(), 12);
+    let sps = h264::nal_units(clip.packets[0].data())
+        .find(|n| h264::nal_type(n) == Some(h264::NAL_SPS))
+        .and_then(|n| h264::parse_sps(n).ok())
+        .expect("the keyframe carries an SPS");
+    assert_eq!(sps.size, clip.size);
+    let r = sps.restriction.expect("x264 states its reordering");
+    assert_eq!(r.max_num_reorder_frames, 2);
+}
+
+#[test]
+fn a_decoder_that_reorders_fails_decode_order_stamps() {
+    assert_fails(Fault::PresentationOrder, "decode-order-stamps");
+}
+
+#[test]
+fn a_decoder_that_drops_a_picture_fails_decode_order_stamps() {
+    assert_fails(Fault::DropsAPicture, "decode-order-stamps");
 }
 
 #[test]

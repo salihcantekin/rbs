@@ -84,6 +84,7 @@ pub fn adapters(options: &Options) -> PlatformAdapters {
     register_common(&mut a, &mut note);
     register_platform_io(&mut a, &mut note);
     register_guest_decoders(&mut a);
+    register_srt_input(&mut a);
     let video_encoders = video_encoder_factories();
     for factory in &video_encoders {
         note(a.video_encoders.register(Arc::clone(factory)));
@@ -132,7 +133,7 @@ fn register_common(a: &mut RecordAdapters, note: &mut impl FnMut(Result<(), Dupl
     );
     note(
         a.transports
-            .register(Arc::new(rbs_transport_srt::SrtTransportFactory)),
+            .register(Arc::new(rbs_srt::SrtTransportFactory)),
     );
     // Guest shares (ADR-0139): Opus sound, and the transport that opens a share's
     // media path by its `rbs-guest://` URL. Neither opens anything until a share.
@@ -238,6 +239,19 @@ fn register_guest_decoders(a: &mut RecordAdapters) {
         rbs_codec_videotoolbox::VideoToolboxDecoderFactory::new(),
     ));
     guest.set_audio(Arc::new(rbs_codec_opus::OpusDecoderFactory));
+}
+
+/// The SRT source's network and sound adapters (ADR-0275): the SRT ingest adapter and
+/// the platform's AAC decoder. Its live video decoders are the guest's. Without an AAC
+/// decoder (Linux) the type is not installed. The ingest adapter's probe opens nothing
+/// (ingest-port invariant 2); no socket or thread exists before a source is Active.
+fn register_srt_input(a: &mut RecordAdapters) {
+    let srt = a.sources.srt_decoding();
+    srt.add_ingest(Arc::new(rbs_srt::SrtIngestFactory));
+    #[cfg(windows)]
+    srt.set_aac(Arc::new(rbs_codec_mf::MfAacDecoderFactory::new()));
+    #[cfg(target_os = "macos")]
+    srt.set_aac(Arc::new(rbs_codec_audiotoolbox::AacDecoderFactory::new()));
 }
 
 /// Video encoders in preference order. Hardware adapters come first; a software

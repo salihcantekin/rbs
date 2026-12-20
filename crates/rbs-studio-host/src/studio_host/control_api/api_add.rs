@@ -145,6 +145,27 @@ impl ApiTarget<'_> {
     }
 }
 
+impl ApiTarget<'_> {
+    /// `source.add` of an SRT source by `type_id`, with an optional `url` that is
+    /// parsed and dropped (ADR-0275).
+    pub(super) fn add_srt(&mut self, p: rbs_api::request::AddSource) -> Result<Response, ApiError> {
+        if p.global || p.with_audio || p.text.is_some() || p.stamp.is_some() || p.path.is_some() {
+            return Err(ApiError::new(
+                ErrorKind::InvalidParams,
+                "an SRT source takes a url or nothing, in one scene",
+            ));
+        }
+        let notify = self.notify;
+        let host = &mut *self.host;
+        let id = host.placing_into(p.scene, |h| {
+            h.add_srt_source(p.url.as_deref(), p.name.as_deref())
+                .map_err(|e| refused(&e))
+        })?;
+        host.apply(notify);
+        Ok(Response::SourceAdded(host.source_added(id)))
+    }
+}
+
 /// A `conflict` with `data.reason` (ADR-0164 decision 6).
 fn conflict(reason: &str, text: &str) -> ApiError {
     let mut data = serde_json::Map::new();

@@ -2,7 +2,7 @@
 // Source settings, Paste attributes and Measure sync offset windows, text, browser,
 // media, slide show and filter settings, and the Library.
 // Split out of `Studio` (code-health K7); shared structs stay in `types.slint`.
-import { AttributesData, BrowserData, FilterLevels, GroupPropsData, KindData, LookData, SampleData, SourceData, SourceSettingsData, SourceTargetData, SyncMeasureData, TextData } from "types.slint";
+import { AttributesData, BrowserData, FilterLevels, GroupPropsData, KindData, LookData, SampleData, SourceData, SourceSettingsData, SourceTargetData, SrtCardData, SyncMeasureData, TextData } from "types.slint";
 
 export global Sources {
     in property <[SourceData]> sources;
@@ -128,6 +128,19 @@ export global Sources {
     callback commit-slides-number(int /* source */, int /* field */);
     callback cancel-slides-number(int /* source */);
     callback reset-slides-field(int /* source */, int /* field */);
+    // The SRT sources' cards (ADR-0275), one per SRT source of the list; empty while
+    // there is none. A field's edit is stored when confirmed (one undo step); a
+    // secret is saved, cleared or shown by its key; a pasted srt:// URL fills the
+    // fields and is not stored.
+    in property <[SrtCardData]> srt-cards;
+    callback srt-choose(int /* source */, string /* key */, int /* option */);
+    callback srt-number(int /* source */, string /* key */, float /* value */);
+    callback srt-toggle(int /* source */, string /* key */, bool /* on */);
+    callback srt-text(int /* source */, string /* key */, string /* text */);
+    callback srt-secret-save(int /* source */, string /* key */, string /* text */);
+    callback srt-secret-clear(int /* source */, string /* key */);
+    callback srt-secret-show(int /* source */, string /* key */, bool /* show */);
+    callback srt-paste-url(int /* source */, string /* url */);
     // Delete source: from every scene and the global sources (ADR-0065).
     callback delete-source(int /* id */);
     // Remove from scene: this row's placement only (its item id, ADR-0189; the

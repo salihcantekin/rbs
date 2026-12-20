@@ -1,6 +1,6 @@
 [package]
 name = "rbs-codec-mf"
-description = "Media Foundation adapters on Windows: AAC-LC encoder and live H.264 decoder."
+description = "Media Foundation adapters on Windows: AAC-LC encoder, live AAC decoder and live H.264 decoder."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

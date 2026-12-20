@@ -200,7 +200,8 @@ jobs:
           RBS_REQUIRE_VIDEOTOOLBOX: ${{ runner.os == 'macOS' && '1' || '' }}
       # The slow tier: `#[ignore = "slow: ..."]` tests named `slow_*`. Other ignored tests
       # (child-process helpers, tool-dependent `ffmpeg_interop`) are not selected, nor
-      # slow tests that need what no runner has: the ffmpeg tool (`mov_ffmpeg_interop`)
+      # slow tests that need what no runner has: the ffmpeg tool (`mov_ffmpeg_interop`,
+      # `rbs-srt` `ffmpeg_ingest`, which also needs libsrt)
       # and ONNX Runtime with the person models (`rbs-segment-ort` `real`). Their file
       # headers say how to run them by hand.
       - if: env.RBS_CODE == 'true'
@@ -208,7 +209,7 @@ jobs:
         shell: bash
         run: >-
           cargo nextest run --workspace --profile ci --run-ignored only --no-tests=pass
-          -E "(test(/^slow_/) - binary(mov_ffmpeg_interop) - (package(rbs-segment-ort) & binary(real))) & ($RBS_TESTS)"
+          -E "(test(/^slow_/) - binary(mov_ffmpeg_interop) - (package(rbs-srt) & binary(ffmpeg_ingest)) - (package(rbs-segment-ort) & binary(real))) & ($RBS_TESTS)"
         env:
           RBS_REQUIRE_GPU: "1"
           RBS_REQUIRE_D3D12: ${{ runner.os == 'Windows' && '1' || '' }}

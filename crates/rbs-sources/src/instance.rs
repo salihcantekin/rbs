@@ -123,6 +123,10 @@ pub enum SourceInstance {
     /// The picture node into the render partition, the sound node into the audio
     /// partition, and the control handle to the host (spec `ndi-source.md`, ADR-0229).
     Ndi(Box<crate::ndi::NdiSource>),
+    /// The picture node into the render partition, the sound node into the audio
+    /// partition, and the control handle to the host, which starts the worker with the
+    /// source's secrets (spec `srt-source.md`, ADR-0275).
+    Srt(Box<crate::srt::SrtSource>),
 }
 
 impl fmt::Debug for SourceInstance {
@@ -148,6 +152,10 @@ impl fmt::Debug for SourceInstance {
             SourceInstance::Ndi(n) => f
                 .debug_struct("Ndi")
                 .field("connected", &n.control.status().link.connected)
+                .finish_non_exhaustive(),
+            SourceInstance::Srt(s) => f
+                .debug_struct("Srt")
+                .field("running", &s.control.running())
                 .finish_non_exhaustive(),
             SourceInstance::Browser(b) => f
                 .debug_struct("Browser")

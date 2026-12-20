@@ -29,8 +29,10 @@ pub const APPLICATION_AUDIO_SOURCE: &str = "org.rbs.source.application-audio"; /
 pub const IMAGE_SOURCE: &str = "org.rbs.source.image";               // still, a PNG or JPEG file or a built-in sample (ADR-0074, ADR-0171)
 pub const COLOR_SOURCE: &str = "org.rbs.source.color";               // still, a solid colour or a gradient (ADR-0074)
 pub const NDI_SOURCE: &str = "org.rbs.source.ndi";                   // network receiver via helper process (ADR-0229)
-pub const ALL: [&str; 15];   // every built-in id, in Add source's order
-pub mod keys { ADAPTER, TARGET, CURSOR, WIDTH, HEIGHT, FPS, PATH, SAMPLE, COLOR, COLOR2, ANGLE, FILLED, MENU_BAR, WINDOW_SHADOWS, NDI_NAME, URL_ADDRESS, QUALITY, LATENCY, SOUND, ALPHA }
+pub const SRT_SOURCE: &str = "org.rbs.source.srt";                   // SRT receiver in process (ADR-0275)
+pub const ALL: [&str; 16];   // every built-in id, in Add source's order
+pub mod keys { ADAPTER, TARGET, CURSOR, WIDTH, HEIGHT, FPS, PATH, SAMPLE, COLOR, COLOR2, ANGLE, FILLED, MENU_BAR, WINDOW_SHADOWS, NDI_NAME, URL_ADDRESS, QUALITY, LATENCY, SOUND, ALPHA,
+             MODE, ADDRESS, PORT, STREAM_ID, PASSPHRASE, KEY_LENGTH, HAS_STREAM_ID, HAS_PASSPHRASE, SECRET_REF }
 
 // rbs_sources::type_registry (ADR-0221): one record per type; callers ask the record,
 // never a family. `SourceClass` and `class_of` are crate-private: only the code that
@@ -42,7 +44,12 @@ pub struct SourceType {
     pub tracks: Tracks,              // PICTURE, SOUND or BOTH
     pub still: Stillness,            // Always | Never | BySettings (text)
     pub live_settings: bool, pub live_keys: LiveKeys, pub activity: ActivityTraits,
+    pub network_keys: &'static [&'static str], // settings keys that reach the network (ADR-0275 decision 10); [] for most
+    pub secret_keys: &'static [&'static str],  // write-only keys (TextHint::Secret); marker `secret_marker(key)`
+    pub decode_sessions: bool,                 // counts toward the decode-session cap (guest, SRT)
 }
+impl SourceType { pub fn permission_for(&self, settings: &Settings) -> Option<PermissionKind>; } // of_type, or the settings' answer (SRT)
+pub fn secret_marker(key: &str) -> Option<&'static str>; // "passphrase" -> "has_passphrase"
 pub struct SourceTypeRegistry;      // with_builtins(), find(id), types(), len()
 pub fn install(registry: SourceTypeRegistry) -> Result<(), SourceTypeRegistry>; // once per session
 pub fn registry() -> &'static SourceTypeRegistry;    // the built-ins when none was installed
@@ -219,6 +226,7 @@ Tests: `src/scroll.rs` (runs start and end with their keys, a pause is continuou
 | Image, colour | all keys | none |
 | Media file | `adapter`, `path` | `loop`, `start_ms`, `end_ms` (`restart_when_shown` is the deprecated spelling of the activity policy's `on_return`, ADR-0152 decision 10: the document upgrade and the host move it there, and a node never reads it) |
 | Browser | `url` | `width`, `height`, `fps`, `transparent` |
+| SRT (ADR-0275) | `mode`, `address`, `port` | `latency`, `key_length`, `sound` (the secrets and their markers are neither: never pasted or reset; Duplicate re-keys them) |
 | Plugin types | all keys | none |
 
 Option defaults depend on the canvas and are computed in `rbs-app` (`option_defaults`): a display or window gets the canvas frame rate as `fps`, a camera `1280 x 720` and no `fps` (it runs at the canvas rate; "Same as canvas" in Source settings), a browser page the canvas size capped at 1920 x 1080; other option keys are left out (the type's own default). The Add source path uses the same values.
@@ -248,3 +256,11 @@ The settings Region section's preview is the capture port's `region_grab` (long 
 Picture and sound from another RBS's guest share; the contract is `guest-source.md`. Its `SourceType` record has picture and sound (`Tracks::BOTH`) and the capture activity traits (warm while placed). Two nodes: the picture node (render partition, one video pin, `guest_descriptor`) and the sound node `org.rbs.source.guest.sound` (the browser sound node's descriptor, `NodeTypeTable::insert_sound`). Installed only when the composition root registers a live video decoder and an Opus decoder (`SourceTypes::guest_decoding`). `instantiate` makes `SourceInstance::Guest` in Standby: no thread, socket or decoder; the host starts the worker through the instance's `GuestControl` when a pairing connects.
 
 Settings (`guest/settings.rs`, an `rbs-params` schema): `jitter_ms` (40 to 1000, default 150), `check_phrase` (default true), `local_only` (default false), and `name` (text, at most 64 characters). The run-time `FIELDS` drive the Source tab; the document schema `SCHEMA` adds `name` (ADR-0213 step e), and a name too long in a saved document is cut to 64 characters when read. The option keys are the three run-time keys; the name is identity. A pairing is never stored. Its `SourceType` record sets `carries_peer_program` (2026-12-08), which the guest share's return-feed check reads instead of the type id (`guest-source.md`).
+
+## Categories (ADR-0195, ADR-0275)
+
+`rbs_sources::SOURCE_CATEGORIES` are the stable ids of the Sources list filter, in its order; a type declares its category in its registry record, and a type nobody registered is `other`. ADR-0275 (owner, 2026-12-20) adds `network`, listed before `other`, for sources that receive a stream from another computer: NDI (`org.rbs.source.ndi`, which moves there from `other`) and SRT. The guest source stays in `other`. A saved filter that named `other` to show NDI sources now hides them until `network` is ticked; the filter is a view setting, so nothing is lost Implemented with the SRT record (2026-12-20).
+
+## SRT (`org.rbs.source.srt`, ADR-0275)
+
+Picture and sound from an SRT sender, received in process; the contract is [srt-source.md](srt-source.md). Record: `SourcePort::Network` with no targets, category `network`, `Tracks::BOTH`, never still, the capture activity traits, live key `sound`, and three new record fields: its network keys (for the control API's network check), a per-source Local Network permission question (a listener, or a caller whose resolved address is loopback, link-local or private), and that it counts toward the decode-session cap. Two nodes: `SrtSourceNode` (render partition, reads `GuestPictures`) and the sound node `org.rbs.source.srt.sound` (the browser sound node with its own type id). Settings (`srt/settings.rs`, an `rbs-params` schema): `mode`, `address`, `port`, `stream_id` and `passphrase` (`TextHint::Secret`, write-only, in the credential store; the settings hold `has_stream_id`, `has_passphrase` and a random `secret_ref`, stored outside the schema and written by the host only), `key_length`, `latency`, `sound`. Built in `rbs-sources` (2026-12-20, package B1): the record, schema, URL paste, listener overlap rule, per-source permission question, worker, nodes and worker tests; the host side (secrets, network check, decode-cap arbiter) and the window are separate packages. The permission question reads an IP literal exactly and a host name without resolving it (see srt-source.md, Implementation status).

@@ -262,6 +262,70 @@ pub struct SourceInfo {
     /// non-NDI sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ndi: Option<NdiStreamInfo>,
+    /// Live SRT connection status (protocol 1.172, ADR-0275 decisions 9 and 10);
+    /// absent for non-SRT sources and for an SRT source in Standby. Only in
+    /// `source.list` answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub srt: Option<SrtStreamInfo>,
+}
+
+/// Live SRT connection status carried on [`SourceInfo`] (protocol 1.172, ADR-0275
+/// decisions 9 and 10, spec `srt-source.md` "Connection life"). Never carries an
+/// address, port, stream id or passphrase.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SrtStreamInfo {
+    /// The connection state.
+    pub state: SrtState,
+    /// Why there is no picture, as a stable id of the spec's reasons table
+    /// (`srt_waiting`, `srt_unreachable`, `srt_rejected_passphrase`,
+    /// `srt_rejected_stream_id`, `srt_busy`, `srt_port_in_use`,
+    /// `srt_passphrase_needed`, `srt_waiting_keyframe`, `srt_unsupported_content`)
+    /// or `guest_decode_cap`; absent while the picture plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// With `srt_unsupported_content`: what is unsupported (`HEVC`, `profile`,
+    /// `interlaced`, `chroma`, `bit depth`, `level`, `size`, `reorder depth`,
+    /// `channels`, `audio profile` or `no keyframe`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Round-trip time in milliseconds, while connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_ms: Option<u32>,
+    /// Packets lost per thousand received over the last second, while connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loss_permille: Option<u32>,
+    /// Received bit rate in bits per second, while connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_rate: Option<u64>,
+    /// The effective SRT latency in milliseconds (what both ends agreed), while
+    /// connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_ms: Option<u32>,
+    /// A listener without a passphrase: anyone who can reach its port can send a
+    /// picture. Absent when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub open_listener: bool,
+}
+
+/// An SRT source's connection state (protocol 1.172).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SrtState {
+    /// Starting, or a caller connecting.
+    Connecting,
+    /// A listener waiting for its first caller.
+    Listening,
+    /// A sender is connected.
+    Connected,
+    /// The sender left or the connection was lost (*Waiting for the sender*).
+    Waiting,
+    /// Refused; `reason` says why.
+    Refused,
+    /// A state this client does not know (a later minor).
+    #[serde(other)]
+    Other,
 }
 
 /// Live NDI stream status carried on [`SourceInfo`] (protocol 1.138, ADR-0229 decision 12).

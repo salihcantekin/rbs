@@ -34,7 +34,7 @@ rbs-codec-pcm = { path = "../rbs-codec-pcm" }
 rbs-codec-flac = { path = "../rbs-codec-flac" }
 rbs-transport-file = { path = "../rbs-transport-file" }
 rbs-transport-rtmp = { path = "../rbs-transport-rtmp" }
-rbs-transport-srt = { path = "../rbs-transport-srt" }
+rbs-srt = { path = "../rbs-srt" }
 rbs-peer = { path = "../rbs-peer" }
 rbs-peer-str0m = { path = "../rbs-peer-str0m" }
 rbs-aec-sonora = { path = "../rbs-aec-sonora" }

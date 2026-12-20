@@ -55,6 +55,17 @@ The `filter.*` methods work on sources that have only sound: `filter.add` takes 
 
 ## Protocol notes
 
+### Protocol 1.172: SRT status on source rows (ADR-0275 decisions 9 and 10)
+
+Additive: the field below is absent from a 1.171 server.
+
+- **`source.list` rows** of an SRT source (`type_id` `org.rbs.source.srt`) that is Active gain `srt`: `{state, reason?, detail?, rtt_ms?, loss_permille?, bit_rate?, latency_ms?, open_listener?}`. `state` is `connecting`, `listening`, `connected`, `waiting` (the sender left or the connection was lost: *Waiting for the sender*) or `refused`; a client reads a state it does not know as `other`. `reason` is a stable id of the [SRT reasons table](../srt-source.md#connection-life-decision-9) (`srt_waiting`, `srt_unreachable`, `srt_rejected_passphrase`, `srt_rejected_stream_id`, `srt_busy`, `srt_port_in_use`, `srt_passphrase_needed`, `srt_waiting_keyframe`, `srt_unsupported_content`) or `guest_decode_cap` while a shown scene draws a source the decode-session cap closed; absent while the picture plays. `detail` names what is unsupported with `srt_unsupported_content` (`HEVC`, `profile`, `interlaced`, `chroma`, `bit depth`, `level`, `size`, `reorder depth`, `channels`, `audio profile`, `no keyframe`). `rtt_ms`, `loss_permille` (packets lost per thousand over the last second), `bit_rate` (bits per second) and `latency_ms` (the effective SRT latency) are present while connected. `open_listener: true` marks a listener without a passphrase (anyone who reaches its port can send). The row's `status` stays `running`: a waiting or refused SRT source is not a failed node.
+- **Never carried:** the address, port, stream id or passphrase.
+- **Where.** Like `ndi` and the input counters, only in `source.list` answers: the values change every second, so `source.changed` rows do not carry `srt` Absent for other sources and for an SRT source in Standby (no worker runs and nothing is refused).
+- **Cost.** Read from the worker's status (one short lock) when `source.list` is answered; nothing runs for it otherwise.
+- **Older clients and servers.** An older client ignores `srt`; a 1.171 server never sends it.
+- **Rust crate.** `SourceInfo::srt`, `SrtStreamInfo`, `SrtState`. Host: `api_convert::api_srt` from `rbs_record::Studio::srt_status`. Tests: `rbs-api/tests/json/source_rows.rs` (`srt_source_row_carries_its_state_and_reason`), `rbs-studio-host` `api_convert::srt_tests` (the conversion from the worker's status; the studio tests install no SRT ingest adapter, so a live listener is not driven end to end there).
+
 ### Protocol 1.167: pressed shortcuts are made in the app only (ADR-0266 decision 6)
 
 - **`source.set_settings`** on a text source refuses `kind: "keys"` with `forbidden`, whatever the scope, as it refuses `file`: a `keys` text shows the shortcuts pressed on this computer, and a client could read them back through `screenshot.take`. `source.add` has no `kind` setting, so a client cannot make one there either. The window's own call (`Command::Api`) is not a client and may set it (ADR-0163 decision 3). A client may read a `keys` source the user made and change its look (font, size, colours, box) and `keys_hold_ms`; key events and the shown text are never sent through the control API or MCP.

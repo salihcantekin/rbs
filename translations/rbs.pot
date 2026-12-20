@@ -3275,6 +3275,11 @@ msgstr ""
 
 #: crates/rbs-app/ui/main_window.slint
 msgctxt "ListFilterCard"
+msgid "Network"
+msgstr ""
+
+#: crates/rbs-app/ui/main_window.slint
+msgctxt "ListFilterCard"
 msgid "Other"
 msgstr ""
 
@@ -5172,6 +5177,56 @@ msgstr ""
 #: crates/rbs-app/ui/setting_fields.slint
 msgctxt "SettingFieldView"
 msgid "{} of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Saved. A new value replaces it; Undo does not bring an old one back."
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Saved"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Save"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Save {}"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Hide"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Show"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Hide {}"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Show {}"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Clear"
+msgstr ""
+
+#: crates/rbs-app/ui/setting_fields.slint
+msgctxt "SettingFieldView"
+msgid "Clear {}"
 msgstr ""
 
 #: crates/rbs-app/ui/settings.slint
@@ -8611,6 +8666,34 @@ msgstr ""
 #: crates/rbs-app/ui/studio.slint
 msgctxt "AudioFields"
 msgid "Filters"
+msgstr ""
+
+#. find: none (a source's card in Properties, not a Settings page).
+#: crates/rbs-app/ui/studio.slint
+msgctxt "SrtCard"
+msgid "Paste URL"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "SrtCard"
+msgid ""
+"An srt:// address from the sender fills the settings below. The address "
+"itself is not saved."
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "SrtCard"
+msgid "SRT URL of {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "SrtCard"
+msgid "Fill in"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "SrtCard"
+msgid "Fill in the settings of {} from the URL"
 msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
@@ -14629,6 +14712,86 @@ msgstr ""
 
 msgctxt "app-replay.mib"
 msgid "{n} MiB"
+msgstr ""
+
+msgctxt "app-srt.connecting"
+msgid "Connecting…"
+msgstr ""
+
+msgctxt "app-srt.listening"
+msgid "Waiting for a sender"
+msgstr ""
+
+msgctxt "app-srt.connected"
+msgid "Connected"
+msgstr ""
+
+msgctxt "app-srt.waiting"
+msgid "Waiting for the sender"
+msgstr ""
+
+msgctxt "app-srt.refused"
+msgid "Not connected"
+msgstr ""
+
+msgctxt "app-srt.stats"
+msgid "Round trip {rtt} ms, {loss} % lost, {rate} Mbit/s, latency {latency} ms"
+msgstr ""
+
+msgctxt "app-srt.r-waiting"
+msgid "No sender is connected. Point the sender at this computer's address and this port."
+msgstr ""
+
+msgctxt "app-srt.r-unreachable"
+msgid "The sender cannot be reached. Check the address and port, and that the sender is running."
+msgstr ""
+
+msgctxt "app-srt.r-rejected-passphrase"
+msgid "The passphrase does not match the sender's. Enter the one the sender uses."
+msgstr ""
+
+msgctxt "app-srt.r-rejected-stream-id"
+msgid "The sender refused the stream ID. Check it with the sender."
+msgstr ""
+
+msgctxt "app-srt.r-busy"
+msgid "Another sender is already connected, or the sender is busy."
+msgstr ""
+
+msgctxt "app-srt.r-port-in-use"
+msgid "Another app uses this port. Choose another port."
+msgstr ""
+
+msgctxt "app-srt.r-passphrase-needed"
+msgid "The passphrase or stream ID is not saved on this computer. Enter it again."
+msgstr ""
+
+msgctxt "app-srt.r-waiting-keyframe"
+msgid "Connected. Waiting for the first full picture from the sender."
+msgstr ""
+
+msgctxt "app-srt.r-unsupported"
+msgid "The stream cannot be shown: its {what} is not supported. Send H.264 video and AAC sound."
+msgstr ""
+
+msgctxt "app-srt.r-unsupported-plain"
+msgid "The stream cannot be shown. Send H.264 video and AAC sound."
+msgstr ""
+
+msgctxt "app-srt.r-decode-cap"
+msgid "Too many live pictures are decoded at once. This one keeps its last picture until another one is hidden."
+msgstr ""
+
+msgctxt "app-srt.open-listener"
+msgid "Anyone who can reach this port can send a picture. Set a passphrase to stop that."
+msgstr ""
+
+msgctxt "app-srt.not-saved-here"
+msgid "{what} is not saved on this computer."
+msgstr ""
+
+msgctxt "app-srt.store-unreadable"
+msgid "The system's password store could not be read: {why}"
 msgstr ""
 
 msgctxt "app-studio.vertical-why"
@@ -24925,6 +25088,82 @@ msgctxt "param.org.rbs.source.slideshow.width"
 msgid "Width"
 msgstr ""
 
+msgctxt "param.org.rbs.source.srt"
+msgid "SRT"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.address"
+msgid "Address"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.address.help"
+msgid "Caller: the sender's host name or IP address. Listener: the local IP address to use, empty for every one."
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.key_length"
+msgid "Key length"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.key_length.option.128"
+msgid "128 bits"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.key_length.option.192"
+msgid "192 bits"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.key_length.option.256"
+msgid "256 bits"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.latency"
+msgid "Latency"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.latency.help"
+msgid "How long SRT waits for lost packets to be sent again."
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.mode"
+msgid "Mode"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.mode.help"
+msgid "Listener waits for a sender to connect; caller connects to the sender's address."
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.mode.option.caller"
+msgid "Caller"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.mode.option.listener"
+msgid "Listener"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.passphrase"
+msgid "Passphrase"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.passphrase.help"
+msgid "Encrypts the stream: 10 to 79 characters. Saved in the system's password store."
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.port"
+msgid "Port"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.sound"
+msgid "Sound"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.stream_id"
+msgid "Stream ID"
+msgstr ""
+
+msgctxt "param.org.rbs.source.srt.stream_id.help"
+msgid "Optional. Saved in the system's password store, never in the collection."
+msgstr ""
+
 msgctxt "param.org.rbs.source.text"
 msgid "Text"
 msgstr ""
@@ -25403,6 +25642,10 @@ msgstr ""
 
 msgctxt "picker.what.source"
 msgid "source"
+msgstr ""
+
+msgctxt "picker.what.srt"
+msgid "srt"
 msgstr ""
 
 msgctxt "picker.what.system-audio"

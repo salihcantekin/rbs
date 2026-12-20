@@ -2241,9 +2241,16 @@ export global Automation {
 // One field of a document schema as the shared settings-field renderer draws it
 // (`SettingFieldView`; Rust: `rbs_app::setting_fields`). `control`: 0 number, 1 switch,
 // 2 one of `options` (`index`, -1 none), 3 text, 4 several of `options` (`picked`,
-// side by side when `across`), 5 a kind this build does not know. `dropdown`: a
-// choice from a list that changes (scenes, sources) is never side-by-side buttons.
-export struct SettingFieldData { key: string, label: string, help: string, control: int, number: float, min: float, max: float, unit: string, whole: bool, on: bool, options: [string], index: int, picked: [bool], across: bool, dropdown: bool, text: string, placeholder: string, suggestions: [string], suggest-index: int, suggest-label: string, suggest-placeholder: string }
+// side by side when `across`), 5 a kind this build does not know, 6 a time of day,
+// 7 a secret (ADR-0275: a password box; `saved` while the host keeps a value,
+// `revealed` while Show put that value in `text`). `dropdown`: a choice from a list
+// that changes (scenes, sources) is never side-by-side buttons.
+export struct SettingFieldData { key: string, label: string, help: string, control: int, number: float, min: float, max: float, unit: string, whole: bool, on: bool, options: [string], index: int, picked: [bool], across: bool, dropdown: bool, text: string, placeholder: string, suggestions: [string], suggest-index: int, suggest-label: string, suggest-placeholder: string, saved: bool, revealed: bool }
+// An SRT source's card on the Source tab of Properties (ADR-0275): its status line
+// (`state`, healthy when `ok`; `stats` while connected; `reason` and `warning` in words,
+// empty for none), `note` (the answer of the last Show, empty for none) and its
+// settings as schema rows (`rbs_app::srt_card`).
+export struct SrtCardData { id: int, state: string, ok: bool, stats: string, reason: string, warning: string, note: string, fields: [SettingFieldData] }
 // One device send on Settings › Audio › Send to a device (ADR-0246): its number and
 // name, whether it is set, its settings as schema rows (the volume apart, as a fader:
 // `volume` is the fader position), the sources it can leave out (a picks row) and its

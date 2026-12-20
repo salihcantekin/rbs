@@ -491,6 +491,78 @@ fn ndi_source_row_and_kind_round_trip() {
     assert_eq!(back, row);
 }
 
+/// An SRT source row carries its live status (protocol 1.172, ADR-0275 decision 10):
+/// the reason by its stable id, counters only while known, and no field at all on
+/// other sources or from a 1.171 server.
+#[test]
+fn srt_source_row_carries_its_state_and_reason() {
+    use rbs_api::types::{SrtState, SrtStreamInfo};
+    let waiting = SourceInfo {
+        type_id: "org.rbs.source.srt".into(),
+        srt: Some(SrtStreamInfo {
+            state: SrtState::Listening,
+            reason: Some("srt_waiting".into()),
+            detail: None,
+            rtt_ms: None,
+            loss_permille: None,
+            bit_rate: None,
+            latency_ms: None,
+            open_listener: true,
+        }),
+        ..source()
+    };
+    let val = serde_json::to_value(&waiting).unwrap();
+    assert_eq!(
+        val["srt"],
+        serde_json::json!({"state": "listening", "reason": "srt_waiting", "open_listener": true})
+    );
+    assert_eq!(serde_json::from_value::<SourceInfo>(val).unwrap(), waiting);
+    let schemas = rbs_api::schema::builtin_schemas().unwrap();
+    let answer = serde_json::to_value(Response::Sources(Snapshot {
+        seq: Default::default(),
+        data: vec![waiting.clone()],
+    }))
+    .unwrap();
+    assert!(jsonschema::is_valid(
+        &schemas["source.list"].output_schema,
+        &answer
+    ));
+
+    let connected = SrtStreamInfo {
+        state: SrtState::Connected,
+        reason: None,
+        detail: None,
+        rtt_ms: Some(3),
+        loss_permille: Some(0),
+        bit_rate: Some(8_000_000),
+        latency_ms: Some(120),
+        open_listener: false,
+    };
+    let val = serde_json::to_value(&connected).unwrap();
+    assert_eq!(
+        val,
+        serde_json::json!({"state": "connected", "rtt_ms": 3, "loss_permille": 0,
+            "bit_rate": 8_000_000, "latency_ms": 120})
+    );
+    assert_eq!(
+        serde_json::from_value::<SrtStreamInfo>(val).unwrap(),
+        connected
+    );
+
+    // A later server's state reads as `other`; a row without `srt` (a 1.171 server,
+    // any other source) reads as none and is written without it.
+    let later: SrtStreamInfo =
+        serde_json::from_value(serde_json::json!({"state": "paused"})).unwrap();
+    assert_eq!(later.state, SrtState::Other);
+    assert_eq!(later.reason, None);
+    let plain = serde_json::to_value(source()).unwrap();
+    assert!(plain.get("srt").is_none());
+    assert_eq!(
+        serde_json::from_value::<SourceInfo>(plain).unwrap().srt,
+        None
+    );
+}
+
 /// Transition kinds by short name or type id (protocol 1.137, ADR-0221 decision 11):
 /// both forms must agree, an id no built-in has is refused, and the missing-kind
 /// fields are left out when false so older answers keep their form.

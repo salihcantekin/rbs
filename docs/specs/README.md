@@ -20,6 +20,9 @@ A spec stays under about 60 KB. A larger one keeps its contract core in the main
 | [audio-graph.md](audio-graph.md) | Draft | `rbs-audio` (input node, resampler, mixer, meters, encoder node), `rbs-graph` (audio values, audio queue) |
 | [engine.md](engine.md) | Draft | `rbs-engine` (worker threads per partition, pacing, control loop, shutdown, non-blocking handle) |
 | [ndi-source.md](ndi-source.md) | Draft | `rbs-ndi-*`, `rbs-sources` (`ndi/`) (not started) |
+| [ingest-port.md](ingest-port.md) | Draft | `rbs-ingest` (network stream receive port, conformance checks), `rbs-ingest-test` (fake), `rbs-srt` (adapter, planned). ADR-0275 |
+| [srt-source.md](srt-source.md) | Draft | `rbs-sources` (`srt/`), `rbs-studio-host`, `rbs-record` (not started). ADR-0275 |
+| [mpegts-demux.md](mpegts-demux.md) | Draft | `rbs-mpegts` (MPEG-TS demuxer for the SRT input source: PAT, PMT, PES, PCR, ADTS; ADR-0275) |
 | [media-types.md](media-types.md) | Draft | `rbs-core` (`media`, `timing`) |
 | [scene-model.md](scene-model.md) | Draft | `rbs-scene` (model, edits, undo, flattening, graph binding, validating loader) |
 | [user-data.md](user-data.md) | Draft | `rbs-user-data` (versioned documents, libraries, output profiles, scene collection document; ADR-0051) |

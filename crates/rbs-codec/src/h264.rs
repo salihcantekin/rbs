@@ -2,8 +2,9 @@
 //! (ADR-0139 decision 11), so untrusted parameter sets are parsed in one place.
 //!
 //! Only what a decoder needs to refuse a stream early: NAL boundaries, profile, level,
-//! chroma format, bit depth and the cropped picture size. It never reads outside its
-//! input and never panics; every failure is a [`SpsError`].
+//! chroma format, bit depth and the cropped picture size, plus two VUI hints (colour
+//! and the picture reordering a stream states, ADR-0275 decision 7). It never reads
+//! outside its input and never panics; every failure is a [`SpsError`].
 
 use rbs_core::media::Size;
 
@@ -108,6 +109,25 @@ pub struct Sps {
     pub crop_top: u32,
     /// VUI colour description, when the stream states one.
     pub color: Option<SpsColor>,
+    /// VUI `bitstream_restriction`, when the stream states one and it reads cleanly.
+    /// A hint like `color`: an absent or unreadable restriction is `None`, never a
+    /// reason to refuse the SPS.
+    pub restriction: Option<SpsRestriction>,
+}
+
+/// The picture reordering an SPS states in its VUI `bitstream_restriction` (H.264
+/// E.2.1). x264 writes it for every profile: `max_num_reorder_frames` 0 for Baseline,
+/// 1 for `bframes=3` without b-pyramid and 2 with it.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpsRestriction {
+    /// `max_num_reorder_frames`: the most pictures that precede another in decode
+    /// order and follow it in output order (0 to 16, at most
+    /// `max_dec_frame_buffering`).
+    pub max_num_reorder_frames: u8,
+    /// `max_dec_frame_buffering`: the decoded picture buffer the stream needs, in
+    /// frames (0 to 16).
+    pub max_dec_frame_buffering: u8,
 }
 
 /// Colour fields of the VUI (H.264 Table E-3 code points, as in the bitstream).
@@ -250,10 +270,10 @@ fn parse_rbsp(rbsp: &[u8]) -> Result<(Sps, VuiAt), SpsError> {
         flag_bit: r.pos,
         max_num_ref_frames,
     };
-    let color = if r.u(1)? == 1 {
-        parse_vui_color(&mut r)
+    let (color, restriction) = if r.u(1)? == 1 {
+        parse_vui(&mut r)
     } else {
-        None
+        (None, None)
     };
     let (unit_x, unit_y) = match chroma_format_idc {
         0 | 3 => (1, 2 - frame_mbs_only),
@@ -278,6 +298,7 @@ fn parse_rbsp(rbsp: &[u8]) -> Result<(Sps, VuiAt), SpsError> {
         crop_left: left.saturating_mul(unit_x),
         crop_top: top.saturating_mul(unit_y),
         color,
+        restriction,
     };
     Ok((sps, vui))
 }
@@ -535,29 +556,91 @@ pub fn parse_pps(nal: &[u8]) -> Result<Pps, SpsError> {
     })
 }
 
-/// Reads the VUI up to the colour description. Any failure or absence is `None`: the
-/// colour is a hint, never a reason to refuse a stream.
-fn parse_vui_color(r: &mut Bits<'_>) -> Option<SpsColor> {
+/// Reads the VUI hints: the colour description and the bitstream restriction. Any
+/// failure or absence is `None` for that hint (a colour read before a later failure is
+/// kept): hints are never a reason to refuse a stream.
+fn parse_vui(r: &mut Bits<'_>) -> (Option<SpsColor>, Option<SpsRestriction>) {
+    let mut color = None;
+    let restriction = parse_vui_fields(r, &mut color);
+    (color, restriction)
+}
+
+/// The VUI fields in bitstream order (H.264 E.1.1); sets `color` on the way and
+/// returns the restriction.
+fn parse_vui_fields(r: &mut Bits<'_>, color: &mut Option<SpsColor>) -> Option<SpsRestriction> {
     if r.u(1).ok()? == 1 && r.u(8).ok()? == 255 {
         r.u(32).ok()?; // sar_width, sar_height
     }
     if r.u(1).ok()? == 1 {
         r.u(1).ok()?; // overscan_appropriate_flag
     }
-    if r.u(1).ok()? == 0 {
-        return None; // video_signal_type_present_flag
+    if r.u(1).ok()? == 1 {
+        r.u(3).ok()?; // video_format
+        let full_range = r.u(1).ok()? == 1;
+        if r.u(1).ok()? == 1 {
+            *color = Some(SpsColor {
+                primaries: r.u(8).ok()? as u8,
+                transfer: r.u(8).ok()? as u8,
+                matrix: r.u(8).ok()? as u8,
+                full_range,
+            });
+        }
     }
-    r.u(3).ok()?; // video_format
-    let full_range = r.u(1).ok()? == 1;
-    if r.u(1).ok()? == 0 {
-        return None; // colour_description_present_flag
+    if r.u(1).ok()? == 1 {
+        r.ue().ok()?; // chroma_sample_loc_type_top_field
+        r.ue().ok()?; // and _bottom_field
     }
-    Some(SpsColor {
-        primaries: r.u(8).ok()? as u8,
-        transfer: r.u(8).ok()? as u8,
-        matrix: r.u(8).ok()? as u8,
-        full_range,
+    if r.u(1).ok()? == 1 {
+        r.u(32).ok()?; // num_units_in_tick
+        r.u(32).ok()?; // time_scale
+        r.u(1).ok()?; // fixed_frame_rate_flag
+    }
+    let nal_hrd = r.u(1).ok()? == 1;
+    if nal_hrd {
+        skip_hrd(r).ok()?;
+    }
+    let vcl_hrd = r.u(1).ok()? == 1;
+    if vcl_hrd {
+        skip_hrd(r).ok()?;
+    }
+    if nal_hrd || vcl_hrd {
+        r.u(1).ok()?; // low_delay_hrd_flag
+    }
+    r.u(1).ok()?; // pic_struct_present_flag
+    if r.u(1).ok()? == 0 {
+        return None; // bitstream_restriction_flag
+    }
+    r.u(1).ok()?; // motion_vectors_over_pic_boundaries_flag
+    r.ue().ok()?; // max_bytes_per_pic_denom
+    r.ue().ok()?; // max_bits_per_mb_denom
+    r.ue().ok()?; // log2_max_mv_length_horizontal
+    r.ue().ok()?; // log2_max_mv_length_vertical
+    let reorder = r.ue().ok()?;
+    let buffering = r.ue().ok()?;
+    // H.264 E.2.1: reorder <= buffering <= MaxDpbFrames (at most 16).
+    if reorder > buffering || buffering > 16 {
+        return None;
+    }
+    Some(SpsRestriction {
+        max_num_reorder_frames: reorder as u8,
+        max_dec_frame_buffering: buffering as u8,
     })
+}
+
+/// Skips `hrd_parameters()` (H.264 E.1.2).
+fn skip_hrd(r: &mut Bits<'_>) -> Result<(), SpsError> {
+    let cpb_cnt = r.ue()?;
+    if cpb_cnt > 31 {
+        return Err(SpsError::Malformed);
+    }
+    r.u(8)?; // bit_rate_scale, cpb_size_scale
+    for _ in 0..=cpb_cnt {
+        r.ue()?; // bit_rate_value_minus1
+        r.ue()?; // cpb_size_value_minus1
+        r.u(1)?; // cbr_flag
+    }
+    r.u(20)?; // four delay and offset lengths, 5 bits each
+    Ok(())
 }
 
 fn skip_scaling_list(r: &mut Bits<'_>, size: usize) -> Result<(), SpsError> {
@@ -958,7 +1041,7 @@ mod tests {
         let rewritten = sps_without_reordering(&given).expect("rewrite");
         assert_eq!(rewritten, Some(wanted.nal()));
         let rewritten = rewritten.expect("rewritten");
-        assert_eq!(parse_sps(&rewritten), parse_sps(&given));
+        assert_eq!(stated(&rewritten), stated(&given));
     }
 
     #[test]
@@ -973,7 +1056,7 @@ mod tests {
         let rewritten = sps_without_reordering(SPS_1080)
             .expect("rewrite")
             .expect("no restriction before");
-        assert_eq!(parse_sps(&rewritten), parse_sps(SPS_1080));
+        assert_eq!(stated(&rewritten), stated(SPS_1080));
         // The emulation prevention bytes of the timing info are back in place.
         assert!(rewritten.windows(3).any(|w| w == [0, 0, 3]));
         assert!(
@@ -1052,7 +1135,7 @@ mod tests {
         let back = sps_without_reordering(&waits)
             .expect("ok")
             .expect("changed");
-        assert_eq!(parse_sps(&back), parse_sps(&given));
+        assert_eq!(stated(&back), stated(&given));
     }
 
     /// The SPS a Mac's VideoToolbox wrote for a 1080p recording (2026-11-29): High,
@@ -1067,7 +1150,7 @@ mod tests {
         let rewritten = sps_without_reordering(MAC_VT_SPS)
             .expect("parsed")
             .expect("changed");
-        assert_eq!(parse_sps(&rewritten), parse_sps(MAC_VT_SPS));
+        assert_eq!(stated(&rewritten), stated(MAC_VT_SPS));
         assert_eq!(
             sps_without_reordering(&rewritten).expect("parsed"),
             None,
@@ -1079,5 +1162,99 @@ mod tests {
         let out = annex_b_without_reordering(&annex_b).expect("rewritten");
         assert!(out.windows(rewritten.len()).any(|w| w == &rewritten[..]));
         eprintln!("{rewritten:02x?}");
+    }
+
+    /// SPSs written by x264 (ffmpeg 6 libx264, 128x96, `-preset veryfast`), each with a
+    /// VUI `bitstream_restriction`. Made with
+    /// `ffmpeg -f lavfi -i testsrc=size=128x96:rate=30 -frames:v 12 -c:v libx264
+    /// -preset veryfast -x264-params <params> out.h264` and read back with the
+    /// `trace_headers` bitstream filter.
+    /// `bframes=3` (x264's default, with b-pyramid): reorder 2, buffering 4.
+    const X264_B_PYRAMID_SPS: &[u8] = &[
+        0x67, 0x64, 0x00, 0x0a, 0xac, 0xd9, 0x42, 0x0d, 0xb0, 0x11, 0x00, 0x00, 0x03, 0x00, 0x01,
+        0x00, 0x00, 0x03, 0x00, 0x3c, 0x0f, 0x12, 0x25, 0x96,
+    ];
+    /// `bframes=3:b-pyramid=none`: reorder 1, buffering 2.
+    const X264_NO_PYRAMID_SPS: &[u8] = &[
+        0x67, 0x64, 0x00, 0x0a, 0xac, 0xd3, 0x08, 0x36, 0xc0, 0x44, 0x00, 0x00, 0x03, 0x00, 0x04,
+        0x00, 0x00, 0x03, 0x00, 0xf0, 0x3c, 0x48, 0x94, 0xe0,
+    ];
+    /// `-profile:v baseline` (no B-frames): reorder 0, buffering 3.
+    const X264_BASELINE_SPS: &[u8] = &[
+        0x67, 0x42, 0xc0, 0x0a, 0xd9, 0x02, 0x0d, 0xb0, 0x11, 0x00, 0x00, 0x03, 0x00, 0x01, 0x00,
+        0x00, 0x03, 0x00, 0x3c, 0x0f, 0x12, 0x26, 0x48,
+    ];
+
+    /// The parsed SPS without its restriction: what a rewrite keeps unchanged.
+    fn stated(nal: &[u8]) -> Result<Sps, SpsError> {
+        parse_sps(nal).map(|sps| Sps {
+            restriction: None,
+            ..sps
+        })
+    }
+
+    fn restriction(nal: &[u8]) -> Option<(u8, u8)> {
+        parse_sps(nal)
+            .expect("sps")
+            .restriction
+            .map(|r| (r.max_num_reorder_frames, r.max_dec_frame_buffering))
+    }
+
+    #[test]
+    fn reads_the_reordering_x264_states() {
+        assert_eq!(restriction(X264_B_PYRAMID_SPS), Some((2, 4)));
+        assert_eq!(restriction(X264_NO_PYRAMID_SPS), Some((1, 2)));
+        assert_eq!(restriction(X264_BASELINE_SPS), Some((0, 3)));
+        for sps in [X264_B_PYRAMID_SPS, X264_NO_PYRAMID_SPS, X264_BASELINE_SPS] {
+            let parsed = parse_sps(sps).expect("sps");
+            assert_eq!(parsed.size, Size::new(128, 96));
+            assert!(parsed.is_allowed_profile());
+        }
+    }
+
+    #[test]
+    fn reads_the_restriction_after_a_full_vui() {
+        let sps = parse_sps(&w_nal(3, Some((2, 4)))).expect("sps");
+        assert_eq!(restriction(&w_nal(3, Some((2, 4)))), Some((2, 4)));
+        // The colour before it is still read.
+        let c = sps.color.expect("colour");
+        assert_eq!((c.primaries, c.full_range), (1, true));
+        assert_eq!(restriction(&w_nal(3, None)), None);
+    }
+
+    fn w_nal(refs: u32, restriction: Option<(u32, u32)>) -> Vec<u8> {
+        let mut w = sps_head(refs);
+        full_vui(&mut w, restriction);
+        w.nal()
+    }
+
+    #[test]
+    fn an_absent_or_impossible_restriction_is_none_and_not_refused() {
+        // No VUI, a VUI with colour only, a truncated VUI.
+        let mut no_vui = sps_head(2);
+        no_vui.u(0, 1);
+        assert_eq!(restriction(&no_vui.nal()), None);
+        assert_eq!(restriction(MAC_VT_SPS), None);
+        assert_eq!(restriction(SPS_1080), Some((2, 4)));
+        let truncated = parse_sps(&sps_with_vui()).expect("sps");
+        assert_eq!(truncated.restriction, None);
+        assert!(truncated.color.is_some());
+        // Reorder above buffering, and buffering above 16.
+        assert_eq!(restriction(&w_nal(3, Some((3, 2)))), None);
+        assert_eq!(restriction(&w_nal(3, Some((2, 17)))), None);
+    }
+
+    #[test]
+    fn the_rewrite_states_what_the_parser_reads() {
+        let rewritten = sps_without_reordering(X264_B_PYRAMID_SPS)
+            .expect("parsed")
+            .expect("changed");
+        assert_eq!(restriction(&rewritten), Some((0, 4)));
+        let mut no_vui = sps_head(1);
+        no_vui.u(0, 1);
+        let waits = sps_with_reordering(&no_vui.nal(), 3)
+            .expect("parsed")
+            .expect("changed");
+        assert_eq!(restriction(&waits), Some((3, 3)));
     }
 }

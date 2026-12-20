@@ -49,6 +49,7 @@ pub(in crate::studio_ui) fn row(id: u32, group: Option<u32>, x: f32) -> SourceRo
         text: None,
         browser: None,
         slideshow: None,
+        srt: None,
         browser_reason: None,
         cap_has: false,
         cap_l: 0,

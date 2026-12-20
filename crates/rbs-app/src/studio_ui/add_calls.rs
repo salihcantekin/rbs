@@ -94,6 +94,29 @@ impl StudioUi {
         }));
     }
 
+    /// Add source's kinds that are added at once, with no target or file: a text
+    /// ("Text", centred; Properties opens on Text) or an SRT source.
+    pub fn add_formless(&mut self, kind: rbs_app::studio_host::SourceKind) {
+        use rbs_app::studio_host::SourceKind as W;
+        match kind {
+            W::Text => self.add_text(&rbs_app::shown_words::new_text()),
+            W::Srt => self.add_srt_source(),
+            _ => {}
+        }
+    }
+
+    /// Adds an SRT source with the type's defaults (ADR-0275: a listener on every
+    /// interface, port 9000) by its type id; it is selected and its card shows on the
+    /// Source tab, where the address, port and secrets are set or a URL is pasted.
+    pub fn add_srt_source(&mut self) {
+        self.adding_source(false);
+        self.call(C::SourceAdd(rq::AddSource {
+            type_id: Some(rbs_sources::types::SRT_SOURCE.to_owned()),
+            kind: None,
+            ..made(K::Text)
+        }));
+    }
+
     /// Adds a browser page (ADR-0109); an empty `url` adds one that waits for its
     /// address, and Properties opens on its Page tab. Without the engine add-on,
     /// Settings › Add-ons opens on it instead (ADR-0145 decision 8).

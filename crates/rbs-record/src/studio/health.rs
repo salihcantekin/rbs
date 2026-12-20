@@ -180,6 +180,13 @@ impl Studio {
                 }
             }
         }
+        // An SRT source's reason (ADR-0275, spec `srt-source.md` "Connection life"):
+        // the worker's, or the decode cap's while a shown scene draws it.
+        if state.reason.is_none()
+            && let Some(status) = self.srt_status(e.source)
+        {
+            state.reason = status.reason;
+        }
         // A media file whose background open failed says why; the source opens it
         // again by itself after the ADR-0024 back-off (ADR-0108 decisions 3 and 7).
         let mut media_retrying = false;

@@ -8,7 +8,9 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 
 | New UI | How to open it | Commit | Date |
 | --- | --- | --- | --- |
-| None owed | | | |
+| SRT source card (ADR-0275): status line with round trip, loss, bit rate and latency, reason and open-listener lines, Paste URL row, the settings from the schema (Mode, Address, Port, Stream ID, Passphrase, Key length for a caller only, Latency, Sound) | Add source › SRT (only where the type is installed); Properties › Source tab of the new source | SRT input phase B2 | 2026-12-20 |
+| Password box for a secret setting (shared field renderer, new field kind; the stream key's look): Save, *Saved* placeholder and help, a second row with Show/Hide (reads the system's password store only when pressed) and Clear | The SRT card's Stream ID and Passphrase rows: type a passphrase of 10 or more characters, Save; Show; Hide; Clear | SRT input phase B2 | 2026-12-20 |
+| Network category in the Sources filter (NDI and SRT under it) | Sources panel › funnel button, with an SRT or NDI source in the scene | SRT input phase B2 | 2026-12-20 |
 
 ## Other device checks
 
@@ -16,6 +18,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 
 | Check | Machine | Steps | From |
 | --- | --- | --- | --- |
+| SRT source in the window | Mac, SC-PC | Add source › SRT: the row says "Waiting for a sender" with the open-listener warning; Mac: the Local Network prompt appears once; SC-PC: the firewall prompt. From the other machine `ffmpeg -re -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine -c:v libx264 -g 60 -c:a aac -f mpegts "srt://<this machine>:9000"`: within a few seconds "Connected" and the numbers line (round trip, loss, Mbit/s, latency) update each second. Set a passphrase, Save: the sender is refused with the passphrase reason; add `?passphrase=...` to the sender: connected again. Show asks the system's password store (macOS may prompt) and shows it; Hide; Undo does not bring an old passphrase back. Paste `srt://<sender>:9000?mode=caller` into Paste URL: Mode becomes Caller and Key length appears | ADR-0275 |
 | First-run sample switch | Mac, SC-PC | Start with an empty settings folder: the first-run page shows "Add sample scenes" on; Start adds the sample collections and profiles (dark look of the row) | ADR-0227 |
 | Toolbar room | Mac, SC-PC | Area toggles after Workspace; gear last before minimize, Settings › General › Toolbar hides it; Record then hover Stop for its tooltip; Ctrl+, on SC-PC opens Settings | toolbar room PR (owner, 2026-12-16) |
 | Same camera added twice | SC-PC, Mac | A scene with a BRIO source: Add source › Camera › BRIO again: a notice says it was added again, the scene has two BRIO placements and the picture does not flicker; an older collection with two BRIO sources: one runs, the other's row says which source uses the camera | one camera source PR (owner, 2026-12-19) |

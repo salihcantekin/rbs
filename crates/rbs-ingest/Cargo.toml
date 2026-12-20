@@ -1,0 +1,27 @@
+[package]
+name = "rbs-ingest"
+description = "Network stream receive port of RBS (ADR-0275): container byte chunks with release times, connection state and stats from an adapter's own I/O thread."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = { workspace = true }
+rbs-core = { path = "../rbs-core" }
+# `Secret` (stream id, passphrase): one secret type for every network port (ADR-0275
+# decision 3, a Core-to-Core edge).
+rbs-transport = { path = "../rbs-transport" }
+
+[features]
+# The conformance checks (`rbs_ingest::conformance`). Adapter crates enable it in their
+# dev-dependencies; it is test support and is never needed at runtime.
+conformance = []
+
+[dev-dependencies]
+rbs-ingest = { path = ".", features = ["conformance"] }
+
+[lints]
+workspace = true

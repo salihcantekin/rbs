@@ -72,5 +72,6 @@ pub fn source() -> SourceInfo {
         input_resyncs: Some(1),
         warm_up_ms: None,
         ndi: None,
+        srt: None,
     }
 }
