@@ -597,7 +597,10 @@ fn receives_what_our_own_sender_sends() {
             clock.clone(),
             Arc::clone(&bell) as Arc<dyn rbs_ingest::Wake>,
         )
-        .with_latency(Duration::from_millis(40))
+        // Room for one NAK and retransmission round: a loaded runner can lose a
+        // loopback datagram (Windows CI, 2026-12-20: 1 lost, dropped at 40 ms), and
+        // this test checks the bytes arrive, not that nothing is ever lost.
+        .with_latency(Duration::from_millis(500))
         .with_stream_id(Secret::new("studio-feed")),
         &bell,
     );
