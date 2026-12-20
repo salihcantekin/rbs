@@ -2,8 +2,8 @@
 //!
 //! Fixtures: `tone.*` are 0.5 s of a 440 Hz tone at 48 kHz in each offered format
 //! (made with `ffmpeg -f lavfi -i sine=frequency=440:sample_rate=48000:duration=0.5
-//! -af volume=0.3`), `silent.mp4` is `clip.mp4` without its sound. A codec the machine
-//! lacks is a skip with a reason, not a failure.
+//! -af volume=0.3`, a peak near 0.037, about -29 dBFS), `silent.mp4` is `clip.mp4`
+//! without its sound. A codec the machine lacks is a skip with a reason, not a failure.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -90,7 +90,8 @@ mod platform {
                     .fold(loudest, |m, s| m.max(s.abs()));
             }
             assert_eq!(rate, 48_000, "{name}");
-            assert!(loudest > 0.1, "{name}: peak {loudest}");
+            // Not silence: the tone peaks near 0.037 (lossy formats a little lower).
+            assert!(loudest > 0.01, "{name}: peak {loudest}");
             // 0.5 s, give or take 50 ms of encoder priming or padding.
             assert!(
                 (21_600..=26_400).contains(&frames),
