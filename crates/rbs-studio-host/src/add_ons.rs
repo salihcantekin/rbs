@@ -83,7 +83,7 @@ fn root_from(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf
         env("HOME").map(|h| {
             PathBuf::from(h)
                 .join("Library")
-                .join("Application Support")
+                .join("Application Support") // tr: none (a folder name)
                 .join("RBS")
                 .join("add-ons")
         })

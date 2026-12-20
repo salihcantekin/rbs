@@ -20068,6 +20068,10 @@ msgctxt "key.problem.too-many"
 msgid "A command has at most {max} shortcuts."
 msgstr ""
 
+msgctxt "key.reason.shift-layout"
+msgid "Shift with this key types something else on other keyboard layouts; use another key."
+msgstr ""
+
 msgctxt "menu.no-source-is-selected"
 msgid "No source is selected."
 msgstr ""
@@ -21524,6 +21528,22 @@ msgstr ""
 
 msgctxt "recording.no-cursor-track"
 msgid "This recording has no cursor track: {why}."
+msgstr ""
+
+msgctxt "recording.cursor-track-stop-first"
+msgid "Stop the recording to change this."
+msgstr ""
+
+msgctxt "recording.cursor-track-input-blocked"
+msgid "Input monitoring is not allowed; allow it in the system settings first."
+msgstr ""
+
+msgctxt "recording.cursor-track-input-not-asked"
+msgid "Input monitoring has not been allowed yet; turn this on in the window to be asked."
+msgstr ""
+
+msgctxt "recording.cursor-track-unavailable"
+msgid "This computer cannot follow the pointer, so it cannot record a cursor track."
 msgstr ""
 
 msgctxt "replay.clip-being-cut-already"
@@ -23404,6 +23424,14 @@ msgctxt "attribute-group.video_filters"
 msgid "Picture filters"
 msgstr ""
 
+msgctxt "import-note.audio-channels"
+msgid "Audio channels"
+msgstr ""
+
+msgctxt "import-note.audio-settings"
+msgid "Audio settings"
+msgstr ""
+
 msgctxt "import-note.hotkeys"
 msgid "Hotkeys"
 msgstr ""
@@ -23432,6 +23460,14 @@ msgctxt "import-note.recording-folder"
 msgid "Recording folder"
 msgstr ""
 
+msgctxt "import-note.recording-format"
+msgid "Recording format"
+msgstr ""
+
+msgctxt "import-note.recording-quality"
+msgid "Recording quality"
+msgstr ""
+
 msgctxt "import-note.recording-settings"
 msgid "Recording settings"
 msgstr ""
@@ -23452,8 +23488,16 @@ msgctxt "import-note.stream-server"
 msgid "Stream server"
 msgstr ""
 
+msgctxt "import-note.stream-service"
+msgid "Stream service"
+msgstr ""
+
 msgctxt "import-note.stream-settings"
 msgid "Stream settings"
+msgstr ""
+
+msgctxt "import-note.stream-sign-in"
+msgid "Stream sign-in"
 msgstr ""
 
 msgctxt "key-place.memory-only"
@@ -23466,6 +23510,74 @@ msgstr ""
 
 msgctxt "key-place.the-windows-credential-manager"
 msgid "the Windows Credential Manager"
+msgstr ""
+
+msgctxt "log-area.addons"
+msgid "Add-ons"
+msgstr ""
+
+msgctxt "log-area.app"
+msgid "App"
+msgstr ""
+
+msgctxt "log-area.audio"
+msgid "Audio"
+msgstr ""
+
+msgctxt "log-area.automation"
+msgid "Automation"
+msgstr ""
+
+msgctxt "log-area.browser"
+msgid "Browser"
+msgstr ""
+
+msgctxt "log-area.capture"
+msgid "Capture"
+msgstr ""
+
+msgctxt "log-area.encode"
+msgid "Encoding"
+msgstr ""
+
+msgctxt "log-area.engine"
+msgid "Engine"
+msgstr ""
+
+msgctxt "log-area.gpu"
+msgid "GPU"
+msgstr ""
+
+msgctxt "log-area.lib"
+msgid "Libraries"
+msgstr ""
+
+msgctxt "log-area.plugin"
+msgid "Plugins"
+msgstr ""
+
+msgctxt "log-area.record"
+msgid "Recording"
+msgstr ""
+
+msgctxt "log-area.remote"
+msgid "Remote control"
+msgstr ""
+
+msgctxt "log-area.stream"
+msgid "Stream"
+msgstr ""
+
+msgctxt "log-area.studio"
+msgid "Studio"
+msgstr ""
+
+msgctxt "log-area.ui"
+msgid "Windows"
+msgstr ""
+
+msgctxt "log-area.userdata"
+msgid "Profiles and collections"
 msgstr ""
 
 msgctxt "look.builtin:black-and-white"

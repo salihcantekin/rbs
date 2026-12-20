@@ -29,8 +29,8 @@ Protocol version, format versions and ADR numbers come from the coordinator. Bef
 
 ## 4. The gate
 
-1. **Per change** (unless the batch was told "no checks until the end"): `cargo xtask verify --quick` (fmt, `check-layers`, `check-ui`, `check-size`, `check-docs`, `check-code`, `check-text`) plus `cargo xtask affected test` (narrowed to the tests you added or changed with `-- -E 'test(/^module::/)'` when the suite is slow) and `cargo xtask affected clippy`. Never `-p` for `rbs-app` or a crate below it: it compiles a second feature variant and can run the cloud container out of memory (CLAUDE.md, the gate). Never the full `cargo xtask verify` per change.
-2. When a count fell: `cargo xtask check-ui --lower` / `cargo xtask check-size --lower` / `cargo xtask check-text --lower` (`--lower --moved <old> <new>` after a move).
+1. **Per change** (unless the batch was told "no checks until the end"): `cargo xtask verify --quick` (fmt, `check-layers`, `check-ui`, `check-size`, `check-docs`, `check-code`, `check-text`, `check-i18n`) plus `cargo xtask affected test` (narrowed to the tests you added or changed with `-- -E 'test(/^module::/)'` when the suite is slow) and `cargo xtask affected clippy`. Never `-p` for `rbs-app` or a crate below it: it compiles a second feature variant and can run the cloud container out of memory (CLAUDE.md, the gate). Never the full `cargo xtask verify` per change.
+2. When a count fell: `cargo xtask check-ui --lower` / `cargo xtask check-size --lower` / `cargo xtask check-text --lower` / `cargo xtask check-i18n --lower` (`--lower --moved <old> <new>` after a move).
 3. In the cloud set `CARGO_BUILD_JOBS=2` and your own `CARGO_TARGET_DIR` per thread.
 4. A test that fails without your change is not retried or ignored: report it to the coordinator or the owner as a red test that was already there, and do not hide it.
 

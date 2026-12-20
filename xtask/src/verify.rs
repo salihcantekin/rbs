@@ -2,8 +2,8 @@
 //! 2026-11-20; quality plan WP-03, ADR-0144).
 //!
 //! The quick part runs every time and needs no build of the workspace: `cargo fmt
-//! --check`, `check-layers`, `check-ui`, `check-size`, `check-docs`, `check-code` and `check-text`. The affected part builds
-//! only what the change can break: `cargo xtask affected clippy` and `affected test`.
+//! --check`, `check-layers`, `check-ui`, `check-size`, `check-docs`, `check-code`,
+//! `check-text` and `check-i18n`. The affected part builds only what the change can break: `cargo xtask affected clippy` and `affected test`.
 //! It also checks the control API's generated schema snapshot with the opt-in feature.
 //! The affected part is skipped when a quick check failed, so a formatting slip is
 //! reported in seconds. One result line closes the run.
@@ -13,7 +13,7 @@ use std::process::ExitCode;
 
 pub const USAGE: &str = "\
 usage: cargo xtask verify [--quick] [--base <rev>]
-  --quick  only fmt, check-layers, check-ui, check-size, check-docs, check-code and check-text
+  --quick  only fmt, check-layers, check-ui, check-size, check-docs, check-code, check-text and check-i18n
            (the merger's check of a merge result before main is pushed)
   --base   compare the affected part against this revision (default: the merge base
            with origin/main)";
@@ -43,6 +43,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<ExitCode, String> {
     results.push(("docs", report("check-docs", crate::check_docs::check(root))));
     results.push(("code", report("check-code", crate::check_code::check(root))));
     results.push(("text", report("check-text", crate::check_text::check(root))));
+    results.push(("i18n", report("check-i18n", crate::check_i18n::check(root))));
 
     let quick_ok = results.iter().all(|(_, ok)| *ok);
     if !quick && quick_ok {

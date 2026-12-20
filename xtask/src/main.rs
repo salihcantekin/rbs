@@ -24,6 +24,8 @@
 //! `cargo xtask check-code` checks `forbid(unsafe_code)` and the ratchet counts
 //! (`check_code`, ADR-0144 Q6). `cargo xtask check-text` counts the user-facing
 //! sentences the studio host and the OBS importer still build (`check_text`, ADR-0215).
+//! `cargo xtask check-i18n` checks that every shown text reaches the translation table
+//! and each shipped language translates it (`check_i18n`, ADR-0273).
 //!
 //! `cargo xtask bump` moves a branch's protocol or format number past main's
 //! (`bump`, ADR-0144 Q9).
@@ -47,6 +49,7 @@ mod build_order;
 mod bump;
 mod check_code;
 mod check_docs;
+mod check_i18n;
 mod check_logs;
 mod check_panic;
 mod check_size;
@@ -174,27 +177,15 @@ fn main() -> ExitCode {
         }
         Some("check-code") => {
             let rest: Vec<String> = args.collect();
-            match check_code::run(&workspace_root(), &rest) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(errors) => {
-                    for error in errors {
-                        eprintln!("check-code: {error}");
-                    }
-                    ExitCode::from(1)
-                }
-            }
+            exit_with("check-code", check_code::run(&workspace_root(), &rest))
         }
         Some("check-text") => {
             let rest: Vec<String> = args.collect();
-            match check_text::run(&workspace_root(), &rest) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(errors) => {
-                    for error in errors {
-                        eprintln!("check-text: {error}");
-                    }
-                    ExitCode::from(1)
-                }
-            }
+            exit_with("check-text", check_text::run(&workspace_root(), &rest))
+        }
+        Some("check-i18n") => {
+            let rest: Vec<String> = args.collect();
+            exit_with("check-i18n", check_i18n::run(&workspace_root(), &rest))
         }
         Some("bump") => {
             let rest: Vec<String> = args.collect();
@@ -278,11 +269,12 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask check-layers\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "usage: cargo xtask check-layers\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 verify::USAGE,
                 check_docs::USAGE,
                 check_code::USAGE,
                 check_text::USAGE,
+                check_i18n::USAGE,
                 bump::USAGE,
                 next::USAGE,
                 perf_snapshot::USAGE,
@@ -1128,6 +1120,20 @@ fn class(name: &str) -> Option<Class> {
         other if other.starts_with("rbs-") => return None,
         _ => return None,
     })
+}
+
+/// The exit code of a check that returns its errors: each printed after the command's
+/// name, and 1; 0 without errors.
+fn exit_with(name: &str, result: Result<(), Vec<String>>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(errors) => {
+            for error in errors {
+                eprintln!("{name}: {error}");
+            }
+            ExitCode::from(1)
+        }
+    }
 }
 
 #[cfg(test)]

@@ -63,6 +63,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Words still shown in English in Turkish now follow the language: the log area names in Settings › Advanced, the profile rows of the OBS import check, the cursor track's refusals and the warning for Shift with a punctuation key in shortcuts.
 - Automation: an action after Switch scene now waits until the transition has finished, so a rule that switches to an intro scene and then starts recording no longer records the old scene first.
 - Automation: a rule with the Start recording action can be saved again; the action starts the saved recording settings, as the Record button does (it was refused with "missing field `profile`").
 - Automation rule window: a Studio event rule shows its Scene filter only for Scene on air changed and Transition finished, and a scene list that may be left empty starts with Any scene, so a chosen scene can be cleared. A scene kept from another event no longer stops the rule from saving.

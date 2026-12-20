@@ -49,8 +49,10 @@ impl Catalogue for AppCatalogue {
     }
 }
 
-/// The names of the import report's own rows (the profile parts), English.
-pub const NOTE_NAMES: [&str; 13] = [
+/// The names of the import report's own rows (the profile parts), English, and of the
+/// importer's profile rows (`rbs_import_obs` profile settings), which the Check page
+/// shows in the window's language ([`CheckRow`]).
+pub const NOTE_NAMES: [&str; 19] = [
     "Output size",
     "Recording folder",
     "Recording encoder",
@@ -64,6 +66,12 @@ pub const NOTE_NAMES: [&str; 13] = [
     "Stream key",
     "Hotkeys",
     "Import report",
+    "Recording format",
+    "Recording quality",
+    "Audio channels",
+    "Audio settings",
+    "Stream sign-in",
+    "Stream service",
 ];
 
 /// The label context of a row name of [`NOTE_NAMES`].
@@ -844,8 +852,14 @@ pub struct CheckRow {
 
 impl From<&ReportEntry> for CheckRow {
     fn from(e: &ReportEntry) -> Self {
+        // A profile row's name is one of ours; an object's name is the user's own.
+        let ours = e.area == Area::Profile && NOTE_NAMES.contains(&e.obs_name.as_str());
         Self {
-            name: e.obs_name.clone(),
+            name: if ours {
+                note_name(&e.obs_name)
+            } else {
+                e.obs_name.clone()
+            },
             place: e.scenes.join(", "),
             reason: e.reason.clone(),
             hint: e.hint.clone(),

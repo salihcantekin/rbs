@@ -207,33 +207,33 @@ pub fn type_label(id: &str) -> &'static str {
         "monitor_capture"
         | "display_capture"
         | "xshm_input"
-        | "pipewire-desktop-capture-source" => "Display capture",
+        | "pipewire-desktop-capture-source" => "Display capture", // tr: none (an OBS type name, a source's first name as in OBS)
         "screen_capture" => "Screen capture",
         "window_capture" | "xcomposite_input" | "pipewire-window-capture-source" => {
             "Window capture"
         }
-        "game_capture" => "Game capture",
+        "game_capture" => "Game capture", // tr: none (an OBS type name)
         "dshow_input"
         | "av_capture_input"
         | "av_capture_input_v2"
         | "macos-avcapture"
-        | "v4l2_input" => "Video capture device",
+        | "v4l2_input" => "Video capture device", // tr: none (an OBS type name)
         "wasapi_input_capture"
         | "coreaudio_input_capture"
         | "pulse_input_capture"
         | "alsa_input_capture" => "Audio input",
         "wasapi_output_capture" | "coreaudio_output_capture" | "pulse_output_capture" => {
-            "Audio output"
+            "Audio output" // tr: none (an OBS type name)
         }
         "wasapi_process_output_capture" | "sck_audio_capture" => "Application audio",
         "image_source" => "Image",
         "color_source" | "color_source_v2" | "color_source_v3" => "Colour",
-        "ffmpeg_source" => "Media source",
+        "ffmpeg_source" => "Media source", // tr: none (an OBS type name)
         "vlc_source" => "VLC video source",
         "browser_source" => "Browser",
         "text_gdiplus" | "text_gdiplus_v2" | "text_gdiplus_v3" | "text_ft2_source"
         | "text_ft2_source_v2" => "Text",
-        "slideshow" | "slideshow_v2" => "Image slide show",
+        "slideshow" | "slideshow_v2" => "Image slide show", // tr: none (an OBS type name)
         _ => "Source",
     }
 }

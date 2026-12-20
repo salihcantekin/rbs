@@ -7,6 +7,7 @@ use rbs_sources::permissions::{PermissionKind, PermissionStatus};
 
 use super::*;
 use crate::record_profile::CursorTrack;
+use rbs_ui::text::Message;
 
 impl Host {
     /// Checks the `cursor_track` field of a patch; nothing changes. Changing the
@@ -21,10 +22,9 @@ impl Host {
         };
         let turning = a.enabled != self.recording.cursor_track;
         if turning && self.outs[slot(OutputCanvas::Main)].recording.is_some() {
-            return Err(ApiError::new(
-                ErrorKind::Conflict,
-                "Stop the recording to change this",
-            ));
+            return Err(refused(&Refusal::Conflict(
+                Message::recording_cursor_track_stop_first(),
+            )));
         }
         if turning && a.enabled {
             let status = self
@@ -33,7 +33,7 @@ impl Host {
                 .permission(PermissionKind::InputMonitoring)
                 .status;
             if let Some(why) = input_refusal(status) {
-                return Err(ApiError::new(ErrorKind::Conflict, why));
+                return Err(refused(&Refusal::Conflict(why)));
             }
         }
         let layer_size = match a.layer_size {
@@ -139,17 +139,13 @@ impl Host {
 /// Why turning the feature on is refused for an Input Monitoring status: the window
 /// asks first where the OS can still ask (ADR-0141 decision 4); a client never
 /// prompts.
-fn input_refusal(status: PermissionStatus) -> Option<&'static str> {
+fn input_refusal(status: PermissionStatus) -> Option<Message> {
     match status {
         PermissionStatus::Managed | PermissionStatus::Blocked => {
-            Some("Input monitoring is not allowed; allow it in the system settings first")
+            Some(Message::recording_cursor_track_input_blocked())
         }
-        PermissionStatus::NotAsked => Some(
-            "Input monitoring has not been allowed yet; turn this on in the window to be asked",
-        ),
-        PermissionStatus::Unavailable => {
-            Some("this computer cannot follow the pointer, so it cannot record a cursor track")
-        }
+        PermissionStatus::NotAsked => Some(Message::recording_cursor_track_input_not_asked()),
+        PermissionStatus::Unavailable => Some(Message::recording_cursor_track_unavailable()),
         PermissionStatus::Unknown
         | PermissionStatus::AskedEachTime
         | PermissionStatus::Allowed

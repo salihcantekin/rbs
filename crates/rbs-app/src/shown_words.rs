@@ -116,6 +116,11 @@ pub fn label_entries() -> Vec<LabelEntry> {
             .into_iter()
             .map(|g| LabelEntry::new(format!("attribute-group.{}", g.id()), g.title())),
     );
+    out.extend(
+        crate::diag_log::AREA_NAMES
+            .iter()
+            .map(|(a, name)| LabelEntry::new(crate::diag_log::area_context(*a), *name)),
+    );
     rbs_params::labels::tidy(&mut out);
     out
 }

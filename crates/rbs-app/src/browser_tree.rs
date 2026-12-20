@@ -80,7 +80,7 @@ fn shipped_runner(dir: &Path) -> Option<PathBuf> {
     // macOS: the runner is an app bundle with its helpers (ADR-0132 decision 1).
     let bundled = dir
         .join(format!("{RUNNER}.app"))
-        .join("Contents")
+        .join("Contents") // tr: none (a bundle folder name)
         .join("MacOS")
         .join(&name);
     (cfg!(target_os = "macos") && bundled.is_file()).then_some(bundled)

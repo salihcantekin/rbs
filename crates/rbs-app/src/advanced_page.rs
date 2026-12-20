@@ -134,7 +134,7 @@ pub fn push(app: &App) {
         .iter()
         .map(|(area, label)| LogAreaRow {
             name: area.name().into(),
-            label: (*label).into(),
+            label: rbs_ui::text::label(&diag_log::area_context(*area), label).into(),
             level: app.bg.log_areas.get(area.name()).map_or(-1, |d| d.index()),
         })
         .collect();

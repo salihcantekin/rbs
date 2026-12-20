@@ -1,0 +1,5 @@
+# Ceilings of `cargo xtask check-i18n` (xtask/src/check_i18n.rs, CLAUDE.md rule 22):
+# labels built in Rust that are not texts of translations/rbs.pot, per file.
+# Each may only fall. Never edit by hand: `cargo xtask check-i18n --lower`.
+
+[labels]

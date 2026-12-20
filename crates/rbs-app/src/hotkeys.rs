@@ -159,6 +159,9 @@ mod os {
 
     use super::{GlobalKeys, Refusal};
 
+    /// The text `global_hotkey` gives for a key it cannot map (matched, never shown).
+    const UNKNOWN_SCANCODE: &str = "Unknown scancode"; // tr: none (a library error text)
+
     fn code(key: Key) -> Option<Code> {
         use Code::*;
         Some(match key {
@@ -270,7 +273,7 @@ mod os {
                             Err(Refusal::TakenByOtherApp)
                         }
                         Err(global_hotkey::Error::FailedToRegister(why))
-                            if why.contains("Unknown scancode") =>
+                            if why.contains(UNKNOWN_SCANCODE) =>
                         {
                             Err(Refusal::Unsupported)
                         }

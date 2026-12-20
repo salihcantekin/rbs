@@ -121,7 +121,7 @@ pub(super) fn os_name() -> &'static str {
     match std::env::consts::OS {
         "macos" => "macOS",
         "windows" => "Windows",
-        "linux" => "Linux",
+        "linux" => "Linux", // tr: none (an OS name)
         other => other,
     }
 }

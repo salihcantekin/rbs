@@ -177,7 +177,7 @@ impl Named {
         match self {
             Named::Space => "Space",
             Named::Enter => "Enter",
-            Named::Escape => "Escape",
+            Named::Escape => "Escape", // tr: none (chord text, a stored format)
             Named::Tab => "Tab",
             Named::Backspace => "Backspace",
             Named::Delete => "Delete",
@@ -190,17 +190,17 @@ impl Named {
             Named::Down => "Down",
             Named::Left => "Left",
             Named::Right => "Right",
-            Named::Minus => "Minus",
-            Named::Equal => "Equal",
+            Named::Minus => "Minus", // tr: none (chord text, a stored format)
+            Named::Equal => "Equal", // tr: none (chord text, a stored format)
             Named::BracketLeft => "BracketLeft",
             Named::BracketRight => "BracketRight",
-            Named::Backslash => "Backslash",
-            Named::Semicolon => "Semicolon",
-            Named::Quote => "Quote",
-            Named::Comma => "Comma",
-            Named::Period => "Period",
-            Named::Slash => "Slash",
-            Named::Backquote => "Backquote",
+            Named::Backslash => "Backslash", // tr: none (chord text, a stored format)
+            Named::Semicolon => "Semicolon", // tr: none (chord text, a stored format)
+            Named::Quote => "Quote",         // tr: none (chord text, a stored format)
+            Named::Comma => "Comma",         // tr: none (chord text, a stored format)
+            Named::Period => "Period",       // tr: none (chord text, a stored format)
+            Named::Slash => "Slash",         // tr: none (chord text, a stored format)
+            Named::Backquote => "Backquote", // tr: none (chord text, a stored format)
         }
     }
 
@@ -381,10 +381,7 @@ impl Chord {
     /// A chord, checked: `Shift` with a digit or punctuation key is refused.
     pub fn new(mods: Mods, key: Key) -> Result<Chord, ChordError> {
         if mods.shift && key.layout_dependent() {
-            return Err(ChordError(
-                "Shift with this key types something else on other keyboard layouts; use another key"
-                    .into(),
-            ));
+            return Err(ChordError(show(&Message::key_reason_shift_layout())));
         }
         Ok(Chord { mods, key })
     }
