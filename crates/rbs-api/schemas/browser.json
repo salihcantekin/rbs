@@ -33,6 +33,41 @@
   "browser.input": {
     "input_schema": {
       "$defs": {
+        "BrowserEditCommand": {
+          "description": "The edit command of a `browser.input` `edit` event.",
+          "oneOf": [
+            {
+              "const": "copy",
+              "description": "Copy the selection.",
+              "type": "string"
+            },
+            {
+              "const": "cut",
+              "description": "Cut the selection.",
+              "type": "string"
+            },
+            {
+              "const": "paste",
+              "description": "Paste the clipboard.",
+              "type": "string"
+            },
+            {
+              "const": "select_all",
+              "description": "Select all.",
+              "type": "string"
+            },
+            {
+              "const": "undo",
+              "description": "Undo.",
+              "type": "string"
+            },
+            {
+              "const": "redo",
+              "description": "Redo.",
+              "type": "string"
+            }
+          ]
+        },
         "BrowserInputEvent": {
           "description": "One event of `browser.input`. Coordinates are page pixels, `0..width` and\n`0..height` of the source's page.",
           "oneOf": [
@@ -252,6 +287,25 @@
               "required": [
                 "type",
                 "text"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "An edit command of the focused frame (protocol 1.174, ADR-0278 decision 10):\nwhat Ctrl or Cmd with C, X, V, A, Z and Shift+Z do in the page.",
+              "properties": {
+                "command": {
+                  "$ref": "#/$defs/BrowserEditCommand",
+                  "description": "The command."
+                },
+                "type": {
+                  "const": "edit",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "command"
               ],
               "type": "object"
             }

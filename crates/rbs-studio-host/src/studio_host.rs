@@ -354,7 +354,24 @@ fn browser_input_event(
             }
             InputEvent::Text(text.clone())
         }
+        E::Edit { command } => InputEvent::Edit(edit_command(*command)),
     })
+}
+
+/// The wire edit command of an API one (ADR-0278 decision 10).
+fn edit_command(
+    command: rbs_api::request::BrowserEditCommand,
+) -> rbs_browser_ipc::input::EditCommand {
+    use rbs_api::request::BrowserEditCommand as A;
+    use rbs_browser_ipc::input::EditCommand as W;
+    match command {
+        A::Copy => W::Copy,
+        A::Cut => W::Cut,
+        A::Paste => W::Paste,
+        A::SelectAll => W::SelectAll,
+        A::Undo => W::Undo,
+        A::Redo => W::Redo,
+    }
 }
 
 /// Why a `browser.input` event is not valid.

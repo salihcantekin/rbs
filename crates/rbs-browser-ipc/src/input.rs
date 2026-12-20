@@ -291,6 +291,54 @@ pub enum InputEvent {
     },
     /// Typed text, at most [`MAX_TEXT_BYTES`].
     Text(String),
+    /// An edit command of the focused frame (ADR-0278 decision 10): the window maps
+    /// Ctrl or Cmd with C, X, V, A, Z and Shift+Z to these, so they work on every
+    /// platform without the runner reading the OS keyboard layout.
+    Edit(EditCommand),
+}
+
+/// An edit command for the focused frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditCommand {
+    /// Copy the selection.
+    Copy,
+    /// Cut the selection.
+    Cut,
+    /// Paste the clipboard.
+    Paste,
+    /// Select all.
+    SelectAll,
+    /// Undo.
+    Undo,
+    /// Redo.
+    Redo,
+}
+
+impl EditCommand {
+    /// Every command, in wire-code order.
+    pub const ALL: [EditCommand; 6] = [
+        EditCommand::Copy,
+        EditCommand::Cut,
+        EditCommand::Paste,
+        EditCommand::SelectAll,
+        EditCommand::Undo,
+        EditCommand::Redo,
+    ];
+
+    fn code(self) -> u8 {
+        match self {
+            EditCommand::Copy => 0,
+            EditCommand::Cut => 1,
+            EditCommand::Paste => 2,
+            EditCommand::SelectAll => 3,
+            EditCommand::Undo => 4,
+            EditCommand::Redo => 5,
+        }
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(code)).copied()
+    }
 }
 
 const MOVE: u8 = 1;
@@ -299,6 +347,7 @@ const BUTTON: u8 = 3;
 const WHEEL: u8 = 4;
 const KEY: u8 = 5;
 const TEXT: u8 = 6;
+const EDIT: u8 = 7;
 
 fn button_code(b: Button) -> u8 {
     match b {
@@ -371,6 +420,7 @@ impl InputEvent {
                 }
                 body.extend_from_slice(&text.as_bytes()[..end]);
             }
+            InputEvent::Edit(command) => body.extend_from_slice(&[EDIT, command.code()]),
         }
     }
 
@@ -416,6 +466,7 @@ impl InputEvent {
             TEXT if rest.len() <= MAX_TEXT_BYTES => {
                 InputEvent::Text(std::str::from_utf8(rest).ok()?.to_owned())
             }
+            EDIT if rest.len() == 1 => InputEvent::Edit(EditCommand::from_code(rest[0])?),
             _ => return None,
         })
     }
@@ -423,6 +474,18 @@ impl InputEvent {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn edit_commands_round_trip_and_unknown_codes_are_refused() {
+        for command in EditCommand::ALL {
+            let mut body = Vec::new();
+            InputEvent::Edit(command).encode(&mut body);
+            assert_eq!(InputEvent::decode(&body), Some(InputEvent::Edit(command)));
+        }
+        assert_eq!(InputEvent::decode(&[EDIT, 6]), None);
+        assert_eq!(InputEvent::decode(&[EDIT]), None);
+        assert_eq!(InputEvent::decode(&[EDIT, 0, 0]), None);
+    }
+
     use super::*;
 
     #[test]

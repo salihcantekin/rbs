@@ -110,8 +110,24 @@ fn events(event: InputEvent) -> Vec<E> {
                 })
                 .collect();
         }
+        InputEvent::Edit(command) => E::Edit {
+            command: edit_command(command),
+        },
     };
     vec![one]
+}
+
+/// The API edit command of a wire one (ADR-0278 decision 10).
+fn edit_command(command: wire::EditCommand) -> rbs_api::request::BrowserEditCommand {
+    use rbs_api::request::BrowserEditCommand as A;
+    match command {
+        wire::EditCommand::Copy => A::Copy,
+        wire::EditCommand::Cut => A::Cut,
+        wire::EditCommand::Paste => A::Paste,
+        wire::EditCommand::SelectAll => A::SelectAll,
+        wire::EditCommand::Undo => A::Undo,
+        wire::EditCommand::Redo => A::Redo,
+    }
 }
 
 #[cfg(test)]

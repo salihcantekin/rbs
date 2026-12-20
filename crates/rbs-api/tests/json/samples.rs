@@ -50,6 +50,9 @@ pub(crate) fn browser_events() -> Vec<BrowserInputEvent> {
         BrowserInputEvent::Text {
             text: "hi".to_owned(),
         },
+        BrowserInputEvent::Edit {
+            command: rbs_api::request::BrowserEditCommand::Paste,
+        },
     ]
 }
 

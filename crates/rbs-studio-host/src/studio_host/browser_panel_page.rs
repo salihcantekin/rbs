@@ -36,6 +36,8 @@ pub(super) struct PanelPage {
     control: BrowserControlSidecar,
     /// The page's size in physical pixels, as it was started.
     size: (u32, u32),
+    /// The window's scale factor it was started with (its page zoom).
+    scale: f32,
     /// A new size and when the page starts again at it.
     resize: Option<((u32, u32), Timestamp)>,
     /// Why the last start was refused, until one succeeds.
@@ -92,11 +94,18 @@ pub(super) fn physical_size(view: &PanelView) -> (u32, u32) {
     (side(view.width), side(view.height))
 }
 
-/// The settings a panel's page starts with: the address, the size, the default frame
-/// rate and its kept profile. No CSS, script or zoom (decision 2).
-fn page_settings(panel: &BrowserPanel, size: (u32, u32)) -> BrowserSettings {
+/// The settings a panel's page starts with: the address, the size in physical pixels,
+/// the default frame rate and its kept profile. No CSS or script, and no zoom of the
+/// user's (decision 2): the page zoom is the window's scale factor (decision 9), so
+/// the page lays out at the panel's logical size, paints sharp at its physical size,
+/// and Chromium gives the page that `devicePixelRatio`.
+fn page_settings(panel: &BrowserPanel, size: (u32, u32), scale: f32) -> BrowserSettings {
     let mut settings = BrowserSettings::page(panel.url.clone());
     (settings.width, settings.height) = size;
+    // The scale is checked to be 1 to 4: 100 to 400 percent, inside the zoom range.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let zoom = (f64::from(scale) * 100.0).round() as u32;
+    settings.zoom_percent = zoom.clamp(100, 400);
     settings.profile_id = (!panel.profile_id.is_empty()).then(|| panel.profile_id.clone());
     settings
 }
@@ -121,7 +130,7 @@ impl Host {
             return;
         };
         let size = physical_size(&view);
-        let settings = page_settings(panel, size);
+        let settings = page_settings(panel, size, view.scale);
         let budget = Arc::clone(&self.browser_panels.budget);
         let page = match self.browser_tree.clone() {
             Some(tree) => {
@@ -134,6 +143,7 @@ impl Host {
                     id: id.to_owned(),
                     control,
                     size,
+                    scale: view.scale,
                     resize: None,
                     refused: None,
                 }
@@ -217,7 +227,9 @@ impl Host {
             Some(page) if page.id == view.id => {
                 page.control.set_shown(view.shown);
                 let size = physical_size(view);
-                page.resize = (size != page.size).then(|| (size, now + RESIZE_DEBOUNCE));
+                #[allow(clippy::float_cmp)] // The same checked value sent again.
+                let changed = size != page.size || view.scale != page.scale;
+                page.resize = changed.then(|| (size, now + RESIZE_DEBOUNCE));
             }
             Some(_) => {}
             None => self.start_browser_panel_page(&view.id),
@@ -293,13 +305,14 @@ mod tests {
             profile_id: "p".repeat(32),
             other: toml::Table::new(),
         };
-        let s = page_settings(&panel, (800, 1200));
+        let s = page_settings(&panel, (800, 1200), 2.0);
         assert_eq!(s.url, "https://example.com/chat");
         assert_eq!((s.width, s.height), (800, 1200));
         assert_eq!(s.profile_id.as_deref(), Some(panel.profile_id.as_str()));
         assert!(s.css.is_empty() && s.script.is_empty());
-        assert_eq!(s.zoom_percent, rbs_sources::DEFAULT_ZOOM);
+        assert_eq!(s.zoom_percent, 200, "the scale factor is the page zoom");
+        assert_eq!(page_settings(&panel, (2, 2), 1.25).zoom_percent, 125);
         panel.profile_id.clear();
-        assert_eq!(page_settings(&panel, (2, 2)).profile_id, None);
+        assert_eq!(page_settings(&panel, (2, 2), 1.0).profile_id, None);
     }
 }
