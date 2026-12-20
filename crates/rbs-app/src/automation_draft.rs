@@ -39,8 +39,26 @@ pub struct Curated {
     pub method: &'static str,
     /// Its settings.
     pub fields: &'static [DocField],
-    /// A switch it always sends, `(key, value)`.
-    pub fixed: Option<(&'static str, bool)>,
+    /// A value it always sends, `(key, value)`.
+    pub fixed: Option<(&'static str, Fixed)>,
+}
+
+/// A value a curated action always sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fixed {
+    /// A switch, such as `muted`.
+    Switch(bool),
+    /// A text, such as the recording profile's id.
+    Text(&'static str),
+}
+
+impl Fixed {
+    fn json(self) -> Value {
+        match self {
+            Fixed::Switch(on) => json!(on),
+            Fixed::Text(t) => json!(t),
+        }
+    }
 }
 
 const SCENE: &[DocField] = &[DocField::new("scene", "Scene", DocKind::scene()).required()];
@@ -83,7 +101,11 @@ pub const CURATED: &[Curated] = &[
         name: &rbs_ui::text::catalogue::app_words::entry::app_w_start_recording,
         method: "record.start",
         fields: &[],
-        fixed: None,
+        // The saved recording settings, as the Record button starts them.
+        fixed: Some((
+            "profile",
+            Fixed::Text(crate::record_profile::API_PROFILE_ID),
+        )),
     },
     Curated {
         name: &rbs_ui::text::catalogue::app_words::entry::app_w_stop_recording,
@@ -107,25 +129,25 @@ pub const CURATED: &[Curated] = &[
         name: &rbs_ui::text::catalogue::app_words::entry::app_w_mute_source,
         method: "source.set_muted",
         fields: SOURCE,
-        fixed: Some(("muted", true)),
+        fixed: Some(("muted", Fixed::Switch(true))),
     },
     Curated {
         name: &rbs_ui::text::catalogue::app_words::entry::app_w_unmute_source,
         method: "source.set_muted",
         fields: SOURCE,
-        fixed: Some(("muted", false)),
+        fixed: Some(("muted", Fixed::Switch(false))),
     },
     Curated {
         name: &rbs_ui::text::catalogue::app_words::entry::app_w_show_source,
         method: "item.set_visible",
         fields: ITEM,
-        fixed: Some(("visible", true)),
+        fixed: Some(("visible", Fixed::Switch(true))),
     },
     Curated {
         name: &rbs_ui::text::catalogue::app_words::entry::app_w_hide_source,
         method: "item.set_visible",
         fields: ITEM,
-        fixed: Some(("visible", false)),
+        fixed: Some(("visible", Fixed::Switch(false))),
     },
     Curated {
         name: &rbs_ui::text::catalogue::app_words::entry::app_w_save_replay,
@@ -191,7 +213,7 @@ impl ActionDraft {
             .and_then(|i| CURATED.get(i))
             .and_then(|c| c.fixed)
         {
-            p.insert(k.to_owned(), json!(v));
+            p.insert(k.to_owned(), v.json());
         }
         p
     }
@@ -210,7 +232,7 @@ impl ActionDraft {
                     c.fields.iter().any(|f| f.key == k) || c.fixed.is_some_and(|(f, _)| f == k)
                 })
                 && c.fixed
-                    .is_none_or(|(k, on)| params.get(k).and_then(Value::as_bool) == Some(on))
+                    .is_none_or(|(k, v)| params.get(k) == Some(&v.json()))
         });
         let mut a = ActionDraft {
             curated,
@@ -495,6 +517,31 @@ mod tests {
         assert_eq!(d.actions[0].method, "scene.switch");
         d.actions[0].params_text = "[1]".into();
         assert!(d.write().unwrap_err().contains("not a JSON object"));
+    }
+
+    #[test]
+    fn every_curated_action_sends_a_request_its_method_accepts() {
+        // Regression: "Start recording" sent `record.start` without its `profile`, so
+        // the Rule window refused to save it (2026-12-20).
+        for (i, c) in CURATED.iter().enumerate() {
+            let mut a = ActionDraft::curated(i);
+            for f in c.fields {
+                a.params.insert(f.key.to_owned(), json!(1));
+            }
+            let Value::Object(v) = a.write().unwrap() else {
+                unreachable!("an action is an object")
+            };
+            let action: rbs_automation::rule::Action =
+                serde_json::from_value(Value::Object(v.clone())).unwrap();
+            assert!(
+                action.command().is_ok(),
+                "{}: {:?}",
+                c.method,
+                action.command()
+            );
+            // Read back, it is the same everyday action.
+            assert_eq!(ActionDraft::read(&Value::Object(v)).curated, Some(i));
+        }
     }
 
     #[test]
