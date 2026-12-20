@@ -3969,7 +3969,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Shown only while the choice `key` holds the option `option`."
+              "description": "Shown only while the choice `key` holds the option `option` (or one of `also`)."
             },
             "suggest": {
               "description": "The list a server offers for this setting: `source.field_options` for a source\nsetting (protocol 1.130), `automation.field_options` for a trigger or condition\nsetting (protocol 1.132).",
@@ -4011,6 +4011,13 @@
         "ShownWhen": {
           "description": "When a field is shown.",
           "properties": {
+            "also": {
+              "description": "Further option keys that also show the field (protocol 1.173); absent for one.\nAn older client shows the field for `option` only.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "key": {
               "description": "The choice field's key.",
               "type": "string"

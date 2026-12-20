@@ -215,7 +215,7 @@ pub struct SettingField {
     /// A host choice's list id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<String>,
-    /// Shown only while the choice `key` holds the option `option`.
+    /// Shown only while the choice `key` holds the option `option` (or one of `also`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_when: Option<ShownWhen>,
     /// A source setting Reset source and Paste attributes change (protocol 1.130,
@@ -250,4 +250,8 @@ pub struct ShownWhen {
     pub key: String,
     /// The option's key.
     pub option: String,
+    /// Further option keys that also show the field (protocol 1.173); absent for one.
+    /// An older client shows the field for `option` only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
 }

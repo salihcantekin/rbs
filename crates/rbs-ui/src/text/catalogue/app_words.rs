@@ -284,6 +284,10 @@ messages! {
     app_w_choose_a_scene = "app-words.choose-a-scene": "Choose a scene";
     /// Shown by the window as it is.
     app_w_choose_a_source = "app-words.choose-a-source": "Choose a source";
+    /// First entry of an optional scene list: no scene chosen (any scene).
+    app_w_any_scene = "app-words.any-scene": "Any scene";
+    /// First entry of an optional source list: no source chosen (any source).
+    app_w_any_source = "app-words.any-source": "Any source";
     /// Shown by the window as it is.
     app_w_mon = "app-words.mon": "Mon";
     /// Shown by the window as it is.

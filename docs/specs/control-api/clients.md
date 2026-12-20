@@ -107,6 +107,12 @@ Client-scoped like every `ui.*` method, scope `control`; routed, so not in the s
 
 ## Protocol notes
 
+### Protocol 1.173: a field shown for several options
+
+- **`shown_when.also`**: a setting field in `automation.types` (and `source.types`, which shares `SettingField`) may carry `also`, further option keys of the same choice that show the field: it is shown while the choice holds `option` or any of `also`. Absent when one option shows it. The state trigger's Scene filter uses it: shown for *Scene on air changed* and *Transition finished* only.
+- **State trigger.** A `scene` kept with any other event (a hidden field keeps its value) is ignored, no longer refused with `invalid_params`.
+- **Older clients and servers.** An older client ignores `also` and shows such a field only for `option`. A 1.171 server sends no `shown_when` for the state trigger's `scene` (shown for every event) and refuses a state trigger that keeps a scene with another event, so a rule saved by 1.173 with such a kept scene is refused after a downgrade.
+
 ### Protocol 1.158: `permissions.status` (ADR-0141 decision 13)
 
 - **`permissions.status {}`** (`read`, effect `read`): `{kinds: [{kind, status, can_ask, restart}]}`, one row per permission kind an installed adapter serves, in the order of Settings › Permissions. A kind no adapter serves on this computer is left out (local network outside macOS, for example).
@@ -185,7 +191,7 @@ All `control` scope; the rules belong to the scene collection in use and are sav
 - **`automation.set_manual_hold {ms}`** (`edit`, protocol 1.148): how long scene-switching rules wait after a scene change by hand, 0 to 600000 ms (0 = off); saved with the rules of the collection in use; more is `invalid_params`. An older server answers `method_not_found`.
 - **`automation.remove {id}`** (`destructive`), **`automation.set_enabled {id, enabled}`** (`edit`), **`automation.pause`** and **`automation.resume`** (`edit`; a pause is saved with the document, a resume also ends a pause by the action limit).
 - **`automation.run {id}`** (`edit`; its actions keep the rule author's limits, and a token may run only the rules it saved, `not_permitted` otherwise, as for `automation.set_enabled {enabled: true}`): runs the rule's actions now, without its trigger, conditions, cooldown, priority or holds. `conflict` while automation is paused, the rule is off or cannot run; the answer comes when the run has started, its outcome in `automation.changed`.
-- **`automation.types`** (`read`): `{triggers, conditions}`, each `{id, name, fields}`; a field is `{key, label, kind, help?, optional?, required?, default?, min?, max?, unit?, max_len?, hint?, options?, list?, shown_when?}` as `params.md` describes document fields.
+- **`automation.types`** (`read`): `{triggers, conditions}`, each `{id, name, fields}`; a field is `{key, label, kind, help?, optional?, required?, default?, min?, max?, unit?, max_len?, hint?, options?, list?, shown_when?}` (`shown_when: {key, option, also?}`, protocol 1.173) as `params.md` describes document fields.
 - **Topic `automation.changed`**: after every change of the rules, pause, a run, a failure or a skip with a new reason.
 - **Actions** run on the control thread as their own caller: `read` and `control` at most, intersected with the author token's current scopes and irreversible flag (a token rule runs as a token caller for `local_only` checks; while remote control is off a token's rule cannot run, since its token cannot be checked). The events an action causes carry the rule run's chain depth.
 
