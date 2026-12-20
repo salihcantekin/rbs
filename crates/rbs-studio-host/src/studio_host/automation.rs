@@ -815,6 +815,7 @@ impl Host {
                 runner.send(Input::Done {
                     run: req.run,
                     result: Err(ActionFailed::RulesChanged),
+                    settling: false,
                 });
             }
         }
@@ -831,9 +832,15 @@ impl Host {
             match output {
                 Output::Request(req) => {
                     let result = self.automation_request(&req, notify);
+                    // A scene switch whose transition still runs holds the run's next
+                    // action until the new scene is fully on air.
+                    let settling = result.is_ok()
+                        && rbs_automation::rule::SCENE_SWITCHING.contains(&req.command.method())
+                        && self.studio.transition_running(self.canvas);
                     let done = Input::Done {
                         run: req.run,
                         result,
+                        settling,
                     };
                     let at = moment(self.clock.as_ref());
                     match &mut self.automation.driver {

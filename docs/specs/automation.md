@@ -40,7 +40,7 @@ An action may call only a method whose scope is `read` or `control`, and never `
 
 When a rule's trigger fires, its guards are checked in this order, and the first that fails names why it did not run (`Skip`): not runnable (unknown type, refused settings or action, or a named scene or source that no longer exists); chain depth; its previous run is still going; cooldown; `not_while_live`; the manual hold; conditions; priority.
 
-A run sends its actions one at a time and waits for each answer. A failed action stops the run and is reported with its sentence; other rules go on. `automation.run` starts a run at once without the trigger, conditions, cooldown, priority or holds, but not while automation is paused or the rule cannot run.
+A run sends its actions one at a time and waits for each answer. When a scene-switching action (`scene.switch`, `scene.step`, `canvas.transition`) leaves a transition running on the main canvas, the next action also waits for that transition's end (`transition.state` `ended`), at most 10 s (`SETTLE_CAP`), so an action after it, such as `record.start`, begins on the new scene (owner, 2026-12-20). A cut has ended when the switch answers, so nothing waits. A failed action stops the run and is reported with its sentence; other rules go on. `automation.run` starts a run at once without the trigger, conditions, cooldown, priority or holds, but not while automation is paused or the rule cannot run.
 
 Pending actions of a rule are dropped when the rule is changed, removed or disabled, when automation is paused, and when another collection's rules are loaded.
 
@@ -77,7 +77,7 @@ Pending actions of a rule are dropped when the rule is changed, removed or disab
 
 Inputs: a new rule set, the starting snapshot (applied without firing), a state event with its automation origin depth, a level sample, a foreground change, a tick, `automation.run`, an action's answer, pause and resume. Outputs: a request (with its run id, rule, author and depth), a run started, finished, skipped with why, failed with why, and paused by the action limit.
 
-`Engine::needs()` lists the inputs the enabled rules need (events, levels, foreground, deadline, wall time); the roots feed only those. `RuleSet::needs_thread()` is true when an enabled rule has a trigger other than `manual` or an action that waits: only then does the automation thread exist.
+`Engine::needs()` lists the inputs the enabled rules need (events, levels, foreground, deadline, wall time); the roots feed only those. `RuleSet::needs_thread()` is true when an enabled rule has a trigger other than `manual` or an action that waits (a delay, or any action after a scene-switching one, which waits for its transition): only then does the automation thread exist.
 
 ## Registry
 
