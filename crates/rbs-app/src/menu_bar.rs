@@ -596,7 +596,7 @@ impl CommandState for Shown<'_> {
                     .studio
                     .add_source_kinds()
                     .into_iter()
-                    .map(|(_, api_id, label)| (label.to_owned(), api_id.to_owned(), false))
+                    .map(|(_, api_id, label)| (label, api_id.to_owned(), false))
                     .collect();
                 if self.studio.has_existing_sources() {
                     list.push((

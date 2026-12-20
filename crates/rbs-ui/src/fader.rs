@@ -37,13 +37,13 @@ pub fn position_of(volume: f32) -> f32 {
 /// "Silent".
 pub fn volume_text(volume: f32) -> String {
     if volume.is_nan() || volume <= 0.0 {
-        return "Silent".to_owned();
+        return crate::text::show(&crate::text::Message::app_w_volume_silent());
     }
     let db = 20.0 * volume.log10();
     if db > -0.05 {
         "0 dB".to_owned()
     } else {
-        format!("\u{2212}{:.1} dB", -db)
+        format!("\u{2212}{} dB", crate::text::decimal(f64::from(-db), 1))
     }
 }
 

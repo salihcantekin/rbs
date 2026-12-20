@@ -1298,7 +1298,7 @@ impl App {
                 }
                 Some(SourceKind::Text) => {
                     // "Text" in the system font, centred; Properties opens on Text.
-                    self.studio.add_text("Text");
+                    self.studio.add_text(&rbs_app::shown_words::new_text());
                     return;
                 }
                 _ => {}

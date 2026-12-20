@@ -575,11 +575,17 @@ impl FilterUi {
                     open_pos,
                     close_pos,
                     id,
-                    // A filter keeps its type's English name until renamed: that name
-                    // shows in the language shown.
-                    name: match f.any() {
-                        Some(t) if t.name() == f.name => {
-                            rbs_ui::text::param_name(f.type_id.as_str(), &f.name).into()
+                    // A filter keeps its type's English name, numbered from the
+                    // second ("Blur 2"), until renamed: that name shows in the
+                    // language shown.
+                    name: match f.any().map(|t| (t.name(), f.name.strip_prefix(t.name()))) {
+                        Some((base, Some(n)))
+                            if n.is_empty()
+                                || n.strip_prefix(' ')
+                                    .is_some_and(|d| d.parse::<u32>().is_ok()) =>
+                        {
+                            format!("{}{n}", rbs_ui::text::param_name(f.type_id.as_str(), base))
+                                .into()
                         }
                         _ => f.name.as_str().into(),
                     },
@@ -1134,7 +1140,10 @@ impl StudioUi {
     /// `i`); `None` once that track is gone.
     pub fn bus_filters_view(&mut self, index: usize) -> Option<BusFiltersView> {
         let (bus, label) = match index.checked_sub(1) {
-            None => ("main".to_owned(), "Master".to_owned()),
+            None => (
+                "main".to_owned(),
+                rbs_ui::text::show(&rbs_ui::text::Message::app_w_master()),
+            ),
             Some(i) => {
                 let name = self.tracks().name(i)?.to_owned();
                 (name.clone(), name)

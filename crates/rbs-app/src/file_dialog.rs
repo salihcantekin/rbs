@@ -7,7 +7,10 @@ use std::path::PathBuf;
 pub async fn open(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
-        .add_filter("RBS settings", &["toml"])
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_filter_rbs_settings()),
+            &["toml"],
+        )
         .pick_file()
         .await
         .map(|f| f.path().to_owned()))
@@ -18,7 +21,10 @@ pub async fn open(title: &str) -> Result<Option<PathBuf>, String> {
 pub async fn open_json(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
-        .add_filter("OBS scene collection", &["json"])
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_filter_obs_collection()),
+            &["json"],
+        )
         .pick_file()
         .await
         .map(|f| f.path().to_owned()))
@@ -112,7 +118,10 @@ pub async fn open_page(title: &str) -> Result<Option<PathBuf>, String> {
 pub async fn save(title: &str, file_name: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
-        .add_filter("RBS settings", &["toml"])
+        .add_filter(
+            rbs_ui::text::show(&rbs_ui::text::Message::app_w_filter_rbs_settings()),
+            &["toml"],
+        )
         .set_file_name(file_name)
         .save_file()
         .await

@@ -63,7 +63,12 @@ impl StudioUi {
             return Ok(());
         }
         keys.write(&account(&token.hash()), &Secret::new(token.expose()))
-            .map_err(|e| (keys.place().to_string(), e.to_string()))
+            .map_err(|e| {
+                (
+                    rbs_app::stream_key::shown_place(keys.place()),
+                    e.to_string(),
+                )
+            })
     }
 
     /// Removes the kept copy of the token with `hash`.

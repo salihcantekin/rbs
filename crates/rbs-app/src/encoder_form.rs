@@ -116,10 +116,10 @@ impl EncoderForm {
             VIDEO_KBPS
                 .iter()
                 .filter(|k| **k >= profile.video_kbps)
-                .map(|k| (format!("{k} kbit/s"), Some(*k))),
+                .map(|k| (t(&Msg::app_audio_kbps(*k)), Some(*k))),
         );
         let peaks = Choices::with_current(peaks, profile.max_video_kbps, |k| {
-            k.map_or_else(String::new, |k| format!("{k} kbit/s"))
+            k.map_or_else(String::new, |k| t(&Msg::app_audio_kbps(k)))
         });
 
         let qualities = QUALITY_LEVELS
@@ -142,13 +142,14 @@ impl EncoderForm {
                 let label = if *s == 2 {
                     t(&Msg::app_w_keyframe_default())
                 } else {
-                    format!("{s} s")
+                    t(&Msg::app_len_s(*s))
                 };
                 (label, *s)
             })
             .collect();
-        let keyframes =
-            Choices::with_current(keyframes, profile.keyframe_seconds, |s| format!("{s} s"));
+        let keyframes = Choices::with_current(keyframes, profile.keyframe_seconds, |s| {
+            t(&Msg::app_len_s(*s))
+        });
 
         let mut profiles = vec![(
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_automatic()).to_owned(),

@@ -13985,6 +13985,10 @@ msgctxt "app-guests.in-no-scene"
 msgid "In no scene"
 msgstr ""
 
+msgctxt "app-guests.replace-on-air"
+msgid "{name} is on air. Replace it with this guest now?"
+msgstr ""
+
 msgctxt "app-guests.in-scenes"
 msgid "In {n} scene"
 msgid_plural "In {n} scenes"
@@ -14715,6 +14719,10 @@ msgctxt "app-studio.audio-kbps"
 msgid "{kbps} kbit/s"
 msgstr ""
 
+msgctxt "app-studio.mbps"
+msgid "{rate} Mbit/s"
+msgstr ""
+
 msgctxt "app-studio.no-server"
 msgid "No server yet"
 msgstr ""
@@ -14823,6 +14831,54 @@ msgstr ""
 
 msgctxt "app-studio.live-silent"
 msgid "Live without sound: {why}"
+msgstr ""
+
+msgctxt "app-studio.best-encoder"
+msgid "best encoder"
+msgstr ""
+
+msgctxt "app-studio.video-cbr"
+msgid "video {kbps} kbit/s"
+msgstr ""
+
+msgctxt "app-studio.video-cbr-padded"
+msgid "video {kbps} kbit/s padded"
+msgstr ""
+
+msgctxt "app-studio.video-vbr"
+msgid "video VBR {kbps} kbit/s, up to {peak}"
+msgstr ""
+
+msgctxt "app-studio.video-quality"
+msgid "video quality {quality}"
+msgstr ""
+
+msgctxt "app-studio.record-summary"
+msgid "{format} · {encoder} · {video} · audio {kbps} kbit/s · {folder}"
+msgstr ""
+
+msgctxt "app-studio.record-summary-audio"
+msgid "{format} · audio only · {audio} · {folder}"
+msgstr ""
+
+msgctxt "app-studio.format-audio-only"
+msgid "{format} · audio only"
+msgstr ""
+
+msgctxt "app-studio.bits"
+msgid "{bits}-bit"
+msgstr ""
+
+msgctxt "app-studio.bits-float"
+msgid "32-bit float"
+msgstr ""
+
+msgctxt "app-studio.pcm-bits"
+msgid "PCM {bits}-bit"
+msgstr ""
+
+msgctxt "app-studio.pcm-float"
+msgid "PCM 32-bit float"
 msgstr ""
 
 msgctxt "app-studio-misc.use-name"
@@ -16821,6 +16877,160 @@ msgstr ""
 
 msgctxt "app-words.keyframe-default"
 msgid "2 s (default)"
+msgstr ""
+
+msgctxt "app-words.same-as-canvas"
+msgid "Same as canvas"
+msgstr ""
+
+msgctxt "app-words.downscale"
+msgid "downscale"
+msgstr ""
+
+msgctxt "app-words.upscale"
+msgid "upscale"
+msgstr ""
+
+msgctxt "app-words.n-videos"
+msgid "{n} video"
+msgid_plural "{n} videos"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "app-words.n-images"
+msgid "{n} image"
+msgid_plural "{n} images"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "app-words.n-sounds"
+msgid "{n} sound"
+msgid_plural "{n} sounds"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "app-words.meter-silent"
+msgid "silent"
+msgstr ""
+
+msgctxt "app-words.meter-dbfs"
+msgid "{db} dBFS"
+msgstr ""
+
+msgctxt "app-words.meter-clipped"
+msgid "{level}, clipped"
+msgstr ""
+
+msgctxt "app-words.new-scene"
+msgid "Scene"
+msgstr ""
+
+msgctxt "app-words.new-image"
+msgid "Image"
+msgstr ""
+
+msgctxt "app-words.new-page"
+msgid "Page"
+msgstr ""
+
+msgctxt "app-words.new-text"
+msgid "Text"
+msgstr ""
+
+msgctxt "app-words.new-stinger"
+msgid "Stinger"
+msgstr ""
+
+msgctxt "app-words.new-slideshow"
+msgid "Slide show"
+msgstr ""
+
+msgctxt "app-words.new-guest"
+msgid "Guest"
+msgstr ""
+
+msgctxt "app-words.new-system-sound"
+msgid "System sound"
+msgstr ""
+
+msgctxt "app-words.new-app-sound"
+msgid "{name} sound"
+msgstr ""
+
+msgctxt "app-words.new-mic"
+msgid "{name} mic"
+msgstr ""
+
+msgctxt "app-words.new-group"
+msgid "Group {n}"
+msgstr ""
+
+msgctxt "app-words.shape-circle"
+msgid "Circle"
+msgstr ""
+
+msgctxt "app-words.shape-square"
+msgid "Square"
+msgstr ""
+
+msgctxt "app-words.shape-rectangle"
+msgid "Rectangle"
+msgstr ""
+
+msgctxt "app-words.shape-rounded"
+msgid "Rounded rectangle"
+msgstr ""
+
+msgctxt "app-words.shape-ellipse"
+msgid "Ellipse"
+msgstr ""
+
+msgctxt "app-words.shape-triangle"
+msgid "Triangle"
+msgstr ""
+
+msgctxt "app-words.shape-arrow"
+msgid "Arrow"
+msgstr ""
+
+msgctxt "app-words.filter-rbs-settings"
+msgid "RBS settings"
+msgstr ""
+
+msgctxt "app-words.filter-obs-collection"
+msgid "OBS scene collection"
+msgstr ""
+
+msgctxt "app-words.this-computers-address"
+msgid "<this computer's address>"
+msgstr ""
+
+msgctxt "app-words.volume-silent"
+msgid "Silent"
+msgstr ""
+
+msgctxt "app-words.shared-at"
+msgid "Shared at {w} × {h}"
+msgstr ""
+
+msgctxt "app-words.shared-half"
+msgid "{size} (half the canvas)"
+msgstr ""
+
+msgctxt "app-words.shared-third"
+msgid "{size} (a third of the canvas)"
+msgstr ""
+
+msgctxt "app-words.shared-part"
+msgid "{size} (1/{k} of the canvas)"
+msgstr ""
+
+msgctxt "app-words.shared-smaller"
+msgid "{size}, smaller than the canvas"
+msgstr ""
+
+msgctxt "app-words.master"
+msgid "Master"
 msgstr ""
 
 msgctxt "attribute.copy-source-s-attributes-first"
@@ -19873,6 +20083,10 @@ msgstr ""
 
 msgctxt "menu.existing-source"
 msgid "Existing source"
+msgstr ""
+
+msgctxt "menu.grid-3x3"
+msgid "3 × 3 grid"
 msgstr ""
 
 msgctxt "menu.stop-audio-recording"
@@ -22955,6 +23169,262 @@ msgctxt "access.view.hint"
 msgid "The app can see scenes, sources and recording state, and change nothing."
 msgstr ""
 
+msgctxt "attribute-group.audio_filters"
+msgid "Sound filters"
+msgstr ""
+
+msgctxt "attribute-group.crop"
+msgid "Crop"
+msgstr ""
+
+msgctxt "attribute-group.glide"
+msgid "Glide"
+msgstr ""
+
+msgctxt "attribute-group.opacity"
+msgid "Opacity"
+msgstr ""
+
+msgctxt "attribute-group.options"
+msgid "Source options"
+msgstr ""
+
+msgctxt "attribute-group.record_separately"
+msgid "Record separately"
+msgstr ""
+
+msgctxt "attribute-group.region"
+msgid "Capture region"
+msgstr ""
+
+msgctxt "attribute-group.scroll"
+msgid "Scroll"
+msgstr ""
+
+msgctxt "attribute-group.sound"
+msgid "Volume and monitoring"
+msgstr ""
+
+msgctxt "attribute-group.style"
+msgid "Shape and border"
+msgstr ""
+
+msgctxt "attribute-group.sync_offset"
+msgid "Sync offset"
+msgstr ""
+
+msgctxt "attribute-group.transform"
+msgid "Position and size"
+msgstr ""
+
+msgctxt "attribute-group.video_filters"
+msgid "Picture filters"
+msgstr ""
+
+msgctxt "import-note.hotkeys"
+msgid "Hotkeys"
+msgstr ""
+
+msgctxt "import-note.import-report"
+msgid "Import report"
+msgstr ""
+
+msgctxt "import-note.monitoring-device"
+msgid "Monitoring device"
+msgstr ""
+
+msgctxt "import-note.output-profile"
+msgid "Output profile"
+msgstr ""
+
+msgctxt "import-note.output-size"
+msgid "Output size"
+msgstr ""
+
+msgctxt "import-note.recording-encoder"
+msgid "Recording encoder"
+msgstr ""
+
+msgctxt "import-note.recording-folder"
+msgid "Recording folder"
+msgstr ""
+
+msgctxt "import-note.recording-settings"
+msgid "Recording settings"
+msgstr ""
+
+msgctxt "import-note.replay-buffer"
+msgid "Replay buffer"
+msgstr ""
+
+msgctxt "import-note.stream-encoder"
+msgid "Stream encoder"
+msgstr ""
+
+msgctxt "import-note.stream-key"
+msgid "Stream key"
+msgstr ""
+
+msgctxt "import-note.stream-server"
+msgid "Stream server"
+msgstr ""
+
+msgctxt "import-note.stream-settings"
+msgid "Stream settings"
+msgstr ""
+
+msgctxt "key-place.memory-only"
+msgid "memory only (this system has no credential store RBS can use yet)"
+msgstr ""
+
+msgctxt "key-place.the-macos-keychain"
+msgid "the macOS Keychain"
+msgstr ""
+
+msgctxt "key-place.the-windows-credential-manager"
+msgid "the Windows Credential Manager"
+msgstr ""
+
+msgctxt "look.builtin:black-and-white"
+msgid "Black and white"
+msgstr ""
+
+msgctxt "look.builtin:circle"
+msgid "Circle"
+msgstr ""
+
+msgctxt "look.builtin:circle-border"
+msgid "Circle with border"
+msgstr ""
+
+msgctxt "look.builtin:cool"
+msgid "Cool"
+msgstr ""
+
+msgctxt "look.builtin:green-screen"
+msgid "Green screen"
+msgstr ""
+
+msgctxt "look.builtin:muted"
+msgid "Muted"
+msgstr ""
+
+msgctxt "look.builtin:plain"
+msgid "No shape"
+msgstr ""
+
+msgctxt "look.builtin:rounded"
+msgid "Rounded corners"
+msgstr ""
+
+msgctxt "look.builtin:rounded-frame"
+msgid "Rounded with frame"
+msgstr ""
+
+msgctxt "look.builtin:sharpen"
+msgid "Sharpen"
+msgstr ""
+
+msgctxt "look.builtin:soft-blur"
+msgid "Soft blur"
+msgstr ""
+
+msgctxt "look.builtin:soft-contrast"
+msgid "Soft contrast"
+msgstr ""
+
+msgctxt "look.builtin:vivid"
+msgid "Vivid"
+msgstr ""
+
+msgctxt "look.builtin:warm"
+msgid "Warm"
+msgstr ""
+
+msgctxt "loudness-preset.0"
+msgid "Streaming (−14 LUFS)"
+msgstr ""
+
+msgctxt "loudness-preset.1"
+msgid "Podcast (−16 LUFS)"
+msgstr ""
+
+msgctxt "loudness-preset.2"
+msgid "Broadcast EBU R 128 (−23 LUFS)"
+msgstr ""
+
+msgctxt "loudness-preset.3"
+msgid "Broadcast ATSC A/85 (−24 LUFS)"
+msgstr ""
+
+msgctxt "menu.group.app"
+msgid "App"
+msgstr ""
+
+msgctxt "menu.group.areas"
+msgid "Areas"
+msgstr ""
+
+msgctxt "menu.group.arrange"
+msgid "Arrange"
+msgstr ""
+
+msgctxt "menu.group.attributes"
+msgid "Attributes"
+msgstr ""
+
+msgctxt "menu.group.display"
+msgid "Display"
+msgstr ""
+
+msgctxt "menu.group.edit-scene"
+msgid "Edit scene"
+msgstr ""
+
+msgctxt "menu.group.layout"
+msgid "Layout"
+msgstr ""
+
+msgctxt "menu.group.library"
+msgid "Library"
+msgstr ""
+
+msgctxt "menu.group.mixer"
+msgid "Mixer"
+msgstr ""
+
+msgctxt "menu.group.projectors"
+msgid "Projectors"
+msgstr ""
+
+msgctxt "menu.group.size"
+msgid "Size"
+msgstr ""
+
+msgctxt "menu.group.source"
+msgid "Source"
+msgstr ""
+
+msgctxt "menu.group.stream-delay"
+msgid "Stream delay"
+msgstr ""
+
+msgctxt "menu.group.transform"
+msgid "Transform"
+msgstr ""
+
+msgctxt "menu.group.transition"
+msgid "Transition"
+msgstr ""
+
+msgctxt "menu.group.vertical"
+msgid "Vertical"
+msgstr ""
+
+msgctxt "menu.group.visibility"
+msgid "Visibility"
+msgstr ""
+
 msgctxt "option.browser-returns.continue"
 msgid "Continue"
 msgstr ""
@@ -23605,6 +24075,74 @@ msgstr ""
 
 msgctxt "param.org.rbs.audio-filter.noise-suppression.voice_threshold.help"
 msgid "How sure the filter must be that someone speaks before the sound opens."
+msgstr ""
+
+msgctxt "param.org.rbs.automation.action.item"
+msgid "Source"
+msgstr ""
+
+msgctxt "param.org.rbs.automation.action.scene"
+msgid "Scene"
+msgstr ""
+
+msgctxt "param.org.rbs.automation.action.source"
+msgid "Source"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.output"
+msgid "Stream or recording"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.output.output"
+msgid "Output"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.output.output.option.recording"
+msgid "Recording"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.output.output.option.stream"
+msgid "Stream"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.output.running"
+msgid "Running"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.program-scene"
+msgid "Scene on air"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.program-scene.is"
+msgid "Is one of them"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.program-scene.is.help"
+msgid "Off: the scene on air is none of them."
+msgstr ""
+
+msgctxt "param.org.rbs.condition.program-scene.scenes"
+msgid "Scenes"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.time-window"
+msgid "Time window"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.time-window.days"
+msgid "Days"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.time-window.from"
+msgid "From"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.time-window.to"
+msgid "Until"
+msgstr ""
+
+msgctxt "param.org.rbs.condition.time-window.to.help"
+msgid "Earlier than From runs past midnight."
 msgstr ""
 
 msgctxt "param.org.rbs.filter.background-removal"
@@ -24605,6 +25143,262 @@ msgstr ""
 
 msgctxt "param.org.rbs.source.window.width.help"
 msgid "The size asked of the device; absent asks for the canvas size or its own."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.app-focus"
+msgid "App in front"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.app-focus.app"
+msgid "App"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.app-focus.app.help"
+msgid "The program file on Windows (game.exe), the bundle id on macOS."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.app-focus.when"
+msgid "When"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.app-focus.when.option.gains"
+msgid "Comes to the front"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.app-focus.when.option.loses"
+msgid "Leaves the front"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level"
+msgid "Sound level"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.hold_ms"
+msgid "Hold"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.hold_ms.help"
+msgid "How long the level must hold first. Short dips do not restart it."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.off_db"
+msgid "Reset level"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.off_db.help"
+msgid "Fires again only after the sound passes this level the other way. Stopped sound always passes it. For Below, set the Level under the Reset level."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.on_db"
+msgid "Level"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.on_db.help"
+msgid "Fires when the sound passes this level. It reads the average level of the loudest channel over a moment, a little below the peak the meter shows."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.source"
+msgid "Source"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.source.help"
+msgid "A source with sound. Off air it keeps running while this rule is on."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.when"
+msgid "When"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.when.option.above"
+msgid "Above a level"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.audio-level.when.option.below"
+msgid "Below a level"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.manual"
+msgid "Run by hand"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.media-ended"
+msgid "Media ended"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.media-ended.source"
+msgid "Source"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.media-ended.source.help"
+msgid "A media file or slide show. Fires when it plays to its end with Loop off."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state"
+msgid "Studio event"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.event"
+msgid "Event"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.event.option.program_changed"
+msgid "Scene on air changed"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.event.option.recording_started"
+msgid "Recording started"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.event.option.recording_stopped"
+msgid "Recording stopped"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.event.option.stream_started"
+msgid "Stream started"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.event.option.stream_stopped"
+msgid "Stream stopped"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.event.option.transition_finished"
+msgid "Transition finished"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.scene"
+msgid "Scene"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.state.scene.help"
+msgid "Only when this scene goes on air. For a scene change or a finished transition."
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time"
+msgid "Time"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.at"
+msgid "Time"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.days"
+msgid "Days"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.duration_s"
+msgid "Duration"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.mode"
+msgid "When"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.mode.option.on_air_for"
+msgid "On air for"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.mode.option.time_of_day"
+msgid "At a time of day"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.scene"
+msgid "Scene"
+msgstr ""
+
+msgctxt "param.org.rbs.trigger.time.scene.help"
+msgid "Only this scene; any scene when left out."
+msgstr ""
+
+msgctxt "picker.what.application"
+msgid "application"
+msgstr ""
+
+msgctxt "picker.what.application-audio"
+msgid "application audio"
+msgstr ""
+
+msgctxt "picker.what.application-capture"
+msgid "application capture"
+msgstr ""
+
+msgctxt "picker.what.audio-input"
+msgid "audio input"
+msgstr ""
+
+msgctxt "picker.what.browser"
+msgid "browser"
+msgstr ""
+
+msgctxt "picker.what.camera"
+msgid "camera"
+msgstr ""
+
+msgctxt "picker.what.colour"
+msgid "colour"
+msgstr ""
+
+msgctxt "picker.what.display"
+msgid "display"
+msgstr ""
+
+msgctxt "picker.what.existing-source"
+msgid "existing source"
+msgstr ""
+
+msgctxt "picker.what.guest"
+msgid "guest"
+msgstr ""
+
+msgctxt "picker.what.image"
+msgid "image"
+msgstr ""
+
+msgctxt "picker.what.input"
+msgid "input"
+msgstr ""
+
+msgctxt "picker.what.media-file"
+msgid "media file"
+msgstr ""
+
+msgctxt "picker.what.ndi"
+msgid "ndi"
+msgstr ""
+
+msgctxt "picker.what.ndi-source"
+msgid "NDI source"
+msgstr ""
+
+msgctxt "picker.what.output"
+msgid "output"
+msgstr ""
+
+msgctxt "picker.what.screen-capture"
+msgid "screen capture"
+msgstr ""
+
+msgctxt "picker.what.slide-show"
+msgid "slide show"
+msgstr ""
+
+msgctxt "picker.what.source"
+msgid "source"
+msgstr ""
+
+msgctxt "picker.what.system-audio"
+msgid "system audio"
+msgstr ""
+
+msgctxt "picker.what.text"
+msgid "text"
+msgstr ""
+
+msgctxt "picker.what.window"
+msgid "window"
+msgstr ""
+
+msgctxt "picker.what.window-capture"
+msgid "window capture"
 msgstr ""
 
 msgctxt "token.color.accent"

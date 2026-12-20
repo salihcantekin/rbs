@@ -39,6 +39,23 @@ impl Host {
         {
             return Err(Refusal::Invalid(Message::group_group_needs_name()));
         }
+        // A group without a name gets the first free "Group N" in the language shown.
+        let free;
+        let name = match name {
+            Some(n) => Some(n),
+            None => {
+                let taken: Vec<String> = self
+                    .collection
+                    .groups(scene)
+                    .map(|g| g.iter().map(|g| g.name.clone()).collect())
+                    .unwrap_or_default();
+                free = (1u32..)
+                    .map(|n| rbs_ui::text::show(&Message::app_w_new_group(n)))
+                    .find(|n| !taken.contains(n))
+                    .unwrap_or_default();
+                Some(free.as_str())
+            }
+        };
         let mut draft = self.collection.clone();
         let (id, undo) = draft
             .group_items(scene, items, name)

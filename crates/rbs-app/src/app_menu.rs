@@ -183,7 +183,7 @@ fn rows_of(
     menu.into_iter()
         .enumerate()
         .filter_map(|(at, row)| match row {
-            AppRow::Heading(h) => Some(Row::plain(Kind::Heading, h)),
+            AppRow::Heading(h) => Some(Row::plain(Kind::Heading, &rbs_ui::command::group_title(h))),
             AppRow::Separator => Some(Row::plain(Kind::Separator, "")),
             AppRow::Item(MenuItem::Choices {
                 title,

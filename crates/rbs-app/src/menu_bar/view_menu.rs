@@ -25,7 +25,7 @@ pub(super) fn choices(state: &Shown<'_>, id: &CommandId) -> Vec<(String, String,
         let g = state.studio.guides();
         return vec![
             (show_entry(&m::menu_safe_areas), "safe".to_owned(), g.safe),
-            ("3 × 3 grid".to_owned(), "grid".to_owned(), g.grid),
+            (show_entry(&m::menu_grid_3x3), "grid".to_owned(), g.grid),
             (
                 show_entry(&m::menu_centre_lines),
                 "centre".to_owned(),

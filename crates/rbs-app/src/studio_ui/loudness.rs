@@ -221,9 +221,10 @@ fn with_unit(v: f32, unit: &str) -> String {
 /// The target as shown: "−14.0 LUFS", or "−14.0 LUFS (Streaming)" for a preset.
 fn target_line(target: f32, preset: Option<usize>) -> String {
     let value = with_unit(target, "LUFS");
-    match preset.and_then(|i| PRESETS.get(i)) {
-        Some(p) => {
-            let name = p.label.split(" (").next().unwrap_or_default();
+    match preset.and_then(|i| PRESETS.get(i).map(|p| (i, p))) {
+        Some((i, p)) => {
+            let label = rbs_app::shown_words::loudness_preset(i, p);
+            let name = label.split(" (").next().unwrap_or_default();
             format!("{value} ({name})")
         }
         None => value,
@@ -301,9 +302,15 @@ impl StudioUi {
             .map_or((PRESETS[0].lufs, loudness_settings::DEFAULT_LIMIT), |v| {
                 (v.target, v.true_peak_limit)
             });
-        g.set_loudness_targets(strings(PRESETS.iter().map(|p| p.label.to_owned()).chain(
-            std::iter::once(rbs_ui::text::show(&rbs_ui::text::Message::app_w_custom()).to_owned()),
-        )));
+        g.set_loudness_targets(strings(
+            PRESETS
+                .iter()
+                .enumerate()
+                .map(|(i, p)| rbs_app::shown_words::loudness_preset(i, p))
+                .chain(std::iter::once(
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_w_custom()).to_owned(),
+                )),
+        ));
         let index = match loudness_settings::preset_of(target) {
             Some(i) if !self.loudness.custom => i,
             _ => PRESETS.len(),

@@ -19,7 +19,12 @@ impl Host {
                     .into_iter()
                     .find(|t| t.is_default)
                     .ok_or_else(|| Refusal::Failed(Message::source_there_sound_output_capture()))?;
-                Ok((SourceKind::SystemAudio, target, "System sound".into(), true))
+                Ok((
+                    SourceKind::SystemAudio,
+                    target,
+                    rbs_ui::text::show(&Message::app_w_new_system_sound()),
+                    true,
+                ))
             }
             // An application's sound is that app's (ADR-0212, ADR-0096).
             Some(SourceKind::Window | SourceKind::Application) => {
@@ -35,7 +40,7 @@ impl Host {
                 Ok((
                     SourceKind::ApplicationAudio,
                     target,
-                    format!("{} sound", source.name),
+                    rbs_ui::text::show(&Message::app_w_new_app_sound(&source.name)),
                     false,
                 ))
             }
@@ -46,7 +51,7 @@ impl Host {
                 Ok((
                     SourceKind::AudioInput,
                     target,
-                    format!("{} mic", source.name),
+                    rbs_ui::text::show(&Message::app_w_new_mic(&source.name)),
                     false,
                 ))
             }

@@ -39,7 +39,7 @@ impl StudioUi {
             .enumerate()
             .map(|(index, k)| KindData {
                 code: index as i32,
-                label: k.label().into(),
+                label: k.shown_label().into(),
             })
             .collect();
         self.kinds.set_vec(rows);
@@ -191,7 +191,7 @@ impl StudioUi {
             .map(|s| s.name.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        let (mut videos, mut images, mut sounds) = (0, 0, 0);
+        let (mut videos, mut images, mut sounds) = (0usize, 0usize, 0usize);
         for s in &marked {
             let mark = s.record_separately;
             if mark.video {
@@ -205,12 +205,15 @@ impl StudioUi {
             sounds += usize::from(mark.audio);
         }
         self.separate_videos = videos;
-        self.separate_counts = [(videos, "video"), (images, "image"), (sounds, "sound")]
-            .iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|(n, what)| format!("{n} {what}"))
-            .collect::<Vec<_>>()
-            .join(" · ");
+        self.separate_counts = [
+            (videos > 0).then(|| text(&Message::app_w_n_videos(videos))),
+            (images > 0).then(|| text(&Message::app_w_n_images(images))),
+            (sounds > 0).then(|| text(&Message::app_w_n_sounds(sounds))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
         let was_own = self.scene_levels().is_some();
         self.scene_list = Some(list);
         if self.scene_levels().is_some() != was_own {

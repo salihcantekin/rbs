@@ -117,7 +117,7 @@ pub fn app_menu(state: &dyn CommandState) -> Vec<(Menu, Vec<AppRow>)> {
                     Some((t, i)) => (t, Some(i)),
                     None => (head, None),
                 };
-                group = Some((title.to_owned(), icon, Vec::new(), None));
+                group = Some((group_title(title), icon, Vec::new(), None));
                 twice = repeated_bases(&ids[at + 1..]);
                 continue;
             }

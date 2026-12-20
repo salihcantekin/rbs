@@ -700,4 +700,78 @@ messages! {
     app_w_rate_same_as_canvas = "app-words.rate-same-as-canvas": "Same as canvas ({fps} fps)", fps: Int;
     /// Keyframe interval 2 s.
     app_w_keyframe_default = "app-words.keyframe-default": "2 s (default)";
+    /// An output size equal to the canvas.
+    app_w_same_as_canvas = "app-words.same-as-canvas": "Same as canvas";
+    /// An output size with fewer pixels than the canvas.
+    app_w_downscale = "app-words.downscale": "downscale";
+    /// An output size with more pixels than the canvas.
+    app_w_upscale = "app-words.upscale": "upscale";
+    /// Separate recording files of video.
+    app_w_n_videos = "app-words.n-videos": "{n} video" / "{n} videos", n: Count;
+    /// Separate recording files of pictures.
+    app_w_n_images = "app-words.n-images": "{n} image" / "{n} images", n: Count;
+    /// Separate recording files of sound.
+    app_w_n_sounds = "app-words.n-sounds": "{n} sound" / "{n} sounds", n: Count;
+    /// A meter's spoken level: nothing heard.
+    app_w_meter_silent = "app-words.meter-silent": "silent";
+    /// A meter's spoken level.
+    app_w_meter_dbfs = "app-words.meter-dbfs": "{db} dBFS", db: Int;
+    /// A meter's spoken level with the clip indicator lit.
+    app_w_meter_clipped = "app-words.meter-clipped": "{level}, clipped", level: Message;
+    /// A new scene's name.
+    app_w_new_scene = "app-words.new-scene": "Scene";
+    /// A new image source's name when its file has none.
+    app_w_new_image = "app-words.new-image": "Image";
+    /// A new browser source's name.
+    app_w_new_page = "app-words.new-page": "Page";
+    /// A new text source's name.
+    app_w_new_text = "app-words.new-text": "Text";
+    /// A new stinger's name when its file has none.
+    app_w_new_stinger = "app-words.new-stinger": "Stinger";
+    /// A new slide show's name when its folder has none.
+    app_w_new_slideshow = "app-words.new-slideshow": "Slide show";
+    /// A new guest source's name.
+    app_w_new_guest = "app-words.new-guest": "Guest";
+    /// A screen's companion sound source.
+    app_w_new_system_sound = "app-words.new-system-sound": "System sound";
+    /// A window's companion sound source.
+    app_w_new_app_sound = "app-words.new-app-sound": "{name} sound", name: Name;
+    /// A camera's companion microphone source.
+    app_w_new_mic = "app-words.new-mic": "{name} mic", name: Name;
+    /// A new group's name.
+    app_w_new_group = "app-words.new-group": "Group {n}", n: Int;
+    /// A new shape source: a circle.
+    app_w_shape_circle = "app-words.shape-circle": "Circle";
+    /// A new shape source: a square.
+    app_w_shape_square = "app-words.shape-square": "Square";
+    /// A new shape source: a rectangle.
+    app_w_shape_rectangle = "app-words.shape-rectangle": "Rectangle";
+    /// A new shape source: a rounded rectangle.
+    app_w_shape_rounded = "app-words.shape-rounded": "Rounded rectangle";
+    /// A new shape source: an ellipse.
+    app_w_shape_ellipse = "app-words.shape-ellipse": "Ellipse";
+    /// A new shape source: a triangle.
+    app_w_shape_triangle = "app-words.shape-triangle": "Triangle";
+    /// A new shape source: an arrow.
+    app_w_shape_arrow = "app-words.shape-arrow": "Arrow";
+    /// A file dialog's filter: RBS settings files.
+    app_w_filter_rbs_settings = "app-words.filter-rbs-settings": "RBS settings";
+    /// A file dialog's filter: OBS scene collections.
+    app_w_filter_obs_collection = "app-words.filter-obs-collection": "OBS scene collection";
+    /// The address part when this computer's network name is not known yet.
+    app_w_this_computers_address = "app-words.this-computers-address": "<this computer's address>";
+    /// A fader at the bottom: no sound.
+    app_w_volume_silent = "app-words.volume-silent": "Silent";
+    /// A projector shares its picture at this size.
+    app_w_shared_at = "app-words.shared-at": "Shared at {w} × {h}", w: Int, h: Int;
+    /// A projector shares half the canvas.
+    app_w_shared_half = "app-words.shared-half": "{size} (half the canvas)", size: Message;
+    /// A projector shares a third of the canvas.
+    app_w_shared_third = "app-words.shared-third": "{size} (a third of the canvas)", size: Message;
+    /// A projector shares 1/k of the canvas.
+    app_w_shared_part = "app-words.shared-part": "{size} (1/{k} of the canvas)", size: Message, k: Int;
+    /// A projector shares less than the canvas.
+    app_w_shared_smaller = "app-words.shared-smaller": "{size}, smaller than the canvas", size: Message;
+    /// The master mix, beside the tracks.
+    app_w_master = "app-words.master": "Master";
 }
