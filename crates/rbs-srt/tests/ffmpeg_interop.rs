@@ -4,7 +4,7 @@
 //! of what `ffmpeg` received equal those of the muxer's output, and it decodes
 //! without errors. A second run makes the listener lose nothing but reorder nothing
 //! either; loss recovery is covered by the behaviour tests. Ignored by default
-//! because CI has no `ffmpeg`; run with `cargo test -p rbs-transport-srt -- --ignored`
+//! because CI has no `ffmpeg`; run with `cargo test -p rbs-srt -- --ignored`
 //! where it is installed. The tool only makes and checks test data; the adapter
 //! does not use FFmpeg or libsrt.
 
@@ -23,11 +23,11 @@ use rbs_core::timing::{Cadence, FrameRate, SampleRate};
 use rbs_media_format::nal::{self, h264};
 use rbs_mux::{MuxerConfig, MuxerFactory};
 use rbs_mux_mpegts::MpegTsMuxerFactory;
+use rbs_srt::SrtTransportFactory;
 use rbs_transport::{
     QueueLimits, ReconnectPolicy, Secret, SendOutcome, TransportConfig, TransportEvent,
     TransportFactory, TransportInput, TransportItem,
 };
-use rbs_transport_srt::SrtTransportFactory;
 
 fn ffmpeg(args: &[&str]) -> std::process::Output {
     Command::new("ffmpeg")

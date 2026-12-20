@@ -132,7 +132,7 @@ fn register_common(a: &mut RecordAdapters, note: &mut impl FnMut(Result<(), Dupl
     );
     note(
         a.transports
-            .register(Arc::new(rbs_transport_srt::SrtTransportFactory)),
+            .register(Arc::new(rbs_srt::SrtTransportFactory)),
     );
     // Guest shares (ADR-0139): Opus sound, and the transport that opens a share's
     // media path by its `rbs-guest://` URL. Neither opens anything until a share.

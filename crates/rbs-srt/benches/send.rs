@@ -1,5 +1,5 @@
 //! Micro-benchmarks for `Transport::send` of the SRT transport.
-//! Run with `cargo bench -p rbs-transport-srt --bench send`.
+//! Run with `cargo bench -p rbs-srt --bench send`.
 //!
 //! The destination is a local listener that only counts what it receives (and
 //! acknowledges it), so the I/O thread keeps up and the numbers are the cost of
@@ -19,11 +19,11 @@ use std::time::{Duration, Instant};
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use rbs_core::media::{Bytes, ChunkKind, ContainerId, MuxChunk};
 use rbs_core::time::Timestamp;
+use rbs_srt::SrtTransportFactory;
 use rbs_transport::{
     QueueLimits, Secret, TransportConfig, TransportEvent, TransportFactory, TransportInput,
     TransportItem,
 };
-use rbs_transport_srt::SrtTransportFactory;
 use support::{Behaviour, TestServer};
 
 /// Sends timed back to back before waiting for the I/O thread: a burst like a

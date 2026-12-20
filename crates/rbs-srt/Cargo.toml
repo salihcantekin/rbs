@@ -1,6 +1,6 @@
 [package]
-name = "rbs-transport-srt"
-description = "SRT transport adapter for RBS: sends MPEG-TS chunks to an SRT listener (caller mode, live mode) from its own I/O thread."
+name = "rbs-srt"
+description = "SRT adapter for RBS: sends MPEG-TS chunks to an SRT listener (transport port) and receives SRT streams in caller or listener mode (ingest port, ADR-0275), each from its own I/O thread."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

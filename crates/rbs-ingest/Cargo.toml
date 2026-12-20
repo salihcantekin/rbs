@@ -1,0 +1,15 @@
+[package]
+name = "rbs-ingest"
+description = "Network stream receive port of RBS (ADR-0275): container byte chunks with release times, connection state and stats from an adapter's own I/O thread."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+
+[lints]
+workspace = true

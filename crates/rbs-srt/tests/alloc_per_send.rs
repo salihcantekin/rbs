@@ -15,11 +15,11 @@ use std::time::{Duration, Instant};
 
 use rbs_core::media::{Bytes, ChunkKind, ContainerId, MuxChunk};
 use rbs_core::time::Timestamp;
+use rbs_srt::SrtTransportFactory;
 use rbs_transport::{
     QueueLimits, Secret, SendOutcome, Transport, TransportConfig, TransportEvent, TransportFactory,
     TransportInput, TransportItem,
 };
-use rbs_transport_srt::SrtTransportFactory;
 use support::{Behaviour, TestServer};
 
 struct Counting;

@@ -6028,6 +6028,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rbs-ingest"
+version = "0.1.0-beta.2"
+dependencies = [
+ "rbs-core",
+]
+
+[[package]]
+name = "rbs-ingest-test"
+version = "0.1.0-beta.2"
+dependencies = [
+ "rbs-core",
+ "rbs-ingest",
+]
+
+[[package]]
 name = "rbs-input"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -6162,6 +6177,10 @@ dependencies = [
  "windows",
  "windows-core 0.62.2",
 ]
+
+[[package]]
+name = "rbs-mpegts"
+version = "0.1.0-beta.2"
 
 [[package]]
 name = "rbs-mux"
@@ -6373,12 +6392,12 @@ dependencies = [
  "rbs-record",
  "rbs-scene",
  "rbs-sources",
+ "rbs-srt",
  "rbs-test-support",
  "rbs-text-parley",
  "rbs-transport",
  "rbs-transport-file",
  "rbs-transport-rtmp",
- "rbs-transport-srt",
  "rbs-vcam",
  "rbs-vcam-mf",
  "wgpu",
@@ -6559,6 +6578,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rbs-srt"
+version = "0.1.0-beta.2"
+dependencies = [
+ "criterion",
+ "rbs-core",
+ "rbs-media-format",
+ "rbs-mux",
+ "rbs-mux-mpegts",
+ "rbs-transport",
+ "rtrb",
+]
+
+[[package]]
 name = "rbs-studio-host"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -6700,19 +6732,6 @@ dependencies = [
  "rtrb",
  "rustls",
  "rustls-platform-verifier",
-]
-
-[[package]]
-name = "rbs-transport-srt"
-version = "0.1.0-beta.2"
-dependencies = [
- "criterion",
- "rbs-core",
- "rbs-media-format",
- "rbs-mux",
- "rbs-mux-mpegts",
- "rbs-transport",
- "rtrb",
 ]
 
 [[package]]

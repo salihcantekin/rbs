@@ -6,8 +6,8 @@ mod support;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use rbs_srt::SrtTransportFactory;
 use rbs_transport::conformance::{self, Destination};
-use rbs_transport_srt::SrtTransportFactory;
 use support::{Behaviour, TestServer};
 
 #[derive(Default)]

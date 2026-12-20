@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 use rbs_core::media::{BitstreamFormat, CodecId};
 use rbs_core::media::{Bytes, ChunkKind, ContainerId, EncodedPacket, MuxChunk, StreamIndex};
 use rbs_core::time::Timestamp;
+use rbs_srt::SrtTransportFactory;
 use rbs_transport::{
     CreateError, QueueLimits, ReconnectPolicy, Secret, SendOutcome, Transport, TransportConfig,
     TransportError, TransportEvent, TransportFactory, TransportInput, TransportItem,
 };
-use rbs_transport_srt::SrtTransportFactory;
 use support::{Behaviour, TestServer};
 
 const STREAM_ID: &str = "#!::r=live/9f8e7d6c5b4a,m=publish";

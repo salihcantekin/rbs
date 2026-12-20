@@ -88,7 +88,7 @@ fn every_registry_lists_its_adapters_in_order() {
         strings(&[
             rbs_transport_file::ADAPTER_ID,
             rbs_transport_rtmp::ADAPTER_ID,
-            rbs_transport_srt::ADAPTER_ID,
+            rbs_srt::ADAPTER_ID,
             rbs_peer_str0m::SHARE_TRANSPORT_ID,
             rbs_peer_str0m::RETURN_TRANSPORT_ID,
         ])
