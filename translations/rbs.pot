@@ -4887,12 +4887,19 @@ msgstr ""
 
 #: crates/rbs-app/ui/rule.slint
 msgctxt "RuleWindow"
-msgid "A control API method, such as scene.switch."
+msgid ""
+"A control API method, such as scene.switch. The link button shows what it "
+"does and its parameters."
 msgstr ""
 
 #: crates/rbs-app/ui/rule.slint
 msgctxt "RuleWindow"
 msgid "Command of action {}"
+msgstr ""
+
+#: crates/rbs-app/ui/rule.slint
+msgctxt "RuleWindow"
+msgid "Open the command list"
 msgstr ""
 
 #: crates/rbs-app/ui/rule.slint
