@@ -347,7 +347,8 @@ impl SourceTypeRegistry {
                 // Owner, 2026-12-20: shown as "Shape" (it draws the item's shape); the
                 // type id and the API's `color` stay.
                 t(types::COLOR_SOURCE, "Shape", "picture", C::Still),
-                t(types::MEDIA_SOURCE, "Media file", "media", C::Media),
+                // Owner, 2026-12-20: shown as "Video file" (the type id and `media` stay).
+                t(types::MEDIA_SOURCE, "Video file", "media", C::Media),
                 t(types::BROWSER_SOURCE, "Browser", "browser", C::Browser),
                 t(types::TEXT_SOURCE, "Text", "text", C::Text),
                 t(types::GUEST_SOURCE, "Guest", "other", C::Guest),

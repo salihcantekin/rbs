@@ -48,7 +48,10 @@ pub fn choice_icon(id: &CommandId, checked: bool) -> Option<&'static str> {
             Some("camera") => "camera",
             Some("audio_input") => "mic",
             Some("system_audio") | Some("application_audio") => "speaker",
-            Some("media") | Some("image") => "image",
+            // As the Sources rows show them (`source_icon`).
+            Some("image") | Some("slideshow") => "image",
+            Some("media") => "film",
+            Some("color") => "palette",
             Some("browser") => "window",
             Some("text") => "text",
             Some("existing") => "copy",

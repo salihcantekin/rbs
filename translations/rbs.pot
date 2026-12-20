@@ -25069,7 +25069,7 @@ msgid "Image"
 msgstr ""
 
 msgctxt "param.org.rbs.source.media"
-msgid "Media file"
+msgid "Video file"
 msgstr ""
 
 msgctxt "param.org.rbs.source.media.end_ms"
@@ -25744,10 +25744,6 @@ msgctxt "picker.what.input"
 msgid "input"
 msgstr ""
 
-msgctxt "picker.what.media-file"
-msgid "media file"
-msgstr ""
-
 msgctxt "picker.what.ndi"
 msgid "ndi"
 msgstr ""
@@ -25786,6 +25782,10 @@ msgstr ""
 
 msgctxt "picker.what.text"
 msgid "text"
+msgstr ""
+
+msgctxt "picker.what.video-file"
+msgid "video file"
 msgstr ""
 
 msgctxt "picker.what.window"

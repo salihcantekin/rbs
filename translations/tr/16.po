@@ -19406,8 +19406,8 @@ msgid "Image"
 msgstr "Resim"
 
 msgctxt "param.org.rbs.source.media"
-msgid "Media file"
-msgstr "Medya dosyası"
+msgid "Video file"
+msgstr "Video dosyası"
 
 msgctxt "param.org.rbs.source.media.end_ms"
 msgid "End"
@@ -22701,9 +22701,9 @@ msgctxt "picker.what.input"
 msgid "input"
 msgstr "giriş"
 
-msgctxt "picker.what.media-file"
-msgid "media file"
-msgstr "medya dosyası"
+msgctxt "picker.what.video-file"
+msgid "video file"
+msgstr "video dosyası"
 
 msgctxt "picker.what.ndi"
 msgid "ndi"
