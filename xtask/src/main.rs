@@ -1030,9 +1030,9 @@ fn class(name: &str) -> Option<Class> {
     Some(match name {
         "rbs-core" | "rbs-graph" | "rbs-scene" | "rbs-capture" | "rbs-audio-io" | "rbs-input" | "rbs-codec"
         | "rbs-mux" | "rbs-transport" | "rbs-vcam" | "rbs-media-decode" | "rbs-text" | "rbs-segment"
-        | "rbs-peer" | "rbs-aec" => Class::Core,
+        | "rbs-peer" | "rbs-aec" | "rbs-ingest" => Class::Core,
         "rbs-params" | "rbs-media-format" | "rbs-crash" | "rbs-vcam-ring" | "rbs-browser-ipc"
-        | "rbs-ndi-ipc" => Class::Helper,
+        | "rbs-ndi-ipc" | "rbs-mpegts" => Class::Helper,
         "rbs-codec-hw" | "rbs-vcam-mf-source" | "rbs-browser-shm" | "rbs-ndi-shm"
         | "rbs-system-probe" | "rbs-mach" => Class::Support,
         "rbs-gpu" | "rbs-audio" | "rbs-audio-filters" | "rbs-engine" | "rbs-nodes"
@@ -1071,6 +1071,7 @@ fn class(name: &str) -> Option<Class> {
         | "rbs-capture-mf"
         | "rbs-capture-pipewire"
         | "rbs-capture-test"
+        | "rbs-ingest-test"
         | "rbs-peer-str0m"
         | "rbs-aec-sonora"
         | "rbs-segment-vision"
@@ -1100,7 +1101,7 @@ fn class(name: &str) -> Option<Class> {
         | "rbs-mux-matroska"
         | "rbs-transport-file"
         | "rbs-transport-rtmp"
-        | "rbs-transport-srt"
+        | "rbs-srt"
         | "rbs-thread-os"
         | "rbs-vcam-mf"
         | "rbs-vcam-test"
@@ -1228,7 +1229,7 @@ mod tests {
         assert!(denied("rbs-nodes", "rbs-codec-nvenc", false).is_some());
         assert!(denied("rbs-core", "rbs-codec-nvenc", true).is_some());
         assert!(denied("rbs-graph", "criterion", true).is_none());
-        assert!(denied("rbs-transport-srt", "rbs-mux-mpegts", true).is_none());
+        assert!(denied("rbs-srt", "rbs-mux-mpegts", true).is_none());
     }
 
     #[test]

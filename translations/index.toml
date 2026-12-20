@@ -21,5 +21,5 @@ name = "Türkçe"
 version = 15
 shipped = true
 path = "translations/tr/15.po"
-size = 680692
-sha256 = "67c64f217dfbd025e524fd63d6df41b7e148f200dd30e96ef7bca8d1e11ab3ec"
+size = 687827
+sha256 = "24d5b859805e6170fe8ce35334419f9d989ea47e300ed71d21ff009e2d5c55c3"

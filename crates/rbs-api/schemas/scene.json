@@ -2050,6 +2050,17 @@
               ],
               "description": "How the item appears and disappears (protocol 1.151, ADR-0252); absent when it\ncuts."
             },
+            "srt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SrtStreamInfo"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Live SRT connection status (protocol 1.172, ADR-0275 decisions 9 and 10);\nabsent for non-SRT sources and for an SRT source in Standby. Only in\n`source.list` answers."
+            },
             "status": {
               "$ref": "#/$defs/SourceStatus",
               "description": "How it is doing."
@@ -2258,6 +2269,112 @@
               "type": "object"
             }
           ]
+        },
+        "SrtState": {
+          "description": "An SRT source's connection state (protocol 1.172).",
+          "oneOf": [
+            {
+              "const": "connecting",
+              "description": "Starting, or a caller connecting.",
+              "type": "string"
+            },
+            {
+              "const": "listening",
+              "description": "A listener waiting for its first caller.",
+              "type": "string"
+            },
+            {
+              "const": "connected",
+              "description": "A sender is connected.",
+              "type": "string"
+            },
+            {
+              "const": "waiting",
+              "description": "The sender left or the connection was lost (*Waiting for the sender*).",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "description": "Refused; `reason` says why.",
+              "type": "string"
+            },
+            {
+              "const": "other",
+              "description": "A state this client does not know (a later minor).",
+              "type": "string"
+            }
+          ]
+        },
+        "SrtStreamInfo": {
+          "description": "Live SRT connection status carried on [`SourceInfo`] (protocol 1.172, ADR-0275\ndecisions 9 and 10, spec `srt-source.md` \"Connection life\"). Never carries an\naddress, port, stream id or passphrase.",
+          "properties": {
+            "bit_rate": {
+              "description": "Received bit rate in bits per second, while connected.",
+              "format": "uint64",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "detail": {
+              "description": "With `srt_unsupported_content`: what is unsupported (`HEVC`, `profile`,\n`interlaced`, `chroma`, `bit depth`, `level`, `size`, `reorder depth`,\n`channels`, `audio profile` or `no keyframe`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "latency_ms": {
+              "description": "The effective SRT latency in milliseconds (what both ends agreed), while\nconnected.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "loss_permille": {
+              "description": "Packets lost per thousand received over the last second, while connected.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "open_listener": {
+              "description": "A listener without a passphrase: anyone who can reach its port can send a\npicture. Absent when false.",
+              "type": "boolean"
+            },
+            "reason": {
+              "description": "Why there is no picture, as a stable id of the spec's reasons table\n(`srt_waiting`, `srt_unreachable`, `srt_rejected_passphrase`,\n`srt_rejected_stream_id`, `srt_busy`, `srt_port_in_use`,\n`srt_passphrase_needed`, `srt_waiting_keyframe`, `srt_unsupported_content`)\nor `guest_decode_cap`; absent while the picture plays.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rtt_ms": {
+              "description": "Round-trip time in milliseconds, while connected.",
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "state": {
+              "$ref": "#/$defs/SrtState",
+              "description": "The connection state."
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
         },
         "StyleBackground": {
           "additionalProperties": false,

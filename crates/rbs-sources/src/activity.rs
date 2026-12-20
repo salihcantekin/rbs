@@ -111,6 +111,7 @@ mod activity_tests {
                     | types::CAMERA_SOURCE
                     | types::GUEST_SOURCE
                     | types::NDI_SOURCE
+                    | types::SRT_SOURCE
             );
             assert_eq!(
                 traits.runs.contains(&Run::OnAir),

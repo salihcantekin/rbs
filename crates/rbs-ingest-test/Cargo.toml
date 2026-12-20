@@ -1,0 +1,20 @@
+[package]
+name = "rbs-ingest-test"
+description = "Scripted fake ingest adapter for RBS tests (ADR-0275): feeds chunks with release times on an injected clock, no network."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = { workspace = true }
+rbs-core = { path = "../rbs-core" }
+rbs-ingest = { path = "../rbs-ingest" }
+
+[dev-dependencies]
+rbs-ingest = { path = "../rbs-ingest", features = ["conformance"] }
+
+[lints]
+workspace = true

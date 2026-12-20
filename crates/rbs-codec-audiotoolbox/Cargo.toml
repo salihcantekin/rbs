@@ -1,6 +1,6 @@
 [package]
 name = "rbs-codec-audiotoolbox"
-description = "AudioToolbox adapter for the RBS encoder port: AAC-LC on macOS."
+description = "AudioToolbox adapters on macOS: AAC-LC encoder and live AAC decoder."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,7 @@ rbs-media-format = { path = "../rbs-media-format" }
 # Apple's frameworks through the objc2 bindings (MIT OR Apache-2.0 OR Zlib), same
 # version family as the other macOS adapters.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-audio-toolbox = { version = "0.3.2", default-features = false, features = ["std", "AudioConverter", "objc2-core-audio-types"] }
+objc2-audio-toolbox = { version = "0.3.2", default-features = false, features = ["std", "AudioConverter", "AudioFormat", "objc2-core-audio-types"] }
 objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["std"] }
 
 [dev-dependencies]

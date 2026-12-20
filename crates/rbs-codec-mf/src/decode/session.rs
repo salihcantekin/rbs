@@ -2,7 +2,6 @@
 //!
 //! Low-level module (principle P11): every `unsafe` block states its invariant.
 
-use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -24,22 +23,25 @@ use windows::Win32::Media::MediaFoundation::{
 
 use super::mft::{self, Layout, failed};
 use super::pool::{Gpu, GpuPicture};
+use super::stamps::PendingStamps;
 use super::{MAX_DECODE_SIZE, Placement};
 use crate::win::Runtime;
 
 /// Packets in the MFT whose pictures have not come out yet. A full queue is `Busy`.
 const QUEUE: usize = 16;
 
-/// Pending packets kept once the MFT asks for more input. The MFT may still hold some
-/// of their pictures (a decoder that waits for reordering), so the entries stay until
-/// a picture with a later index comes out ([`MfH264Decoder::take_pending`]); this bound
-/// only keeps entries of pictures the MFT dropped (corrupt input) from filling the
-/// queue. Before 2026-11-29 it was 1, so a held picture took the stamp of the newest
-/// packet: guest video from a Mac came out about 200 ms behind its sound.
+/// Pending packets kept once the MFT asks for more input, and how far (in submissions)
+/// an entry may lag the picture that comes out before it is stale. The MFT may still
+/// hold some of their pictures (a decoder that waits for reordering), so a picture
+/// takes exactly its own entry and earlier ones stay ([`PendingStamps::take`],
+/// ADR-0275 decision 7); this bound only keeps entries of pictures the MFT dropped
+/// (corrupt input) from filling the queue. Before 2026-11-29 it was 1, so a held
+/// picture took the stamp of the newest packet: guest video from a Mac came out about
+/// 200 ms behind its sound.
 const KEPT_AFTER_PULL: usize = QUEUE - 1;
 
 /// Media Foundation time of one submission step. Sample times carry the submission
-/// index only; the stamps themselves stay in [`Pending`], bit-exact.
+/// index only; the stamps themselves stay in [`PendingStamps`], bit-exact.
 const TICK: i64 = 10_000;
 
 /// Output calls in one pull before the session gives up (a misbehaving MFT never
@@ -109,13 +111,6 @@ const REFUSED_NAL_TYPES: [u8; 5] = [0, 13, 14, 15, 20];
 /// NAL type of a non-IDR slice.
 const NAL_SLICE: u8 = 1;
 
-/// A submitted packet with a slice whose picture has not come out yet.
-#[derive(Debug, Clone, Copy)]
-struct Pending {
-    index: u64,
-    at: Placement,
-}
-
 /// What one packet carries, after its SPS passed the checks.
 #[derive(Debug, Clone, Copy, Default)]
 struct Seen {
@@ -154,7 +149,9 @@ pub struct MfH264Decoder {
     sps: Option<Sps>,
     gated: bool,
     next_index: u64,
-    pending: VecDeque<Pending>,
+    /// Where and with which stamp each submitted packet's picture goes, by submission
+    /// index, until its picture comes out.
+    pending: PendingStamps<Placement>,
     stats: Counters,
     _runtime: Runtime,
 }
@@ -244,7 +241,7 @@ impl MfH264Decoder {
             sps: None,
             gated: true,
             next_index: 0,
-            pending: VecDeque::with_capacity(QUEUE),
+            pending: PendingStamps::new(QUEUE, KEPT_AFTER_PULL),
             stats,
             _runtime: runtime,
         };
@@ -252,6 +249,12 @@ impl MfH264Decoder {
         // stream change sets it.
         let _ = session.adopt_output();
         Ok(session)
+    }
+
+    /// Pending stamps dropped as stale since `create`: packets whose picture the MFT
+    /// never gave back (corrupt input). Read on a cold thread or in tests.
+    pub fn stale_stamps(&self) -> u64 {
+        self.pending.stale()
     }
 
     /// True when pictures are decoded with DXVA into the native pool.
@@ -316,9 +319,7 @@ impl MfH264Decoder {
                     }
                 }
                 Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => {
-                    while self.pending.len() > KEPT_AFTER_PULL {
-                        self.pending.pop_front();
-                    }
+                    self.pending.trim(KEPT_AFTER_PULL);
                     return Ok(());
                 }
                 Err(e)
@@ -334,28 +335,14 @@ impl MfH264Decoder {
         Err(skipped("the MFT kept producing output"))
     }
 
-    /// The pending entry of a picture whose sample time is `time`. Entries before it
-    /// were dropped by the MFT (corrupt input) and are forgotten.
-    fn take_pending(&mut self, time: Option<i64>) -> Option<Pending> {
-        let Some(index) = time.and_then(|t| u64::try_from(t / TICK).ok()) else {
-            return self.pending.pop_front();
-        };
-        while let Some(front) = self.pending.front() {
-            if front.index >= index {
-                break;
-            }
-            self.pending.pop_front();
-        }
-        self.pending.pop_front()
-    }
-
     fn picture(&mut self, sample: &IMFSample) -> Result<(), VideoDecodeError> {
         // SAFETY: a plain read on a live sample.
         let time = unsafe { sample.GetSampleTime() }.ok();
-        let Some(entry) = self.take_pending(time) else {
+        // The exact entry of the sample's submission index (ADR-0275 decision 7).
+        let index = time.and_then(|t| u64::try_from(t / TICK).ok());
+        let Some(at) = self.pending.take(index) else {
             return Ok(()); // a picture of a packet dropped by reset or an error
         };
-        let at = entry.at;
         let gpu = self.gpu.as_mut().filter(|_| !self.native_failed);
         let frame = match gpu {
             Some(gpu) => match gpu.picture(sample, at)? {
@@ -592,10 +579,7 @@ impl VideoDecoder for MfH264Decoder {
             return Err(VideoDecodeError::Busy);
         }
         let index = self.feed_or_gate(data, seen.idr)?;
-        self.pending.push_back(Pending {
-            index,
-            at: Placement::of(&sps, packet.pts()),
-        });
+        self.pending.push(index, Placement::of(&sps, packet.pts()));
         if seen.sps.is_some() {
             self.sps = seen.sps;
         }

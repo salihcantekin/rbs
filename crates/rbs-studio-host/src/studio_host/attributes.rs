@@ -146,7 +146,12 @@ fn source_fields(type_id: &NodeTypeId) -> Vec<String> {
 
 /// `copy` of `source` with a kept profile of its own: a copy never shares the
 /// original's sign-in (ADR-0132 decision 10).
-fn own_profile(copy: SourceCopy, source: &Source) -> Result<SourceCopy, Refusal> {
+fn own_profile(
+    copy: SourceCopy,
+    source: &Source,
+    store: &dyn crate::stream_key::KeyStore,
+) -> Result<SourceCopy, Refusal> {
+    let copy = super::srt_host::own_secrets(copy, source, store)?;
     if crate::browser_profiles::id_of(source).is_none() {
         return Ok(copy);
     }
@@ -300,6 +305,7 @@ impl Host {
         let mut copies = vec![own_profile(
             SourceCopy::new(id, &names[0], standby),
             &source,
+            &*self.streaming.keys,
         )?];
         if source.companion_of().is_none() {
             let companions: Vec<Source> = self
@@ -379,7 +385,11 @@ impl Host {
                 None => picture_standby(src),
             };
             let name = free_name(self, &src.name, &names);
-            copies.push(own_profile(SourceCopy::new(s, &name, standby), src)?);
+            copies.push(own_profile(
+                SourceCopy::new(s, &name, standby),
+                src,
+                &*self.streaming.keys,
+            )?);
             names.push(name);
         }
         let name = unique_scene_name(&self.collection, &scene.name);

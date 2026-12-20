@@ -277,6 +277,9 @@ impl Host {
         if browser && patch.contains_key(keys::PROFILE_ID) {
             return Err(Refusal::Invalid(Message::source_profile_id_set_by_rbs()));
         }
+        // Secrets go to the credential store, never into the settings (ADR-0275).
+        let split = Self::srt_split(&type_id, patch)?;
+        let patch = split.as_ref().map_or(patch, |s| &s.rest);
         for (key, value) in patch {
             match value {
                 serde_json::Value::Null => {
@@ -362,18 +365,25 @@ impl Host {
                 SettingValue::Text(new_profile_id()?),
             );
         }
+        if let Some(split) = &split {
+            Self::srt_prepare(&mut settings, split);
+        }
         // A type with a schema checks only the keys this patch touches, so a saved
         // value read as Automatic does not block an unrelated edit (ADR-0213
         // decision 4).
         rbs_sources::schema::check_edit(&type_id, &before, &settings)
             .unwrap_or_else(|| rbs_sources::validate_settings(&type_id, &settings))
             .map_err(|e| Refusal::Invalid(crate::error_text::source_error(&e)))?;
+        let secrets_changed = match &split {
+            Some(split) => self.srt_commit(id, &before, &mut settings, split)?,
+            None => false,
+        };
         let (settings_changed, activity_changed) =
             self.collection.source(id).map_or((false, false), |s| {
                 (s.settings != settings, s.activity != activity)
             });
         if !settings_changed && !activity_changed {
-            return Ok(false);
+            return Ok(secrets_changed);
         }
         // A separate picture track keeps its size for the whole take (ADR-0129
         // decision 4): a text's box does not change while one is written.

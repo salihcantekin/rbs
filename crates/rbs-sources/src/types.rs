@@ -39,9 +39,13 @@ pub const GUEST_SOURCE: &str = "org.rbs.source.guest";
 /// Picture and sound from an NDI sender on the local network (ADR-0229, spec `ndi-source.md`).
 /// Installed only when the user's NDI runtime is present on this computer.
 pub const NDI_SOURCE: &str = "org.rbs.source.ndi";
+/// Picture and sound from any SRT sender, as a caller or a listener (ADR-0275, spec
+/// `srt-source.md`). Installed only when an ingest adapter for `srt`, a live video
+/// decoder and an AAC decoder are registered.
+pub const SRT_SOURCE: &str = "org.rbs.source.srt";
 
 /// Every built-in source type, in the order Add source lists them.
-pub const ALL: [&str; 15] = [
+pub const ALL: [&str; 16] = [
     DISPLAY_SOURCE,
     WINDOW_SOURCE,
     APPLICATION_SOURCE,
@@ -57,6 +61,7 @@ pub const ALL: [&str; 15] = [
     TEXT_SOURCE,
     GUEST_SOURCE,
     NDI_SOURCE,
+    SRT_SOURCE,
 ];
 
 /// Settings keys. Keys a type does not use are ignored, so a document written by a
@@ -227,6 +232,31 @@ pub mod keys {
     pub const SOUND: &str = "sound";
     /// Bool, NDI: request straight-alpha RGBA8 instead of NV12. Default false.
     pub const ALPHA: &str = "alpha";
+
+    // SRT source (ADR-0275 decision 4; spec `srt-source.md`). `latency` (Int, ms, 20 to
+    // 8000, default 200) and `sound` are shared with NDI.
+    /// Text, SRT: `caller` or `listener`. Default `listener`. Identity key.
+    pub const MODE: &str = "mode";
+    /// Text, SRT: a caller's host name or IP; a listener's local IP to bind, empty for
+    /// every interface. At most 253 characters. Identity key.
+    pub const ADDRESS: &str = "address";
+    /// Int, SRT: the UDP port, 1 to 65535. Default 9000. Identity key.
+    pub const PORT: &str = "port";
+    /// Text, SRT: the stream id, write-only (`TextHint::Secret`): never stored; the
+    /// host keeps it in its credential store and stores [`HAS_STREAM_ID`].
+    pub const STREAM_ID: &str = "stream_id";
+    /// Text, SRT: the passphrase, write-only like [`STREAM_ID`]; marker
+    /// [`HAS_PASSPHRASE`].
+    pub const PASSPHRASE: &str = "passphrase";
+    /// Text, SRT: `128`, `192` or `256` bits. Default `128`. A caller's only.
+    pub const KEY_LENGTH: &str = "key_length";
+    /// Bool, SRT: a stream id is saved in the credential store. Written by the host only.
+    pub const HAS_STREAM_ID: &str = "has_stream_id";
+    /// Bool, SRT: a passphrase is saved in the credential store. Written by the host only.
+    pub const HAS_PASSPHRASE: &str = "has_passphrase";
+    /// Text, SRT: 32 lowercase hex digits naming the source's credential store entries
+    /// (a random handle, not secret). Written by the host only.
+    pub const SECRET_REF: &str = "secret_ref";
 }
 
 /// The built-in code family of a source type: which of this crate's
@@ -255,6 +285,9 @@ pub(crate) enum SourceClass {
     Guest,
     /// An NDI sender received through `rbs-ndi-runner` (ADR-0229). Picture and sound.
     Ndi,
+    /// An SRT sender received through the ingest port (ADR-0275). Picture and sound;
+    /// runs like a capture.
+    Srt,
 }
 
 /// The family of a registered type, or `None` for a type nobody registered.
@@ -264,7 +297,7 @@ pub(crate) fn class_of(type_id: &NodeTypeId) -> Option<SourceClass> {
 
 /// The categories of the Sources list filter (ADR-0195 decision 5): stable ids, in the
 /// order the filter lists them. "other" holds any type without a category.
-pub const SOURCE_CATEGORIES: [&str; 10] = [
+pub const SOURCE_CATEGORIES: [&str; 11] = [
     "screen",
     "window",
     "camera",
@@ -274,6 +307,8 @@ pub const SOURCE_CATEGORIES: [&str; 10] = [
     "browser",
     "text",
     "slideshow",
+    // Network receivers: NDI and SRT (owner, 2026-12-20; ADR-0275 decision 4).
+    "network",
     "other",
 ];
 
@@ -300,5 +335,14 @@ mod category_tests {
             assert!(SOURCE_CATEGORIES.contains(&source_category(id)));
         }
         assert_eq!(source_category("com.example.unknown"), "other");
+    }
+
+    #[test]
+    fn network_receivers_share_the_network_category_before_other() {
+        assert_eq!(source_category(NDI_SOURCE), "network");
+        assert_eq!(source_category(SRT_SOURCE), "network");
+        assert_eq!(source_category(GUEST_SOURCE), "other");
+        let at = |c| SOURCE_CATEGORIES.iter().position(|x| *x == c);
+        assert_eq!(at("network").map(|i| i + 1), at("other"));
     }
 }

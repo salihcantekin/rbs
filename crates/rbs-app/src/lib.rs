@@ -93,6 +93,7 @@ pub mod setting_fields;
 pub mod shell;
 pub mod shown_words;
 pub mod shutdown;
+pub mod srt_card;
 pub use rbs_studio_host::stream_destinations;
 pub mod stream_key;
 pub use rbs_studio_host::stream_profile;

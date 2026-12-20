@@ -456,7 +456,7 @@ impl Node<GpuRuntime> for GuestSourceNode {
 
 /// The decode output for a render device that imports `kinds` (best first) on the
 /// adapter `luid` (Direct3D only). System memory is always taken, so it is not listed.
-fn native_output(luid: Option<u64>, kinds: &[MemoryKind]) -> DecodeOutput {
+pub(crate) fn native_output(luid: Option<u64>, kinds: &[MemoryKind]) -> DecodeOutput {
     let mut output = DecodeOutput::system();
     for kind in kinds.iter().filter(|k| **k != MemoryKind::System) {
         output = output.accepting(*kind);

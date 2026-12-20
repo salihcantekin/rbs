@@ -44,6 +44,11 @@ pub enum TextHint {
     Path,
     /// A web address (one line).
     Url,
+    /// A credential (an SRT stream id or passphrase; ADR-0275 decision 5): one line,
+    /// write-only. A host keeps the value in its credential store, never in the
+    /// document, an answer, a log or an undo record, and stores a `has_<key>` marker
+    /// beside it instead. Its default is always `""`.
+    Secret,
 }
 
 /// The kind of a document field and its range or default. Build with the
@@ -1024,10 +1029,13 @@ fn check_kind(f: &DocField) -> Result<(), &'static str> {
             let bad_char = default.chars().any(|c| {
                 c.is_control() && !(hint == TextHint::MultiLine && matches!(c, '\n' | '\t' | '\r'))
             });
+            // A secret has no default but "" (params.md, `TextHint::Secret`).
+            let secret_default = hint == TextHint::Secret && !default.is_empty();
             if max_len == 0
                 || max_len > MAX_TEXT
                 || default.chars().count() > max_len as usize
                 || bad_char
+                || secret_default
             {
                 Err("text limit or default is not valid")
             } else {

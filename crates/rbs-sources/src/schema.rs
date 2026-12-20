@@ -384,6 +384,13 @@ const TEXT_TYPE: TypeSchema = TypeSchema {
 };
 const SLIDESHOW_TYPE: TypeSchema = plain(crate::slideshow::SCHEMA, &[]);
 const GUEST_TYPE: TypeSchema = plain(crate::guest::settings::SCHEMA, &[]);
+/// SRT source settings (ADR-0275 decision 4; spec `srt-source.md`).
+const SRT_TYPE: TypeSchema = TypeSchema {
+    fields: crate::srt::settings::SCHEMA,
+    outside: crate::srt::settings::OUTSIDE,
+    rules: crate::srt::settings::RULES,
+    check: Some(srt_rules),
+};
 
 /// NDI source settings (ADR-0229 decision 4; spec `ndi-source.md`).
 pub const NDI: &[DocField] = &[
@@ -431,6 +438,7 @@ pub(crate) fn builtin_schema(type_id: &str, family: SourceClass) -> &'static Typ
         SourceClass::Slideshow => &SLIDESHOW_TYPE,
         SourceClass::Guest => &GUEST_TYPE,
         SourceClass::Ndi => &NDI_TYPE,
+        SourceClass::Srt => &SRT_TYPE,
     }
 }
 
@@ -487,6 +495,11 @@ fn browser_rules(settings: &Settings, touched: &dyn Fn(&str) -> bool) -> Result<
 
 fn ndi_rules(settings: &Settings, touched: &dyn Fn(&str) -> bool) -> Result<(), SourceError> {
     crate::ndi::ndi_rules(settings, touched)
+        .map_err(|(key, expected)| SourceError::InvalidSetting { key, expected })
+}
+
+fn srt_rules(settings: &Settings, touched: &dyn Fn(&str) -> bool) -> Result<(), SourceError> {
+    crate::srt::settings::srt_rules(settings, touched)
         .map_err(|(key, expected)| SourceError::InvalidSetting { key, expected })
 }
 
@@ -571,7 +584,9 @@ fn refusal(e: &doc::DocError, fields: &[DocField]) -> SourceError {
 
 fn identity_text(type_id: &NodeTypeId, settings: &Settings) -> Result<(), SourceError> {
     for key in outside(type_id) {
-        if *key == keys::LATENCY {
+        // NDI's latency is text or a number; a secret's marker is a flag (its rule
+        // checks it).
+        if *key == keys::LATENCY || crate::type_registry::is_secret_marker(key) {
             continue;
         }
         if settings

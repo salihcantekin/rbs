@@ -5,7 +5,8 @@
 //! [`AudioEncoderFactory`], declare what they can do with the keys in [`caps`], and run
 //! the suites in `conformance` (feature `conformance`) in their tests.
 //!
-//! Live audio decoding is the [`decoder`] module, live video decoding the
+//! Live audio decoding is the [`decoder`] module (AAC framing for its adapters in
+//! [`aac`]), live video decoding the
 //! [`video_decoder`] module (ADR-0139 decision 2).
 //!
 //! Contract: `docs/specs/output-ports.md`. Decisions: ADR-0003, ADR-0007, ADR-0019.
@@ -13,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod aac;
 pub mod caps;
 pub mod config;
 #[cfg(feature = "conformance")]

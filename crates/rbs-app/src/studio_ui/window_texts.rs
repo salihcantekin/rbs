@@ -33,8 +33,10 @@ impl StudioUi {
             .set_library_look_names(ModelRc::new(VecModel::from(library_look_names())));
     }
 
-    /// The list filters of the Scenes and Sources lists (ADR-0195).
+    /// The list filters of the Scenes and Sources lists (ADR-0195), and the card of the
+    /// SRT source Properties shows (ADR-0275).
     pub(super) fn push_list_filters(&self, g: &Globals<'_>) {
+        self.push_srt_card(g);
         g.set_show_inactive_scenes(self.filters.show_inactive_scenes);
         g.sources
             .set_show_hidden_sources(self.filters.show_hidden_sources);

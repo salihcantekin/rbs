@@ -78,6 +78,33 @@ impl GuestDecoding {
         ))
     }
 
+    /// True when some live video decoder factory is registered (the SRT source uses
+    /// the same ones, ADR-0275 decision 7).
+    pub fn has_video(&self) -> bool {
+        !self.video.is_empty()
+    }
+
+    /// Makes video decoder sessions from the registered factories, best first, each
+    /// decoding to what `output` holds when it is made. For the SRT source, which
+    /// shares the guest's video decoders.
+    pub fn video_maker(&self, output: Arc<Mutex<DecodeOutput>>) -> super::worker::MakeVideoDecoder {
+        let factories = self.video.clone();
+        Box::new(move |config: &VideoDecoderConfig| {
+            let target = output.lock().map(|o| *o).unwrap_or_default();
+            let config = config.clone().with_target(target);
+            let mut last = CreateError::Unsupported {
+                what: "no live video decoder".into(),
+            };
+            for f in &factories {
+                match f.create(&config) {
+                    Ok(d) => return Ok(d),
+                    Err(e) => last = e,
+                }
+            }
+            Err(last)
+        })
+    }
+
     /// True when a guest source can run: some video factory and the Opus factory.
     pub fn is_complete(&self) -> bool {
         !self.video.is_empty() && self.audio.is_some()

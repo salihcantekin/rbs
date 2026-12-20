@@ -71,6 +71,7 @@ pub mod app_misc;
 pub mod app_pages;
 pub mod app_permissions;
 pub mod app_replay;
+pub mod app_srt;
 pub mod app_studio;
 pub mod app_studio_misc;
 pub mod app_studio_notes;
@@ -145,6 +146,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     app_pages::ENTRIES,
     app_permissions::ENTRIES,
     app_replay::ENTRIES,
+    app_srt::ENTRIES,
     app_studio::ENTRIES,
     app_studio_misc::ENTRIES,
     app_studio_notes::ENTRIES,
@@ -208,6 +210,7 @@ pub static AREAS: &[&[&super::Entry]] = &[
     app_pages::ENTRIES,
     app_permissions::ENTRIES,
     app_replay::ENTRIES,
+    app_srt::ENTRIES,
     app_studio::ENTRIES,
     app_studio_misc::ENTRIES,
     app_studio_notes::ENTRIES,

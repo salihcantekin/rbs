@@ -1,0 +1,28 @@
+# Fuzz target for the MPEG-TS demuxer's untrusted input (ADR-0275, decision 6). Not a
+# workspace member: `cargo fuzz` needs a nightly toolchain. Run from this folder:
+#   cargo +nightly fuzz run demux -- -max_total_time=300
+# The seeded property tests in `src/tests.rs` run the same checks on stable in CI.
+[package]
+name = "rbs-mpegts-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rbs-mpegts = { path = ".." }
+
+[[bin]]
+name = "demux"
+path = "fuzz_targets/demux.rs"
+test = false
+doc = false
+bench = false
+
+# Kept out of the main workspace.
+[workspace]
+members = ["."]

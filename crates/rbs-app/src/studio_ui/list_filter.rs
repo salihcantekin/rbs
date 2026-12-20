@@ -73,3 +73,47 @@ pub(super) fn filtered_out(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    /// The filter card's labels (`names` in `main_window.slint`), in order.
+    fn slint_labels() -> Vec<String> {
+        let src = include_str!("../../ui/main_window.slint");
+        let line = src
+            .lines()
+            .find(|l| {
+                l.trim_start()
+                    .starts_with("property <[string]> names: [@tr(\"Screens\")")
+            })
+            .expect("the category labels are in main_window.slint");
+        line.split("@tr(\"")
+            .skip(1)
+            .filter_map(|p| p.split('"').next())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn every_source_category_has_its_label_in_order() {
+        let labels = slint_labels();
+        assert_eq!(labels.len(), rbs_sources::SOURCE_CATEGORIES.len());
+        let at = |id: &str| {
+            rbs_sources::SOURCE_CATEGORIES
+                .iter()
+                .position(|c| *c == id)
+                .expect("a known category")
+        };
+        // ADR-0275: NDI and SRT are under Network, which comes before Other.
+        assert_eq!(labels[at("network")], "Network");
+        assert_eq!(labels[at("other")], "Other");
+        assert_eq!(labels[at("slideshow")], "Slide shows");
+        assert_eq!(
+            rbs_sources::source_category(rbs_sources::types::NDI_SOURCE),
+            "network"
+        );
+        assert_eq!(
+            rbs_sources::source_category(rbs_sources::types::SRT_SOURCE),
+            "network"
+        );
+    }
+}

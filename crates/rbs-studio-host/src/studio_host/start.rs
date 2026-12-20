@@ -58,7 +58,7 @@ pub(super) fn start(
     engine: impl Fn() -> Engine + 'static,
     levels: Arc<crate::levels::LevelFeed>,
 ) -> Result<(Host, Update), HostStartError> {
-    let keys = Arc::clone(&config.keys);
+    let keys = srt_secrets::share_store(&config);
     #[cfg(feature = "fault-injection")]
     let (config_fault, config_trace) = (config.fault, config.api_trace.clone());
     let voice = voice_check::VoiceHost::of(&config);
@@ -319,6 +319,7 @@ pub(super) fn installed_kinds(
                 SourceKind::Media,
                 SourceKind::Browser,
                 SourceKind::Text,
+                SourceKind::Srt,
             ]
             .into_iter()
             .filter(|k| installed.contains(&k.type_id())),
