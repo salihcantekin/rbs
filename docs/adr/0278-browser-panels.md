@@ -1,6 +1,6 @@
 # ADR-0278: Browser panels show a user's web page, such as a live chat, in a dockable panel
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Deciders: Salih (owner)
 - Amends: ADR-0016 decision 1 (adds one exception for user-chosen pages drawn as pictures), ADR-0109 decision 7 (a separate slot class for panel pages), ADR-0109 decision 11 (a page may now be shown in a panel, never as RBS's own UI), ADR-0132 decision 10 (the profile sweep also keeps panel profiles; panels default to keeping the sign-in)
@@ -108,4 +108,4 @@ Round 3: independent AI session (fresh context), 2026-12-20. Verdict: approve af
 3. Where the panel supervisor lives. -> Decisions 5 and 7: host supervisor reusing `BrowserControlSidecar`, the host's `browser_tree`, a picture-node constructor on a lent sink, sink and textures kept across restarts.
 4. `keep_signed_in` off and Forget. -> Decision 13 states both.
 
-Owner approval: pending.
+Owner approval: Salih, 2026-12-20 (project thread: "Tamamdır adr'ı onaylıyorum"), after the answers on slots, kept sign-in and input cost.
