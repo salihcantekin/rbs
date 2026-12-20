@@ -6789,6 +6789,11 @@ msgstr ""
 
 #: crates/rbs-app/ui/studio.slint
 msgctxt "GroupRowView"
+msgid "Timed show group {}"
+msgstr ""
+
+#: crates/rbs-app/ui/studio.slint
+msgctxt "GroupRowView"
 msgid "Show group {}"
 msgstr ""
 

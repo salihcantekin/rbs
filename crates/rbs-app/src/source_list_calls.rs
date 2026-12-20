@@ -153,6 +153,9 @@ pub fn install(g: &Globals<'_>, ctx: &Ctx) {
     on!(sources.on_set_group_visible, |app, group: i32, on: bool| {
         app.studio.set_group_visible(group, on);
     });
+    on!(sources.on_show_group, |app, group: i32| {
+        app.studio.show_group(group);
+    });
     on!(sources.on_set_group_locked, |app, group: i32, on: bool| {
         app.studio.set_group_locked(group, on);
     });

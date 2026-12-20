@@ -30,6 +30,7 @@ impl Picked {
                 d.grouped = false;
                 d.group_head = false;
                 d.group_styled = false;
+                d.group_timed = false;
                 continue;
             };
             let members = || rows.iter().filter(|r| group(r) == Some(g));
@@ -41,6 +42,9 @@ impl Picked {
             d.group_hidden = members().all(|r| !r.visible);
             d.group_locked = members().all(|r| r.locked);
             d.group_styled = rows[i].group_styled;
+            // Every member has a show duration: the row's eye is an hourglass that
+            // starts the group's timed show (ADR-0105, ADR-0182).
+            d.group_timed = members().all(|r| r.show_for_ms > 0);
         }
     }
 }
@@ -139,6 +143,27 @@ impl StudioUi {
                 gesture,
             }));
         }
+    }
+
+    /// Timed show of a whole group from its row's hourglass: every hidden member shows
+    /// for its own duration and hides again, live and without Undo, as Show now in the
+    /// group's Properties does.
+    pub fn show_group(&mut self, group: i32) {
+        let Some(scene) = self.scene_target(None).and_then(|s| u32::try_from(s).ok()) else {
+            return;
+        };
+        let Ok(id) = u32::try_from(group) else {
+            return;
+        };
+        self.deleted.clear();
+        self.call(C::GroupApply(rq::ApplyGroup {
+            scene,
+            group: id,
+            items: self.member_items(group, false),
+            canvas: crate::studio_ui::OutputCanvas::Main,
+            operation: rq::GroupOperation::Show {},
+            gesture: 0,
+        }));
     }
 
     /// Locks or unlocks every picture member of a group: one undo step.
