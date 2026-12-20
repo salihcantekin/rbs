@@ -3,6 +3,8 @@
 //! so only the local user sends them; `add`, `edit` with an address, `view` and
 //! `input` need the network permission.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
+
 use rbs_api::request::{
     BrowserInputEvent, BrowserPanelAdd, BrowserPanelCommand, BrowserPanelInput, BrowserPanelRef,
     BrowserPanelView,
