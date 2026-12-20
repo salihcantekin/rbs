@@ -1,6 +1,6 @@
 # ADR-0277: Audio file source, a sound-only sibling of the media file source
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Deciders: Salih (owner)
 - Builds on: ADR-0108 (media file source), ADR-0106 (picture and sound on one source), ADR-0107 and ADR-0152 (source activity), ADR-0213 (source schemas), ADR-0218 (probe decoder reuse), ADR-0221 (source type registry), ADR-0162 (extension-ready registries), ADR-0013 (zero cost when unused)
@@ -144,3 +144,5 @@ Concerns:
 4. **The default `open_for` cannot meet the `sound_only` duties.** It calls `open`, which opens the picture stream, refuses a file without a picture, and returns a decoder whose `next_picture` yields pictures. -> Say that an adapter declaring `media.decode.sound_only`, the scripted adapter included, must override `open_for`. The default `NoSound` check is then only a guard. Say this in the spec.
 
 Author's response to round 2 (2026-12-20): all four taken. 1 -> decision 3 (probe under `sound_only` reads the first sound; `NoSound`/`NoPicture` are `MediaNodeError::Invalid`). 2 -> decision 1 (`media_player` record field; slide show branch first). 3 -> decision 4 (cursor `media_at(now)`, Resume test). 4 -> decision 3 (declaring adapters override `open_for`; default is a guard).
+
+Owner approval: Salih accepted ADR-0277 and its window plan on 2026-12-20 (decision card), including the `source-class-arms` and `source-kind-arms` ratchet rises by the arms this type adds.
