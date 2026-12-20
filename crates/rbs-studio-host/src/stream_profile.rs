@@ -533,10 +533,16 @@ pub fn auto_record_note(record: &Encoding, stream: &Encoding, same_encoder: bool
         }
     };
     match (shared, gb) {
-        (true, Some(gb)) => Message::stream_recording_stream_have_same_video(&gb).english(),
-        (true, None) => Message::stream_recording_stream_have_same_video_2().english(),
-        (false, Some(gb)) => Message::stream_recording_stream_have_different_video(&gb).english(),
-        (false, None) => Message::stream_recording_stream_have_different_video_2().english(),
+        (true, Some(gb)) => {
+            rbs_ui::text::show(&Message::stream_recording_stream_have_same_video(&gb))
+        }
+        (true, None) => rbs_ui::text::show(&Message::stream_recording_stream_have_same_video_2()),
+        (false, Some(gb)) => {
+            rbs_ui::text::show(&Message::stream_recording_stream_have_different_video(&gb))
+        }
+        (false, None) => {
+            rbs_ui::text::show(&Message::stream_recording_stream_have_different_video_2())
+        }
     }
 }
 

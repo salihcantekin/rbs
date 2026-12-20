@@ -49,6 +49,28 @@ const SOURCE: &[DocField] = &[DocField::new("source", "Source", DocKind::source(
 const ITEM: &[DocField] =
     &[DocField::new("item", "Source", DocKind::host_choice("scene_items")).required()];
 
+/// The label type id of the curated actions' settings (`param.<this>.<key>`).
+pub const ACTION_TYPE: &str = "org.rbs.automation.action";
+
+/// The settings labels of the curated actions and of every registered trigger and
+/// condition type, for the translation template.
+pub fn label_entries() -> Vec<rbs_params::labels::LabelEntry> {
+    let mut out = Vec::new();
+    for c in CURATED {
+        rbs_params::labels::push_doc_fields(&mut out, ACTION_TYPE, c.fields);
+    }
+    let registry = rbs_automation::AutomationRegistry::with_builtins();
+    for t in registry.triggers() {
+        rbs_params::labels::push_name(&mut out, t.id(), t.name());
+        rbs_params::labels::push_doc_fields(&mut out, t.id(), t.fields());
+    }
+    for c in registry.conditions() {
+        rbs_params::labels::push_name(&mut out, c.id(), c.name());
+        rbs_params::labels::push_doc_fields(&mut out, c.id(), c.fields());
+    }
+    out
+}
+
 /// The everyday actions, in list order (ADR-0200 phase 2 decision 4; glossary terms).
 pub const CURATED: &[Curated] = &[
     Curated {
@@ -398,6 +420,7 @@ pub fn curated_fields(i: usize) -> Vec<SettingField> {
             c.fields
                 .iter()
                 .map(rbs_automation::describe::setting_field)
+                .map(|f| crate::setting_fields::translated(ACTION_TYPE, &f))
                 .collect()
         })
         .unwrap_or_default()
@@ -420,7 +443,7 @@ pub fn copy_rule(mut rule: Map<String, Value>) -> Map<String, Value> {
     rule.remove("id");
     rule.remove("author");
     let name = rule.get("name").and_then(Value::as_str).unwrap_or_default();
-    let name = format!("{name} copy");
+    let name = rbs_ui::text::show(&rbs_ui::text::Message::app_entry_copy(name));
     rule.insert("name".into(), Value::String(name));
     rule
 }

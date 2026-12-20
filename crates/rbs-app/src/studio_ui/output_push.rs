@@ -102,38 +102,28 @@ impl StudioUi {
         g.set_out_note(self.profile_note.as_str().into());
         let (encoder_line, video_line, audio_line, summary) = if p.format.is_audio_only() {
             let audio = audio_fact(p.format, p.bit_depth);
-            (
-                String::new(),
-                String::new(),
-                audio.to_owned(),
-                format!(
-                    "{} · audio only · {} · {}",
-                    p.format.label(),
-                    audio,
-                    p.folder.display()
-                ),
-            )
+            let summary = rbs_ui::text::show(&Msg::app_record_summary_audio(
+                p.format.label(),
+                audio.as_str(),
+                p.folder.display().to_string(),
+            ));
+            (String::new(), String::new(), audio, summary)
         } else {
             let video = p.encoding().video_summary();
-            let audio = format!("{} kbit/s", p.audio_kbps);
-            (
+            let audio = rbs_ui::text::show(&Msg::app_audio_kbps(p.audio_kbps));
+            let summary = rbs_ui::text::show(&Msg::app_record_summary(
+                p.format.label(),
                 self.encoder_name(&p.encoding()),
-                video.clone(),
-                audio.clone(),
-                format!(
-                    "{} · {} · {} · audio {} · {}",
-                    p.format.label(),
-                    self.encoder_name(&p.encoding()),
-                    video,
-                    audio,
-                    p.folder.display()
-                ),
-            )
+                video.as_str(),
+                p.audio_kbps,
+                p.folder.display().to_string(),
+            ));
+            (self.encoder_name(&p.encoding()), video, audio, summary)
         };
         g.set_out_summary(summary.into());
         g.set_out_kind(
             if p.format.is_audio_only() {
-                format!("{} · audio only", p.format.label())
+                rbs_ui::text::show(&Msg::app_format_audio_only(p.format.label()))
             } else {
                 p.format.label().to_owned()
             }

@@ -112,7 +112,12 @@ fn share_picture_text(r: &rbs_api::request::GuestShareRow) -> String {
             r.host_limit.map(|l| (l.width, l.height, l.fps)),
         )
     } else {
-        format!("{}×{} · {} kbit/s", r.width, r.height, r.bitrate_kbps)
+        format!(
+            "{}×{} · {}",
+            r.width,
+            r.height,
+            rbs_ui::text::show(&rbs_ui::text::Message::app_audio_kbps(r.bitrate_kbps))
+        )
     }
 }
 

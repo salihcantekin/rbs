@@ -19,6 +19,8 @@ pub fn rust_part() -> String {
     let mut out = rbs_ui::text::export_pot();
     let mut labels = rbs_sources::label_entries();
     labels.extend(crate::option_lists::label_entries());
+    labels.extend(crate::shown_words::label_entries());
+    labels.extend(crate::automation_draft::label_entries());
     // Background removal registers at start-up (ADR-0179), outside the built-in list.
     rbs_params::labels::push_name(
         &mut labels,
@@ -42,6 +44,12 @@ pub fn rust_part() -> String {
             a.hint(),
         ));
         labels.push(rbs_params::labels::LabelEntry::new(ctx, a.label()));
+    }
+    for g in rbs_ui::command::group_titles() {
+        labels.push(rbs_params::labels::LabelEntry::new(
+            rbs_ui::command::group_context(g),
+            g,
+        ));
     }
     for t in rbs_ui::tokens::THEMEABLE {
         labels.push(rbs_params::labels::LabelEntry::new(

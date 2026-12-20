@@ -139,7 +139,7 @@ impl AddPicker {
             .map(|(id, name, kind)| {
                 let label = kind.map_or_else(
                     || rbs_ui::text::show(&rbs_ui::text::Message::app_w_other()),
-                    |k| k.label().to_owned(),
+                    |k| k.shown_label(),
                 );
                 Entry {
                     note: label.to_owned(),
@@ -433,18 +433,13 @@ impl AddPicker {
 }
 
 /// What a kind's targets are called in a sentence ("display", "window").
-fn what_of(kind: SourceKind) -> &'static str {
-    match kind {
-        SourceKind::Screen => "display",
-        SourceKind::Window => "window",
-        SourceKind::Application => "application",
-        SourceKind::Camera => "camera",
-        SourceKind::AudioInput => "input",
-        SourceKind::SystemAudio => "output",
-        SourceKind::ApplicationAudio => "application",
-        SourceKind::Ndi => "NDI source",
-        _ => "source",
-    }
+fn what_of(kind: SourceKind) -> String {
+    rbs_app::shown_words::picker_what(kind)
+}
+
+/// What the picker adds, as its title names it ("Add screen capture").
+pub(super) fn kind_title_word(kind: Option<SourceKind>) -> String {
+    rbs_app::shown_words::picker_kind(kind)
 }
 
 /// A target as a row: its size or application, and what makes it stand out.

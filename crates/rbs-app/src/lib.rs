@@ -29,6 +29,7 @@
 //! - [`recent_targets`]: the last targets picked per source type (`recent-targets.toml`, ADR-0077).
 //! - [`replay_settings`]: Settings › Recording › Replay buffer and `replay.toml` (ADR-0088).
 //! - [`translator`]: the UI language of every `@tr` (ADR-0273).
+//! - [`shown_words`]: names and nouns built in Rust, in the language shown (ADR-0273).
 //! - [`guest_feature`]: whether the guest feature is on (ADR-0209).
 //! - [`guest_settings`]: Settings › Guests and `guest.toml` (ADR-0139).
 //! - [`guest_view`]: the Share and Add guest window's pages and the control-API calls it
@@ -90,6 +91,7 @@ pub mod segment;
 pub mod segment_models;
 pub mod setting_fields;
 pub mod shell;
+pub mod shown_words;
 pub mod shutdown;
 pub mod srt_card;
 pub use rbs_studio_host::stream_destinations;

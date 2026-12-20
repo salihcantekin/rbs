@@ -51,6 +51,8 @@ messages! {
     app_latency = "app-studio.latency": "{ms} ms", ms: Int;
     /// An audio bit rate.
     app_audio_kbps = "app-studio.audio-kbps": "{kbps} kbit/s", kbps: Int;
+    /// A bit rate in megabits.
+    app_mbps = "app-studio.mbps": "{rate} Mbit/s", rate: Detail;
     /// No stream server is set.
     app_no_server = "app-studio.no-server": "No server yet";
     /// A one-line summary of the stream's server and encoding.
@@ -105,4 +107,28 @@ messages! {
     app_recording_silent = "app-studio.recording-silent": "Recording without sound: {why}", why: Detail;
     /// A stream started without a heard microphone.
     app_live_silent = "app-studio.live-silent": "Live without sound: {why}", why: Detail;
+    /// The encoder line when RBS picks the encoder.
+    app_best_encoder = "app-studio.best-encoder": "best encoder";
+    /// The video line of a constant bit rate.
+    app_video_cbr = "app-studio.video-cbr": "video {kbps} kbit/s", kbps: Int;
+    /// The video line of a constant bit rate with padding.
+    app_video_cbr_padded = "app-studio.video-cbr-padded": "video {kbps} kbit/s padded", kbps: Int;
+    /// The video line of a variable bit rate.
+    app_video_vbr = "app-studio.video-vbr": "video VBR {kbps} kbit/s, up to {peak}", kbps: Int, peak: Int;
+    /// The video line of constant quality.
+    app_video_quality = "app-studio.video-quality": "video quality {quality}", quality: Int;
+    /// A recording's one-line summary: container, encoder, video, audio, folder.
+    app_record_summary = "app-studio.record-summary": "{format} · {encoder} · {video} · audio {kbps} kbit/s · {folder}", format: Detail, encoder: Detail, video: Detail, kbps: Int, folder: Detail;
+    /// An audio-only recording's one-line summary.
+    app_record_summary_audio = "app-studio.record-summary-audio": "{format} · audio only · {audio} · {folder}", format: Detail, audio: Detail, folder: Detail;
+    /// An audio-only recording's container line.
+    app_format_audio_only = "app-studio.format-audio-only": "{format} · audio only", format: Detail;
+    /// A WAV or FLAC sample width.
+    app_bits = "app-studio.bits": "{bits}-bit", bits: Int;
+    /// 32-bit floating point samples.
+    app_bits_float = "app-studio.bits-float": "32-bit float";
+    /// A PCM sample width.
+    app_pcm_bits = "app-studio.pcm-bits": "PCM {bits}-bit", bits: Int;
+    /// PCM 32-bit floating point.
+    app_pcm_float = "app-studio.pcm-float": "PCM 32-bit float";
 }

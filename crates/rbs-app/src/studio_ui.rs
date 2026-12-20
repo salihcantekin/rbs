@@ -694,7 +694,7 @@ pub struct StudioUi {
     /// Saved keys survive a restart (else `key_saved` is reset when a profile loads).
     keys_persistent: bool,
     /// Where stream keys are kept ("the macOS Keychain"), for Import from OBS.
-    pub key_place: &'static str,
+    pub key_place: String,
     /// The Output profile menu's entries.
     profile_rows: Rc<VecModel<EntryRow>>,
     /// The Scene collection menu's entries.
@@ -751,10 +751,6 @@ impl StudioUi {
         g.sources.set_sources(ModelRc::from(self.sources.clone()));
         g.sources.set_group_props(self.props_target.model());
         g.set_scenes(ModelRc::from(self.scenes.clone()));
-        g.sources
-            .set_library_looks(ModelRc::from(self.library.looks.clone()));
-        g.sources
-            .set_library_look_names(ModelRc::new(VecModel::from(library_look_names())));
         g.sources
             .set_library_samples(ModelRc::from(self.library.samples.clone()));
         self.attach_marks(g);
@@ -874,7 +870,10 @@ impl StudioUi {
         g.outputs.set_marker_note(self.marker_note.as_str().into());
         g.outputs.set_marker_generation(self.marker_serial as i32);
         self.global_models.sync(
-            self.kind_codes().iter().map(|(_, l)| (*l).into()).collect(),
+            self.kind_codes()
+                .iter()
+                .map(|(_, l)| l.as_str().into())
+                .collect(),
             self.global_options().into_iter().map(Into::into).collect(),
         );
         g.sources.set_global_kind(self.global_kind);
@@ -955,7 +954,7 @@ impl StudioUi {
             .network
             .as_ref()
             .and_then(|n| n.host.clone())
-            .unwrap_or_else(|| "<this computer's address>".into());
+            .unwrap_or_else(|| host_text(&Msg::app_w_this_computers_address()));
         (
             host_text(&Msg::app_network_connect(
                 name.as_str(),
@@ -998,20 +997,20 @@ impl StudioUi {
 
     /// The source kinds this system offers: `(code, label)`, code being the index in
     /// `kind_list` (the Add source menu's).
-    pub fn kind_codes(&self) -> Vec<(i32, &'static str)> {
+    pub fn kind_codes(&self) -> Vec<(i32, String)> {
         self.kind_list
             .iter()
             .enumerate()
-            .map(|(index, kind)| (index as i32, kind.label()))
+            .map(|(index, kind)| (index as i32, kind.shown_label()))
             .collect()
     }
 
     /// Add source menu rows: `(code, api kind id, label)`.
-    pub fn add_source_kinds(&self) -> Vec<(i32, &'static str, &'static str)> {
+    pub fn add_source_kinds(&self) -> Vec<(i32, &'static str, String)> {
         self.kind_list
             .iter()
             .enumerate()
-            .map(|(index, kind)| (index as i32, menu_key(*kind), kind.label()))
+            .map(|(index, kind)| (index as i32, menu_key(*kind), kind.shown_label()))
             .collect()
     }
 
@@ -1291,7 +1290,7 @@ impl StudioUi {
 
     /// Settings › Global sources: a kind was picked; its devices are listed.
     pub fn pick_global_kind(&mut self, index: i32) {
-        let Some((code, _)) = self.kind_codes().get(index as usize).copied() else {
+        let Some(code) = self.kind_codes().get(index as usize).map(|(c, _)| *c) else {
             return;
         };
         self.global_kind = index;
@@ -2311,7 +2310,7 @@ impl StudioUi {
     /// The encoder's name in summaries.
     fn encoder_name(&self, e: &Encoding) -> String {
         match self.encoder_index(e) {
-            0 => "best encoder".to_owned(),
+            0 => rbs_ui::text::show(&rbs_ui::text::Message::app_best_encoder()),
             i => self
                 .encoders
                 .get(i - 1)

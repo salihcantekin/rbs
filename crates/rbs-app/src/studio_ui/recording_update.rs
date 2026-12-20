@@ -59,7 +59,7 @@ impl StudioUi {
                 self.rec_file = None;
                 self.rec_file_audio = false;
                 self.rec_separate.clear();
-                self.set_note(t(&Msg::app_sm_recording_not_started(why.to_string())), true);
+                self.set_note(t(&Msg::app_sm_recording_not_started(why.clone())), true);
             }
             RecordingUpdate::Stopped {
                 path,

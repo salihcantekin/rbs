@@ -484,6 +484,52 @@ fn collect_context_ids(
     ids
 }
 
+/// The label context of a submenu group's title (`{Title:icon`) or a menu heading
+/// (`#Title`) in the layouts (ADR-0273 decision 7): `menu.group.<title in lower case,
+/// spaces as dashes>`.
+#[must_use]
+pub fn group_context(english: &str) -> String {
+    let slug: String = english
+        .chars()
+        .map(|c| {
+            if c == ' ' {
+                '-'
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    format!("menu.group.{slug}")
+}
+
+/// A layout's group title or heading as the window shows it.
+#[must_use]
+pub fn group_title(english: &str) -> String {
+    crate::text::label(&group_context(english), english)
+}
+
+/// Every group title and heading the layouts hold, English, each once: what the
+/// translation template lists under [`group_context`].
+#[must_use]
+pub fn group_titles() -> Vec<&'static str> {
+    let lists = CONTEXT_LAYOUT
+        .iter()
+        .map(|(_, l)| *l)
+        .chain(super::MENU_LAYOUT.iter().map(|(_, l)| *l))
+        .chain([PREVIEW_MENU, VERTICAL_EXTRAS]);
+    let mut out: Vec<&'static str> = Vec::new();
+    for text in lists.flatten() {
+        let head = text.strip_prefix('{').or_else(|| text.strip_prefix('#'));
+        if let Some(head) = head {
+            let title = head.split_once(':').map_or(head, |(t, _)| t);
+            if !out.contains(&title) {
+                out.push(title);
+            }
+        }
+    }
+    out
+}
+
 /// An in-progress `{Title:icon ... }` submenu group while building a context menu.
 struct ContextGroup {
     title: String,
@@ -499,7 +545,7 @@ impl ContextGroup {
             None => (head, None),
         };
         Self {
-            title: title.to_owned(),
+            title: group_title(title),
             icon,
             choices: Vec::new(),
             disabled: None,

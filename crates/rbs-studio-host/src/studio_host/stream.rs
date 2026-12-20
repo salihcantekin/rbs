@@ -295,7 +295,7 @@ impl Host {
         };
         result.map_err(|e| {
             Refusal::Failed(Message::stream_refused_stream_key(
-                self.streaming.keys.place(),
+                crate::stream_key::shown_place(self.streaming.keys.place()),
                 &e,
             ))
         })
@@ -357,7 +357,7 @@ impl Host {
             let key = match self.streaming.keys.read(&p.account) {
                 Ok(key) => key,
                 Err(e) => {
-                    let place = self.streaming.keys.place();
+                    let place = crate::stream_key::shown_place(self.streaming.keys.place());
                     let why = match c {
                         _ if !p.first => {
                             Message::stream_key_unreadable_of(p.live.label(), place, &e)
@@ -744,7 +744,7 @@ impl Host {
         let key = self.streaming.keys.read(&p.account).map_err(|e| {
             Refusal::Failed(Message::stream_stream_key_read_from(
                 p.live.label(),
-                self.streaming.keys.place(),
+                crate::stream_key::shown_place(self.streaming.keys.place()),
                 &e,
             ))
         })?;
@@ -1251,7 +1251,12 @@ impl Host {
                     Some(k) => self.streaming.keys.write(&account, k).map(|()| true),
                     None => self.streaming.keys.remove(&account).map(|()| false),
                 }
-                .map_err(|e| Message::stream_refused_stream_key(self.streaming.keys.place(), &e));
+                .map_err(|e| {
+                    Message::stream_refused_stream_key(
+                        crate::stream_key::shown_place(self.streaming.keys.place()),
+                        &e,
+                    )
+                });
                 notify(Update::DestinationKey(id, result));
             }
             Command::SetKeyAccount(account) => self.streaming.key_account = account,
@@ -1259,7 +1264,7 @@ impl Host {
                 if let Err(e) = self.streaming.keys.write(&account, &key) {
                     notify(Update::Error(
                         Message::stream_imported_stream_key_saved_enter(
-                            self.streaming.keys.place(),
+                            crate::stream_key::shown_place(self.streaming.keys.place()),
                             &e,
                         ),
                     ));
@@ -1269,7 +1274,7 @@ impl Host {
                 if let Err(e) = self.streaming.keys.remove(&account) {
                     notify(Update::Error(
                         Message::stream_deleted_output_profile_s_stream(
-                            self.streaming.keys.place(),
+                            crate::stream_key::shown_place(self.streaming.keys.place()),
                             &e,
                         ),
                     ));

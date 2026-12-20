@@ -1119,7 +1119,8 @@ pub fn starter_collection(canvas: &CanvasProfile) -> SceneCollection {
                 .map(|(c, _)| c)
         }
     };
-    if let (Some(c), Ok((scene, _))) = (made, col.add_scene("Scene", SceneScope::Shared)) {
+    let scene_name = rbs_ui::text::show(&rbs_ui::text::Message::app_w_new_scene());
+    if let (Some(c), Ok((scene, _))) = (made, col.add_scene(&scene_name, SceneScope::Shared)) {
         let _ = col.set_program(c, Some(scene));
     }
     col

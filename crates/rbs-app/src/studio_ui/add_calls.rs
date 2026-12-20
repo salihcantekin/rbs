@@ -99,7 +99,7 @@ impl StudioUi {
     pub fn add_formless(&mut self, kind: rbs_app::studio_host::SourceKind) {
         use rbs_app::studio_host::SourceKind as W;
         match kind {
-            W::Text => self.add_text("Text"),
+            W::Text => self.add_text(&rbs_app::shown_words::new_text()),
             W::Srt => self.add_srt_source(),
             _ => {}
         }

@@ -121,10 +121,12 @@ impl Host {
             None => None,
         };
         let layout = Layout::fit(size.width, size.height, size.width, size.height);
-        let base = name.as_deref().unwrap_or("Guest");
+        let base = name
+            .clone()
+            .unwrap_or_else(|| rbs_ui::text::show(&rbs_ui::text::Message::app_w_new_guest()));
         let added = self.placing_into(add.scene, |h| {
             let id = h
-                .add_still(base, SourceKind::Guest, settings, layout, None)
+                .add_still(&base, SourceKind::Guest, settings, layout, None)
                 .map_err(|e| super::failures::refused(&e))?;
             Ok((id, h.edited()))
         });

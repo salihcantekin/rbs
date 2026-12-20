@@ -11,6 +11,8 @@ messages! {
     app_g_live_size = "app-guests.live-size": "Live · {w}×{h}", w: Int, h: Int;
     /// G in no scene.
     app_g_in_no_scene = "app-guests.in-no-scene": "In no scene";
+    /// A guest slot that is on air would be replaced.
+    app_g_replace_on_air = "app-guests.replace-on-air": "{name} is on air. Replace it with this guest now?", name: Name;
     /// G in scenes.
     app_g_in_scenes = "app-guests.in-scenes": "In {n} scene" / "In {n} scenes", n: Count;
     /// G not connected reason.

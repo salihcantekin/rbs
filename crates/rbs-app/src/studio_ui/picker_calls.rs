@@ -154,9 +154,7 @@ impl StudioUi {
             return None;
         }
         let p = self.add_picker.as_ref()?;
-        let what = p
-            .kind()
-            .map_or("existing source".to_owned(), |k| k.label().to_lowercase());
+        let what = add_picker::kind_title_word(p.kind());
         let rows = p.rows();
         let pictures = rows
             .iter()

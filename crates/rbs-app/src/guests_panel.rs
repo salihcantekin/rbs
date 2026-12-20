@@ -62,18 +62,21 @@ pub fn fps_text(num: u32, den: u32) -> String {
     if num.is_multiple_of(den) {
         format!("{} fps", num / den)
     } else {
-        let hundredths = (u64::from(num) * 100 + u64::from(den) / 2) / u64::from(den);
-        format!("{}.{:02} fps", hundredths / 100, hundredths % 100)
+        format!(
+            "{} fps",
+            rbs_ui::text::decimal(f64::from(num) / f64::from(den), 2)
+        )
     }
 }
 
 /// A bitrate as people read it: `800 kbit/s`, `4.8 Mbit/s`.
 pub fn rate_text(kbps: u32) -> String {
     if kbps < 1000 {
-        format!("{kbps} kbit/s")
+        t(&Msg::app_audio_kbps(kbps))
     } else {
         let tenths = (kbps + 50) / 100;
-        format!("{}.{} Mbit/s", tenths / 10, tenths % 10)
+        let rate = rbs_ui::text::decimal(f64::from(tenths) / 10.0, 1);
+        t(&Msg::app_mbps(rate))
     }
 }
 

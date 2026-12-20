@@ -217,17 +217,18 @@ pub fn shared_size(window: [u32; 2], canvas: [u32; 2]) -> [u32; 2] {
 /// canvas)" for Exact pixels at `k = 2` and "smaller than the canvas" when a window
 /// shares less than the canvas.
 pub fn shared_text(shared: [u32; 2], canvas: [u32; 2], exact_k: Option<u32>) -> String {
-    let size = format!("Shared at {} × {}", shared[0], shared[1]);
-    match exact_k {
+    use crate::text::{Message, show};
+    let size = Message::app_w_shared_at(shared[0], shared[1]);
+    show(&match exact_k {
         Some(1) => size,
-        Some(2) => format!("{size} (half the canvas)"),
-        Some(3) => format!("{size} (a third of the canvas)"),
-        Some(k) => format!("{size} (1/{k} of the canvas)"),
+        Some(2) => Message::app_w_shared_half(size),
+        Some(3) => Message::app_w_shared_third(size),
+        Some(k) => Message::app_w_shared_part(size, k),
         None if shared[0] < canvas[0] || shared[1] < canvas[1] => {
-            format!("{size}, smaller than the canvas")
+            Message::app_w_shared_smaller(size)
         }
         None => size,
-    }
+    })
 }
 
 #[cfg(test)]

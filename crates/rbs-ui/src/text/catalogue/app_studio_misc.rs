@@ -16,7 +16,7 @@ messages! {
     /// Sm video encoder.
     app_sm_video_encoder = "app-studio-misc.video-encoder": "Video encoder: {name}", name: Detail;
     /// Sm recording not started.
-    app_sm_recording_not_started = "app-studio-misc.recording-not-started": "The recording did not start: {why}", why: Detail;
+    app_sm_recording_not_started = "app-studio-misc.recording-not-started": "The recording did not start: {why}", why: Message;
     /// Sm system default named.
     app_sm_system_default_named = "app-studio-misc.system-default-named": "System default ({name})", name: Name;
     /// Sm system default.

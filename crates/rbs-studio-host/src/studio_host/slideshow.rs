@@ -29,11 +29,14 @@ impl Host {
             .file_name()
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty())
-            .unwrap_or("Slide show");
+            .map_or_else(
+                || rbs_ui::text::show(&Message::app_w_new_slideshow()),
+                str::to_owned,
+            );
         self.add_placed(
             SourceKind::Slideshow,
             settings,
-            name.unwrap_or(base),
+            name.unwrap_or(&base),
             &layout,
         )
     }

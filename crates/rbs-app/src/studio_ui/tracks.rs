@@ -319,7 +319,7 @@ impl StudioUi {
         let Some(row) = self.rows.iter().find(|r| r.id.get() as i32 == source) else {
             return Vec::new();
         };
-        std::iter::once(("Master".to_owned(), MAIN))
+        std::iter::once((rbs_ui::text::show(&Msg::app_w_master()), MAIN))
             .chain(self.strips.names().map(|n| (n.to_owned(), n)))
             .map(|(title, bus)| (title, bus.to_owned(), send_level(&row.sends, bus)))
             .collect()
@@ -450,11 +450,17 @@ impl StudioUi {
                 .position(|b| *b == RecordProfile::default().bit_depth)
                 .unwrap_or(0) as i32,
         );
-        g.set_out_pcm_widths(super::strings(
-            p.format.width_labels().iter().map(|s| (*s).to_owned()),
-        ));
+        g.set_out_pcm_widths(super::strings(p.format.shown_width_labels()));
         let mixes = self.settings_mixes();
-        let titles = || mixes.iter().map(|(title, _)| (*title).to_owned());
+        let titles = || {
+            mixes.iter().map(|(title, bus)| {
+                if *bus == MAIN {
+                    rbs_ui::text::show(&Msg::app_w_master())
+                } else {
+                    (*title).to_owned()
+                }
+            })
+        };
         let on: Vec<bool> = mixes
             .iter()
             .map(|(_, bus)| p.audio_tracks.iter().any(|t| t == bus))

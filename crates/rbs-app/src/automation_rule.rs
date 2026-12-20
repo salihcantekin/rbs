@@ -225,7 +225,7 @@ pub(crate) fn answered(ticket: u64, result: &Result<Response, ApiError>) -> bool
     if ASKED_TYPES.get() == Some(ticket) {
         ASKED_TYPES.set(None);
         if let Ok(Response::AutomationTypes(t)) = result {
-            TYPES.with(|x| *x.borrow_mut() = Some(t.clone()));
+            TYPES.with(|x| *x.borrow_mut() = Some(shown_types(t)));
             push();
         }
         return true;
@@ -427,6 +427,28 @@ impl Lists for EndChoices {
 
     fn suggested(&self, list: &str) -> Vec<(String, String)> {
         Choices.suggested(list)
+    }
+}
+
+/// The types with their names and settings in the language shown (ADR-0273 decision
+/// 7): the registry's labels under `param.<type id>`.
+fn shown_types(t: &AutomationTypes) -> AutomationTypes {
+    let shown = |list: &[AutomationType]| -> Vec<AutomationType> {
+        list.iter()
+            .map(|ty| AutomationType {
+                id: ty.id.clone(),
+                name: rbs_ui::text::param_name(&ty.id, &ty.name),
+                fields: ty
+                    .fields
+                    .iter()
+                    .map(|f| fields::translated(&ty.id, f))
+                    .collect(),
+            })
+            .collect()
+    };
+    AutomationTypes {
+        triggers: shown(&t.triggers),
+        conditions: shown(&t.conditions),
     }
 }
 
