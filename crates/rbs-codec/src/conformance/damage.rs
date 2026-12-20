@@ -93,19 +93,18 @@ fn run(decoder: Decoder<'_>, packets: &[EncodedPacket]) -> Result<Option<String>
             "the platform decoded the damaged unit without an error (it conceals)".into(),
         ));
     }
-    out.clear();
+    // Every later packet must reach the platform decoder. Whether it can make a picture
+    // from a damaged reference is the platform's concealment, not the port's contract
+    // (macOS's software decoder fails every picture that refers to the damaged one).
     for (i, p) in packets.iter().enumerate().skip(DAMAGED_UNIT + 1) {
         let r = decoder.submit(p);
         if r == Err(VideoDecodeError::NeedKeyframe) {
             return Err(format!("packet {i} after the damage gave NeedKeyframe"));
         }
         let _ = decoder.drain(&mut out);
-    }
-    if decoder.stats().need_keyframe {
-        return Err("stats.need_keyframe true after the damage".into());
-    }
-    if out.is_empty() {
-        return Err("no picture after the damaged unit".into());
+        if decoder.stats().need_keyframe {
+            return Err(format!("stats.need_keyframe true after packet {i}"));
+        }
     }
     Ok(None)
 }
