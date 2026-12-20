@@ -7,6 +7,7 @@
 
 mod fixture;
 pub(crate) mod peer;
+mod robustness;
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

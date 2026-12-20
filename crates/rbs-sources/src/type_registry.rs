@@ -147,6 +147,17 @@ pub struct SourceType {
     /// the capture adapter declares `capture.one_session` for the kind (the studio host
     /// checks that; macOS cameras are shared and do not).
     pub one_source_per_target: bool,
+    /// The settings keys that reach the network (ADR-0275 decision 10): the host's
+    /// `check_network` refuses a change to one of them from a caller without the
+    /// `network` permission. Empty for every type that sets its address elsewhere.
+    pub network_keys: &'static [&'static str],
+    /// The write-only settings keys (`TextHint::Secret`, ADR-0275 decision 5): the host
+    /// keeps their values in its credential store under the source's `secret_ref` and
+    /// stores only the marker [`secret_marker`] names. Empty for every other type.
+    pub secret_keys: &'static [&'static str],
+    /// Whether a running source holds a live video decoder session that counts toward
+    /// the decode-session cap (guest and SRT; ADR-0275 decision 7).
+    pub decode_sessions: bool,
     /// The built-in code that runs it.
     pub(crate) family: SourceClass,
 }
@@ -211,8 +222,44 @@ impl SourceType {
             ),
             plays_to_end,
             one_source_per_target: family == SourceClass::Capture(TargetKind::Camera),
+            network_keys: &[],
+            secret_keys: &[],
+            decode_sessions: family == SourceClass::Guest,
             family,
         }
+    }
+
+    /// The OS permission a source of this type with `settings` needs (ADR-0275
+    /// decision 4): what [`PermissionKind::of_type`] answers for the type, except for a
+    /// type whose network keys say where it connects (SRT), where the settings decide:
+    /// a listener and a caller to a local address need Local Network on macOS, a
+    /// caller to a public address needs nothing.
+    ///
+    /// [`PermissionKind::of_type`]: crate::permissions::PermissionKind::of_type
+    pub fn permission_for(
+        &self,
+        settings: &rbs_scene::model::Settings,
+    ) -> Option<crate::permissions::PermissionKind> {
+        let of_type = crate::permissions::PermissionKind::of_type(&self.id);
+        if self.network_keys.is_empty() || of_type.is_none() {
+            return of_type;
+        }
+        crate::srt::needs_local_network(settings).then_some(of_type?)
+    }
+}
+
+/// Whether `key` is the marker of a secret key (`has_passphrase`, `has_stream_id`).
+pub fn is_secret_marker(key: &str) -> bool {
+    matches!(key, keys::HAS_STREAM_ID | keys::HAS_PASSPHRASE)
+}
+
+/// The marker key the host stores for the secret key `key` (`passphrase` →
+/// `has_passphrase`), or `None` for a key that is no type's secret.
+pub fn secret_marker(key: &str) -> Option<&'static str> {
+    match key {
+        keys::STREAM_ID => Some(keys::HAS_STREAM_ID),
+        keys::PASSPHRASE => Some(keys::HAS_PASSPHRASE),
+        _ => None,
     }
 }
 
@@ -303,13 +350,27 @@ impl SourceTypeRegistry {
                 t(types::TEXT_SOURCE, "Text", "text", C::Text),
                 t(types::GUEST_SOURCE, "Guest", "other", C::Guest),
                 {
-                    let mut ndi = t(types::NDI_SOURCE, "NDI", "other", C::Ndi);
+                    // Owner, 2026-12-20: network receivers have their own category.
+                    let mut ndi = t(types::NDI_SOURCE, "NDI", "network", C::Ndi);
                     ndi.port = SourcePort::Network;
                     ndi.tracks = Tracks::BOTH;
                     ndi.still = Stillness::Never;
                     ndi.live_keys = LiveKeys::Static(&crate::ndi::NDI_LIVE_KEYS);
                     ndi.activity = CAPTURE_ACTIVITY;
                     ndi
+                },
+                {
+                    // ADR-0275 decision 4: everything but the running code is a field.
+                    let mut srt = t(types::SRT_SOURCE, "SRT", "network", C::Srt);
+                    srt.port = SourcePort::Network;
+                    srt.tracks = Tracks::BOTH;
+                    srt.still = Stillness::Never;
+                    srt.live_keys = LiveKeys::Static(crate::srt::SRT_LIVE_KEYS);
+                    srt.activity = CAPTURE_ACTIVITY;
+                    srt.network_keys = crate::srt::SRT_NETWORK_KEYS;
+                    srt.secret_keys = crate::srt::SRT_SECRET_KEYS;
+                    srt.decode_sessions = true;
+                    srt
                 },
             ],
         }
@@ -512,6 +573,42 @@ mod tests {
         let mut expected = [types::MEDIA_SOURCE, types::SLIDESHOW_SOURCE];
         expected.sort_by_key(|id| types::ALL.iter().position(|a| a == id));
         assert_eq!(fitting, expected);
+    }
+
+    #[test]
+    fn only_guest_and_srt_count_decode_sessions_and_only_srt_has_network_keys() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let ids = |f: &dyn Fn(&SourceType) -> bool| -> Vec<&str> {
+            reg.types()
+                .filter(|t| f(t))
+                .map(|t| t.id.as_str())
+                .collect()
+        };
+        assert_eq!(
+            ids(&|t| t.decode_sessions),
+            [types::GUEST_SOURCE, types::SRT_SOURCE]
+        );
+        assert_eq!(ids(&|t| !t.network_keys.is_empty()), [types::SRT_SOURCE]);
+        assert_eq!(ids(&|t| !t.secret_keys.is_empty()), [types::SRT_SOURCE]);
+        let srt = reg.find(types::SRT_SOURCE).cloned().expect("srt");
+        for k in srt.secret_keys {
+            let marker = secret_marker(k).expect("marker");
+            assert!(srt.network_keys.contains(k) && srt.network_keys.contains(&marker));
+        }
+        assert_eq!(secret_marker(keys::PATH), None);
+        assert_eq!(srt.category, "network");
+        assert_eq!(srt.port, SourcePort::Network);
+        assert_eq!(srt.tracks, Tracks::BOTH);
+        assert_eq!(srt.still, Stillness::Never);
+        assert!(srt.live_keys.contains(keys::SOUND));
+        assert!(!srt.live_keys.contains(keys::LATENCY));
+        assert_eq!(srt.activity, CAPTURE_ACTIVITY);
+        assert_eq!(
+            reg.find(types::NDI_SOURCE)
+                .map(|t| t.category.clone())
+                .as_deref(),
+            Some("network")
+        );
     }
 
     #[test]

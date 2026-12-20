@@ -1,4 +1,5 @@
-//! Conformance suites for encoder adapters.
+//! Conformance suites for encoder adapters and the live decoders (video, and AAC in
+//! [`aac_decoder`]).
 //!
 //! An adapter crate runs these in `tests/conformance.rs`:
 //!
@@ -12,6 +13,9 @@
 //! hardware, no frame source for the declared memory kind) are skipped, not failed.
 //! The suites are test support: they allocate freely and are never used at runtime.
 
+mod aac;
+
+pub use aac::{AAC_CLIP_TONE_HZ, AacClip, aac_clips, aac_decoder};
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
 pub use rbs_core::conformance::{Case, Outcome, PROBE_BUDGET, Report};
 use rbs_core::conformance::{flag, guarded, probe_case, set_values};

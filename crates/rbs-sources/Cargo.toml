@@ -33,6 +33,10 @@ rbs-ndi-ipc = { path = "../rbs-ndi-ipc" }
 # decoder ports. Port crates only; the adapters come from the composition root.
 rbs-peer = { path = "../rbs-peer" }
 rbs-codec = { path = "../rbs-codec" }
+# The SRT source (ADR-0275): the ingest port and the MPEG-TS demuxer (a helper with no
+# dependencies). The adapter (`rbs-srt`) comes from the composition root.
+rbs-ingest = { path = "../rbs-ingest" }
+rbs-mpegts = { path = "../rbs-mpegts" }
 bytes = "1.9"
 # Lock-free sound ring between the browser feed and the sound node (as rbs-nodes media).
 rtrb = "0.4"
@@ -50,6 +54,8 @@ rbs-test-support = { path = "../rbs-test-support", features = ["gpu"] }
 rbs-capture-test = { path = "../rbs-capture-test" }
 rbs-audio-io-test = { path = "../rbs-audio-io-test" }
 rbs-media-decode-test = { path = "../rbs-media-decode-test" }
+# Scripted ingest sessions for the SRT worker tests (ADR-0275).
+rbs-ingest-test = { path = "../rbs-ingest-test" }
 # Deterministic text renderer (ADR-0129) for the text worker tests.
 rbs-text-test = { path = "../rbs-text-test" }
 # Allocation guard for the browser sound node's block path (no allocation on hot paths).

@@ -238,6 +238,31 @@ fn required_fields_take_no_default_and_weekdays_do_not_repeat() {
     assert_eq!(DocValue::Number(-30.1).to_raw(), Raw::Float(-30.1));
 }
 
+#[test]
+fn a_secret_is_one_line_with_no_default() {
+    let fields = [DocField::new(
+        "passphrase",
+        "Passphrase",
+        DocKind::text(79, TextHint::Secret, ""),
+    )
+    .optional()];
+    assert_eq!(check_doc_fields(&fields), Ok(()));
+    let ok = parse(
+        &fields,
+        &raw(&[("passphrase", Raw::Text("s3cret pass".into()))]),
+    );
+    assert!(ok.is_ok());
+    let e =
+        parse(&fields, &raw(&[("passphrase", Raw::Text("a\nb".into()))])).expect_err("line break");
+    assert_eq!(e.reason, "text holds control characters");
+    let with_default = [DocField::new(
+        "passphrase",
+        "Passphrase",
+        DocKind::text(79, TextHint::Secret, "default"),
+    )];
+    assert!(check_doc_fields(&with_default).is_err());
+}
+
 // ADR-0213 decision 3: the additions source settings need.
 
 const SIZED: &[DocField] = &[

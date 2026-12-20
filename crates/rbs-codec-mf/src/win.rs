@@ -146,13 +146,13 @@ impl MfAacSession {
 }
 
 /// A sample with one memory buffer, owned by the session.
-struct OwnedSample {
-    sample: IMFSample,
-    buffer: IMFMediaBuffer,
+pub(crate) struct OwnedSample {
+    pub(crate) sample: IMFSample,
+    pub(crate) buffer: IMFMediaBuffer,
 }
 
 impl OwnedSample {
-    fn new(bytes: u32) -> windows::core::Result<Self> {
+    pub(crate) fn new(bytes: u32) -> windows::core::Result<Self> {
         // SAFETY: plain Media Foundation constructors; the runtime is started.
         unsafe {
             let buffer = MFCreateMemoryBuffer(bytes)?;
@@ -164,7 +164,7 @@ impl OwnedSample {
 
     /// True when someone besides this struct (the MFT) still references the sample or
     /// its buffer, so writing into it could change data the MFT has not read yet.
-    fn held_elsewhere(&self) -> bool {
+    pub(crate) fn held_elsewhere(&self) -> bool {
         // Ours, plus the sample's own reference to its buffer.
         refcount(&self.sample) != 1 || refcount(&self.buffer) != 2
     }

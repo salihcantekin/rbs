@@ -30,3 +30,26 @@ ffmpeg -i clip.mp4 -c copy -bsf:v h264_mp4toannexb -f h264 b-frames-128x96.h264
 adaptive choice to place any. Read the order back with
 `ffprobe -v error -show_entries packet=pts,dts,flags -of csv clip.mp4` (PTS in
 units of 512, one frame each).
+
+## `aac-lc-48k-stereo.adts` and `aac-lc-24k-mono.adts`
+
+The clips of the live AAC decoder suite (`rbs_codec::conformance::aac_decoder`,
+ADR-0275 decision 7): a 440 Hz sine of 0.2 s, AAC LC in ADTS (7-byte headers, no
+CRC, one raw data block per frame).
+
+- `aac-lc-48k-stereo.adts`: 48 kHz stereo, 96 kbit/s, 11 frames, 2629 bytes.
+- `aac-lc-24k-mono.adts`: 24 kHz mono, 32 kbit/s, 6 frames, 1144 bytes. The adapters
+  decode a core rate of 24 kHz or less as HE-AAC (`rbs_codec::aac`, implicit SBR), so
+  the suite expects 48 kHz and 2048 frames per packet from it.
+
+Made with FFmpeg 6.1.1 (Ubuntu 24.04, its native AAC encoder):
+
+```sh
+ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=0.2" -ac 2 \
+  -c:a aac -b:a 96k -f adts aac-lc-48k-stereo.adts
+ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=24000:duration=0.2" -ac 1 \
+  -c:a aac -b:a 32k -f adts aac-lc-24k-mono.adts
+```
+
+FFmpeg has no HE-AAC encoder, so there is no clip with real SBR data; the 24 kHz
+clip checks the doubled rate and frame count.

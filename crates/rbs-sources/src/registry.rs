@@ -405,6 +405,9 @@ pub struct SourceTypes {
     guest: crate::guest::GuestDecoding,
     /// Composition-root NDI helper supervisor (ADR-0229); installed when runtime exists.
     ndi: Option<Arc<dyn crate::ndi::NdiTree>>,
+    /// The SRT source's ingest adapters and AAC decoder (ADR-0275); its video decoders
+    /// are the guest's.
+    srt: crate::srt::SrtDecoding,
 }
 
 impl Default for SourceTypes {
@@ -553,6 +556,7 @@ impl SourceTypes {
             served: rbs_filters::Needs::NONE,
             guest: crate::guest::GuestDecoding::default(),
             ndi: None,
+            srt: crate::srt::SrtDecoding::default(),
         }
     }
 
@@ -639,6 +643,13 @@ impl SourceTypes {
     /// where pictures should live. The guest type is installed once both are there.
     pub fn guest_decoding(&mut self) -> &mut crate::guest::GuestDecoding {
         &mut self.guest
+    }
+
+    /// The SRT source's ingest adapters and AAC decoder (ADR-0275): the composition
+    /// root adds them; the live video decoders and the worker thread policy are the
+    /// guest's ([`Self::guest_decoding`]). The type is installed once all are there.
+    pub fn srt_decoding(&mut self) -> &mut crate::srt::SrtDecoding {
+        &mut self.srt
     }
 
     /// The class policy for guest threads (ADR-0243 decision 2), when the composition
@@ -970,6 +981,7 @@ impl SourceTypes {
             Some(SourceClass::Text) => !self.text.is_empty(),
             Some(SourceClass::Guest) => self.guest.is_complete(),
             Some(SourceClass::Ndi) => self.ndi.as_ref().is_some_and(|t| t.runtime_available()),
+            Some(SourceClass::Srt) => self.srt.is_complete(&self.guest),
             _ => false,
         }
     }
@@ -1044,6 +1056,15 @@ impl SourceTypes {
                     table.insert(sound.clone(), descriptor);
                     table.insert_sound(t.clone(), sound);
                     crate::ndi::ndi_descriptor()
+                }
+                Some(SourceClass::Srt) => {
+                    // Picture and sound nodes (spec `srt-source.md`).
+                    let sound = NodeTypeId::new_static(crate::srt::SRT_SOUND_NODE_TYPE);
+                    let descriptor =
+                        crate::browser_sound::sound_descriptor_of(crate::srt::SRT_SOUND_NODE_TYPE);
+                    table.insert(sound.clone(), descriptor);
+                    table.insert_sound(t.clone(), sound);
+                    crate::srt::srt_descriptor()
                 }
                 _ => rbs_audio::input_descriptor(),
             };
@@ -1263,6 +1284,7 @@ impl SourceTypes {
                     crate::ndi::read_settings(settings),
                 ))))
             }
+            SourceClass::Srt => self.srt_instance(type_id, settings, ctx),
             SourceClass::Text => {
                 if self.text.is_empty() {
                     return Err(SourceError::NoAdapter(type_id.clone()));
@@ -1380,6 +1402,26 @@ impl SourceTypes {
             all.retain(|factory| factory.id().as_str() == name);
         }
         all
+    }
+
+    /// An SRT source in Standby: no socket and no thread until its control starts one.
+    fn srt_instance(
+        &self,
+        type_id: &NodeTypeId,
+        settings: &Settings,
+        ctx: &InstanceContext,
+    ) -> Result<SourceInstance, SourceError> {
+        if !self.srt.is_complete(&self.guest) {
+            return Err(SourceError::NoAdapter(type_id.clone()));
+        }
+        Ok(SourceInstance::Srt(Box::new(crate::srt::srt_source(
+            crate::srt::next_worker_number(),
+            Arc::clone(&ctx.clock),
+            ctx.audio,
+            self.srt.clone(),
+            self.guest.clone(),
+            crate::srt::read_settings(settings),
+        ))))
     }
 
     fn instantiate_media(

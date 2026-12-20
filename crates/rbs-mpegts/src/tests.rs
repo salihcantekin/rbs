@@ -865,3 +865,104 @@ fn property_mutated_sections_and_pes_never_panic() {
         check_invariants(&events);
     }
 }
+
+/// Feeds `w`'s bytes and empties the writer, polling after each call as the contract
+/// asks, so a long run holds one chunk at a time.
+fn feed_and_poll(demuxer: &mut Demuxer, w: &mut TsWriter, events: &mut Vec<Event>) {
+    demuxer.feed(&w.out);
+    w.out.clear();
+    events.extend(drain(demuxer));
+}
+
+#[test]
+fn endless_unbounded_pes_is_capped_and_counted() {
+    // A video PES that never ends: three times the cap in continuation packets.
+    let mut w = with_program();
+    let mut demuxer = Demuxer::new();
+    let mut events = Vec::new();
+    feed_and_poll(&mut demuxer, &mut w, &mut events);
+    let start = pes_bytes(0xe0, Some(90_000), None, &h264_unit(5, 100, 0), false);
+    w.packet(VIDEO, true, Adaptation::default(), &start);
+    let filler = [0x55_u8; 184];
+    for _ in 0..(3 * MAX_ACCESS_UNIT / 184) {
+        w.packet(VIDEO, false, Adaptation::default(), &filler);
+        if w.out.len() > 64 * PACKET_SIZE {
+            feed_and_poll(&mut demuxer, &mut w, &mut events);
+        }
+    }
+    feed_and_poll(&mut demuxer, &mut w, &mut events);
+    demuxer.flush();
+    events.extend(drain(&mut demuxer));
+    check_invariants(&events);
+    assert!(demuxer.counters().oversize_units >= 1);
+    // The stream recovers at the next start.
+    let ok = pes_bytes(0xe0, Some(180_000), None, &h264_unit(1, 50, 2), false);
+    w.packet(VIDEO, true, Adaptation::default(), &ok);
+    feed_and_poll(&mut demuxer, &mut w, &mut events);
+    demuxer.flush();
+    events.extend(drain(&mut demuxer));
+    assert!(
+        video_units(&events)
+            .iter()
+            .any(|u| u.pts == Some(180_000) && u.data.len() <= 1000)
+    );
+}
+
+#[test]
+fn giant_declared_lengths_never_reserve_or_wait() {
+    // PES_packet_length 65535 and a PSI section_length of 4095 that never complete,
+    // restarted over and over: nothing grows, nothing waits for the claimed size.
+    let mut w = with_program();
+    let mut demuxer = Demuxer::new();
+    let mut events = Vec::new();
+    for i in 0..2000_u64 {
+        let mut pes = vec![0, 0, 1, 0xe0, 0xff, 0xff, 0x80, 0x80, 5];
+        pes.extend_from_slice(&[0x21, 0, 1, 0, 1 | (i as u8 & 0xfe)]);
+        pes.extend_from_slice(&h264_unit(1, 100, i as u8));
+        w.packet(VIDEO, true, Adaptation::default(), &pes);
+        let mut pat = vec![0, 0x00, 0xbf, 0xff, 0, 1, 0xc1, 0, 0];
+        pat.extend_from_slice(&[0x55; 100]);
+        w.packet(0, true, Adaptation::default(), &pat);
+        let mut pmt = vec![0, 0x02, 0xbf, 0xff, 0, 1, 0xc1, 0, 0];
+        pmt.extend_from_slice(&[0x55; 100]);
+        w.packet(PMT, true, Adaptation::default(), &pmt);
+        if i % 50 == 0 {
+            feed_and_poll(&mut demuxer, &mut w, &mut events);
+        }
+    }
+    feed_and_poll(&mut demuxer, &mut w, &mut events);
+    demuxer.flush();
+    events.extend(drain(&mut demuxer));
+    check_invariants(&events);
+}
+
+#[test]
+fn property_random_continuity_counters_and_flags_never_panic() {
+    let (bytes, _) = sample_stream(40, 9);
+    for seed in 0..100 {
+        let mut rng = Rng::new(seed);
+        let mut mutated = bytes.clone();
+        for packet in mutated.chunks_exact_mut(PACKET_SIZE) {
+            match rng.below(5) {
+                0 => packet[3] = (packet[3] & 0xf0) | (rng.next() as u8 & 0x0f),
+                1 => packet[3] = rng.next() as u8, // control bits and counter
+                2 => packet[1] ^= 0x80,            // transport error
+                3 => {
+                    // An adaptation field length that runs off the packet.
+                    packet[3] |= 0x20;
+                    packet[4] = rng.next() as u8;
+                }
+                _ => {}
+            }
+        }
+        let mut demuxer = Demuxer::new();
+        let mut events = Vec::new();
+        for chunk in mutated.chunks(1 + rng.below(2000) as usize) {
+            demuxer.feed(chunk);
+            events.extend(drain(&mut demuxer));
+        }
+        demuxer.flush();
+        events.extend(drain(&mut demuxer));
+        check_invariants(&events);
+    }
+}

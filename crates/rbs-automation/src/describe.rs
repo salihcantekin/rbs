@@ -158,6 +158,7 @@ fn hint_name(hint: TextHint) -> &'static str {
         TextHint::MultiLine => "multi_line",
         TextHint::Path => "path",
         TextHint::Url => "url",
+        TextHint::Secret => "secret",
         _ => "single_line",
     }
 }
