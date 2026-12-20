@@ -61,6 +61,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Turkish: text that still showed in English now shows in Turkish: the right-click submenus (Transform, Arrange, Source, Attributes) and other menu groups, the Add source list and picker, the Outputs card summaries (encoder, video rate, kbit/s), Library looks, attribute groups, loudness presets, automation triggers and conditions, default names of new scenes, sources and groups, meter and volume text, guest share sizes, file dialog filters and OBS import notes.
 - A group whose members all have a show duration (Timed show) now shows an hourglass on its row in Sources instead of the eye; showing the group from there starts every member's timer, as Show now in its Properties does.
 - The command palette (Ctrl/⌘K) and the Settings search show setting and card names in the window language instead of English (such as "Ayarlar: Genel › Deneyim › Dil"), and a search also finds settings by their translated names.
 - In Turkish (and other languages with a decimal comma), the countdown ring around a notice's Dismiss button drew nothing and the log filled with path errors.

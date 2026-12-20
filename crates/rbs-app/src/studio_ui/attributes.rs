@@ -193,7 +193,7 @@ impl Dialog {
                     section(*g),
                     AttributeGroupRow {
                         id: g.id().into(),
-                        title: g.title().into(),
+                        title: rbs_app::shown_words::attribute_group(*g).into(),
                         index: i as i32,
                         checked: self.groups[i],
                         enabled: self.available(i),

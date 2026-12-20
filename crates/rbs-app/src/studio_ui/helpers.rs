@@ -126,7 +126,7 @@ pub(super) fn choices<T: Clone + PartialEq>(c: &Choices<T>) -> (ModelRc<SharedSt
 }
 
 pub(super) fn kbps(k: u32) -> String {
-    format!("{k} kbit/s")
+    rbs_ui::text::show(&rbs_ui::text::Message::app_audio_kbps(k))
 }
 
 /// A free display name for a new scene collection, based on `wanted` (`Default`, then
@@ -553,7 +553,7 @@ pub(super) fn library_looks() -> Vec<LookData> {
         .into_iter()
         .map(|l| LookData {
             id: l.id.into(),
-            name: l.name.into(),
+            name: rbs_app::shown_words::look_name(l.id, l.name).into(),
             group: match l.group {
                 rbs_scene::look::LookGroup::Color => 0,
                 rbs_scene::look::LookGroup::Effect => 1,

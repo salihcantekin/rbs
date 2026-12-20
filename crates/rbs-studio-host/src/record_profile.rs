@@ -199,7 +199,7 @@ pub fn output_size_matches(size: (u32, u32), canvas: (u32, u32)) -> bool {
 pub fn output_size_options(canvas: (u32, u32), saved: Option<OutputSize>) -> Vec<OutputSizeOption> {
     let mut options = vec![OutputSizeOption {
         size: None,
-        label: "Same as canvas".to_owned(),
+        label: rbs_ui::text::show(&Message::app_w_same_as_canvas()),
     }];
     let canvas_pixels = u64::from(canvas.0) * u64::from(canvas.1);
     for long in OUTPUT_LONG_SIDES {
@@ -242,26 +242,26 @@ pub fn output_choice_copy(size: OutputSize, canvas: (u32, u32)) -> (String, Stri
     let canvas_pixels = u64::from(canvas.0) * u64::from(canvas.1);
     let area = u64::from(size.width) * u64::from(size.height);
     let scale = if area < canvas_pixels {
-        "downscale"
+        rbs_ui::text::show(&Message::app_w_downscale())
     } else if area > canvas_pixels {
-        "upscale"
+        rbs_ui::text::show(&Message::app_w_upscale())
     } else {
-        ""
+        String::new()
     };
     match named.flatten() {
         Some(name) if scale.is_empty() => (name.to_owned(), pixels),
         Some(name) => (name.to_owned(), format!("{pixels} · {scale}")),
         None if scale.is_empty() => (pixels, String::new()),
-        None => (pixels, scale.to_owned()),
+        None => (pixels, scale),
     }
 }
 
 fn output_size_label(size: OutputSize, canvas_pixels: u64) -> String {
     let pixels = u64::from(size.width) * u64::from(size.height);
     let scale = if pixels < canvas_pixels {
-        "downscale"
+        rbs_ui::text::show(&Message::app_w_downscale())
     } else if pixels > canvas_pixels {
-        "upscale"
+        rbs_ui::text::show(&Message::app_w_upscale())
     } else {
         return format!("{} x {}", size.width, size.height);
     };
@@ -367,16 +367,6 @@ pub const FLAC_BITS: [u16; 2] = [16, 24];
 
 /// Labels for [`FLAC_BITS`].
 pub const FLAC_LABELS: [&str; 2] = ["16-bit", "24-bit"];
-
-/// The words for a PCM width on the output card: "PCM 16-bit", "PCM 24-bit" or
-/// "PCM 32-bit float". Anything else reads as 16-bit.
-pub fn pcm_line(bits: u16) -> &'static str {
-    match bits {
-        24 => "PCM 24-bit",
-        32 => "PCM 32-bit float",
-        _ => "PCM 16-bit",
-    }
-}
 
 fn default_pcm_bits() -> u16 {
     16
@@ -494,6 +484,20 @@ impl Format {
         }
     }
 
+    /// [`Format::width_labels`] in the language the window shows.
+    pub fn shown_width_labels(self) -> Vec<String> {
+        self.widths()
+            .iter()
+            .map(|b| {
+                rbs_ui::text::show(&if *b == 32 {
+                    Message::app_bits_float()
+                } else {
+                    Message::app_bits(*b)
+                })
+            })
+            .collect()
+    }
+
     /// The audio codec an audio-only recording of this format opens.
     pub fn audio_codec(self) -> CodecId {
         match self {
@@ -505,14 +509,14 @@ impl Format {
 
 /// The words for an audio-only recording's width on the output card.
 /// WAV reads "PCM 16-bit". FLAC reads "16-bit" or "24-bit".
-pub fn audio_fact(format: Format, bits: u16) -> &'static str {
-    match format {
-        Format::Flac => match bits {
-            24 => "24-bit",
-            _ => "16-bit",
-        },
-        _ => pcm_line(bits),
-    }
+pub fn audio_fact(format: Format, bits: u16) -> String {
+    rbs_ui::text::show(&match (format, bits) {
+        (Format::Flac, 24) => Message::app_bits(24),
+        (Format::Flac, _) => Message::app_bits(16),
+        (_, 32) => Message::app_pcm_float(),
+        (_, 24) => Message::app_pcm_bits(24),
+        _ => Message::app_pcm_bits(16),
+    })
 }
 
 /// The video codec a recording asks for. H.264 is the default and is omitted from
@@ -754,16 +758,12 @@ impl Encoding {
     /// The summary's video part: "video 12000 kbit/s", "video 12000 kbit/s padded",
     /// "video VBR 12000 kbit/s, up to 18000" or "video quality 23".
     pub fn video_summary(&self) -> String {
-        match self.rate_control {
-            RateMode::Cbr if self.cbr_padding => format!("video {} kbit/s padded", self.video_kbps),
-            RateMode::Cbr => format!("video {} kbit/s", self.video_kbps),
-            RateMode::Vbr => format!(
-                "video VBR {} kbit/s, up to {}",
-                self.video_kbps,
-                self.peak_kbps()
-            ),
-            RateMode::ConstantQuality => format!("video quality {}", self.quality),
-        }
+        rbs_ui::text::show(&match self.rate_control {
+            RateMode::Cbr if self.cbr_padding => Message::app_video_cbr_padded(self.video_kbps),
+            RateMode::Cbr => Message::app_video_cbr(self.video_kbps),
+            RateMode::Vbr => Message::app_video_vbr(self.video_kbps, self.peak_kbps()),
+            RateMode::ConstantQuality => Message::app_video_quality(self.quality),
+        })
     }
 
     /// Why these settings cannot be used, in words, or `None`.

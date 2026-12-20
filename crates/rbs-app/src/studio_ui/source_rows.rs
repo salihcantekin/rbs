@@ -76,7 +76,7 @@ impl StudioUi {
                 .kind
                 .map_or_else(
                     || rbs_ui::text::show(&rbs_ui::text::Message::app_w_unknown_type()),
-                    |k| k.label().to_owned(),
+                    |k| k.shown_label(),
                 )
                 .into(),
             browser: r.kind == Some(SourceKind::Browser),

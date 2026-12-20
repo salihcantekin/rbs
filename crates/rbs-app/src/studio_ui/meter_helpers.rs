@@ -68,7 +68,7 @@ pub(super) fn due_readout(
         None
     } else {
         *last = Some(level);
-        Some(level.english())
+        Some(level.shown())
     }
 }
 

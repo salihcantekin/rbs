@@ -1,7 +1,12 @@
 //! Control API answers, from `StudioGet` on (ADR-0159 decision 8; routed by `ApiTarget::run`).
 
 use super::*;
-use rbs_ui::text::Message;
+use rbs_ui::text::{Message, show};
+
+/// The words of a new text source when the request names none ("Text").
+fn new_text() -> String {
+    show(&Message::app_w_new_text())
+}
 
 impl ApiTarget<'_> {
     pub(super) fn answer_studio(
@@ -71,7 +76,7 @@ impl ApiTarget<'_> {
                 if named_kind(p.kind, p.type_id.as_deref()) == Ok(api::SourceKind::Text) =>
             {
                 // A text has no target (ADR-0129 decision 8).
-                let text = p.text.as_deref().unwrap_or("Text");
+                let text = &p.text.clone().unwrap_or_else(new_text);
                 let id = if p.global {
                     if p.scene.is_some() {
                         return Err(ApiError::new(

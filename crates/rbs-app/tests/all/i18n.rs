@@ -241,3 +241,56 @@ fn a_shipped_language_translates_every_text_of_the_template() {
         );
     }
 }
+
+/// The words the owner found in English in a Turkish window (2026-12-19): the
+/// right-click submenus, Library looks, the Add source picker and the Outputs card
+/// summary. Each now goes through the catalogue, and Turkish has its words.
+#[test]
+fn turkish_shows_the_menu_groups_looks_and_output_words() {
+    let path = committed_po_files()
+        .into_iter()
+        .rfind(|(tag, _, _)| tag == "tr")
+        .map(|(_, _, path)| path)
+        .expect("a Turkish file");
+    let tr = Translation::parse("tr", &read(&path)).expect("the Turkish file is valid");
+    let label = |context: &str, english: &str| rbs_ui::text::label_in(Some(&tr), context, english);
+    for (english, turkish) in [
+        ("Transform", "Dönüştür"),
+        ("Arrange", "Sırala"),
+        ("Source", "Kaynak"),
+        ("Attributes", "Özellikler"),
+    ] {
+        assert!(
+            rbs_ui::command::group_titles().contains(&english),
+            "{english}"
+        );
+        assert_eq!(
+            label(&rbs_ui::command::group_context(english), english),
+            turkish
+        );
+    }
+    assert_eq!(label("look.builtin:warm", "Warm"), "Sıcak");
+    assert_eq!(
+        label("picker.what.screen-capture", "screen capture"),
+        "ekran yakalama"
+    );
+    let catalogue = rbs_ui::text::Catalogue::from_translation(&tr);
+    let shown = |m: &rbs_ui::text::Message| rbs_ui::text::show_in(m, Some(&catalogue));
+    assert_eq!(
+        shown(&rbs_ui::text::Message::app_best_encoder()),
+        "en iyi kodlayıcı"
+    );
+    assert_eq!(
+        shown(&rbs_ui::text::Message::app_video_cbr(12000u32)),
+        "video 12000 kbit/sn"
+    );
+    // Every word the window builds from a table is in the template's Rust part.
+    let rust = i18n::rust_part();
+    for entry in rbs_app::shown_words::label_entries() {
+        assert!(
+            rust.contains(&format!("msgctxt \"{}\"", entry.context)),
+            "{}",
+            entry.context
+        );
+    }
+}

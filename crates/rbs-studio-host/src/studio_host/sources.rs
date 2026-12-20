@@ -613,23 +613,43 @@ impl Host {
             .ok_or_else(|| Refusal::NotFound(Message::source_canvas_gone()))?;
         let short = (canvas.size.width.min(canvas.size.height) as f32 * 0.28).clamp(48.0, 480.0);
         let (base, w, h, shape) = match kind {
-            0 => ("Circle", short, short, Shape::Circle),
-            1 => ("Square", short, short, Shape::Rectangle { radius: 0.0 }),
+            0 => (Message::app_w_shape_circle(), short, short, Shape::Circle),
+            1 => (
+                Message::app_w_shape_square(),
+                short,
+                short,
+                Shape::Rectangle { radius: 0.0 },
+            ),
             2 => (
-                "Rectangle",
+                Message::app_w_shape_rectangle(),
                 short * 1.6,
                 short,
                 Shape::Rectangle { radius: 0.0 },
             ),
             3 => (
-                "Rounded rectangle",
+                Message::app_w_shape_rounded(),
                 short * 1.6,
                 short,
                 Shape::Rectangle { radius: 32.0 },
             ),
-            4 => ("Ellipse", short * 1.6, short, Shape::Ellipse),
-            5 => ("Triangle", short, short, Shape::Triangle),
-            6 => ("Arrow", short * 1.8, short * 0.9, Shape::Arrow),
+            4 => (
+                Message::app_w_shape_ellipse(),
+                short * 1.6,
+                short,
+                Shape::Ellipse,
+            ),
+            5 => (
+                Message::app_w_shape_triangle(),
+                short,
+                short,
+                Shape::Triangle,
+            ),
+            6 => (
+                Message::app_w_shape_arrow(),
+                short * 1.8,
+                short * 0.9,
+                Shape::Arrow,
+            ),
             _ => return Err(Refusal::Invalid(Message::source_there_shape_like())),
         };
         let layout = Layout::new(
@@ -648,8 +668,9 @@ impl Host {
         // What Reset transform returns to, as the picture has no size of its own.
         settings.insert(keys::BOX_WIDTH.into(), SettingValue::Int(w.round() as i64));
         settings.insert(keys::BOX_HEIGHT.into(), SettingValue::Int(h.round() as i64));
+        let base = rbs_ui::text::show(&base);
         self.add_still(
-            name.unwrap_or(base),
+            name.unwrap_or(&base),
             SourceKind::Color,
             settings,
             layout,
@@ -690,9 +711,12 @@ impl Host {
             .file_stem()
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty())
-            .unwrap_or("Image");
+            .map_or_else(
+                || rbs_ui::text::show(&Message::app_w_new_image()),
+                str::to_owned,
+            );
         self.add_still(
-            name.unwrap_or(base),
+            name.unwrap_or(&base),
             SourceKind::Image,
             settings,
             layout,
@@ -723,7 +747,7 @@ impl Host {
             .map_err(|error| Refusal::Invalid(crate::error_text::source_error(&error)))?;
         let layout = Layout::fit(canvas.size.width, canvas.size.height, w as u32, h as u32);
         self.add_still(
-            name.unwrap_or("Page"),
+            name.unwrap_or(&rbs_ui::text::show(&Message::app_w_new_page())),
             SourceKind::Browser,
             settings,
             layout,
@@ -811,8 +835,11 @@ impl Host {
             .file_stem()
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty())
-            .unwrap_or("Stinger");
-        let name = unique_name(&self.collection, base);
+            .map_or_else(
+                || rbs_ui::text::show(&Message::app_w_new_stinger()),
+                str::to_owned,
+            );
+        let name = unique_name(&self.collection, &base);
         let (source, undo_source) = self
             .collection
             .add_source(&name, SourceKind::Media.type_id(), settings)
@@ -874,11 +901,14 @@ impl Host {
         global: bool,
     ) -> Result<SourceId, Refusal> {
         let (settings, layout) = self.new_text(text)?;
-        let base = name.filter(|n| !n.trim().is_empty()).unwrap_or("Text");
+        let base = name.filter(|n| !n.trim().is_empty()).map_or_else(
+            || rbs_ui::text::show(&Message::app_w_new_text()),
+            str::to_owned,
+        );
         let id = if global {
-            self.add_global_with(base, SourceKind::Text, settings, layout)
+            self.add_global_with(&base, SourceKind::Text, settings, layout)
         } else {
-            self.add_still(base, SourceKind::Text, settings, layout, None)
+            self.add_still(&base, SourceKind::Text, settings, layout, None)
         }?;
         text_measure::begin(self, id);
         Ok(id)

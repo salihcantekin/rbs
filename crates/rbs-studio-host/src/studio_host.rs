@@ -1343,10 +1343,10 @@ impl Host {
                 let state = states.iter().find(|st| st.source == s.id);
                 let holder = resting.get(&s.id).and_then(|h| self.collection.source(*h));
                 let status = match state {
-                    // In English, as the control API's other reasons.
-                    None if let Some(h) = holder => SourceStatus::Failed(
-                        Message::source_camera_used_by_other_source(&h.name).english(),
-                    ),
+                    // In the language the window shows: the Sources panel reads it.
+                    None if let Some(h) = holder => SourceStatus::Failed(rbs_ui::text::show(
+                        &Message::source_camera_used_by_other_source(&h.name),
+                    )),
                     None => SourceStatus::Idle,
                     Some(st) => match (&st.failed, st.fault) {
                         (Some(why), Some(fault)) if fault != SourceFault::Other => {

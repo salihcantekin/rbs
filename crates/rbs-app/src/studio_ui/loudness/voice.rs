@@ -350,8 +350,12 @@ impl StudioUi {
             .view
             .as_ref()
             .map_or(PRESETS[0].lufs, |v| v.target);
-        let targets = std::iter::once(t(&Msg::app_vc_as_card(level(card_target, "LUFS"))))
-            .chain(PRESETS.iter().map(|p| p.label.to_owned()));
+        let targets = std::iter::once(t(&Msg::app_vc_as_card(level(card_target, "LUFS")))).chain(
+            PRESETS
+                .iter()
+                .enumerate()
+                .map(|(i, p)| rbs_app::shown_words::loudness_preset(i, p)),
+        );
         let live = self.rec_state == rec_state::RECORDING || self.st_state == st_state::LIVE;
         let mut data = VoiceCheckData {
             sources: strings(voice.sources.iter().map(|(_, n)| n.clone())),

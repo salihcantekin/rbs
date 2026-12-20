@@ -79,26 +79,34 @@ impl SourceKind {
         })
     }
 
+    /// Every kind: the capture kinds of [`Self::ALL`], then the others.
+    pub fn every() -> impl Iterator<Item = SourceKind> {
+        SourceKind::ALL.into_iter().chain([
+            SourceKind::Image,
+            SourceKind::Color,
+            SourceKind::Media,
+            SourceKind::Browser,
+            SourceKind::Text,
+            SourceKind::Slideshow,
+            SourceKind::Guest,
+        ])
+    }
+
     /// The kind of a source type.
     pub fn of(type_id: &NodeTypeId) -> Option<SourceKind> {
-        SourceKind::ALL
-            .into_iter()
-            .chain([
-                SourceKind::Image,
-                SourceKind::Color,
-                SourceKind::Media,
-                SourceKind::Browser,
-                SourceKind::Text,
-                SourceKind::Slideshow,
-                SourceKind::Guest,
-            ])
-            .find(|k| k.type_id() == *type_id)
+        SourceKind::every().find(|k| k.type_id() == *type_id)
     }
 
     /// The source type's name in the UI (glossary: "Capture" only in type names),
     /// read from `SourceTypeRegistry` (ADR-0221).
     pub fn label(self) -> &'static str {
         rbs_sources::source_type(&self.type_id()).map_or("", |t| t.name.as_ref())
+    }
+
+    /// [`Self::label`] in the language the window shows (ADR-0273 decision 7): the
+    /// registry's `param.<type id>` label.
+    pub fn shown_label(self) -> String {
+        rbs_ui::text::param_name(self.type_id().as_str(), self.label())
     }
 
     /// The `kind` parameter of `source.add` / the control API.

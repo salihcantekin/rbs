@@ -26,6 +26,11 @@ impl StudioUi {
         g.set_rc_accesses(strings(Access::ALL.iter().map(|a| access_label(*a))));
         g.set_rc_access_hints(strings(Access::ALL.iter().map(|a| access_hint(*a))));
         option_choices::attach_option_lists(g);
+        // The Library's built-in looks: their names are in the language shown.
+        g.sources
+            .set_library_looks(ModelRc::new(VecModel::from(library_looks())));
+        g.sources
+            .set_library_look_names(ModelRc::new(VecModel::from(library_look_names())));
     }
 
     /// The list filters of the Scenes and Sources lists (ADR-0195).

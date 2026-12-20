@@ -99,7 +99,7 @@ impl MemoryKeyStore {
 
 impl KeyStore for MemoryKeyStore {
     fn place(&self) -> &'static str {
-        "memory only (this system has no credential store RBS can use yet)"
+        MEMORY_PLACE
     }
     fn persistent(&self) -> bool {
         false
@@ -120,12 +120,46 @@ impl KeyStore for MemoryKeyStore {
     }
 }
 
+/// The places [`KeyStore::place`] names, English, for the translation template.
+pub const PLACES: [&str; 3] = [
+    "the macOS Keychain",
+    "the Windows Credential Manager",
+    MEMORY_PLACE,
+];
+
+const MEMORY_PLACE: &str = "memory only (this system has no credential store RBS can use yet)";
+
+/// The label context of a place of [`PLACES`].
+pub fn place_context(english: &str) -> String {
+    let slug: String = english
+        .split(" (")
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| {
+            if c == ' ' {
+                '-'
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    format!("key-place.{slug}")
+}
+
+/// `place` ([`KeyStore::place`]) in the language the window shows.
+pub fn shown_place(place: &str) -> String {
+    rbs_ui::text::label(&place_context(place), place)
+}
+
 /// The hint under the Stream key field.
 pub fn hint(store: &dyn KeyStore) -> String {
     if store.persistent() {
-        Message::stream_kept_never_settings_file_srt(store.place()).english()
+        rbs_ui::text::show(&Message::stream_kept_never_settings_file_srt(shown_place(
+            store.place(),
+        )))
     } else {
-        Message::stream_kept_memory_until_rbs_closes().english()
+        rbs_ui::text::show(&Message::stream_kept_memory_until_rbs_closes())
     }
 }
 

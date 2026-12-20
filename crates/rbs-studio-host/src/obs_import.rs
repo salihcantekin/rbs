@@ -49,6 +49,33 @@ impl Catalogue for AppCatalogue {
     }
 }
 
+/// The names of the import report's own rows (the profile parts), English.
+pub const NOTE_NAMES: [&str; 13] = [
+    "Output size",
+    "Recording folder",
+    "Recording encoder",
+    "Recording settings",
+    "Stream server",
+    "Stream encoder",
+    "Stream settings",
+    "Replay buffer",
+    "Monitoring device",
+    "Output profile",
+    "Stream key",
+    "Hotkeys",
+    "Import report",
+];
+
+/// The label context of a row name of [`NOTE_NAMES`].
+pub fn note_context(english: &str) -> String {
+    format!("import-note.{}", english.replace(' ', "-").to_lowercase())
+}
+
+/// A row name of [`NOTE_NAMES`] in the language the window shows.
+fn note_name(english: &str) -> String {
+    rbs_ui::text::label(&note_context(english), english)
+}
+
 fn note(outcome: Outcome, name: &str, reason: impl Into<rbs_ui::text::Message>) -> ReportEntry {
     ReportEntry::new(outcome, Area::Profile, name, "", reason)
 }
@@ -134,7 +161,7 @@ fn output_size(facts: &OutputFacts, notes: &mut Vec<ReportEntry>) -> Option<Outp
     if output_size_problem(size).is_some() {
         notes.push(note(
             Outcome::Approximated,
-            "Output size",
+            &note_name("Output size"),
             Message::import_output_size_x_one_rbs(width, height),
         ));
         return None;
@@ -162,7 +189,7 @@ pub fn output_profile(
             Some(_) => notes.push(
                 note(
                     Outcome::Approximated,
-                    "Recording folder",
+                    &note_name("Recording folder"),
                     Message::import_obs_s_recording_folder_computer(),
                 )
                 .with_hint(Message::import_pick_folder_settings_recording()),
@@ -178,13 +205,18 @@ pub fn output_profile(
             rec.video_format = rec.format;
         }
         let mut e = rec.encoding();
-        apply(&mut e, &r.encoder, "Recording encoder", &mut notes);
+        apply(
+            &mut e,
+            &r.encoder,
+            &note_name("Recording encoder"),
+            &mut notes,
+        );
         rec.set_encoding(e);
         rec.output_size = size;
         if let Some(why) = rec.problem() {
             notes.push(note(
                 Outcome::Approximated,
-                "Recording settings",
+                &note_name("Recording settings"),
                 Message::import_rbs_defaults_used_encoder(why),
             ));
             let folder = rec.folder.clone();
@@ -201,7 +233,7 @@ pub fn output_profile(
         if let Err(e) = profile.set(RECORDING, &rec) {
             notes.push(note(
                 Outcome::Skipped,
-                "Recording settings",
+                &note_name("Recording settings"),
                 crate::error_text::data_error(&e),
             ));
         }
@@ -215,7 +247,7 @@ pub fn output_profile(
                 Err(_) => notes.push(
                     note(
                         Outcome::Skipped,
-                        "Stream server",
+                        &note_name("Stream server"),
                         Message::import_server_address_one_rbs_use(),
                     )
                     .with_hint(Message::import_enter_server_address_settings_stream()),
@@ -225,19 +257,24 @@ pub fn output_profile(
             notes.push(
                 note(
                     Outcome::Skipped,
-                    "Stream server",
+                    &note_name("Stream server"),
                     Message::import_obs_used_service_list_rbs(service),
                 )
                 .with_hint(Message::import_enter_server_address_settings_stream()),
             );
         }
         st.key_saved = has_key;
-        apply(&mut st.encoding, &s.encoder, "Stream encoder", &mut notes);
+        apply(
+            &mut st.encoding,
+            &s.encoder,
+            &note_name("Stream encoder"),
+            &mut notes,
+        );
         st.output_size = size;
         if let Some(why) = st.problem() {
             notes.push(note(
                 Outcome::Approximated,
-                "Stream settings",
+                &note_name("Stream settings"),
                 Message::import_rbs_defaults_used_encoder(why),
             ));
             st.encoding = StreamProfile::new().encoding;
@@ -248,7 +285,7 @@ pub fn output_profile(
         if let Err(e) = profile.set(STREAM, &st) {
             notes.push(note(
                 Outcome::Skipped,
-                "Stream settings",
+                &note_name("Stream settings"),
                 crate::error_text::data_error(&e),
             ));
         }
@@ -261,7 +298,7 @@ pub fn output_profile(
             ReportEntry::new(
                 Outcome::Skipped,
                 Area::Setting,
-                "Replay buffer",
+                note_name("Replay buffer"),
                 "",
                 Message::import_obs_kept_last_seconds_replay(r.seconds),
             )
@@ -277,7 +314,7 @@ pub fn output_profile(
             ReportEntry::new(
                 Outcome::Skipped,
                 Area::Setting,
-                "Monitoring device",
+                note_name("Monitoring device"),
                 "",
                 Message::import_obs_monitored_monitoring_device_all(format!("{:?}", device)),
             )
@@ -332,7 +369,7 @@ pub fn write(
             match data.profiles().create_free(lock, &wanted, &profile) {
                 Ok(p) => profile_written = Some(p),
                 Err(e) => notes.push(step(
-                    "Output profile",
+                    &note_name("Output profile"),
                     Message::import_output_profile_written_scene_collection(
                         crate::error_text::data_error(&e),
                     ),
@@ -344,14 +381,20 @@ pub fn write(
                 if let Err(e) = save_key(&stream_key::account(id.as_str()), Secret::new(k.expose()))
                 {
                     notes.push(
-                        step("Stream key", Message::import_stream_key_saved(&e))
-                            .with_hint(Message::import_enter_settings_stream()),
+                        step(
+                            &note_name("Stream key"),
+                            Message::import_stream_key_saved(&e),
+                        )
+                        .with_hint(Message::import_enter_settings_stream()),
                     );
                 }
             }
             (None, Some(_)) => notes.push(
-                step("Stream key", Message::import_stream_key_was_saved_because())
-                    .with_hint(Message::import_enter_settings_stream()),
+                step(
+                    &note_name("Stream key"),
+                    Message::import_stream_key_was_saved_because(),
+                )
+                .with_hint(Message::import_enter_settings_stream()),
             ),
             _ => {}
         }
@@ -364,7 +407,7 @@ pub fn write(
             notes.push(ReportEntry::new(
                 Outcome::Skipped,
                 Area::Hotkey,
-                "Hotkeys",
+                note_name("Hotkeys"),
                 "",
                 Message::import_shortcuts_file_read_so_hotkeys(),
             ));
@@ -383,7 +426,7 @@ pub fn write(
                     Err(e) => notes.push(ReportEntry::new(
                         Outcome::Skipped,
                         Area::Hotkey,
-                        "Hotkeys",
+                        note_name("Hotkeys"),
                         "",
                         Message::import_hotkeys_added(&e),
                     )),
@@ -402,7 +445,7 @@ pub fn write(
         notes.push(ReportEntry::new(
             Outcome::Skipped,
             Area::Setting,
-            "Import report",
+            note_name("Import report"),
             "",
             Message::import_import_report_saved_everything_above(&e),
         ));

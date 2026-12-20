@@ -384,7 +384,10 @@ impl Host {
         let name = match name.map(str::trim) {
             Some(n) if !n.is_empty() => n.to_owned(),
             Some(_) => return Err(Refusal::Invalid(Message::scene_scene_needs_name())),
-            None => unique_scene_name(&self.collection, "Scene"),
+            None => unique_scene_name(
+                &self.collection,
+                &rbs_ui::text::show(&Message::app_w_new_scene()),
+            ),
         };
         let (id, undo) = self
             .collection
@@ -1066,7 +1069,10 @@ impl Host {
                 let scene = match first {
                     Some(s) => s,
                     None => {
-                        let name = unique_scene_name(&self.collection, "Scene");
+                        let name = unique_scene_name(
+                            &self.collection,
+                            &rbs_ui::text::show(&Message::app_w_new_scene()),
+                        );
                         match self.collection.add_scene(&name, SceneScope::Shared) {
                             Ok((s, _)) => s,
                             Err(_) => return,

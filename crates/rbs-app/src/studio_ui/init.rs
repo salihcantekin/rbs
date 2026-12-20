@@ -9,7 +9,6 @@ fn t(message: &Msg) -> String {
 }
 
 pub(super) struct LibraryUi {
-    pub(super) looks: Rc<VecModel<LookData>>,
     pub(super) samples: Rc<VecModel<SampleData>>,
     /// The physical pixel height the sample thumbnails were made for.
     pub(super) thumb_height: u32,
@@ -18,7 +17,6 @@ pub(super) struct LibraryUi {
 impl LibraryUi {
     pub(super) fn new() -> Self {
         Self {
-            looks: Rc::new(VecModel::from(library_looks())),
             samples: Rc::new(VecModel::default()),
             thumb_height: 0,
         }
@@ -272,7 +270,7 @@ impl StudioUi {
             st_bad: false,
             st_setup_note: false,
             keys_persistent: keys.persistent(),
-            key_place: keys.place(),
+            key_place: rbs_app::stream_key::shown_place(keys.place()),
             profile_rows: Rc::new(VecModel::default()),
             collection_rows: Rc::new(VecModel::default()),
             switch_seq: 0,

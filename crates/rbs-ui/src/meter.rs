@@ -346,6 +346,20 @@ impl AccessibleLevel {
             level
         }
     }
+
+    /// [`Self::english`] in the language shown (ADR-0273).
+    pub fn shown(&self) -> String {
+        use crate::text::{Message, show};
+        let level = match self.level {
+            None => Message::app_w_meter_silent(),
+            Some(db) => Message::app_w_meter_dbfs(db),
+        };
+        if self.clipped {
+            show(&Message::app_w_meter_clipped(level))
+        } else {
+            show(&level)
+        }
+    }
 }
 
 /// Ballistics of one meter: the level, the peak-hold line and the clip latch.

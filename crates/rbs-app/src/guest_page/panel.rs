@@ -341,7 +341,7 @@ fn push(app: &App) {
                 || rbs_ui::text::show(&rbs_ui::text::Message::app_w_this_slot()),
                 |g| g.name.clone(),
             );
-            format!("{name} is on air. Replace it with this guest now?").into()
+            rbs_ui::text::show(&rbs_ui::text::Message::app_g_replace_on_air(name)).into()
         }
         None => "".into(),
     });

@@ -70,8 +70,11 @@ impl Host {
                 obs_name: "Stream key".into(),
                 obs_type: String::new(),
                 scenes: Vec::new(),
-                reason: Message::import_stream_key_saved_2(self.streaming.keys.place(), &e)
-                    .english(),
+                reason: Message::import_stream_key_saved_2(
+                    crate::stream_key::shown_place(self.streaming.keys.place()),
+                    &e,
+                )
+                .english(),
                 hint: Some(Message::import_enter_settings_stream().english()),
                 reason_text: None,
                 hint_text: None,
