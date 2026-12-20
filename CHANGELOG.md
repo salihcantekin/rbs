@@ -61,6 +61,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Words still shown in English in Turkish now follow the language: the log area names in Settings › Advanced, the profile rows of the OBS import check, the cursor track's refusals and the warning for Shift with a punctuation key in shortcuts.
 - Automation rule window: a Studio event rule shows its Scene filter only for Scene on air changed and Transition finished, and a scene list that may be left empty starts with Any scene, so a chosen scene can be cleared. A scene kept from another event no longer stops the rule from saving.
 - A media file set to restart when shown now plays the first time its scene goes on air after RBS starts, instead of waiting on its first picture until Play was pressed once. A file you add while RBS runs still waits for Play.
 - Turkish: text that still showed in English now shows in Turkish: the right-click submenus (Transform, Arrange, Source, Attributes) and other menu groups, the Add source list and picker, the Outputs card summaries (encoder, video rate, kbit/s), Library looks, attribute groups, loudness presets, automation triggers and conditions, default names of new scenes, sources and groups, meter and volume text, guest share sizes, file dialog filters and OBS import notes.

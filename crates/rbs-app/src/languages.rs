@@ -67,18 +67,18 @@ pub struct Pack {
 pub fn own_name(tag: &str) -> Option<&'static str> {
     // tr: none (each language's own name is shown as it is in every language).
     const NAMES: &[(&str, &str)] = &[
-        ("en", "English"),
-        ("tr", "Türkçe"),
-        ("de", "Deutsch"),
-        ("es", "Español"),
-        ("it", "Italiano"),
-        ("nl", "Nederlands"),
-        ("pt", "Português"),
+        ("en", "English"),    // tr: none (each language by its own name)
+        ("tr", "Türkçe"),     // tr: none (each language by its own name)
+        ("de", "Deutsch"),    // tr: none (each language by its own name)
+        ("es", "Español"),    // tr: none (each language by its own name)
+        ("it", "Italiano"),   // tr: none (each language by its own name)
+        ("nl", "Nederlands"), // tr: none (each language by its own name)
+        ("pt", "Português"),  // tr: none (each language by its own name)
         ("pt-br", "Português (Brasil)"),
-        ("fr", "Français"),
+        ("fr", "Français"), // tr: none (each language by its own name)
         ("ru", "Русский"),
         ("uk", "Українська"),
-        ("pl", "Polski"),
+        ("pl", "Polski"), // tr: none (each language by its own name)
         ("ja", "日本語"),
         ("ko", "한국어"),
         ("zh", "中文"),

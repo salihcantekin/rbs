@@ -1605,9 +1605,9 @@ pub fn default_folder() -> PathBuf {
         return std::env::current_dir().unwrap_or_default();
     };
     let sub = if cfg!(target_os = "macos") {
-        "Movies"
+        "Movies" // tr: none (a folder name)
     } else {
-        "Videos"
+        "Videos" // tr: none (a folder name)
     };
     PathBuf::from(home).join(sub)
 }

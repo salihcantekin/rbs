@@ -241,7 +241,8 @@ pub fn number_text(v: f32, step: f32, unit: &str) -> String {
     };
     // From 1 kHz up, in kHz, so "20.0 kHz" fits the fixed-width readout beside the
     // slider (`ValueReadout`); the editor's `text-at` does the same during a drag.
-    if unit == "Hz" && v.abs() >= 1000.0 {
+    let hz = "Hz"; // tr: none (a unit symbol)
+    if unit == hz && v.abs() >= 1000.0 {
         let prec = if v.abs() < 10_000.0 { 2 } else { 1 };
         return format!("{} kHz", rbs_ui::text::decimal(f64::from(v) / 1000.0, prec));
     }

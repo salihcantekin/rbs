@@ -123,4 +123,12 @@ messages! {
     recording_pause_toggle_failed = "recording.pause-toggle-failed": "The recording could not pause or resume. {why}", why: Message;
     #[doc = "This recording has no cursor track: {why}."]
     recording_no_cursor_track = "recording.no-cursor-track": "This recording has no cursor track: {why}.", why: Detail;
+    /// The cursor track switch while a main-canvas recording runs (ADR-0249 decision 4).
+    recording_cursor_track_stop_first = "recording.cursor-track-stop-first": "Stop the recording to change this.";
+    /// Turning the cursor track on while the OS refuses Input Monitoring.
+    recording_cursor_track_input_blocked = "recording.cursor-track-input-blocked": "Input monitoring is not allowed; allow it in the system settings first.";
+    /// Turning the cursor track on from a client before the OS asked (ADR-0141 decision 4).
+    recording_cursor_track_input_not_asked = "recording.cursor-track-input-not-asked": "Input monitoring has not been allowed yet; turn this on in the window to be asked.";
+    /// Turning the cursor track on where the pointer cannot be followed.
+    recording_cursor_track_unavailable = "recording.cursor-track-unavailable": "This computer cannot follow the pointer, so it cannot record a cursor track.";
 }

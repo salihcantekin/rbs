@@ -81,7 +81,7 @@ fn profile_label(p: &str) -> String {
     match p {
         "high" => "High".into(),
         "main" => "Main".into(),
-        "baseline" => "Baseline".into(),
+        "baseline" => "Baseline".into(), // tr: none (an H.264 profile name)
         other => other.to_owned(),
     }
 }

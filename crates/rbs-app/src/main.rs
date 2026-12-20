@@ -3675,7 +3675,7 @@ fn run(
             live: true,
             recording: true,
             elapsed_secs: 0,
-            outputs: vec!["Twitch".into(), "Recording".into()],
+            outputs: vec!["Twitch".into(), "Recording".into()], // tr: none (demo layout content)
             camera: false,
         });
     }

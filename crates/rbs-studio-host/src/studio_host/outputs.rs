@@ -85,7 +85,7 @@ impl Host {
         let (state, reason) = match self.vcam.camera_setup.as_ref().map(|s| &s.state) {
             _ if self.vcam.camera_factory.is_none() => (
                 Some(api::VcamInstall::Unavailable),
-                Some("The virtual camera is not available on this computer".to_owned()),
+                Some("The virtual camera is not available on this computer".to_owned()), // tr: none (control API field; the window words its own)
             ),
             None | Some(None) => (None, None),
             Some(Some(InstallState::Installed)) => (Some(api::VcamInstall::Added), None),

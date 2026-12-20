@@ -61,4 +61,6 @@ messages! {
     key_problem_no_global = "key.problem.no-global": "Global shortcuts are not available on this system yet.";
     /// A command has too many shortcuts.
     key_problem_too_many = "key.problem.too-many": "A command has at most {max} shortcuts.", max: Int;
+    /// Shift with a digit or punctuation key.
+    key_reason_shift_layout = "key.reason.shift-layout": "Shift with this key types something else on other keyboard layouts; use another key.";
 }

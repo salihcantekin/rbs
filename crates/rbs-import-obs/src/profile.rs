@@ -321,6 +321,11 @@ fn preset_of(text: &str) -> Option<SpeedPreset> {
     })
 }
 
+/// OBS's "Small file" recording quality, as its `basic.ini` stores it.
+const OBS_SMALL: &str = "Small"; // tr: none (an OBS setting value)
+/// OBS's stereo channel setup, as its `basic.ini` stores it.
+const OBS_STEREO: &str = "Stereo"; // tr: none (an OBS setting value)
+
 fn setting(
     area: Area,
     name: &str,
@@ -481,7 +486,7 @@ pub(crate) fn read(
             stream.video_kbps = ini.parse_as(sec, "VBitrate");
             stream.audio_kbps = ini.parse_as(sec, "ABitrate");
             stream.preset = ini
-                .get(sec, "Preset")
+                .get(sec, "Preset") // tr: none (an OBS setting key)
                 .or_else(|| ini.get(sec, "NVENCPreset2"))
                 .and_then(preset_of);
             let quality = ini.get(sec, "RecQuality").unwrap_or("Stream");
@@ -496,8 +501,8 @@ pub(crate) fn read(
                 r.rate_control = Some(RateControl::ConstantQuality);
                 r.audio_kbps = stream.audio_kbps;
                 let (q, reason) = match quality {
-                    "Small" | "HQ" => {
-                        let q = if quality == "Small" { 23 } else { 16 };
+                    OBS_SMALL | "HQ" => {
+                        let q = if quality == OBS_SMALL { 23 } else { 16 };
                         (
                             q,
                             Message::import_obs_s_recording_quality_became(
@@ -647,7 +652,7 @@ pub(crate) fn read(
             .map(str::to_owned);
         if ini
             .get("Audio", "ChannelSetup")
-            .is_some_and(|c| c != "Stereo")
+            .is_some_and(|c| c != OBS_STEREO)
         {
             report.push(setting(
                 Area::Setting,

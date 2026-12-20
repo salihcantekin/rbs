@@ -43,9 +43,9 @@ impl Tool {
     /// The name in the drop-down.
     pub fn label(self) -> String {
         match self {
-            Tool::ClaudeDesktop => "Claude Desktop".to_owned(),
-            Tool::ClaudeCode => "Claude Code".to_owned(),
-            Tool::Cursor => "Cursor".to_owned(),
+            Tool::ClaudeDesktop => "Claude Desktop".to_owned(), // tr: none (product names)
+            Tool::ClaudeCode => "Claude Code".to_owned(),       // tr: none (product names)
+            Tool::Cursor => "Cursor".to_owned(),                // tr: none (product names)
             Tool::VsCode => "VS Code".to_owned(),
             Tool::Other => rbs_ui::text::show(&rbs_ui::text::Message::app_w_other()),
         }
@@ -207,16 +207,16 @@ pub fn config_file(tool: Tool, os: Os, var: impl Fn(&str) -> Option<String>) -> 
     };
     // Where per-user application settings live.
     let settings = || match os {
-        Os::Mac => home().map(|h| h.join("Library").join("Application Support")),
+        Os::Mac => home().map(|h| h.join("Library").join("Application Support")), // tr: none (a folder name)
         Os::Windows => var("APPDATA"),
         Os::Linux => var("XDG_CONFIG_HOME").or_else(|| home().map(|h| h.join(".config"))),
     };
     match tool {
         Tool::ClaudeDesktop => {
-            settings().map(|d| d.join("Claude").join("claude_desktop_config.json"))
+            settings().map(|d| d.join("Claude").join("claude_desktop_config.json")) // tr: none (a folder name)
         }
         Tool::Cursor => home().map(|h| h.join(".cursor").join("mcp.json")),
-        Tool::VsCode => settings().map(|d| d.join("Code").join("User").join("mcp.json")),
+        Tool::VsCode => settings().map(|d| d.join("Code").join("User").join("mcp.json")), // tr: none (folder names)
         Tool::ClaudeCode | Tool::Other => None,
     }
 }

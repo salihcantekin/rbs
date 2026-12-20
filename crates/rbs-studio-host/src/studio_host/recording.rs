@@ -1042,7 +1042,7 @@ impl Host {
         } else {
             (
                 rbs_manifest::MarkerKind::StreamEnd,
-                "Stream ended",
+                "Stream ended", // tr: none (a marker label stored in the recording for editors)
                 rbs_manifest::MarkerColor::Red,
             )
         };

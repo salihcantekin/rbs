@@ -152,7 +152,7 @@ impl Host {
         }
         let name = rbs_filters::registry()
             .find(type_id.as_str())
-            .map_or("This filter", |t| t.name());
+            .map_or("This filter", |t| t.name()); // tr: none (fallback for an unregistered type, never shown)
         Err(Refusal::Invalid(Message::filter_source_have_one(name)))
     }
 }

@@ -10,7 +10,7 @@
 //! upper-case letter, contains a space and ends with `.`, `?` or `!` (a literal that
 //! spans lines counts once). Left out:
 //! comments and doc comments, the arguments of the log macros (`error!`, `warn!`,
-//! `info!`, `debug!`, `trace!`) and of `expect`, every `impl fmt::Display` body (log
+//! `info!`, `debug!`, `trace!`) and of `expect`, every `impl fmt::Display` and `fmt::Debug` body (log
 //! text, ADR-0215 decision 3), test modules (`#[cfg(test)]`) and `tests/`.
 //!
 //! Each file's count may not rise above its ceiling in `docs/quality/text-baseline.toml`
@@ -302,7 +302,7 @@ fn is_char_literal(b: &[char], i: usize) -> bool {
 }
 
 /// The char offsets covered by the arguments of the log macros and `expect`, and by
-/// `impl … Display for …` bodies.
+/// `impl … Display for …` and `impl … Debug for …` bodies.
 pub(crate) fn excluded(tokens: &[Token], code: &str) -> Vec<(usize, usize)> {
     let chars: Vec<char> = code.chars().collect();
     let text: String = chars.iter().collect();
@@ -329,7 +329,7 @@ pub(crate) fn excluded(tokens: &[Token], code: &str) -> Vec<(usize, usize)> {
         from = byte + 4;
         let head_end = text[byte..].find('{').map_or(text.len(), |k| byte + k);
         let head = &text[byte..head_end];
-        if head.contains("Display for") {
+        if head.contains("Display for") || head.contains("Debug for") {
             starts.push((at(head_end), '{'));
         }
     }

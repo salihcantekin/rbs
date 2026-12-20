@@ -81,7 +81,13 @@ impl LogDetail {
     }
 }
 
-/// The areas the Pro list shows, with their names on the page, in its order.
+/// The label context of an area's name on the page ([`AREA_NAMES`], ADR-0273 decision 7).
+pub fn area_context(area: Area) -> String {
+    format!("log-area.{}", area.name())
+}
+
+/// The areas the Pro list shows, with their names on the page (English, shown through
+/// [`area_context`]), in its order.
 pub const AREA_NAMES: [(Area, &str); 17] = [
     (Area::App, "App"),
     (Area::Ui, "Windows"),
