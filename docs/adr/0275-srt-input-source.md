@@ -1,6 +1,6 @@
 # ADR-0275: SRT input source, received in-process through a network ingest port
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Deciders: Salih (owner)
 - Builds on:
@@ -104,7 +104,7 @@ SRT facts (Haivision's protocol draft, libsrt documentation):
    - **No `SourceKind` variant.** There is no `rbs_api::SourceKind::Srt` and no wire name, because no older client needs a short name (ADR-0221 decision 7). So the control API needs no protocol bump for the type itself.
    - **Closed lists.**
      - `SourceClass::Srt` is added only to run the type, and arms are routed through the record's fields wherever a field answers.
-     - Any rise of `source-class-arms` in `ratchet-baseline.toml` is asked of the owner in writing and recorded with `--except` (question 4).
+     - A small rise of `source-class-arms` in `ratchet-baseline.toml` is approved by the owner (2026-12-20). The build records it with `--except` and states the exact count in its PR.
      - The window's `studio_host::SourceKind` (ADR-0221 decision 12) gains its entry in the same change.
    - **Port.** `SourcePort::Network`. Its doc line is widened to "uses the network; on macOS, local addresses need the Local Network permission". `NSLocalNetworkUsageDescription`, written for NDI, is widened in the same change through ADR-0215. An SRT source lists no targets.
    - **macOS Local Network permission, decided per source.** Today the permission is decided per type: `PermissionKind::of_type` in `permissions.rs`, `prompt_first` in `studio_host/pickers.rs`, and the "needs permission" rows in `studio_host/rows.rs` and `rbs-app` `studio_ui/helpers.rs`. For SRT it is decided per source:
@@ -112,13 +112,13 @@ SRT facts (Haivision's protocol draft, libsrt documentation):
      - RBS asks only then, and a caller to a public relay never prompts and never shows as blocked.
 
      The type record gains a per-source permission question that these places ask instead of the type.
-   - **Category.** `other`, as NDI. A `network` category for both needs the owner's approval (question 2).
+   - **Category.** A new category `network` (ADR-0195's list, owner 2026-12-20). The NDI source moves into it too.
    - **Tracks and activity.** Picture and sound, never still, capture activity traits.
    - **Settings, an `rbs-params` schema (ADR-0213):**
 
      | Key | Values |
      | --- | --- |
-     | `mode` | `caller` or `listener` (question 3) |
+     | `mode` | `caller` or `listener`, default `listener` (owner 2026-12-20) |
      | `address` | caller: host or IP; listener: local bind address, default all interfaces |
      | `port` | 1 to 65535, default 9000 |
      | `stream_id` | secret, at most 512 bytes, optional |
@@ -357,12 +357,12 @@ SRT facts (Haivision's protocol draft, libsrt documentation):
 - **Secrets in the scene file.** This is simpler, and it is what OBS's media source URL does. But collections are copied and shared, and stream ids and passphrases are credentials, like the stream key.
 - **RIST, HTTP and HLS in the same ADR.** The need check parked or dropped them, and the ingest port leaves room for them.
 
-## Open questions for the owner
+## Owner decisions (2026-12-20)
 
-1. **Secrets.** Keep the stream id and passphrase in the credential store, as decision 5 says (recommended), or in the scene file for simplicity?
-2. **Category.** Keep NDI and SRT under `other`, or add a `network` category for both?
-3. **Default mode.** `listener` fits a phone or encoder calling RBS directly but opens a port. `caller` fits a relay and opens nothing. Recommended: `listener`, with the open-port warning of decision 9.
-4. **Ratchet count.** Allow a small rise of `source-class-arms` for `SourceClass::Srt` (the count is known at build time and asked of the owner then)?
+1. **Secrets.** The stream id and passphrase are kept like the stream key, in the credential store (decision 5).
+2. **Category.** A new `network` category is added, and NDI and SRT both go there (decision 4).
+3. **Default mode.** `listener`, with the open-port warning of decision 9.
+4. **Ratchet.** A small rise of `source-class-arms` for `SourceClass::Srt` is allowed.
 
 ## Review
 
@@ -420,3 +420,5 @@ Third independent review (independent AI session, 2026-12-20, `/mnt/project-file
 5. **Store service.** Each running copy's own service with an `srt-source/` prefix, injected from `rbs-app` (decision 5).
 6. **`TextHint::Secret`.** The `describe.rs` arm and host-side length checks (decision 5).
 7. **Round-1 entries.** Marked as changed by round 2.
+
+Accepted 2026-12-20 by the owner, who answered the four open questions as recorded above.
