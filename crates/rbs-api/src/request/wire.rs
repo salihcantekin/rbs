@@ -303,6 +303,22 @@ pub(crate) enum WireRequest {
     DeviceSendRemove(DeviceSendRef),
     #[serde(rename = "device_send.set_left_out")]
     DeviceSendSetLeftOut(DeviceSendLeftOut),
+    #[serde(rename = "browser_panel.list")]
+    BrowserPanelList(Empty),
+    #[serde(rename = "browser_panel.add")]
+    BrowserPanelAdd(BrowserPanelAdd),
+    #[serde(rename = "browser_panel.edit")]
+    BrowserPanelEdit(BrowserPanelEdit),
+    #[serde(rename = "browser_panel.remove")]
+    BrowserPanelRemove(BrowserPanelRef),
+    #[serde(rename = "browser_panel.forget_sign_in")]
+    BrowserPanelForgetSignIn(BrowserPanelRef),
+    #[serde(rename = "browser_panel.reload")]
+    BrowserPanelReload(BrowserPanelRef),
+    #[serde(rename = "browser_panel.view")]
+    BrowserPanelView(BrowserPanelView),
+    #[serde(rename = "browser_panel.input")]
+    BrowserPanelInput(BrowserPanelInput),
     #[serde(rename = "group.create")]
     GroupCreate(CreateGroup),
     #[serde(rename = "group.remove")]
@@ -658,6 +674,14 @@ wire_conversions! {
         WireRequest::DeviceSendSet(p) => Request::Command(C::DeviceSend(DeviceSendCommand::Set(p))),
         WireRequest::DeviceSendRemove(p) => Request::Command(C::DeviceSend(DeviceSendCommand::Remove(p))),
         WireRequest::DeviceSendSetLeftOut(p) => Request::Command(C::DeviceSend(DeviceSendCommand::SetLeftOut(p))),
+        WireRequest::BrowserPanelList(_) => Request::Command(C::BrowserPanel(BrowserPanelCommand::List)),
+        WireRequest::BrowserPanelAdd(p) => Request::Command(C::BrowserPanel(BrowserPanelCommand::Add(p))),
+        WireRequest::BrowserPanelEdit(p) => Request::Command(C::BrowserPanel(BrowserPanelCommand::Edit(p))),
+        WireRequest::BrowserPanelRemove(p) => Request::Command(C::BrowserPanel(BrowserPanelCommand::Remove(p))),
+        WireRequest::BrowserPanelForgetSignIn(p) => Request::Command(C::BrowserPanel(BrowserPanelCommand::ForgetSignIn(p))),
+        WireRequest::BrowserPanelReload(p) => Request::Command(C::BrowserPanel(BrowserPanelCommand::Reload(p))),
+        WireRequest::BrowserPanelView(p) => Request::Command(C::BrowserPanel(BrowserPanelCommand::View(p))),
+        WireRequest::BrowserPanelInput(p) => Request::Command(C::BrowserPanel(BrowserPanelCommand::Input(p))),
         WireRequest::GuestSourcePair(p) => Request::Command(C::Guest(GuestCommand::SourcePair(p))),
         WireRequest::GuestSourceAnswer(p) => Request::Command(C::Guest(GuestCommand::SourceAnswer(p))),
         WireRequest::GuestSourceConfirm(p) => Request::Command(C::Guest(GuestCommand::SourceConfirm(p))),
@@ -747,6 +771,14 @@ wire_conversions! {
         C::DeviceSend(DeviceSendCommand::Set(p)) => WireRequest::DeviceSendSet(p),
         C::DeviceSend(DeviceSendCommand::Remove(p)) => WireRequest::DeviceSendRemove(p),
         C::DeviceSend(DeviceSendCommand::SetLeftOut(p)) => WireRequest::DeviceSendSetLeftOut(p),
+        C::BrowserPanel(BrowserPanelCommand::List) => WireRequest::BrowserPanelList(Empty {}),
+        C::BrowserPanel(BrowserPanelCommand::Add(p)) => WireRequest::BrowserPanelAdd(p),
+        C::BrowserPanel(BrowserPanelCommand::Edit(p)) => WireRequest::BrowserPanelEdit(p),
+        C::BrowserPanel(BrowserPanelCommand::Remove(p)) => WireRequest::BrowserPanelRemove(p),
+        C::BrowserPanel(BrowserPanelCommand::ForgetSignIn(p)) => WireRequest::BrowserPanelForgetSignIn(p),
+        C::BrowserPanel(BrowserPanelCommand::Reload(p)) => WireRequest::BrowserPanelReload(p),
+        C::BrowserPanel(BrowserPanelCommand::View(p)) => WireRequest::BrowserPanelView(p),
+        C::BrowserPanel(BrowserPanelCommand::Input(p)) => WireRequest::BrowserPanelInput(p),
         C::Guest(GuestCommand::SourcePair(p)) => WireRequest::GuestSourcePair(p),
         C::Guest(GuestCommand::SourceAnswer(p)) => WireRequest::GuestSourceAnswer(p),
         C::Guest(GuestCommand::SourceConfirm(p)) => WireRequest::GuestSourceConfirm(p),

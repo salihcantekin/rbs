@@ -43,6 +43,8 @@ pub struct HostConfig {
     pub monitor: MonitorSettings,
     /// This computer's device sends (ADR-0246; `device-sends.toml`).
     pub device_sends: crate::device_send_settings::DeviceSendSettings,
+    /// This computer's browser panels (ADR-0278; `browser-panels.toml`).
+    pub browser_panels: crate::browser_panel_settings::BrowserPanels,
     /// The loudness meter's saved settings (ADR-0092; `loudness.toml`): Show loudness,
     /// the target and the true-peak limit.
     pub loudness: crate::loudness_settings::LoudnessSettings,
@@ -153,6 +155,7 @@ impl HostConfig {
             media_pause_release: rbs_record::MEDIA_PAUSE_RELEASE,
             monitor: MonitorSettings::default(),
             device_sends: Default::default(),
+            browser_panels: Default::default(),
             loudness: crate::loudness_settings::LoudnessSettings::default(),
             system_probe: None,
             calibration: crate::calibration_file::CalibrationFile::default(),

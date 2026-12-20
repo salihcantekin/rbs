@@ -21,6 +21,7 @@
 
 mod activity;
 mod browser;
+pub mod browser_panel;
 mod browser_sound;
 pub mod device_send;
 mod filters;

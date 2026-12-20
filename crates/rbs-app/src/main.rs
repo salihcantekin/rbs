@@ -3639,9 +3639,9 @@ fn run(
             .and_then(|root| rbs_app::browser_profiles::dir_beside(&root))
     });
     if let Some(dir) = sweep_dir {
-        let data = user.data().clone();
+        let (data, panels) = (user.data().clone(), config.clone());
         rbs_app::browser_profiles::sweep_at_start(dir, move || {
-            rbs_app::user_session::saved_profile_ids(&data)
+            rbs_app::browser_panel_settings::kept_profile_ids(&data, &panels)
         });
     }
     // What closing the main window does (ADR-0056); a bad file means the default.

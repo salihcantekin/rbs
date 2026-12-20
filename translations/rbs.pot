@@ -24776,6 +24776,30 @@ msgctxt "param.org.rbs.output.device-send.volume"
 msgid "Volume"
 msgstr ""
 
+msgctxt "param.org.rbs.panel.browser.keep_signed_in"
+msgid "Keep me signed in"
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.keep_signed_in.help"
+msgid "Keeps the page's sign-in and cookies on this computer between runs."
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.name"
+msgid "Name"
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.name.help"
+msgid "The panel's title, such as Chat."
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.url"
+msgid "Address"
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.url.help"
+msgid "The page to show, such as your stream's pop-out chat. It is never shown on air."
+msgstr ""
+
 msgctxt "param.org.rbs.source.application"
 msgid "Application capture"
 msgstr ""

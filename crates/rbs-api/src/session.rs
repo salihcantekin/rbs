@@ -245,7 +245,9 @@ use ui_routing::PendingUi;
 /// (ADR-0275 decision 10).
 /// 1.173 adds `also` to a setting field's `shown_when` (several options show it) and
 /// ignores a state trigger's scene kept with an event that is not a scene change.
-pub const PROTOCOL_VERSION: &str = "1.173";
+/// 1.174 adds `browser_panel.*` (ADR-0278): a web page such as a live chat in a
+/// dockable panel, never on air.
+pub const PROTOCOL_VERSION: &str = "1.174";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

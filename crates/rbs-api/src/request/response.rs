@@ -304,6 +304,10 @@ pub enum Response {
     VoiceCheckStatus(VoiceCheckStatusInfo),
     /// `device_send.list` (protocol 1.149).
     DeviceSends(DeviceSendList),
+    /// `browser_panel.list` (protocol 1.174).
+    BrowserPanels(BrowserPanelList),
+    /// `browser_panel.add` (protocol 1.174).
+    BrowserPanelAdded(BrowserPanelAdded),
     /// `source.types` (protocol 1.130).
     SourceTypes(SourceTypeList),
     /// `source.field_options` (protocol 1.130).

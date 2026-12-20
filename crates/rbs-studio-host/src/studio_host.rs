@@ -75,6 +75,7 @@ mod add_ons;
 mod attributes;
 mod automation;
 pub use attributes::{AttributeTargetView, AttributesView};
+mod browser_panel;
 mod calibration;
 mod device_send;
 mod device_sync;
@@ -783,6 +784,8 @@ struct Host {
     monitor: monitor::MonitorHost,
     /// This computer's device sends and their run state (ADR-0246).
     device_sends: device_send::DeviceSendHost,
+    /// This computer's browser panels and the ones the window has open (ADR-0278).
+    browser_panels: browser_panel::BrowserPanelHost,
     /// The loudness meter: shown or not, its settings and what was sent.
     loudness_state: loudness::LoudnessState,
     /// The replay buffer's settings and state (ADR-0088).

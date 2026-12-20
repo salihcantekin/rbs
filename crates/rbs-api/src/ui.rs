@@ -221,6 +221,16 @@ pub fn authorize_engine(caller: &Caller, command: &Command) -> Result<(), ApiErr
             "scopes",
             format!("{method} cannot give scopes this session does not hold"),
         ))
+    } else if let Command::BrowserPanel(b) = command
+        && b.local_only()
+        && !caller.is_local_user()
+    {
+        Some((
+            "local_only",
+            format!(
+                "{method} acts in a page the local user may be signed in to, so only the desktop app sends it"
+            ),
+        ))
     } else if !caller.irreversible && command.reaches_network() {
         Some((
             "network",

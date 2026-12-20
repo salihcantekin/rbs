@@ -214,6 +214,7 @@ impl ApiTarget<'_> {
                 C::SourceSchema(s) => self.host.answer_source_schema(s),
                 C::VoiceCheck(v) => self.host.answer_voice_check(v, self.notify),
                 C::DeviceSend(d) => self.host.answer_device_send(d),
+                C::BrowserPanel(b) => self.host.answer_browser_panel(b),
                 // Answered by `handle_as`, which knows the caller.
                 other => Err(rbs_api::control::unsupported(&other)),
             },

@@ -25,6 +25,7 @@ mod area;
 mod arrange;
 mod automation;
 mod browser;
+mod browser_panel;
 mod buses;
 mod canvas;
 mod device_send;
@@ -60,6 +61,7 @@ pub use area::{AreaGet, AreaInfo, AreaPart, AreaScope, SetArea, Zoom};
 pub use arrange::*;
 pub use automation::*;
 pub use browser::*;
+pub use browser_panel::*;
 pub use buses::*;
 pub use canvas::*;
 pub use device_send::*;
@@ -1428,6 +1430,8 @@ pub enum Command {
     VoiceCheck(VoiceCheckCommand),
     /// The device send methods (protocol 1.149, ADR-0246).
     DeviceSend(DeviceSendCommand),
+    /// The browser panel methods (protocol 1.174, ADR-0278).
+    BrowserPanel(BrowserPanelCommand),
     /// `source.types` and `source.field_options` (protocol 1.130).
     SourceSchema(SourceSchemaCommand),
     /// `item.add` (protocol 1.6).

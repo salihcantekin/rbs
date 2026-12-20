@@ -233,6 +233,7 @@ impl Command {
     fn method_tail(&self) -> &'static str {
         match self {
             Command::SystemInfo => "system.info",
+            Command::BrowserPanel(b) => b.method(),
             Command::EditApply(_) => "edit.apply",
             Command::PermissionsStatus => "permissions.status",
             Command::ItemSetOpacity(_) => "item.set_opacity",
@@ -468,6 +469,24 @@ pub const METHODS: &[MethodInfo] = &[
     m("voice_check.cancel", Some(Scope::Control), Effect::Edit),
     m("voice_check.status", Some(Scope::Read), Effect::Read),
     m("device_send.list", Some(Scope::Read), Effect::Read),
+    // ADR-0278 decision 13: the address is never answered; add, edit, view and input
+    // need the network permission, view and input the local user.
+    m("browser_panel.list", Some(Scope::Read), Effect::Read),
+    m("browser_panel.add", Some(Scope::Control), Effect::Edit),
+    m("browser_panel.edit", Some(Scope::Control), Effect::Edit),
+    m(
+        "browser_panel.remove",
+        Some(Scope::Control),
+        Effect::Destructive,
+    ),
+    m(
+        "browser_panel.forget_sign_in",
+        Some(Scope::Control),
+        Effect::Destructive,
+    ),
+    m("browser_panel.reload", Some(Scope::Control), Effect::Edit),
+    m("browser_panel.view", Some(Scope::Control), Effect::Live),
+    m("browser_panel.input", Some(Scope::Control), Effect::Live),
     m("device_send.set", Some(Scope::Admin), Effect::Edit),
     m("device_send.remove", Some(Scope::Admin), Effect::Edit),
     m(
