@@ -1,6 +1,6 @@
 # ADR-0276: Live decode keeps going after a decode error when the sender cannot send a keyframe
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Deciders: Salih (owner)
 - Builds on: ADR-0139 (live video decode port), ADR-0275 (SRT input source)
@@ -52,3 +52,5 @@ First independent review (independent AI session, 2026-12-20): **changes request
 7. Conformance: decision 6 names the unit and the damage exactly, makes the case conditional with a skip reason, and gives the fake a correct error path and two faults. `ErrorGate` is unit-tested in `rbs-codec` (Linux), so the decision logic is tested where the platform decoders cannot run.
 8. Alternatives: the reference-picture option is added; the builder is `with_after_error`.
 9. Consequences: CI is not claimed as evidence; the worker test, spec lines and CHANGELOG are listed.
+
+Owner approval: Salih accepted the ADR on 2026-12-20 (thread message, 22:06 UTC).
