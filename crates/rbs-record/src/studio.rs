@@ -115,6 +115,7 @@ mod bus_chains;
 mod device_send;
 mod glide;
 mod guest;
+mod held_media;
 mod hold;
 mod iso_audio;
 mod iso_video;
@@ -1027,6 +1028,8 @@ pub struct Studio {
     /// The playback handle of every media instance (ADR-0108 decision 10). Empty without media
     /// sources: `service` then does nothing for them.
     media_controls: BTreeMap<SourceId, rbs_nodes::MediaControl>,
+    /// Media files added while running: their first instance waits for Play.
+    held_media: BTreeSet<SourceId>,
     /// Draws text sources (ADR-0129); made on the first text instance.
     text: Option<TextWorker>,
     /// Feeds slide shows (ADR-0171); its thread runs only while one is warm.
@@ -1525,6 +1528,7 @@ impl Studio {
                 Err(e) => attach_error = Some(e),
             }
         }
+        self.note_added_media(collection);
         self.collection = Cow::clone(collection).into_owned();
         self.note_scene_change(collection, &effective, old_main, &old_extra, old_layers);
         self.mix = mix_of(collection, self.settings.canvas);
