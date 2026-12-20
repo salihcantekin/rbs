@@ -48,19 +48,18 @@ pub struct Values {
     pub after: Vec<Vec<(String, String, bool)>>,
 }
 
+/// One choice of a picker: title, command id and whether it is checked.
+pub type ChoiceValues = (String, String, bool);
+
 /// A submenu inside a picker's submenu: title, icon and choices.
-pub type GroupValues = (String, &'static str, Vec<(String, String, bool)>);
+pub type GroupValues = (String, &'static str, Vec<ChoiceValues>);
 
 /// `choices` split as [`Values`] holds them: before the groups, the groups, after.
 fn split_groups(
     nest: bool,
     choices: Vec<(String, CommandId, bool)>,
     groups: &[rbs_ui::command::ChoiceGroup],
-) -> (
-    Vec<(String, String, bool)>,
-    Vec<GroupValues>,
-    Vec<(String, String, bool)>,
-) {
+) -> (Vec<ChoiceValues>, Vec<GroupValues>, Vec<ChoiceValues>) {
     let flat = |c: (String, CommandId, bool)| (c.0, c.1.to_string(), c.2);
     let Some(first) = groups.iter().map(|g| g.at).min().filter(|_| nest) else {
         return (
