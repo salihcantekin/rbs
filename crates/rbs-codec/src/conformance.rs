@@ -790,8 +790,8 @@ fn check_audio_packets(
 /// A short encoded clip for the decoder suite.
 ///
 /// The clip is the live case of the guest source: Annex B, one access unit per packet,
-/// SPS and PPS in band in the first keyframe, no extradata, no B-frames. It starts with
-/// that keyframe. Give the packets stamps that are not multiples of 100 ns (for example
+/// SPS and PPS in band in the first keyframe, no extradata, no B-frames (the suite
+/// brings its own B-frame clip, [`b_frame_clip`]). It starts with that keyframe. Give the packets stamps that are not multiples of 100 ns (for example
 /// `n * 11_111_111 + 7`), so an adapter that rounds to the platform's time unit fails.
 #[derive(Debug, Clone)]
 pub struct DecodeClip {
@@ -814,7 +814,10 @@ pub struct DecodeClip {
 /// before any keyframe is `NeedKeyframe`; `reset` and `flush` gate on the next keyframe;
 /// hostile input gives typed errors and leaves the session usable; a packet of another
 /// codec is `InvalidInput`; a picture over `max_size` is refused; native pictures obey
-/// `max_surfaces`. Pictures are dropped between checks, which must release their leases.
+/// `max_surfaces`; an H.264 clip with B-frames submitted in decode order comes out in
+/// decode order with every packet's stamp and no picture dropped (`decode-order-stamps`,
+/// on a fresh session with [`b_frame_clip`]). Pictures are dropped between checks,
+/// which must release their leases.
 pub fn video_decoder(factory: &dyn VideoDecoderFactory, clip: &DecodeClip) -> Report {
     let mut report = Report::default();
     let Some(caps) = probe_case(&mut report, factory) else {
@@ -959,7 +962,114 @@ pub fn video_decoder(factory: &dyn VideoDecoderFactory, clip: &DecodeClip) -> Re
         &key,
         delta.as_ref(),
     );
+    drop(decoder);
+    if names.iter().any(|n| n == CodecId::H264.as_str()) {
+        let r = guarded(|| {
+            let mut d = factory.create(&config).map_err(|e| e.to_string())?;
+            decode_order_case(d.as_mut(), &b_frame_clip())
+        });
+        report.check("decode-order-stamps", r);
+    }
     report
+}
+
+/// The `decode-order-stamps` clip ([`b_frame_clip`]): Annex B, an access unit
+/// delimiter before each access unit. How it was made: `fixtures/README.md`.
+const B_FRAME_CLIP: &[u8] = include_bytes!("../fixtures/b-frames-128x96.h264");
+/// Presentation index of each access unit of [`B_FRAME_CLIP`], in decode order (read
+/// back with ffprobe; x264 `bframes=3` with b-pyramid).
+const B_FRAME_ORDER: [u64; 12] = [0, 4, 2, 1, 3, 8, 6, 5, 7, 11, 9, 10];
+/// Picture size of [`B_FRAME_CLIP`].
+const B_FRAME_SIZE: Size = Size::new(128, 96);
+/// DTS of packet `i` is `i - B_FRAME_DTS_SHIFT` frames, as a muxer shifts it so that
+/// DTS never passes PTS (b-pyramid needs two).
+const B_FRAME_DTS_SHIFT: u64 = 2;
+/// Stamps of the B-frame clip: not multiples of 100 ns, as [`DecodeClip`] asks.
+const B_FRAME_ORIGIN_NS: u64 = 1_000_000_007;
+const B_FRAME_STEP_NS: u64 = 33_333_337;
+
+/// A tiny H.264 High clip with B-frames (x264's default `bframes=3` with b-pyramid,
+/// 12 pictures of 128 x 96), one access unit per packet in decode order, each with its
+/// PTS and a DTS two frames behind its decode index. The suite's `decode-order-stamps`
+/// case submits it; tests of a caller that reorders decoded pictures by PTS may use
+/// it too. `lookahead` is 0.
+pub fn b_frame_clip() -> DecodeClip {
+    let mut units: Vec<Vec<u8>> = Vec::new();
+    for nal in crate::h264::nal_units(B_FRAME_CLIP) {
+        if crate::h264::nal_type(nal) == Some(9) {
+            units.push(Vec::new());
+        } else if let Some(unit) = units.last_mut() {
+            unit.extend_from_slice(&[0, 0, 0, 1]);
+            unit.extend_from_slice(nal);
+        }
+    }
+    let at = |frames: u64| Timestamp::from_nanos(B_FRAME_ORIGIN_NS + frames * B_FRAME_STEP_NS);
+    let packets = units
+        .into_iter()
+        .zip(B_FRAME_ORDER)
+        .enumerate()
+        .filter_map(|(i, (unit, shown))| {
+            let keyframe = crate::h264::nal_units(&unit)
+                .any(|n| crate::h264::nal_type(n) == Some(crate::h264::NAL_IDR));
+            // Decode index minus the shift; the origin is far above two frames.
+            let dts = Timestamp::from_nanos(
+                (B_FRAME_ORIGIN_NS + i as u64 * B_FRAME_STEP_NS)
+                    .saturating_sub(B_FRAME_DTS_SHIFT * B_FRAME_STEP_NS),
+            );
+            EncodedPacket::new(
+                CodecId::H264,
+                BitstreamFormat::AnnexB,
+                at(shown),
+                dts,
+                keyframe,
+                Bytes::from(unit),
+            )
+            .ok()
+        })
+        .collect();
+    DecodeClip {
+        codec: CodecId::H264,
+        packets,
+        size: B_FRAME_SIZE,
+        lookahead: 0,
+    }
+}
+
+/// `decode-order-stamps` (ADR-0275 decision 7): a stream with B-frames submitted in
+/// decode order comes out in decode order, every picture with the `pts` of the packet
+/// that produced it, none lost, swapped or dropped. The caller reorders by PTS; an
+/// adapter that reorders itself, or that hands a picture the stamp of another packet,
+/// fails here.
+fn decode_order_case(decoder: Decoder<'_>, clip: &DecodeClip) -> Result<(), String> {
+    if clip.packets.len() != B_FRAME_ORDER.len() {
+        return Err(format!(
+            "the B-frame fixture gave {} packets, not {}",
+            clip.packets.len(),
+            B_FRAME_ORDER.len()
+        ));
+    }
+    let before = decoder.stats().pictures;
+    let frames = decode_all(decoder, &clip.packets)?;
+    let stamps: Vec<Timestamp> = frames.iter().map(|f| f.pts).collect();
+    let wanted: Vec<Timestamp> = clip.packets.iter().map(EncodedPacket::pts).collect();
+    if stamps != wanted {
+        let index = |t: &Timestamp| wanted.iter().position(|w| w == t);
+        let got: Vec<Option<usize>> = stamps.iter().map(index).collect();
+        return Err(format!(
+            "pictures carry the stamps of packets {got:?} (by submission index; want 0 to {}, \
+             in order: a missing index is a dropped picture, a picture out of order means \
+             the adapter reorders)",
+            wanted.len() - 1
+        ));
+    }
+    if let Some(f) = frames.iter().find(|f| f.size != clip.size) {
+        return Err(format!("picture size {:?}, clip {:?}", f.size, clip.size));
+    }
+    let st = decoder.stats();
+    if st.pictures.saturating_sub(before) < wanted.len() as u64 || st.dropped_no_surface > 0 {
+        return Err(format!("stats after the B-frame clip: {st:?}"));
+    }
+    Ok(())
 }
 
 type Decoder<'a> = &'a mut dyn crate::video_decoder::VideoDecoder;

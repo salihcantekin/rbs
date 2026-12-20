@@ -11,14 +11,37 @@ publish.workspace = true
 [dependencies]
 rbs-core = { path = "../rbs-core" }
 rbs-transport = { path = "../rbs-transport" }
+# The receive port this adapter's receiver implements (ADR-0275 decision 3).
+rbs-ingest = { path = "../rbs-ingest" }
 # Wait-free single-producer single-consumer ring for the hand-off to the I/O thread
 # (output-ports spec, "Threading"; P6). MIT or Apache-2.0, no dependencies. Already
 # used by rbs-transport-file and rbs-transport-rtmp.
 rtrb = "0.4"
-
+# Receiver encryption (ADR-0275 decision 2): SRT encrypts payloads with AES-CTR
+# (128, 192 or 256-bit keys), derives the key-encrypting key with PBKDF2-HMAC-SHA1
+# and wraps the stream key with AES key wrap (RFC 3394). RustCrypto crates, MIT or
+# Apache-2.0, pure Rust; aes, ctr, hmac and sha1 are already in the workspace
+# (rbs-peer-str0m, rbs-api-ws), pbkdf2 and aes-kw are the two new ones and depend
+# only on those.
+aes = "0.9"
+aes-kw = { version = "0.3", default-features = false }
+ctr = "0.10"
+hmac = "0.13"
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+sha1 = "0.11"
+# The caller's stream key, salt and the listener's cookie secret come from the OS
+# random source. Already a workspace dependency (rbs-api).
+getrandom = { workspace = true }
+# Released payload is handed to the ingest port as `bytes::Bytes` chunks.
+bytes = { workspace = true }
+# The listener's dual-stack bind (IPV6_V6ONLY off, which std cannot set before
+# binding) and a larger receive buffer for bursts. Already in the workspace
+# (rbs-api-ws, rbs-peer-str0m); MIT or Apache-2.0.
+socket2 = "0.6"
 
 [dev-dependencies]
 rbs-transport = { path = "../rbs-transport", features = ["conformance"] }
+rbs-ingest = { path = "../rbs-ingest", features = ["conformance"] }
 # The interop test muxes real H.264 and AAC into MPEG-TS chunks, as the engine does.
 rbs-mux = { path = "../rbs-mux" }
 rbs-mux-mpegts = { path = "../rbs-mux-mpegts" }
@@ -28,6 +51,10 @@ criterion = { version = "0.8", default-features = false, features = ["cargo_benc
 
 [[bench]]
 name = "send"
+harness = false
+
+[[bench]]
+name = "recv"
 harness = false
 
 [lints]

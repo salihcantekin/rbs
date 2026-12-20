@@ -1,4 +1,20 @@
-//! SRT transport adapter for the RBS transport port (`rbs-transport`).
+//! SRT adapter for two RBS ports: the transport port (`rbs-transport`, the
+//! sender, [`SrtTransportFactory`]) and the ingest port (`rbs-ingest`, the
+//! receiver, [`SrtIngestFactory`], ADR-0275). The protocol code they share is
+//! `packet.rs`; the receiver is a separate sans-IO state machine (`recv`) with its
+//! crypto (`crypto`), run by the ingest adapter's I/O thread (`ingest`).
+//!
+//! # Receiver (ingest port)
+//!
+//! Caller and listener modes, live mode, handshake version 5 with the stream id
+//! and key material, AES-CTR encryption (128, 192 and 256-bit keys, PBKDF2 and
+//! RFC 3394 key wrap, key refresh), TSBPD with drift tracking, ACK, ACKACK, NAK and
+//! too-late packet drop, and the protocol limits of ADR-0275 decision 6 (bounded
+//! pre-allocated receive buffer, listener cookie and rate limits, one caller at a
+//! time, peer pinning, length-checked parsing, no panic on any datagram).
+//! Contract: `docs/specs/ingest-port.md`.
+//!
+//! # Sender (transport port)
 //!
 //! Sends the chunks of an MPEG-TS muxer (`container.mpegts` input) to an SRT
 //! listener in caller mode and live mode, as encoders send to SRT ingest servers,
@@ -38,15 +54,27 @@
 //!   detached (output-ports invariant 4).
 //! - The stream id is never in `Debug` output, events or errors.
 //!
-//! Not yet: encryption (passphrase, AES key material exchange), listener and
-//! rendezvous modes, packet filters (FEC), bandwidth estimation, other containers.
+//! Not yet in the sender: encryption (passphrase, AES key material exchange),
+//! listener and rendezvous modes, packet filters (FEC), bandwidth estimation, other
+//! containers. Not in the receiver: rendezvous mode, FEC, AES-GCM, bonding.
 //! Pure Rust on `std`; no libsrt, no FFmpeg.
 
+#![forbid(unsafe_code)]
+
+#[doc(hidden)]
+pub mod bench;
+mod crypto;
+mod ingest;
 mod io;
 mod packet;
+mod recv;
 mod session;
 mod staging;
+#[cfg(test)]
+mod test_fixtures;
 mod url;
+
+pub use ingest::{INGEST_ADAPTER_ID, SrtIngestFactory, SrtIngestSession};
 
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
 use rbs_core::media::ContainerId;

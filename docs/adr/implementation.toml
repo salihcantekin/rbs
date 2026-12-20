@@ -537,4 +537,4 @@
 # Item background drawn in box space, replacing the text background
 "0274" = "done"
 # SRT input source, received in-process through a network ingest port
-"0275" = "not started"
+"0275" = "partial: specs (ingest-port, srt-source, mpegts-demux) written; built: rbs-ingest port and rbs-ingest-test fake, rbs-mpegts demuxer, rbs-srt receiver (caller, listener, AES, libsrt fixtures, ffmpeg interop), decoder side of decision 7 (SPS reorder field, decode-order-stamps case, Media Foundation exact stamp lookup, audio port format rule). Not built: source type, worker, node, host secrets and checks, AAC adapters, window entry"

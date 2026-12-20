@@ -20,6 +20,12 @@ pub(crate) mod ctrl {
     pub(crate) const SHUTDOWN: u16 = 0x0005;
     pub(crate) const ACKACK: u16 = 0x0006;
     pub(crate) const DROPREQ: u16 = 0x0007;
+    /// User-defined control packets (`UMSG_EXT`); the subtype is in the low half
+    /// of the first word.
+    pub(crate) const EXT: u16 = 0x7FFF;
+    /// `UMSG_EXT` subtypes: key material request and response.
+    pub(crate) const EXT_KMREQ: u16 = 3;
+    pub(crate) const EXT_KMRSP: u16 = 4;
 }
 
 /// Handshake types (the "Handshake Type" field). Values from 1000 up are rejections.
@@ -35,10 +41,13 @@ pub(crate) mod hs {
     pub(crate) const UDT_DGRAM: u16 = 2;
     /// Extension field flags of the conclusion.
     pub(crate) const EXT_HSREQ: u16 = 0x1;
+    pub(crate) const EXT_KMREQ: u16 = 0x2;
     pub(crate) const EXT_CONFIG: u16 = 0x4;
     /// Extension block types.
     pub(crate) const CMD_HSREQ: u16 = 1;
     pub(crate) const CMD_HSRSP: u16 = 2;
+    pub(crate) const CMD_KMREQ: u16 = 3;
+    pub(crate) const CMD_KMRSP: u16 = 4;
     pub(crate) const CMD_SID: u16 = 5;
 }
 
@@ -132,8 +141,12 @@ pub(crate) fn write_dropreq(out: &mut Vec<u8>, first: u32, last: u32, ts: u32, d
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Control<'a> {
     pub kind: u16,
+    /// The subtype of a `UMSG_EXT` packet (the low half of the first word).
+    pub subtype: u16,
     /// Type-specific information (the ACK number of an ACK).
     pub info: u32,
+    /// The sender's timestamp (microseconds since its start, wrapping).
+    pub ts: u32,
     pub dest: u32,
     pub cif: &'a [u8],
 }
@@ -147,10 +160,103 @@ pub(crate) fn parse_control(buf: &[u8]) -> Option<Control<'_>> {
     }
     Some(Control {
         kind: ((w0 >> 16) & 0x7FFF) as u16,
+        subtype: w0 as u16,
         info: word(buf, 1)?,
+        ts: word(buf, 2)?,
         dest: word(buf, 3)?,
         cif: &buf[HEADER_LEN..],
     })
+}
+
+/// A received data packet's header and payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Data<'a> {
+    pub seq: u32,
+    /// Which key encrypted the payload (`KK`): 0 none, 1 even, 2 odd.
+    pub kk: u8,
+    /// The retransmission flag.
+    pub rexmit: bool,
+    pub ts: u32,
+    pub dest: u32,
+    pub payload: &'a [u8],
+}
+
+/// Reads a data packet; `None` for a control packet or anything shorter than a
+/// header.
+pub(crate) fn parse_data(buf: &[u8]) -> Option<Data<'_>> {
+    let w0 = word(buf, 0)?;
+    if w0 & 0x8000_0000 != 0 {
+        return None;
+    }
+    let w1 = word(buf, 1)?;
+    Some(Data {
+        seq: w0,
+        kk: ((w1 >> 27) & 0x3) as u8,
+        rexmit: w1 & (1 << 26) != 0,
+        ts: word(buf, 2)?,
+        dest: word(buf, 3)?,
+        payload: buf.get(HEADER_LEN..)?,
+    })
+}
+
+/// Appends a `UMSG_EXT` control packet's header with `subtype`; the caller appends
+/// its content.
+pub(crate) fn write_ext(out: &mut Vec<u8>, subtype: u16, ts: u32, dest: u32) {
+    put(
+        out,
+        0x8000_0000 | (u32::from(ctrl::EXT) << 16) | u32::from(subtype),
+    );
+    put(out, 0);
+    put(out, ts);
+    put(out, dest);
+}
+
+/// Appends an HSRSP extension (or an HSREQ with `kind`): version, `flags`, and the
+/// receiver and sender TSBPD delays.
+pub(crate) fn write_hs_srt(out: &mut Vec<u8>, kind: u16, flags: u32, rcv_ms: u16, snd_ms: u16) {
+    put(out, (u32::from(kind) << 16) | 3);
+    put(out, SRT_VERSION);
+    put(out, flags);
+    put(out, (u32::from(rcv_ms) << 16) | u32::from(snd_ms));
+}
+
+/// The fields of an HSREQ or HSRSP extension: version, flags, receiver delay and
+/// sender delay (milliseconds).
+pub(crate) fn parse_hs_srt(content: &[u8]) -> Option<(u32, u32, u16, u16)> {
+    let delays = word(content, 2)?;
+    Some((
+        word(content, 0)?,
+        word(content, 1)?,
+        (delays >> 16) as u16,
+        delays as u16,
+    ))
+}
+
+/// Appends an extension block header of `kind` for `words` 32-bit words.
+pub(crate) fn write_ext_head(out: &mut Vec<u8>, kind: u16, words: usize) {
+    put(out, (u32::from(kind) << 16) | (words as u32 & 0xFFFF));
+}
+
+/// Reads a SID extension's content into `out` (cleared first): the reverse of
+/// [`write_stream_id`], trailing zero padding removed. `false` when longer than
+/// [`MAX_STREAM_ID`].
+pub(crate) fn read_stream_id(content: &[u8], out: &mut Vec<u8>) -> bool {
+    out.clear();
+    if content.len() > MAX_STREAM_ID || !content.len().is_multiple_of(4) {
+        return false;
+    }
+    for group in content.chunks_exact(4) {
+        out.extend_from_slice(&[group[3], group[2], group[1], group[0]]);
+    }
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    true
+}
+
+/// Appends a word in network order.
+pub(crate) fn put_word(out: &mut Vec<u8>, w: u32) {
+    put(out, w);
 }
 
 /// The fixed part of a handshake CIF.

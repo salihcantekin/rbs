@@ -13,8 +13,9 @@
 //! - Low latency: `CODECAPI_AVLowLatencyMode` (no reordering delay); the pictures of a
 //!   packet come out on the `submit` or `drain` that follows it.
 //! - Stamps: Media Foundation counts 100 ns, so sample times carry only the submission
-//!   index; the session keeps the submitted stamps in a bounded FIFO and gives each
-//!   picture its packet's `pts` bit-exactly. A full FIFO (16 packets) is `Busy`.
+//!   index; the session keeps the submitted stamps in a bounded queue and gives each
+//!   picture the `pts` of exactly the packet with its index, whatever order the MFT
+//!   outputs in (`stamps`, ADR-0275 decision 7). A full queue (16 packets) is `Busy`.
 //! - Output: with `DecodeOutput` accepting `d3d11` on a known `adapter_luid`, the MFT
 //!   decodes with DXVA on a D3D11 device of that adapter and each picture is copied on
 //!   the GPU into one of `min_surfaces` (at most 8) shared NV12 NT-handle textures,
@@ -39,6 +40,8 @@ pub(crate) mod mft;
 mod pool;
 #[cfg(windows)]
 mod session;
+#[cfg(any(windows, test))]
+mod stamps;
 
 #[cfg(windows)]
 pub use session::MfH264Decoder;
