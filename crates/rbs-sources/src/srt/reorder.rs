@@ -103,7 +103,7 @@ impl DepthMeter {
     }
 
     /// One access unit in decode order: its presentation stamp (90 kHz) and whether it
-    /// is an IDR. Measures until the second IDR or [`MEASURE_UNITS`] units.
+    /// is an IDR. Measures until the second IDR or `MEASURE_UNITS` units.
     pub fn observe(&mut self, pts: i64, idr: bool) {
         if self.done {
             return;

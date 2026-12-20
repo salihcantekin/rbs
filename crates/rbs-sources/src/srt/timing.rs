@@ -143,7 +143,7 @@ impl SlackWindow {
         }
     }
 
-    /// The smallest slack of the last [`SLACK_SECONDS`] seconds before `now`.
+    /// The smallest slack of the last `SLACK_SECONDS` seconds before `now`.
     pub fn minimum(&self, now: Timestamp) -> Option<i64> {
         let second = now.as_nanos() / 1_000_000_000;
         let oldest = second.saturating_sub(SLACK_SECONDS as u64 - 1);
