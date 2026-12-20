@@ -125,6 +125,19 @@ fn write_baseline(root: &Path, counts: &BTreeMap<String, u32>) -> Result<(), Str
 
 /// Sentences per file (only files with at least one), paths relative to `root`.
 fn counts(root: &Path) -> BTreeMap<String, u32> {
+    let mut out = BTreeMap::new();
+    for (rel, library) in library_text(root) {
+        let n = sentences(&library);
+        if n > 0 {
+            out.insert(rel, n);
+        }
+    }
+    out
+}
+
+/// The scanned files outside tests: each one's path relative to `root` and its lines
+/// outside test modules, joined. `check-i18n` scans the same text for labels.
+pub(crate) fn library_text(root: &Path) -> Vec<(String, String)> {
     let mut files = Vec::new();
     for dir in SCANNED {
         let src = root.join(dir);
@@ -144,26 +157,26 @@ fn counts(root: &Path) -> BTreeMap<String, u32> {
         .iter()
         .flat_map(|(f, t)| crate::check_logs::test_modules(f, t))
         .collect();
-    let mut out = BTreeMap::new();
+    let mut out = Vec::new();
     for (file, text) in &files {
-        if tests.iter().any(|t| file.starts_with(t)) {
+        let test_file = file
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().ends_with("tests.rs"));
+        if test_file || tests.iter().any(|t| file.starts_with(t)) {
             continue;
         }
         let library: Vec<&str> = crate::check_logs::outside_tests(text)
             .map(|(_, l)| l)
             .collect();
-        let n = sentences(&library.join("\n"));
-        if n > 0 {
-            let rel = file.strip_prefix(root).unwrap_or(file);
-            out.insert(rel.to_string_lossy().replace('\\', "/"), n);
-        }
+        let rel = file.strip_prefix(root).unwrap_or(file);
+        out.push((rel.to_string_lossy().replace('\\', "/"), library.join("\n")));
     }
     out
 }
 
 /// A lexed piece of Rust: a string literal's content, a bracket, or other code.
 #[derive(Debug, PartialEq)]
-enum Token {
+pub(crate) enum Token {
     Str(usize, String),
     Open(usize, char),
     Close(usize, char),
@@ -171,7 +184,7 @@ enum Token {
 
 /// String literals and brackets of `src`, comments and char literals skipped, and the
 /// code with every literal and comment blanked (for finding names).
-fn lex(src: &str) -> (Vec<Token>, String) {
+pub(crate) fn lex(src: &str) -> (Vec<Token>, String) {
     let b: Vec<char> = src.chars().collect();
     let mut tokens = Vec::new();
     let mut code = String::with_capacity(src.len());
@@ -290,7 +303,7 @@ fn is_char_literal(b: &[char], i: usize) -> bool {
 
 /// The char offsets covered by the arguments of the log macros and `expect`, and by
 /// `impl … Display for …` bodies.
-fn excluded(tokens: &[Token], code: &str) -> Vec<(usize, usize)> {
+pub(crate) fn excluded(tokens: &[Token], code: &str) -> Vec<(usize, usize)> {
     let chars: Vec<char> = code.chars().collect();
     let text: String = chars.iter().collect();
     let mut starts = Vec::new();
@@ -356,7 +369,7 @@ fn excluded(tokens: &[Token], code: &str) -> Vec<(usize, usize)> {
 }
 
 /// Whether a literal's content reads as a sentence.
-fn is_sentence(content: &str) -> bool {
+pub(crate) fn is_sentence(content: &str) -> bool {
     let t = content.trim();
     t.chars().next().is_some_and(|c| c.is_ascii_uppercase())
         && t.contains(' ')

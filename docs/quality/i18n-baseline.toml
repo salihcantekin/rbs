@@ -1,0 +1,23 @@
+# Ceilings of `cargo xtask check-i18n` (xtask/src/check_i18n.rs, CLAUDE.md rule 22):
+# labels built in Rust that are not texts of translations/rbs.pot, per file.
+# Each may only fall. Never edit by hand: `cargo xtask check-i18n --lower`.
+
+[labels]
+"crates/rbs-app/src/ai_tools.rs" = 8
+"crates/rbs-app/src/browser_tree.rs" = 1
+"crates/rbs-app/src/diag_log.rs" = 5
+"crates/rbs-app/src/encoder_form.rs" = 1
+"crates/rbs-app/src/hotkeys.rs" = 1
+"crates/rbs-app/src/languages.rs" = 9
+"crates/rbs-app/src/main.rs" = 1
+"crates/rbs-app/src/studio_ui/filters.rs" = 1
+"crates/rbs-import-obs/src/obs.rs" = 6
+"crates/rbs-import-obs/src/profile.rs" = 11
+"crates/rbs-studio-host/src/add_ons.rs" = 1
+"crates/rbs-studio-host/src/record_profile.rs" = 2
+"crates/rbs-studio-host/src/studio_host/control_api/api_cursor_track.rs" = 1
+"crates/rbs-studio-host/src/studio_host/outputs.rs" = 1
+"crates/rbs-studio-host/src/studio_host/pointer_chain.rs" = 1
+"crates/rbs-studio-host/src/studio_host/recording.rs" = 1
+"crates/rbs-studio-host/src/studio_host/support.rs" = 1
+"crates/rbs-ui/src/shortcut.rs" = 10
