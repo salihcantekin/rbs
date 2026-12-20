@@ -1,4 +1,4 @@
-# ADR-0276: Audio file source, a sound-only sibling of the media file source
+# ADR-0277: Audio file source, a sound-only sibling of the media file source
 
 - Status: Proposed
 - Date: 2026-12-20
