@@ -194,11 +194,20 @@ fn rule_window(file: &TokenFile, dir: &std::path::Path) {
             delay: 1.0,
             ..Default::default()
         },
+        RuleActionData {
+            kind: 10,
+            method: "record.start".into(),
+            params: "{\"profile\": \"default\"}".into(),
+            ..Default::default()
+        },
     ]));
     g.set_advanced(true);
     g.set_cooldown(2.0);
     g.set_priority(0);
-    w.window().set_size(slint::LogicalSize::new(640.0, 1280.0));
+    // Scale 2, as the owner sees it on a Retina screen.
+    w.window()
+        .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+    w.window().set_size(slint::PhysicalSize::new(1280, 2560));
     w.show().expect("show");
     save(dir, "rule-window", w.window());
     w.hide().expect("hide");

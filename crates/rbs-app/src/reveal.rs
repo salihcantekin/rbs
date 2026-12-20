@@ -69,6 +69,33 @@ pub fn whats_new_url(repository: &str, version: &str) -> String {
     )
 }
 
+/// The site's command reference (`site/commands.html`, published by GitHub Pages
+/// from `repository`), opened at `method` when it looks like a method name
+/// (`namespace.verb`), otherwise at the top of the list.
+pub fn command_reference_url(repository: &str, method: &str) -> String {
+    let repo = repository.trim_end_matches('/');
+    let mut parts = repo.rsplit('/');
+    let base = match (parts.next(), parts.next()) {
+        (Some(name), Some(owner)) if repo.contains("github.com/") => {
+            format!(
+                "https://{}.github.io/{name}/commands.html",
+                owner.to_ascii_lowercase()
+            )
+        }
+        _ => format!("{repo}/blob/main/site/commands.html"),
+    };
+    let method = method.trim();
+    let named = method.contains('.')
+        && method
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.');
+    if named {
+        format!("{base}#{method}")
+    } else {
+        base
+    }
+}
+
 /// Opens `url` in the default browser; false when the opener did not start.
 pub fn open_url(url: &str) -> bool {
     #[cfg(target_os = "macos")]
@@ -92,7 +119,24 @@ pub fn open_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{select_argument, whats_new_url};
+    use super::{command_reference_url, select_argument, whats_new_url};
+
+    #[test]
+    fn the_command_reference_opens_at_a_method_name_only() {
+        let repo = "https://github.com/salihcantekin/rbs";
+        let page = "https://salihcantekin.github.io/rbs/commands.html";
+        assert_eq!(
+            command_reference_url(repo, " record.start "),
+            format!("{page}#record.start")
+        );
+        assert_eq!(command_reference_url(repo, ""), page);
+        assert_eq!(command_reference_url(repo, "record"), page);
+        assert_eq!(command_reference_url(repo, "a.b#x?y=1"), page);
+        assert_eq!(
+            command_reference_url(&format!("{repo}/"), "scene.switch"),
+            format!("{page}#scene.switch")
+        );
+    }
 
     #[test]
     fn explorer_gets_the_path_alone_in_quotes() {

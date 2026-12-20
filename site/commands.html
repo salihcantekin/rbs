@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RBS · Command reference</title>
+  <meta name="description" content="Every RBS control API command: what it does, its parameters, the permission it needs and an example request. Searchable.">
+  <meta name="theme-color" content="#0a0b0e">
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/rbs-icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand/favicon-32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@450;500;600;650;700;750&family=JetBrains+Mono:wght@450;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="./index.html" class="brand-link" aria-label="RBS Home">
+        <img src="./assets/brand/rbs-mark.svg" alt="" width="24" height="24">
+        <span>RBS</span>
+      </a>
+
+      <nav class="nav-menu" aria-label="Primary">
+        <a href="./index.html" data-i18n="cmd.nav.home">Home</a>
+        <a href="./commands.html" aria-current="page" data-i18n="nav.commands">Commands</a>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang-btn="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang-btn="tr" aria-pressed="false">TR</button>
+        </div>
+        <a class="github-link" href="https://github.com/salihcantekin/rbs" target="_blank" rel="noopener">
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container cmd-page">
+    <div class="section-intro cmd-intro">
+      <h1 data-i18n="cmd.title">Command reference</h1>
+      <p data-i18n="cmd.lead">Every command RBS answers over its control API, the MCP tools, Stream Deck and the "Any command" action of automation rules. Each one shows what it does, its parameters, the token permission it needs and an example request.</p>
+      <p class="cmd-note" data-i18n-html="cmd.note">Generated from the code, so it matches the build on <code>main</code>. How requests, answers and events work: <a href="https://github.com/salihcantekin/rbs/blob/main/docs/specs/control-api.md" target="_blank" rel="noopener">control API spec</a>.</p>
+    </div>
+
+    <div class="cmd-tools">
+      <label class="cmd-search">
+        <span class="cmd-visually-hidden" data-i18n="cmd.search.label">Search commands</span>
+        <input id="cmd-query" type="search" autocomplete="off" spellcheck="false" placeholder="Search: record, profile, scene.switch …" data-i18n-placeholder="cmd.search.placeholder">
+      </label>
+      <label class="cmd-filter">
+        <span class="cmd-visually-hidden" data-i18n="cmd.group.label">Group</span>
+        <select id="cmd-group">
+          <option value="" data-i18n="cmd.group.all">All groups</option>
+        </select>
+      </label>
+      <p id="cmd-count" class="cmd-count" aria-live="polite"></p>
+    </div>
+
+    <div id="cmd-list" class="cmd-list"></div>
+    <p id="cmd-error" class="cmd-error" hidden data-i18n="cmd.error">The command list could not be loaded.</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/brand/rbs-mark.svg" alt="" width="18" height="18">
+        <span data-i18n="foot.copy">RBS · Free &amp; open-source software (GPL-3.0) · © 2026 Salih Cantekin &amp; contributors</span>
+      </div>
+      <div class="footer-nav">
+        <a href="https://github.com/salihcantekin/rbs/blob/main/docs/reference/control-api-commands.md" target="_blank" rel="noopener" data-i18n="cmd.foot.md">This list on GitHub</a>
+        <a href="https://github.com/salihcantekin/rbs/issues" target="_blank" rel="noopener" data-i18n="foot.issues">Feedback &amp; Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./i18n.js"></script>
+  <script src="./commands.js"></script>
+</body>
+</html>

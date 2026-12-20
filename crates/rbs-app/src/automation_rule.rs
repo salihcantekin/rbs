@@ -905,6 +905,24 @@ fn install(ctx: &Ctx, w: &RuleWindow) {
         });
     });
     g.on_set_action_method(|ai, t| entry::guard(|| with_action(ai, |a| a.method = t.to_string())));
+    g.on_open_command_help(|ai| {
+        entry::guard(|| {
+            let method = DRAFT.with(|d| {
+                let d = d.borrow();
+                usize::try_from(ai)
+                    .ok()
+                    .and_then(|ai| d.actions.get(ai))
+                    .map(|a| a.method.clone())
+                    .unwrap_or_default()
+            });
+            let url = crate::reveal::command_reference_url(env!("CARGO_PKG_REPOSITORY"), &method);
+            if !crate::reveal::open_url(&url) {
+                let why =
+                    rbs_ui::text::show(&rbs_ui::text::Message::app_ad_could_not_open(url.as_str()));
+                each_window(|w| w.global::<Rule>().set_error(why.as_str().into()));
+            }
+        });
+    });
     g.on_set_action_params(|ai, t| {
         entry::guard(|| with_action(ai, |a| a.params_text = t.to_string()));
     });

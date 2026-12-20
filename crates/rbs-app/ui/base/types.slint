@@ -2302,6 +2302,8 @@ export global Rule {
     callback remove-action(int);
     callback move-action(int /* i */, bool /* up */);
     callback set-action-method(int, string);
+    // Opens the site's command reference at the action's method (Any command).
+    callback open-command-help(int);
     callback set-action-params(int, string);
     callback set-action-delay(int, float);
     callback field-number(int /* part */, int /* i */, string /* key */, float);

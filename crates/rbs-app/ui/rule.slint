@@ -180,12 +180,20 @@ export component RuleWindow inherits Window {
                             // Any command (Advanced): the method and its parameters.
                             if a.kind == Rule.any-kind: SettingRow {
                                 label: @tr("Command");
-                                hint: @tr("A control API method, such as scene.switch.");
-                                TextField {
-                                    label: @tr("Command of action {}", ai + 1);
-                                    text: a.method;
-                                    placeholder: "scene.switch";
-                                    edited(t) => { Rule.set-action-method(ai, t); }
+                                hint: @tr("A control API method, such as scene.switch. The link button shows what it does and its parameters.");
+                                HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    TextField {
+                                        label: @tr("Command of action {}", ai + 1);
+                                        text: a.method;
+                                        placeholder: "scene.switch";
+                                        edited(t) => { Rule.set-action-method(ai, t); }
+                                    }
+                                    IconButton {
+                                        icon: IconName.link;
+                                        name: @tr("Open the command list");
+                                        clicked => { Rule.open-command-help(ai); }
+                                    }
                                 }
                             }
                             if a.kind == Rule.any-kind: SettingRow {
