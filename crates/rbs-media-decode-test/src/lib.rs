@@ -18,7 +18,7 @@ use rbs_core::media::{
 };
 use rbs_core::registry::{AdapterFactory, AdapterId, ProbeError};
 use rbs_core::time::Timestamp;
-use rbs_media_decode::caps::{OPEN_INSTANT, PIXEL};
+use rbs_media_decode::caps::{OPEN_INSTANT, PIXEL, SOUND_ONLY};
 use rbs_media_decode::pixel::{CPU_UPLOAD, ZERO_COPY};
 use rbs_media_decode::{
     DecodeError, DecodeTarget, InterleavedPcm, MediaDecoder, MediaDecoderFactory, Picture,
@@ -218,6 +218,32 @@ impl ScriptClip {
         }
     }
 
+    /// A sound-only file (an mp3, ADR-0277): no picture stream, `seconds` of a
+    /// 48 kHz stereo ramp whose samples count up from 0, so a test can tell which
+    /// part of the file it hears.
+    pub fn music(seconds: u32) -> Self {
+        let rate = 48_000u32;
+        let frames = (rate * seconds) as usize;
+        let mut samples = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let v = (i % 1000) as f32 / 1000.0;
+            samples.push(v);
+            samples.push(v);
+        }
+        Self {
+            frames: Vec::new(),
+            audio: Some(InterleavedPcm {
+                sample_rate: rate,
+                channels: 2,
+                samples,
+            }),
+            fail_open: None,
+            unsupported: None,
+            animated: false,
+            duration: Some(Duration::from_secs(u64::from(seconds))),
+        }
+    }
+
     /// A picture whose side is over 8192. No payload is stored.
     pub fn oversized_side() -> Self {
         Self {
@@ -320,6 +346,9 @@ pub struct ScriptFactory {
     instant: bool,
     /// Holds each `open` ([`ScriptFactory::opens_slowly`]).
     gate: Option<Arc<OpenGate>>,
+    /// Declares `media.decode.sound_only` and honours it (true unless
+    /// [`ScriptFactory::without_sound_only`]).
+    sound_only: bool,
 }
 
 impl ScriptFactory {
@@ -351,7 +380,16 @@ impl ScriptFactory {
             reusable: false,
             instant: true,
             gate: None,
+            sound_only: true,
         }
+    }
+
+    /// The factory does not declare `media.decode.sound_only` (ADR-0277), as the
+    /// animation adapter: an audio file source never offers it a file.
+    #[must_use]
+    pub fn without_sound_only(mut self) -> Self {
+        self.sound_only = false;
+        self
     }
 
     /// Every `open` waits at `gate`, and the factory no longer declares
@@ -408,7 +446,8 @@ impl AdapterFactory for ScriptFactory {
     fn probe(&self) -> Result<CapabilitySet, ProbeError> {
         Ok(CapabilitySet::new()
             .with(PIXEL, CapabilityValue::Set(vec![self.pixel.to_owned()]))
-            .with(OPEN_INSTANT, CapabilityValue::Flag(self.instant)))
+            .with(OPEN_INSTANT, CapabilityValue::Flag(self.instant))
+            .with(SOUND_ONLY, CapabilityValue::Flag(self.sound_only)))
     }
 }
 
@@ -421,9 +460,20 @@ impl MediaDecoderFactory for ScriptFactory {
         if let Ok(mut last) = self.counts.last_target.lock() {
             *last = Some(target.clone());
         }
+        if target.sound_only && self.sound_only {
+            // ADR-0277 decision 3: no picture stream is opened or read.
+            self.open_gate()?;
+            if self.clip.audio.is_none() {
+                return Err(DecodeError::NoSound);
+            }
+            return self.open_decoder(Vec::new());
+        }
         let decoder = self.open(path)?;
         if target.keep_alpha && self.alpha == Some(false) {
             return Err(DecodeError::AlphaUnsupported);
+        }
+        if target.sound_only && !decoder.has_audio() {
+            return Err(DecodeError::NoSound);
         }
         Ok(decoder)
     }
@@ -434,6 +484,18 @@ impl MediaDecoderFactory for ScriptFactory {
     }
 
     fn open(&self, _path: &Path) -> Result<Box<dyn MediaDecoder>, DecodeError> {
+        self.open_gate()?;
+        // A real adapter finds no picture stream at open (ADR-0277 decision 3).
+        if self.clip.frames.is_empty() {
+            return Err(DecodeError::NoPicture);
+        }
+        self.open_decoder(self.clip.frames.clone())
+    }
+}
+
+impl ScriptFactory {
+    /// Counts the open, waits at the gate and fails as the clip says.
+    fn open_gate(&self) -> Result<(), DecodeError> {
         self.counts.opens.fetch_add(1, Ordering::Relaxed);
         if let Some(gate) = &self.gate
             && !gate.pass()
@@ -446,9 +508,14 @@ impl MediaDecoderFactory for ScriptFactory {
         if let Some(codec) = &self.clip.unsupported {
             return Err(DecodeError::Unsupported(codec.clone()));
         }
+        Ok(())
+    }
+
+    /// A decoder of `frames` and the clip's sound.
+    fn open_decoder(&self, frames: Vec<ScriptFrame>) -> Result<Box<dyn MediaDecoder>, DecodeError> {
         self.counts.alive.fetch_add(1, Ordering::Relaxed);
         Ok(Box::new(ScriptDecoder {
-            frames: self.clip.frames.clone(),
+            frames,
             audio: self.clip.audio.clone(),
             animated: self.clip.animated,
             duration: self.clip.duration,

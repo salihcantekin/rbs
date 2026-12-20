@@ -175,6 +175,7 @@ export enum IconName {
     filter,
     filter-active,
     shield,
+    music,
 }
 
 // An icon by its name in the icon set, as Rust passes it (registry and panel icons).
@@ -290,6 +291,7 @@ export global Icons {
         : name == "filter" ? IconName.filter
         : name == "filter-active" ? IconName.filter-active
         : name == "shield" ? IconName.shield
+        : name == "music" ? IconName.music
         : IconName.none;
     }
 }

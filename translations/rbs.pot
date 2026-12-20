@@ -15912,6 +15912,14 @@ msgctxt "app-words.choose-a-media-file"
 msgid "Choose a media file"
 msgstr ""
 
+msgctxt "app-words.choose-a-sound-file"
+msgid "Choose a sound file"
+msgstr ""
+
+msgctxt "app-words.sound-files"
+msgid "Sound files"
+msgstr ""
+
 msgctxt "app-words.all-files"
 msgid "All files"
 msgstr ""
@@ -22894,6 +22902,14 @@ msgctxt "source-error.media-settings"
 msgid "The media settings are not valid: {detail}."
 msgstr ""
 
+msgctxt "source-error.no-picture"
+msgid "This file has no picture. To play its sound, add it as an Audio file source."
+msgstr ""
+
+msgctxt "source-error.no-sound"
+msgid "This file has no sound."
+msgstr ""
+
 msgctxt "source-error.other"
 msgid "The source could not be made: {detail}."
 msgstr ""
@@ -24816,6 +24832,26 @@ msgctxt "param.org.rbs.source.application.window_shadows"
 msgid "Window shadows"
 msgstr ""
 
+msgctxt "param.org.rbs.source.audio-file"
+msgid "Audio file"
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.end_ms"
+msgid "End"
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.end_ms.help"
+msgid "Greater than the start; absent plays to the end."
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.loop"
+msgid "Loop"
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.start_ms"
+msgid "Start"
+msgstr ""
+
 msgctxt "param.org.rbs.source.audio-input"
 msgid "Audio input"
 msgstr ""
@@ -25690,6 +25726,10 @@ msgstr ""
 
 msgctxt "picker.what.application-capture"
 msgid "application capture"
+msgstr ""
+
+msgctxt "picker.what.audio-file"
+msgid "audio file"
 msgstr ""
 
 msgctxt "picker.what.audio-input"

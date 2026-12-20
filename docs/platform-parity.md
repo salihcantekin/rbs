@@ -21,6 +21,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Device send (mix to a playback device, mix-minus) | Built (Core Audio; the feedback guard also catches an input of the same device, such as BlackHole) | Built (WASAPI; the feedback guard catches loopbacks only) | Built (PipeWire), not checked | ADR-0246; device checks owed |
 | Media file: video | Yes (`rbs-media-avf`, zero-copy) | Yes (`rbs-media-mf`, zero-copy) | No (test decoder until FFmpeg ships) | ADR-0108 |
 | Media file: GIF, APNG, WebP | Yes (`rbs-media-anim`) | Yes | Built | Pure Rust |
+| Audio file (sound only) | Built (`rbs-media-avf`: mp3, wav, m4a, aac, flac, aiff; device check owed) | Built (`rbs-media-mf`: mp3, wav, m4a, aac, flac; device check owed) | No (no sound-only adapter) | ADR-0277 |
 | Browser page | Built (CEF, IOSurface path, ADR-0167) | Built (CEF, D3D12 fence path, ADR-0157) | Built (software paint) | macOS and Windows real-engine checks and the sandbox are open (ADR-0109) |
 | Text source | Yes (`rbs-text-parley`) | Yes | Built | ADR-0129 |
 | Text source "Keys pressed" (shortcuts) | Yes (`rbs-input-mac` key tap) | Yes (`rbs-input-win` Raw Input keyboard) | No (the Kind row says no keys on this system) | ADR-0266; device checks owed |

@@ -412,11 +412,13 @@ impl Drop for Stream {
 /// The decoder of one file.
 pub(crate) struct AvfDecoder {
     asset: Retained<AVURLAsset>,
-    video_track: Retained<AVAssetTrack>,
+    /// `None` when opened sound-only (ADR-0277 decision 3): no picture reader exists.
+    video_track: Option<Retained<AVAssetTrack>>,
     audio_track: Option<Retained<AVAssetTrack>>,
     /// The picture track is stored on its side or upside down (spec invariant 12).
     rotated: bool,
-    video: Stream,
+    /// The picture reader; `None` when opened sound-only.
+    video: Option<Stream>,
     sound: Option<(Stream, u32, u16)>,
     duration: Option<Duration>,
     nominal: Option<Duration>,
@@ -443,6 +445,40 @@ impl AvfDecoder {
         autoreleasepool(|_| Self::open_in_pool(path, native, keep_alpha))
     }
 
+    /// Opens only the sound of `path` (ADR-0277 decision 3): no video track is looked
+    /// at and no picture reader is made. The sound reader starts here, so a file
+    /// AVFoundation cannot decode is refused at open. A file with no sound track is
+    /// [`DecodeError::NoSound`].
+    pub(crate) fn open_sound_only(path: &Path) -> Result<Self, DecodeError> {
+        autoreleasepool(|_| {
+            let path: PathBuf = path.to_owned();
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+            // SAFETY: a file URL and no options.
+            let asset = unsafe { AVURLAsset::URLAssetWithURL_options(&url, None) };
+            // SAFETY: a framework constant.
+            let audio_kind = unsafe { AVMediaTypeAudio };
+            let audio_track = first_track(&asset, audio_kind).ok_or(DecodeError::NoSound)?;
+            // SAFETY: a plain property read of a live object.
+            let length = unsafe { asset.duration() };
+            let mut decoder = Self {
+                asset,
+                video_track: None,
+                audio_track: Some(audio_track),
+                rotated: false,
+                video: None,
+                sound: None,
+                duration: time(length).filter(|d| !d.is_zero()),
+                nominal: None,
+                cursor: Duration::ZERO,
+                last_duration: None,
+                surfaces: None,
+                alpha: false,
+            };
+            decoder.open_sound()?;
+            Ok(decoder)
+        })
+    }
+
     fn open_in_pool(path: &Path, native: bool, keep_alpha: bool) -> Result<Self, DecodeError> {
         let path: PathBuf = path.to_owned();
         let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
@@ -450,8 +486,7 @@ impl AvfDecoder {
         let asset = unsafe { AVURLAsset::URLAssetWithURL_options(&url, None) };
         // SAFETY: framework constants.
         let (video_kind, audio_kind) = unsafe { (AVMediaTypeVideo, AVMediaTypeAudio) };
-        let video_track = first_track(&asset, video_kind)
-            .ok_or_else(|| DecodeError::Unsupported("the file has no picture stream".into()))?;
+        let video_track = first_track(&asset, video_kind).ok_or(DecodeError::NoPicture)?;
         let audio_track = first_track(&asset, audio_kind);
         // SAFETY: plain property reads of live objects.
         let (length, rate) = unsafe { (asset.duration(), video_track.nominalFrameRate()) };
@@ -472,10 +507,10 @@ impl AvfDecoder {
         )?;
         Ok(Self {
             asset,
-            video_track,
+            video_track: Some(video_track),
             audio_track,
             rotated,
-            video: Stream { reader, output },
+            video: Some(Stream { reader, output }),
             sound: None,
             duration: time(length).filter(|d| !d.is_zero()),
             nominal: nominal_duration(rate),
@@ -645,15 +680,17 @@ impl AvfDecoder {
 impl MediaDecoder for AvfDecoder {
     fn seek(&mut self, cursor: Duration) -> Result<(), DecodeError> {
         autoreleasepool(|_| {
-            let native = self.surfaces.is_some();
-            let (reader, output) = start_reader(
-                &self.asset,
-                &self.video_track,
-                &video_settings(native),
-                cursor,
-                self.rotated,
-            )?;
-            self.video = Stream { reader, output };
+            if let Some(track) = &self.video_track {
+                let native = self.surfaces.is_some();
+                let (reader, output) = start_reader(
+                    &self.asset,
+                    track,
+                    &video_settings(native),
+                    cursor,
+                    self.rotated,
+                )?;
+                self.video = Some(Stream { reader, output });
+            }
             self.sound = None;
             self.cursor = cursor;
             self.last_duration = None;
@@ -664,7 +701,11 @@ impl MediaDecoder for AvfDecoder {
     fn next_picture(&mut self) -> Result<Option<PictureSample>, DecodeError> {
         autoreleasepool(|_| {
             loop {
-                let Some(sample) = self.video.next()? else {
+                // Opened sound-only: there is no picture stream to read.
+                let Some(video) = self.video.as_mut() else {
+                    return Ok(None);
+                };
+                let Some(sample) = video.next()? else {
                     return Ok(None);
                 };
                 if let Some(picture) = self.picture(&sample)? {

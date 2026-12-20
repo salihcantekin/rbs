@@ -213,6 +213,23 @@ pub const MEDIA: &[DocField] = &[
         .with_help("Greater than the start; absent plays to the end."),
 ];
 
+/// A sound file (ADR-0277 decision 1): the media fields without
+/// `restart_when_shown`, which only the activity policy now says.
+pub const AUDIO_FILE: &[DocField] = &[
+    DocField::new(keys::LOOP, "Loop", DocKind::toggle(true)).option(),
+    DocField::new(
+        keys::START_MS,
+        "Start",
+        DocKind::int(0, MAX_MEDIA_MS, 0, "ms"),
+    )
+    .optional()
+    .option(),
+    DocField::new(keys::END_MS, "End", DocKind::int(1, MAX_MEDIA_MS, 1, "ms"))
+        .optional()
+        .option()
+        .with_help("Greater than the start; absent plays to the end."),
+];
+
 /// The longest reload or script interval: a day in seconds.
 const MAX_INTERVAL_S: i64 = crate::browser::MAX_INTERVAL_S as i64;
 /// The largest side of a page.
@@ -361,6 +378,10 @@ const MEDIA_TYPE: TypeSchema = TypeSchema {
     ],
     check: Some(media_rules),
 };
+const AUDIO_FILE_TYPE: TypeSchema = TypeSchema {
+    fields: AUDIO_FILE,
+    ..MEDIA_TYPE
+};
 const BROWSER_TYPE: TypeSchema = TypeSchema {
     fields: BROWSER,
     outside: BROWSER_IDENTITY,
@@ -433,6 +454,7 @@ pub(crate) fn builtin_schema(type_id: &str, family: SourceClass) -> &'static Typ
         SourceClass::Still if type_id == crate::types::IMAGE_SOURCE => &IMAGE_TYPE,
         SourceClass::Still => &COLOR_TYPE,
         SourceClass::Media => &MEDIA_TYPE,
+        SourceClass::AudioFile => &AUDIO_FILE_TYPE,
         SourceClass::Browser => &BROWSER_TYPE,
         SourceClass::Text => &TEXT_TYPE,
         SourceClass::Slideshow => &SLIDESHOW_TYPE,

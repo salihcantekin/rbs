@@ -69,6 +69,19 @@ pub struct MediaSource {
     pub adapter: AdapterId,
 }
 
+/// A sound file source (ADR-0277): one sound node fed by the media decode worker in
+/// sound-only mode. No picture node.
+#[non_exhaustive]
+pub struct AudioFileSource {
+    /// The sound node, the source's entry node: adopt into the audio partition.
+    /// Standby holds no decoder.
+    pub sound: rbs_nodes::MediaSoundNode,
+    /// Play, pause, seek, and restart (ADR-0108 decision 10). Control path only.
+    pub control: rbs_nodes::MediaControl,
+    /// The decoder factory chosen for this node (the first to try while it probes).
+    pub adapter: AdapterId,
+}
+
 /// A browser source (ADR-0109): a picture node and a sound node fed by one helper. No
 /// helper until the picture node is activated with a slot.
 #[non_exhaustive]
@@ -106,6 +119,9 @@ pub enum SourceInstance {
     /// The picture node into the render partition, the sound node into the audio
     /// partition (ADR-0106). Boxed: far larger than the other variants.
     Media(Box<MediaSource>),
+    /// The sound node into the audio partition and the control handle to the host
+    /// (ADR-0277). Boxed like media.
+    AudioFile(Box<AudioFileSource>),
     /// Adopt into the render partition. No audio pin.
     Browser(BrowserSource),
     /// Adopt into the render partition; hand `frames` to the text worker. Boxed: it
@@ -144,6 +160,10 @@ impl fmt::Debug for SourceInstance {
             SourceInstance::Media(m) => f
                 .debug_struct("Media")
                 .field("adapter", &m.adapter)
+                .finish_non_exhaustive(),
+            SourceInstance::AudioFile(a) => f
+                .debug_struct("AudioFile")
+                .field("adapter", &a.adapter)
                 .finish_non_exhaustive(),
             SourceInstance::Guest(g) => f
                 .debug_struct("Guest")

@@ -47,17 +47,29 @@ pub async fn open_png(title: &str) -> Result<Option<PathBuf>, String> {
 /// A media file for the Media source; `Ok(None)` when cancelled.
 /// Images decode in pure Rust; video uses the platform decoder. Sound-only files
 /// (mp3, wav, flac, aac) are not offered: the source needs a picture stream
-/// (ADR-0108 decision 9), so offering them only led to a failed source (issue #119).
-#[cfg(any(target_os = "macos", windows))]
+/// (ADR-0108 decision 9); the Audio file source plays them ([`open_audio`],
+/// ADR-0277; issue #119).
 pub async fn open_media(title: &str) -> Result<Option<PathBuf>, String> {
+    pick_one(
+        title,
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_media()),
+        &[
+            "mp4", "mkv", "webm", "mov", "m4v", "gif", "png", "apng", "webp",
+        ],
+    )
+    .await
+}
+
+/// One file of the kinds `extensions` names, or any file; `Ok(None)` when cancelled.
+#[cfg(any(target_os = "macos", windows))]
+async fn pick_one(
+    title: &str,
+    label: String,
+    extensions: &[&str],
+) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
-        .add_filter(
-            rbs_ui::text::show(&rbs_ui::text::Message::app_w_media()),
-            &[
-                "mp4", "mkv", "webm", "mov", "m4v", "gif", "png", "apng", "webp",
-            ],
-        )
+        .add_filter(label, extensions)
         .add_filter(
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_all_files()),
             &["*"],
@@ -65,6 +77,17 @@ pub async fn open_media(title: &str) -> Result<Option<PathBuf>, String> {
         .pick_file()
         .await
         .map(|f| f.path().to_owned()))
+}
+
+/// A sound file for the Audio file source (ADR-0277); `Ok(None)` when cancelled. It
+/// lists the extensions this platform's decoder plays (decision 6).
+pub async fn open_audio(title: &str) -> Result<Option<PathBuf>, String> {
+    pick_one(
+        title,
+        rbs_ui::text::show(&rbs_ui::text::Message::app_w_sound_files()),
+        rbs_sources::sound_file_extensions(),
+    )
+    .await
 }
 
 /// A folder of pictures for a slide show (ADR-0171); `Ok(None)` when cancelled.
@@ -150,7 +173,11 @@ pub async fn open_png(_title: &str) -> Result<Option<PathBuf>, String> {
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-pub async fn open_media(_title: &str) -> Result<Option<PathBuf>, String> {
+async fn pick_one(
+    _title: &str,
+    _label: String,
+    _extensions: &[&str],
+) -> Result<Option<PathBuf>, String> {
     Err(none())
 }
 

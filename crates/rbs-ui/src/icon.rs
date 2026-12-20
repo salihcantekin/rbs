@@ -435,6 +435,12 @@ pub const ICONS: &[Icon] = &[
         "shield",
         "M 8 2 a 8 8 0 0 0 5.67 2 a 8 8 0 0 1 -5.67 10 a 8 8 0 0 1 -5.67 -10 a 8 8 0 0 0 5.67 -2 Z",
     ),
+    // Tabler `music` (outline), scaled to the 16 x 16 box by hand: an Audio file
+    // source's row and Add source › Audio file (ADR-0277).
+    line(
+        "music",
+        "M 2 11.33 a 2 2 0 1 0 4 0 a 2 2 0 1 0 -4 0 M 8.67 11.33 a 2 2 0 1 0 4 0 a 2 2 0 1 0 -4 0 M 6 11.33 L 6 2.67 L 12.67 2.67 L 12.67 11.33 M 6 5.33 L 12.67 5.33",
+    ),
 ];
 
 /// The icon named `name`, if the set has it.

@@ -5,16 +5,16 @@
 
 use rbs_scene::SceneCollection;
 use rbs_scene::model::SourceId;
-use rbs_sources::types::MEDIA_SOURCE;
 
 use super::Studio;
 
 impl Studio {
-    /// Notes the media sources `next` adds to the running collection and forgets
+    /// Notes the media and sound file sources (ADR-0277 decision 5) `next` adds to the running collection and forgets
     /// those it removes. Called by an update before the collection is replaced.
     pub(super) fn note_added_media(&mut self, next: &SceneCollection) {
         let added = next.sources().filter(|source| {
-            source.type_id.as_str() == MEDIA_SOURCE && self.collection.source(source.id).is_none()
+            rbs_sources::source_type(&source.type_id).is_some_and(|t| t.media_player)
+                && self.collection.source(source.id).is_none()
         });
         let added: Vec<SourceId> = added.map(|source| source.id).collect();
         self.held_media.retain(|id| next.source(*id).is_some());

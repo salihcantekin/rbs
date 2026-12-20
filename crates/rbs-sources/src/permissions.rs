@@ -373,6 +373,7 @@ mod tests {
                 Some(PermissionKind::SystemSound),
             ),
             (t::IMAGE_SOURCE, None),
+            (t::AUDIO_FILE_SOURCE, None),
         ];
         for (id, kind) in cases {
             assert_eq!(

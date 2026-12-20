@@ -41,7 +41,7 @@ source "Sponsors" org.rbs.source.slideshow
   transition_ms = 1200
   width = 1280
   activity on_return resume
-source "Music" org.rbs.source.media
+source "Music" org.rbs.source.audio-file
   loop = true
   path = "/Users/someone/music.mp3"
   activity on_return restart

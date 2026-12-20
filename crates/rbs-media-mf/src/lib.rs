@@ -88,17 +88,19 @@ impl AdapterFactory for MfMediaFactory {
 
     fn probe(&self) -> Result<CapabilitySet, ProbeError> {
         if cfg!(windows) {
-            Ok(CapabilitySet::new().with(
-                caps::PIXEL,
-                CapabilityValue::Set(vec![
-                    if self.native {
-                        pixel::ZERO_COPY
-                    } else {
-                        pixel::CPU_UPLOAD
-                    }
-                    .to_owned(),
-                ]),
-            ))
+            Ok(CapabilitySet::new()
+                .with(
+                    caps::PIXEL,
+                    CapabilityValue::Set(vec![
+                        if self.native {
+                            pixel::ZERO_COPY
+                        } else {
+                            pixel::CPU_UPLOAD
+                        }
+                        .to_owned(),
+                    ]),
+                )
+                .with(caps::SOUND_ONLY, CapabilityValue::Flag(true)))
         } else {
             Err(ProbeError::new("Media Foundation needs Windows"))
         }
@@ -117,6 +119,10 @@ impl MediaDecoderFactory for MfMediaFactory {
         path: &Path,
         target: &rbs_media_decode::DecodeTarget,
     ) -> Result<Box<dyn MediaDecoder>, DecodeError> {
+        // Only the sound reader, no D3D11 device (ADR-0277 decision 3).
+        if target.sound_only {
+            return Ok(Box::new(win::MfDecoder::open_sound_only(path)?));
+        }
         let luid = if self.native {
             target.adapter_luid
         } else {

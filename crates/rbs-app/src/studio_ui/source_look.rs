@@ -75,6 +75,7 @@ pub(super) fn source_icon(kind: Option<SourceKind>) -> &'static str {
         Some(SourceKind::Image | SourceKind::Slideshow) => "image",
         Some(SourceKind::Color) => "palette",
         Some(SourceKind::Media) => "film",
+        Some(SourceKind::AudioFile) => "music",
         // Network sources (NDI, SRT: ADR-0275) share the network globe.
         Some(SourceKind::Browser | SourceKind::Ndi | SourceKind::Srt) => "globe",
         // Until the text UI (ADR-0129 phase (f)) brings its own icon.

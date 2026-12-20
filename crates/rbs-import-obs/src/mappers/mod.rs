@@ -48,6 +48,11 @@ impl<'a> MapContext<'a> {
         self.lookup
     }
 
+    /// Whether this RBS has the type `type_id`.
+    pub fn has(&self, type_id: &str) -> bool {
+        self.catalogue.has(&NodeTypeId::new(type_id))
+    }
+
     /// The field schema of an RBS type.
     pub fn fields(&self, type_id: &str) -> Option<&'static [Field]> {
         self.catalogue.fields(&NodeTypeId::new(type_id))

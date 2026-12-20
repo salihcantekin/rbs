@@ -1105,6 +1105,7 @@ mod tests {
         use rbs_graph::node::NodeTypeId;
         for id in [
             rbs_sources::types::MEDIA_SOURCE,
+            rbs_sources::types::AUDIO_FILE_SOURCE,
             rbs_sources::types::SLIDESHOW_SOURCE,
         ] {
             assert!(loop_default(&NodeTypeId::new(id)), "{id}");

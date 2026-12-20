@@ -1,5 +1,5 @@
 //! Source calls that pick a file or folder (moved from `main.rs`): a media file
-//! (ADR-0108) and a slide show's folder with its Source tab rows (ADR-0171).
+//! (ADR-0108), a sound file (ADR-0277) and a slide show's folder with its Source tab rows (ADR-0171).
 
 use super::{App, CTX, Ctx, UiError, entry, file_dialog};
 use crate::ui::Globals;
@@ -83,19 +83,18 @@ fn choose_folder(id: i32) {
     });
 }
 
-/// Add source → Media file. The dialog is asynchronous (ADR-0055 / ADR-0108).
-pub fn pick_media() {
+/// Add source → Media file, or → Audio file with `sound` (ADR-0277). The dialog is
+/// asynchronous (ADR-0055 / ADR-0108).
+pub fn pick_media(sound: bool) {
     let task = entry::spawn_local(async move {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_media(&rbs_ui::text::show(
-            &rbs_ui::text::Message::app_w_choose_a_media_file(),
-        ))
-        .await;
+        let picked = pick_file(sound).await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),
+            Ok(Some(path)) if sound => app.studio.add_audio_file(&path),
             Ok(Some(path)) => app.studio.add_media_file(&path),
         });
     });
@@ -108,17 +107,28 @@ pub fn pick_media() {
     }
 }
 
-/// Properties › Source › Change… of a media file: the same dialog as Add source, and
-/// the new path is one undo step.
+/// The file dialog of a media file, or of a sound file with `sound`.
+async fn pick_file(sound: bool) -> Result<Option<std::path::PathBuf>, String> {
+    use rbs_ui::text::{Message, show};
+    if sound {
+        file_dialog::open_audio(&show(&Message::app_w_choose_a_sound_file())).await
+    } else {
+        file_dialog::open_media(&show(&Message::app_w_choose_a_media_file())).await
+    }
+}
+
+/// Properties › Source › Change… of a media or sound file: the same dialog as Add
+/// source for its type, and the new path is one undo step.
 fn change_media_file(id: i32) {
     let task = entry::spawn_local(async move {
         let Some(ctx) = CTX.with(|c| c.borrow().clone()) else {
             return;
         };
-        let picked = file_dialog::open_media(&rbs_ui::text::show(
-            &rbs_ui::text::Message::app_w_choose_a_media_file(),
-        ))
-        .await;
+        let sound = ctx
+            .app
+            .try_borrow()
+            .is_ok_and(|app| app.studio.is_audio_file(id));
+        let picked = pick_file(sound).await;
         ctx.update(move |app| match picked {
             Ok(None) => {}
             Err(why) => app.show_error(UiError::Other(why)),

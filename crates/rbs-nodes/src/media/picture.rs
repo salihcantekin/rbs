@@ -17,6 +17,13 @@ use super::return_edge::ReturnEdge;
 use super::worker::{Pending, Progress};
 use super::{MediaStats, Shared, VIDEO_PIN, media_descriptor};
 
+/// What a media file must have, when it has no picture: [`MediaNodeError::Invalid`]
+/// and the source error say it with this text, which the host turns into a hint to
+/// use the Audio file source (ADR-0277 decision 6).
+pub const NEEDS_PICTURE: &str = "a file with a picture stream";
+/// What a sound file must have, when it has no sound (ADR-0277 decision 3).
+pub const NEEDS_SOUND: &str = "a file with a sound stream";
+
 /// Why wake failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaNodeError {

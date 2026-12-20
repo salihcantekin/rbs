@@ -318,6 +318,13 @@ pub enum DecodeError {
     /// that has it, and the adapter cannot deliver it (ADR-0140 decision 2). The host
     /// tries the next adapter, as for `Unsupported`.
     AlphaUnsupported,
+    /// The file has no picture stream and the open was not [`DecodeTarget::sound_only`]
+    /// (ADR-0277 decision 3). The host refuses the setting; it does not try another
+    /// adapter for a picture this file does not have.
+    NoPicture,
+    /// The open was [`DecodeTarget::sound_only`] and the file has no sound stream
+    /// (ADR-0277 decision 3). The host refuses the setting.
+    NoSound,
 }
 
 impl std::fmt::Display for DecodeError {
@@ -331,6 +338,8 @@ impl std::fmt::Display for DecodeError {
             DecodeError::AlphaUnsupported => {
                 f.write_str("this adapter cannot keep the picture's transparency")
             }
+            DecodeError::NoPicture => f.write_str("the file has no picture stream"),
+            DecodeError::NoSound => f.write_str("the file has no sound stream"),
         }
     }
 }
@@ -386,6 +395,12 @@ pub struct DecodeTarget {
     /// fails the open with [`DecodeError::AlphaUnsupported`]. No effect for a stream
     /// without alpha, which opens on the adapter's usual path. False by default.
     pub keep_alpha: bool,
+    /// Read only the sound (ADR-0277 decision 3): the adapter opens, demuxes and
+    /// decodes no picture stream, `next_picture` returns `Ok(None)`, the sound output
+    /// is negotiated at open, and a file with no sound stream fails with
+    /// [`DecodeError::NoSound`]. Only adapters that declare
+    /// [`caps::SOUND_ONLY`] are asked. False by default.
+    pub sound_only: bool,
 }
 
 impl DecodeTarget {
@@ -394,6 +409,7 @@ impl DecodeTarget {
         Self {
             adapter_luid: None,
             keep_alpha: false,
+            sound_only: false,
         }
     }
 
@@ -402,6 +418,7 @@ impl DecodeTarget {
         Self {
             adapter_luid: Some(luid),
             keep_alpha: false,
+            sound_only: false,
         }
     }
 
@@ -409,6 +426,13 @@ impl DecodeTarget {
     #[must_use]
     pub const fn with_keep_alpha(mut self) -> Self {
         self.keep_alpha = true;
+        self
+    }
+
+    /// The same target, reading only the sound (ADR-0277 decision 3).
+    #[must_use]
+    pub const fn with_sound_only(mut self) -> Self {
+        self.sound_only = true;
         self
     }
 }
@@ -423,8 +447,9 @@ pub trait MediaDecoderFactory: AdapterFactory {
     /// [`MediaDecoderFactory::reusable_after_probe`] says so (ADR-0218 decision 3).
     fn open(&self, path: &Path) -> Result<Box<dyn MediaDecoder>, DecodeError>;
 
-    /// Whether a decoder from [`MediaDecoderFactory::open`] may be kept by the probe
-    /// and handed to the first worker run that opens with [`DecodeTarget::none`]: it
+    /// Whether a decoder the probe opened may be kept and handed to the first worker
+    /// run that opens with the same target ([`DecodeTarget::none`], or
+    /// `DecodeTarget::none().with_sound_only()` for an audio file, ADR-0277): it
     /// is then used on another thread, after a `seek`, as if that run had opened it.
     /// An adapter says yes only when its decoder has no thread affinity (no COM
     /// apartment) and `open` gives the same decoder `open_for` would with
@@ -439,6 +464,11 @@ pub trait MediaDecoderFactory: AdapterFactory {
     /// does not know the option never hands out opaque pictures for it (ADR-0140
     /// decision 2). An adapter whose native pictures must live on the import device,
     /// or that keeps alpha, overrides it; without a device it gives system pictures.
+    ///
+    /// An adapter that declares [`caps::SOUND_ONLY`] must override it to honour
+    /// [`DecodeTarget::sound_only`] (ADR-0277 decision 3). The default is only a
+    /// guard: under `sound_only` it refuses a file with no sound with
+    /// [`DecodeError::NoSound`].
     fn open_for(
         &self,
         path: &Path,
@@ -447,6 +477,9 @@ pub trait MediaDecoderFactory: AdapterFactory {
         let decoder = self.open(path)?;
         if target.keep_alpha && decoder.has_alpha() {
             return Err(DecodeError::AlphaUnsupported);
+        }
+        if target.sound_only && !decoder.has_audio() {
+            return Err(DecodeError::NoSound);
         }
         Ok(decoder)
     }

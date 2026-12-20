@@ -184,6 +184,12 @@ impl ApiTarget<'_> {
             {
                 self.add_srt(p)
             }
+            // A sound file has no short name either (ADR-0277 decision 2).
+            rbs_api::Command::SourceAdd(p)
+                if p.kind.is_none() && Host::is_audio_file_type(p.type_id.as_deref()) =>
+            {
+                self.add_audio_file(p)
+            }
             command => self.dispatch(command),
         }
     }
