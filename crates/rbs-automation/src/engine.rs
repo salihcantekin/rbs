@@ -28,6 +28,10 @@ pub const MAX_ACTIONS_IN_WINDOW: usize = 20;
 /// The window of the action limit.
 pub const LIMIT_WINDOW: Duration = Duration::from_secs(10);
 
+/// The longest an action waits for the transition the action before it started: a
+/// transition whose end never arrives does not hold the run.
+pub const SETTLE_CAP: Duration = Duration::from_secs(10);
+
 /// How long a scene change after a scene-switching action counts as that action's.
 const EXPECT_PROGRAM_FOR: Duration = Duration::from_secs(30);
 
@@ -67,7 +71,7 @@ impl RuleSet {
     pub fn needs_thread(&self) -> bool {
         self.rules
             .iter()
-            .any(|r| r.enabled && (r.trigger.type_id != crate::builtin::MANUAL || r.has_delay()))
+            .any(|r| r.enabled && (r.trigger.type_id != crate::builtin::MANUAL || r.waits()))
     }
 }
 
@@ -100,6 +104,9 @@ pub enum Input {
         run: RunId,
         /// `Err` when the action failed; the run stops.
         result: Result<(), ActionFailed>,
+        /// The action started a transition on the main canvas that has not ended:
+        /// the run's next action waits for its end (at most [`SETTLE_CAP`]).
+        settling: bool,
     },
     /// `automation.pause`: drops pending runs.
     Pause,
@@ -279,6 +286,8 @@ struct Run {
     actions: Vec<Action>,
     next: usize,
     due: Option<Timestamp>,
+    /// Waiting for the main canvas's transition to end, at the latest until then.
+    settle: Option<Timestamp>,
     depth: u8,
 }
 
@@ -379,7 +388,11 @@ impl Engine {
                 self.evaluate(Signal::Tick, 0, &mut out);
             }
             Input::Run(id) => self.run_now(id, &mut out),
-            Input::Done { run, result } => self.on_done(run, result, &mut out),
+            Input::Done {
+                run,
+                result,
+                settling,
+            } => self.on_done(run, result, settling, &mut out),
             Input::Pause => {
                 self.paused = true;
                 self.runs.clear();
@@ -402,7 +415,7 @@ impl Engine {
             at: self.at,
             studio: &self.studio,
         };
-        let runs = self.runs.iter().filter_map(|r| r.due);
+        let runs = self.runs.iter().filter_map(|r| r.due.or(r.settle));
         let triggers = self
             .active()
             .filter_map(|s| s.compiled.as_ref().ok())
@@ -458,6 +471,20 @@ impl Engine {
         // stream is delayed again) or the user's own switch (ADR-0250 decision 8).
         if self.studio.undelayed != undelayed {
             self.safe_hold = self.studio.undelayed;
+        }
+        if changes
+            .iter()
+            .any(|c| matches!(c, Change::TransitionFinished { .. }))
+        {
+            let waiting: Vec<RunId> = self
+                .runs
+                .iter()
+                .filter(|r| r.settle.is_some())
+                .map(|r| r.id)
+                .collect();
+            for id in waiting {
+                self.settled(id, out);
+            }
         }
         for change in &changes {
             if let Change::ProgramChanged { to, .. } = *change {
@@ -651,6 +678,7 @@ impl Engine {
             actions: slot.rule.actions.clone(),
             next: 0,
             due: Some(self.at.now + Duration::from_millis(u64::from(first_delay))),
+            settle: None,
             depth,
         });
         if first_delay == 0 {
@@ -660,6 +688,16 @@ impl Engine {
 
     fn advance_runs(&mut self, out: &mut Vec<Output>) {
         let now = self.at.now;
+        // A transition that never reported its end does not hold a run forever.
+        let late: Vec<RunId> = self
+            .runs
+            .iter()
+            .filter(|r| r.settle.is_some_and(|t| t <= now))
+            .map(|r| r.id)
+            .collect();
+        for id in late {
+            self.settled(id, out);
+        }
         let due: Vec<RunId> = self
             .runs
             .iter()
@@ -718,11 +756,17 @@ impl Engine {
         }
     }
 
-    fn on_done(&mut self, run: RunId, result: Result<(), ActionFailed>, out: &mut Vec<Output>) {
+    fn on_done(
+        &mut self,
+        run: RunId,
+        result: Result<(), ActionFailed>,
+        settling: bool,
+        out: &mut Vec<Output>,
+    ) {
         let Some(pos) = self
             .runs
             .iter()
-            .position(|r| r.id == run && r.due.is_none())
+            .position(|r| r.id == run && r.due.is_none() && r.settle.is_none())
         else {
             return;
         };
@@ -733,9 +777,27 @@ impl Engine {
         }
         let r = &mut self.runs[pos];
         r.next += 1;
-        let Some(action) = r.actions.get(r.next) else {
+        if r.next >= r.actions.len() {
             let r = self.runs.remove(pos);
             out.push(Output::Finished(r.rule));
+            return;
+        }
+        if settling {
+            // The next action waits until the new scene is fully on air, so a
+            // recording started next begins on it.
+            r.settle = Some(self.at.now + SETTLE_CAP);
+            return;
+        }
+        self.settled(run, out);
+    }
+
+    /// The run's next action is due after its own wait.
+    fn settled(&mut self, run: RunId, out: &mut Vec<Output>) {
+        let Some(r) = self.runs.iter_mut().find(|r| r.id == run) else {
+            return;
+        };
+        r.settle = None;
+        let Some(action) = r.actions.get(r.next) else {
             return;
         };
         let delay = action.delay_ms;

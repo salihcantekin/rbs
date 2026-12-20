@@ -224,7 +224,8 @@ fn cooldown_running_and_priority_guards() {
     assert_eq!(
         rig.input(Input::Done {
             run,
-            result: Ok(())
+            result: Ok(()),
+            settling: false,
         }),
         vec![Output::Finished(2)]
     );
@@ -266,7 +267,8 @@ fn actions_run_in_order_with_delays_and_a_failure_stops_the_run() {
     assert!(
         rig.input(Input::Done {
             run,
-            result: Ok(())
+            result: Ok(()),
+            settling: false,
         })
         .is_empty()
     );
@@ -279,6 +281,7 @@ fn actions_run_in_order_with_delays_and_a_failure_stops_the_run() {
     let out = rig.input(Input::Done {
         run,
         result: Err(not_found()),
+        settling: false,
     });
     assert_eq!(out, vec![Output::Failed(1, not_found())]);
     assert_eq!(rig.engine.next_deadline(), None);
@@ -367,6 +370,7 @@ fn too_many_actions_pause_automation() {
         rig.input(Input::Done {
             run,
             result: Ok(()),
+            settling: false,
         });
         rig.advance(Duration::from_millis(100));
     }
@@ -531,6 +535,7 @@ fn audio_level_needs_the_hold_time_and_re_arms_past_the_off_level() {
     rig.input(Input::Done {
         run: run_of(&out),
         result: Ok(()),
+        settling: false,
     });
     // Between the off and on levels: still active, no new run.
     rig.advance(Duration::from_secs(5));
@@ -637,6 +642,7 @@ fn leaving_the_level_list_is_not_silence() {
     rig.input(Input::Done {
         run: run_of(&out),
         result: Ok(()),
+        settling: false,
     });
     rig.event(scenes(2));
     // Away by hand while the sound plays on: the source is missing from the list for
@@ -696,6 +702,7 @@ fn app_focus_fires_on_the_edge() {
     rig.input(Input::Done {
         run: run_of(&out),
         result: Ok(()),
+        settling: false,
     });
     rig.advance(Duration::from_secs(5));
     assert!(
@@ -709,6 +716,88 @@ fn app_focus_fires_on_the_edge() {
     );
 }
 
+fn transition_ended(to: u32) -> Event {
+    ev(json!({"topic": "transition.state", "seq": 1, "data": {
+        "canvas": "main", "state": "ended", "kind": "fade", "duration_ms": 300,
+        "from": 1, "to": to, "at": 0,
+    }}))
+}
+
+fn start_recording() -> Action {
+    Action {
+        method: "record.start".into(),
+        params: json!({"profile": "default"})
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+        delay_ms: 0,
+    }
+}
+
+/// "Switch to Intro, then start recording" (owner, 2026-12-20): the recording must
+/// not begin while the transition still shows the old scene.
+#[test]
+fn the_action_after_a_scene_switch_waits_for_its_transition_to_end() {
+    let manual = rule(
+        1,
+        trigger("manual", json!({})),
+        vec![switch_to(2), start_recording()],
+    );
+    let mut rig = Rig::new(vec![manual]);
+    let out = rig.input(Input::Run(1));
+    assert_eq!(requests(&out), vec![(1, switch_command(2))]);
+    let run = run_of(&out);
+    // The switch started a transition: nothing is sent yet.
+    let out = rig.input(Input::Done {
+        run,
+        result: Ok(()),
+        settling: true,
+    });
+    assert!(requests(&out).is_empty(), "{out:?}");
+    // A wake-up is armed only as a hang guard.
+    assert_eq!(
+        rig.engine.next_deadline(),
+        Some(rig.now + rbs_automation::engine::SETTLE_CAP)
+    );
+    // The new scene is fully on air: the recording starts.
+    rig.advance(Duration::from_millis(300));
+    let out = rig.event(transition_ended(2));
+    let start = start_recording().command().expect("valid");
+    assert_eq!(requests(&out), vec![(1, start)]);
+    let out = rig.input(Input::Done {
+        run: run_of(&out),
+        result: Ok(()),
+        settling: false,
+    });
+    assert_eq!(out, vec![Output::Finished(1)]);
+}
+
+#[test]
+fn a_cut_does_not_wait_and_a_lost_transition_end_waits_at_most_the_cap() {
+    let actions = vec![switch_to(2), start_recording()];
+    let start = start_recording().command().expect("valid");
+    // A cut has ended when the switch answers.
+    let mut rig = Rig::new(vec![rule(1, trigger("manual", json!({})), actions.clone())]);
+    let run = run_of(&rig.input(Input::Run(1)));
+    let out = rig.input(Input::Done {
+        run,
+        result: Ok(()),
+        settling: false,
+    });
+    assert_eq!(requests(&out), vec![(1, start.clone())]);
+
+    // The end never arrives: the cap lets the run go on.
+    let mut rig = Rig::new(vec![rule(1, trigger("manual", json!({})), actions)]);
+    let run = run_of(&rig.input(Input::Run(1)));
+    rig.input(Input::Done {
+        run,
+        result: Ok(()),
+        settling: true,
+    });
+    let out = rig.tick_at_deadline();
+    assert_eq!(requests(&out), vec![(1, start)]);
+}
+
 #[test]
 fn only_timed_and_delayed_rules_need_the_thread() {
     let manual = rule(1, trigger("manual", json!({})), vec![switch_to(2)]);
@@ -720,6 +809,12 @@ fn only_timed_and_delayed_rules_need_the_thread() {
     assert!(!set.needs_thread());
     set.rules[0].actions[0].delay_ms = 10;
     assert!(set.needs_thread());
+    set.rules[0].actions[0].delay_ms = 0;
+    // An action after a scene switch waits for its transition.
+    set.rules[0].actions.push(start_recording());
+    assert!(set.needs_thread());
+    set.rules[0].actions.reverse();
+    assert!(!set.needs_thread());
     set.rules = vec![on_stream_start(2, 1)];
     assert!(set.needs_thread());
     set.rules[0].enabled = false;
@@ -843,6 +938,7 @@ fn a_cut_to_the_live_safe_scene_holds_scene_switching_rules() {
     rig.input(Input::Done {
         run: run_of(&out),
         result: Ok(()),
+        settling: false,
     });
     rig.event(record(false));
 
@@ -883,6 +979,7 @@ fn a_media_ended_rule_fires_once_per_end_of_its_source() {
     rig.input(Input::Done {
         run,
         result: Ok(()),
+        settling: false,
     });
     // The same end published again (a state key's repeat) is not a second end.
     rig.advance(Duration::from_secs(10));

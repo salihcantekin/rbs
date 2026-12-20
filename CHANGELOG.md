@@ -61,6 +61,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Automation: an action after Switch scene now waits until the transition has finished, so a rule that switches to an intro scene and then starts recording no longer records the old scene first.
 - Automation: a rule with the Start recording action can be saved again; the action starts the saved recording settings, as the Record button does (it was refused with "missing field `profile`").
 - Turkish: text that still showed in English now shows in Turkish: the right-click submenus (Transform, Arrange, Source, Attributes) and other menu groups, the Add source list and picker, the Outputs card summaries (encoder, video rate, kbit/s), Library looks, attribute groups, loudness presets, automation triggers and conditions, default names of new scenes, sources and groups, meter and volume text, guest share sizes, file dialog filters and OBS import notes.
 - A group whose members all have a show duration (Timed show) now shows an hourglass on its row in Sources instead of the eye; showing the group from there starts every member's timer, as Show now in its Properties does.

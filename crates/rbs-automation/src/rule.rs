@@ -194,6 +194,18 @@ impl Rule {
     pub fn has_delay(&self) -> bool {
         self.actions.iter().any(|a| a.delay_ms > 0)
     }
+
+    /// Whether any action waits: for its delay, or for the transition a scene switch
+    /// before it started.
+    pub fn waits(&self) -> bool {
+        self.has_delay()
+            || self
+                .actions
+                .iter()
+                .rev()
+                .skip(1)
+                .any(Action::switches_scene)
+    }
 }
 
 fn yes() -> bool {
