@@ -50,6 +50,7 @@ pub fn setting_field(f: &DocField) -> SettingField {
         shown_when: f.shown_when.map(|(key, option)| ShownWhen {
             key: key.to_owned(),
             option: option.to_owned(),
+            also: f.shown_also.iter().map(|o| (*o).to_owned()).collect(),
         }),
         option: false,
         pair: None,

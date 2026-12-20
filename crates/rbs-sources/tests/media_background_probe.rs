@@ -87,6 +87,8 @@ fn a_slow_adapter_is_probed_by_the_first_run_not_by_instantiate() {
     assert_eq!(media.adapter, factory.id());
     assert_eq!(media.control.adapter(), None, "chosen before the probe");
 
+    // Held as the studio holds a newly added file, so the state is stable below.
+    media.control.hold_until_play();
     // The first run probes on its worker; the wake does not wait for it.
     media.picture.wake(Timestamp::ZERO).unwrap();
     assert!(gate.wait_for_opens(1), "the worker never reached the open");

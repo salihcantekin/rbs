@@ -243,7 +243,9 @@ use ui_routing::PendingUi;
 /// text source's `background` setting (ADR-0274).
 /// 1.172 adds `srt` (state, reason and connection counters) to `source.list` rows
 /// (ADR-0275 decision 10).
-pub const PROTOCOL_VERSION: &str = "1.172";
+/// 1.173 adds `also` to a setting field's `shown_when` (several options show it) and
+/// ignores a state trigger's scene kept with an event that is not a scene change.
+pub const PROTOCOL_VERSION: &str = "1.173";
 
 /// Caps and timeouts (ADR-0044 decision 12). The defaults are the version 1 values in
 /// the control API spec.

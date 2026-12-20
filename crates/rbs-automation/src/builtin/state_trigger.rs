@@ -26,6 +26,7 @@ const FIELDS: &[DocField] = &[
     DocField::new("event", "Event", DocKind::choice(EVENTS, "stream_started")).required(),
     DocField::new("scene", "Scene", DocKind::scene())
         .optional()
+        .shown_when_any("event", &["program_changed", "transition_finished"])
         .with_help(
             "Only when this scene goes on air. For a scene change or a finished transition.",
         ),
@@ -68,14 +69,11 @@ impl TriggerType for StateTrigger {
             Some("transition_finished") => Kind::TransitionFinished,
             _ => Kind::StreamStarted,
         };
-        let scene = values.id("scene");
+        // The Scene filter is shown only for a scene change or a finished transition;
+        // a scene kept from another event (a hidden field keeps its value) is ignored
+        // rather than refused (owner, 2026-12-20).
         let scene_kind = matches!(kind, Kind::ProgramChanged | Kind::TransitionFinished);
-        if scene.is_some() && !scene_kind {
-            return Err(SettingsError::Invalid {
-                field: "scene",
-                why: "a scene applies only to a scene change or a finished transition",
-            });
-        }
+        let scene = values.id("scene").filter(|_| scene_kind);
         Ok(Box::new(Compiled { kind, scene }))
     }
 }

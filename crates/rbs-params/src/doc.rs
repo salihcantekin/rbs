@@ -259,6 +259,9 @@ pub struct DocField {
     /// Shown only while the plain choice field with this key holds the option with
     /// this key; `None` shows it always. Hidden fields keep their values.
     pub shown_when: Option<(&'static str, &'static str)>,
+    /// Further option keys of the same choice that also show the field (protocol
+    /// 1.173): shown while the choice holds `shown_when`'s option or any of these.
+    pub shown_also: &'static [&'static str],
     /// Set together with the field of this key, or neither is set (a width with its
     /// height, ADR-0213 decision 3 (ii)). Both fields are optional whole numbers and
     /// name each other.
@@ -341,6 +344,7 @@ impl DocField {
             optional: false,
             required: false,
             shown_when: None,
+            shown_also: &[],
             pair: None,
             option: false,
             suggest: None,
@@ -388,6 +392,23 @@ impl DocField {
     /// (its key).
     pub const fn shown_when(mut self, key: &'static str, option: &'static str) -> Self {
         self.shown_when = Some((key, option));
+        self.shown_also = &[];
+        self
+    }
+
+    /// This field shown only while the choice field `key` holds one of `options` (their
+    /// keys, at least one; protocol 1.173).
+    pub const fn shown_when_any(
+        mut self,
+        key: &'static str,
+        options: &'static [&'static str],
+    ) -> Self {
+        let [first, rest @ ..] = options else {
+            // A compiled-in schema is a `const`: an empty list fails the build.
+            panic!("shown_when_any needs at least one option");
+        };
+        self.shown_when = Some((key, first));
+        self.shown_also = rest;
         self
     }
 }
@@ -951,10 +972,11 @@ pub fn check_doc_fields(fields: &[DocField]) -> Result<(), String> {
         if let Some((key, option)) = f.shown_when {
             let target = fields[..i].iter().find(|g| g.key == key).map(|g| &g.kind);
             let ok = matches!(target, Some(DocKind::Plain { kind: FieldKind::Choice { options, .. } })
-                if options.position(option).is_some());
+                if options.position(option).is_some()
+                    && f.shown_also.iter().all(|o| options.position(o).is_some()));
             if !ok {
                 return Err(format!(
-                    "{}: shown_when must name an earlier choice field and one of its options",
+                    "{}: shown_when must name an earlier choice field and options of it",
                     f.key
                 ));
             }

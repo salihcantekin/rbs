@@ -271,6 +271,94 @@ fn automation_screenshots() {
     });
     rule_window(&file, &dir);
     media_ended(&file, &dir);
+    studio_event_scene(&file, &dir);
+}
+
+/// The Studio event trigger's Scene filter (owner, 2026-12-20; protocol 1.173): hidden
+/// for Recording started, shown for Scene on air changed with Any scene first.
+fn studio_event_scene(file: &TokenFile, dir: &std::path::Path) {
+    let events = [
+        "Stream started",
+        "Stream stopped",
+        "Recording started",
+        "Recording stopped",
+        "Scene on air changed",
+        "Transition finished",
+    ];
+    let shot = |name: &str, event: i32, scene: Option<SettingFieldData>| {
+        let theme = file.resolve(&ThemeBody::new(Base::Dark)).expect("resolves");
+        let s = slot(&theme, "").expect("a slot");
+        let w = RuleWindow::new().expect("the rule window");
+        apply_tokens(
+            &w.global::<Theme>(),
+            &w.global::<Tokens>(),
+            file,
+            [s.clone(), s],
+        )
+        .expect("the tokens apply");
+        let g = w.global::<Rule>();
+        g.set_title("New rule".into());
+        g.set_name("Intro when recording starts".into());
+        g.set_name_serial(1);
+        g.set_trigger_types(strings(&[
+            "Run by hand",
+            "App comes to the front",
+            "Audio level",
+            "Studio event",
+            "Time",
+            "Media ended",
+        ]));
+        let mut fields = vec![SettingFieldData {
+            options: strings(&events),
+            index: event,
+            dropdown: true,
+            ..field("event", "Event", 2)
+        }];
+        fields.extend(scene);
+        g.set_trigger(RulePartData {
+            type_index: 3,
+            fields: model(fields),
+        });
+        g.set_condition_types(strings(&[
+            "Scene on air",
+            "Output running",
+            "Between times",
+        ]));
+        g.set_action_kinds(strings(&["Switch scene", "Start recording", "Any command"]));
+        g.set_any_kind(2);
+        g.set_actions(model(vec![RuleActionData {
+            kind: 0,
+            fields: model(vec![SettingFieldData {
+                options: strings(&["Scene", "Intro", "Main"]),
+                index: 1,
+                placeholder: "Choose a scene".into(),
+                dropdown: true,
+                ..field("scene", "Scene", 2)
+            }]),
+            ..Default::default()
+        }]));
+        // Scale 2, as the owner sees it on a Retina screen.
+        w.window()
+            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+        w.window().set_size(slint::PhysicalSize::new(1280, 1640));
+        w.show().expect("show");
+        save(dir, name, w.window());
+        w.hide().expect("hide");
+    };
+    shot("rule-recording-started-no-scene", 2, None);
+    shot(
+        "rule-scene-changed-any-scene",
+        4,
+        Some(SettingFieldData {
+            options: strings(&["Any scene", "Scene", "Intro", "Main"]),
+            index: 0,
+            placeholder: "Choose a scene".into(),
+            dropdown: true,
+            help: "Only when this scene goes on air. For a scene change or a finished transition."
+                .into(),
+            ..field("scene", "Scene", 2)
+        }),
+    );
 }
 
 /// The Media ended trigger (ADR-0200 decision 13): the panel row and the Rule window

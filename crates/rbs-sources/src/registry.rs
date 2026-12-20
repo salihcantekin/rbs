@@ -1506,8 +1506,8 @@ impl SourceTypes {
             );
             (pair, adapter)
         };
-        // A file added to a scene stays stopped until Play (owner, 2026-11-20).
-        pair.control.hold_until_play();
+        // Plays when shown. A file the user adds while the studio runs stays stopped
+        // until Play (owner, 2026-11-20): the studio holds that one, not every load.
         pair.control
             .set_range(start, end)
             .map_err(|_| SourceError::InvalidSetting {

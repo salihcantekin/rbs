@@ -492,3 +492,32 @@ fn a_lenient_read_cuts_a_text_too_long() {
         rbs_params::doc::parse_lenient(&fields, &raw(&[("name", Raw::Text("a\u{7}cdefg".into()))]));
     assert_eq!(v.text("name"), None);
 }
+
+#[test]
+fn a_field_shown_for_several_options_names_options_of_its_choice() {
+    // Protocol 1.173: the state trigger's Scene shows for two events.
+    let mode = || DocField::new("mode", "Mode", DocKind::plain(mode()));
+    let scene = DocField::new("scene", "Scene", DocKind::scene())
+        .optional()
+        .shown_when_any("mode", &["a", "b"]);
+    assert_eq!(scene.shown_when, Some(("mode", "a")));
+    assert_eq!(scene.shown_also, &["b"]);
+    assert!(check_doc_fields(&[mode(), scene]).is_ok());
+    let wrong =
+        DocField::new("scene", "Scene", DocKind::scene()).shown_when_any("mode", &["a", "x"]);
+    assert!(check_doc_fields(&[mode(), wrong]).is_err());
+}
+
+#[test]
+fn shown_when_after_shown_when_any_drops_the_other_options() {
+    let f = DocField::new("scene", "Scene", DocKind::scene())
+        .shown_when_any("mode", &["a", "b"])
+        .shown_when("mode", "a");
+    assert!(f.shown_also.is_empty());
+}
+
+#[test]
+#[should_panic(expected = "at least one option")]
+fn shown_when_any_with_no_option_is_refused() {
+    let _ = DocField::new("scene", "Scene", DocKind::scene()).shown_when_any("mode", &[]);
+}

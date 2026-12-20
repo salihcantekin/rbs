@@ -463,6 +463,11 @@ impl Studio {
                     m.control
                         .set_on_return(rbs_sources::media_return_edge(on_return));
                 }
+                // A file added while running waits on its first picture until Play;
+                // one the studio loaded follows `on_return` from its first show.
+                if self.take_held_media(entry.source) {
+                    m.control.hold_until_play();
+                }
                 let _ = m.control.set_on_air(level == Level::OnAir);
                 self.engine
                     .adopt::<GpuRuntime>(RENDER, entry.state.node, Box::new(m.picture))?;

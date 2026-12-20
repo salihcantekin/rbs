@@ -165,7 +165,7 @@ pub fn shown(f: &SettingField, fields: &[SettingField], values: &Map<String, Val
         .find(|o| o.key == when.key)
         .and_then(|o| value(o, values))
         .and_then(Value::as_str);
-    current == Some(when.option.as_str())
+    current.is_some_and(|c| c == when.option || when.also.iter().any(|o| o == c))
 }
 
 /// `(key, label)` options of a choosing field, as stored keys.
@@ -177,8 +177,10 @@ fn options(f: &SettingField, lists: &dyn Lists) -> Vec<(Value, String)> {
             .iter()
             .map(|o| (json!(o.key), o.label.clone()))
             .collect(),
-        "scene" | "scenes" => ids(lists.scenes()),
-        "source" | "sources" => ids(lists.sources()),
+        "scene" => any_first(f, ids(lists.scenes())),
+        "source" => any_first(f, ids(lists.sources())),
+        "scenes" => ids(lists.scenes()),
+        "sources" => ids(lists.sources()),
         "host_choice" => lists
             .host(f.list.as_deref().unwrap_or_default())
             .into_iter()
@@ -209,6 +211,21 @@ fn field_control(f: &SettingField) -> Control {
     } else {
         control(&f.kind)
     }
+}
+
+/// An optional scene or source starts its list with "Any scene" or "Any source"
+/// (stored as no value), so a chosen one can be emptied again (owner, 2026-12-20).
+fn any_first(f: &SettingField, list: Vec<(Value, String)>) -> Vec<(Value, String)> {
+    if !f.optional {
+        return list;
+    }
+    let any = match f.kind.as_str() {
+        "scene" => rbs_ui::text::Message::app_w_any_scene(),
+        _ => rbs_ui::text::Message::app_w_any_source(),
+    };
+    std::iter::once((Value::Null, rbs_ui::text::show(&any)))
+        .chain(list)
+        .collect()
 }
 
 fn control(kind: &str) -> Control {
@@ -293,9 +310,9 @@ fn row(f: &SettingField, values: &Map<String, Value>, lists: &dyn Lists) -> Row 
         suggest_names(f.suggest.as_deref().unwrap_or_default());
     let suggested = suggestions(f, lists);
     let index = match (control, v) {
-        (Control::Choice, Some(v)) => opts
+        (Control::Choice, v) => opts
             .iter()
-            .position(|(k, _)| same(k, v))
+            .position(|(k, _)| v.map_or(k.is_null(), |v| same(k, v)))
             .map_or(-1, |i| i32::try_from(i).unwrap_or(-1)),
         _ => -1,
     };
@@ -418,6 +435,10 @@ pub fn apply(
                 return true;
             };
             match options(f, lists).into_iter().nth(i) {
+                Some((Value::Null, _)) => {
+                    values.remove(key);
+                    return true;
+                }
                 Some((k, _)) => k,
                 None => return false,
             }
@@ -503,6 +524,7 @@ mod tests {
         only_b.shown_when = Some(ShownWhen {
             key: "mode".into(),
             option: "b".into(),
+            also: Vec::new(),
         });
         let fields = vec![mode(), only_b];
         let mut values = Map::new();
@@ -512,6 +534,30 @@ mod tests {
         assert!(apply(&fields, &mut values, "mode", Edit::Choose(1), &L));
         assert_eq!(values["mode"], json!("b"));
         assert_eq!(rows(&fields, &values, &L).len(), 2);
+    }
+
+    #[test]
+    fn a_field_shown_for_several_options_shows_for_each_of_them_only() {
+        // The state trigger's Scene (protocol 1.173): shown for two events, hidden for
+        // Recording started.
+        let mut scene = field("scene", "scene");
+        scene.shown_when = Some(ShownWhen {
+            key: "mode".into(),
+            option: "a".into(),
+            also: vec!["c".into()],
+        });
+        let mut m = mode();
+        m.options.push(SettingOption {
+            key: "c".into(),
+            label: "C".into(),
+        });
+        let fields = vec![m, scene];
+        let mut values = Map::new();
+        assert_eq!(rows(&fields, &values, &L).len(), 2, "a (the default)");
+        assert!(apply(&fields, &mut values, "mode", Edit::Choose(1), &L));
+        assert_eq!(rows(&fields, &values, &L).len(), 1, "b hides it");
+        assert!(apply(&fields, &mut values, "mode", Edit::Choose(2), &L));
+        assert_eq!(rows(&fields, &values, &L).len(), 2, "c shows it");
     }
 
     #[test]
@@ -543,6 +589,25 @@ mod tests {
         assert_eq!(rows(&fields, &values, &L)[0].index, 1);
         apply(&fields, &mut values, "scene", Edit::Choose(-1), &L);
         assert!(values.is_empty());
+    }
+
+    #[test]
+    fn an_optional_scene_starts_with_any_scene_and_choosing_it_empties_the_field() {
+        // The trigger's Scene filter (owner, 2026-12-20): once a scene was chosen, the
+        // list must offer a way back to no scene.
+        let mut f = field("scene", "scene");
+        f.optional = true;
+        let fields = vec![f];
+        let mut values = Map::new();
+        let r = rows(&fields, &values, &L);
+        assert_eq!(r[0].options, vec!["Any scene", "Game", "BRB"]);
+        assert_eq!(r[0].index, 0, "nothing stored shows Any scene");
+        assert!(apply(&fields, &mut values, "scene", Edit::Choose(2), &L));
+        assert_eq!(values["scene"], json!(7));
+        assert_eq!(rows(&fields, &values, &L)[0].index, 2);
+        assert!(apply(&fields, &mut values, "scene", Edit::Choose(0), &L));
+        assert!(values.is_empty());
+        assert_eq!(rows(&fields, &values, &L)[0].index, 0);
     }
 
     #[test]
