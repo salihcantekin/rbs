@@ -127,6 +127,15 @@ fn unknown_ids_are_not_found_and_a_stopped_panel_takes_no_input() {
     ));
     let list = c.call("browser_panel.list", json!({}));
     assert_eq!(ok(&list)["panels"][0]["state"], "engine_missing");
+    // The test tree has no helper: the first panel's page holds the one slot while
+    // it waits for the engine, so a second open panel waits for the slot.
+    let other = ok(&add(&mut c, "Chat 2", "https://example.org"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(&c.call("browser_panel.view", json!({"id": other, "open": true})));
+    let list = c.call("browser_panel.list", json!({}));
+    assert_eq!(ok(&list)["panels"][1]["state"], "no_slot", "{list}");
     for bad in [
         json!({"id": id, "open": true, "width": 0}),
         json!({"id": id, "open": true, "height": 5000}),
@@ -138,4 +147,6 @@ fn unknown_ids_are_not_found_and_a_stopped_panel_takes_no_input() {
     ok(&c.call("browser_panel.view", json!({"id": id, "open": false})));
     let list = c.call("browser_panel.list", json!({}));
     assert_eq!(ok(&list)["panels"][0]["state"], "stopped");
+    // Closing the first panel hands the slot to the one that waited.
+    assert_eq!(ok(&list)["panels"][1]["state"], "engine_missing", "{list}");
 }

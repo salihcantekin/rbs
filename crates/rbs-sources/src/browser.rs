@@ -102,6 +102,10 @@ pub struct BrowserGrant {
     pub reason: Option<&'static str>,
 }
 
+/// The claim key of a browser panel's page in the panel class's own budget
+/// (ADR-0278 decision 6). Not a source: no scene names it.
+pub const PANEL_KEY: SourceId = SourceId::from_raw(0);
+
 /// Shared by the composition root. A dead helper must be [`BrowserBudget::release`]d
 /// so it does not keep a slot.
 #[derive(Debug, Default)]
@@ -996,6 +1000,28 @@ impl BrowserControlSidecar {
             capped: AtomicBool::new(false),
             shared_memory: AtomicBool::new(false),
         }
+    }
+
+    /// A page with no browser node and no scene (ADR-0278 decision 5): a browser panel
+    /// the studio host owns. `budget` is the panel class's own and the page its only
+    /// claim, keyed by [`PANEL_KEY`]; the page has no sound.
+    pub fn for_panel(
+        budget: Arc<BrowserBudget>,
+        settings: BrowserSettings,
+        tree: Arc<dyn BrowserTree>,
+    ) -> Self {
+        let control = Self::new(PANEL_KEY, budget);
+        control.set_starter(Starter {
+            settings,
+            tree: Some(tree),
+            sound: None,
+        });
+        control
+    }
+
+    /// Stops the page and frees its slot (a browser panel that closed). Control path.
+    pub fn stop(&self) {
+        self.stop_background(false);
     }
 
     /// True once this source's GPU path fell back to shared memory, until the source

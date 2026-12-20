@@ -3,14 +3,15 @@
 //!
 //! A panel's page is not a source: it has no `SourceId`, no item and no sound strip.
 //! The desktop window opens and closes it with `browser_panel.view`, the one signal
-//! that starts and stops a page (decision 13). With no panel open nothing here runs
-//! (P13): the host keeps the definitions and one small record per panel the window
-//! has asked about.
+//! that starts and stops a page (decision 13; the page itself:
+//! [`super::browser_panel_page`]). With no panel open nothing here runs (P13): the host
+//! keeps the definitions and one small record per panel the window has asked about.
 
 use rbs_api::error::{ApiError, ErrorKind};
 use rbs_api::request::{self as req, BrowserPanelCommand, Empty, Response};
 
 use super::Host;
+use super::browser_panel_page::PanelPage;
 use crate::browser_panel_settings::{
     self as settings, BrowserPanel, BrowserPanels, MAX_PANELS, check_name, check_url,
 };
@@ -31,9 +32,13 @@ pub(super) struct PanelView {
 
 /// What the host keeps of the browser panels.
 pub(super) struct BrowserPanelHost {
-    panels: BrowserPanels,
+    pub(super) panels: BrowserPanels,
     /// The panels the window has open, in the order they were opened.
-    open: Vec<PanelView>,
+    pub(super) open: Vec<PanelView>,
+    /// The one page that runs (or restarts), when a panel is open.
+    pub(super) page: Option<PanelPage>,
+    /// The panel class's own slots (decision 6), apart from the browser sources'.
+    pub(super) budget: std::sync::Arc<rbs_sources::BrowserBudget>,
 }
 
 impl BrowserPanelHost {
@@ -41,6 +46,8 @@ impl BrowserPanelHost {
         Self {
             panels,
             open: Vec::new(),
+            page: None,
+            budget: rbs_sources::BrowserBudget::shared(),
         }
     }
 }
@@ -96,7 +103,13 @@ impl Host {
             }
             BrowserPanelCommand::Reload(p) => {
                 self.browser_panel(&p.id)?;
-                Err(not_running(&p.id))
+                let reload = rbs_sources::BrowserMessage::Reload {
+                    bypass_cache: false,
+                };
+                match self.running_panel_page(&p.id) {
+                    Some(page) if page.send(&reload) => Ok(Response::Done(Empty {})),
+                    _ => Err(not_running(&p.id)),
+                }
             }
             BrowserPanelCommand::View(p) => {
                 self.view_browser_panel(p)?;
@@ -104,8 +117,16 @@ impl Host {
             }
             BrowserPanelCommand::Input(p) => {
                 self.browser_panel(&p.id)?;
-                self.check_browser_input(&p.events)?;
-                Err(not_running(&p.id))
+                let events = self.check_browser_input(&p.events)?;
+                let Some(page) = self.running_panel_page(&p.id) else {
+                    return Err(not_running(&p.id));
+                };
+                for event in events {
+                    if !page.send(&rbs_sources::BrowserMessage::Input(event)) {
+                        break;
+                    }
+                }
+                Ok(Response::Done(Empty {}))
             }
         }
     }
@@ -127,6 +148,13 @@ impl Host {
             .map(super::browser_input_event)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|why| invalid(why.to_string()))
+    }
+
+    fn running_panel_page(&self, id: &str) -> Option<&PanelPage> {
+        self.browser_panels
+            .page
+            .as_ref()
+            .filter(|page| page.id == id && page.running())
     }
 
     fn browser_panel(&self, id: &str) -> Result<&BrowserPanel, ApiError> {
@@ -163,13 +191,20 @@ impl Host {
         }
     }
 
-    /// Whether panel `id`'s page runs. Pages start in a later step of ADR-0278; until
-    /// then an open panel reports that the engine is missing.
+    /// Panel `id`'s state: its page's, `no_slot` while it is open and another panel's
+    /// page holds the slot, else `stopped`.
     fn browser_panel_state(&self, id: &str) -> req::BrowserPanelState {
-        if self.browser_panels.open.iter().any(|v| v.id == id) {
-            req::BrowserPanelState::EngineMissing
-        } else {
-            req::BrowserPanelState::Stopped
+        match &self.browser_panels.page {
+            Some(page) if page.id == id => page.state(),
+            _ if self.browser_tree.is_none()
+                && self.browser_panels.open.iter().any(|v| v.id == id) =>
+            {
+                req::BrowserPanelState::EngineMissing
+            }
+            Some(_) if self.browser_panels.open.iter().any(|v| v.id == id) => {
+                req::BrowserPanelState::NoSlot
+            }
+            _ => req::BrowserPanelState::Stopped,
         }
     }
 
@@ -208,6 +243,8 @@ impl Host {
 
     fn edit_browser_panel(&mut self, p: req::BrowserPanelEdit) -> Result<(), ApiError> {
         self.browser_panel(&p.id)?;
+        // A new address or profile reaches a running page by starting it again.
+        let restart = p.url.is_some() || p.keep_signed_in.is_some();
         let name = p
             .name
             .as_deref()
@@ -250,6 +287,9 @@ impl Host {
         }
         self.save_browser_panels(&next)?;
         self.browser_panels.panels = next;
+        if restart {
+            self.restart_browser_panel_page(&p.id);
+        }
         Ok(())
     }
 
@@ -260,6 +300,7 @@ impl Host {
         self.save_browser_panels(&next)?;
         self.browser_panels.panels = next;
         self.browser_panels.open.retain(|v| v.id != id);
+        self.stop_browser_panel_page(id);
         if let Some(dir) = &self.profiles_dir
             && !removed.profile_id.is_empty()
         {
@@ -285,6 +326,7 @@ impl Host {
         let old = std::mem::replace(&mut panel.profile_id, new);
         self.save_browser_panels(&next)?;
         self.browser_panels.panels = next;
+        self.restart_browser_panel_page(id);
         if let Some(dir) = &self.profiles_dir {
             crate::browser_profiles::remove_soon(dir, &old);
         }
@@ -310,25 +352,25 @@ impl Host {
         }
         let open = &mut self.browser_panels.open;
         let at = open.iter().position(|v| v.id == p.id);
-        match (p.open, at) {
-            (false, Some(at)) => {
+        if !p.open {
+            if let Some(at) = at {
                 open.remove(at);
             }
-            (false, None) => {}
-            (true, at) => {
-                let view = PanelView {
-                    id: p.id,
-                    shown: p.shown,
-                    width: p.width,
-                    height: p.height,
-                    scale: p.scale,
-                };
-                match at {
-                    Some(at) => open[at] = view,
-                    None => open.push(view),
-                }
-            }
+            self.stop_browser_panel_page(&p.id);
+            return Ok(());
         }
+        let view = PanelView {
+            id: p.id,
+            shown: p.shown,
+            width: p.width,
+            height: p.height,
+            scale: p.scale,
+        };
+        match at {
+            Some(at) => open[at] = view.clone(),
+            None => open.push(view.clone()),
+        }
+        self.view_changed_browser_panel(&view);
         Ok(())
     }
 

@@ -156,6 +156,7 @@ pub(super) fn run(
         host.stop_recording(c, None, notify);
     }
     host.save_text_timers();
+    host.close_browser_panels();
     let _ = host.studio.shutdown();
 }
 
@@ -251,6 +252,9 @@ pub(super) fn round(
         arm(&mut wait, &mut armed, left);
     }
     if let Some(left) = host.drive_scene_grabs(host.clock.now(), notify) {
+        arm(&mut wait, &mut armed, left);
+    }
+    if let Some(left) = host.drive_browser_panels() {
         arm(&mut wait, &mut armed, left);
     }
     if host.texts.fonts_wanted {
