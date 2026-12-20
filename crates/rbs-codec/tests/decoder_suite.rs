@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 
 use rbs_codec::conformance::{self, DecodeClip};
 use rbs_codec::{
-    AfterDecodeError, CreateError, DecoderStats, VideoDecodeError, VideoDecoder, VideoDecoderConfig,
-    VideoDecoderFactory,
+    AfterDecodeError, CreateError, DecoderStats, VideoDecodeError, VideoDecoder,
+    VideoDecoderConfig, VideoDecoderFactory,
 };
 use rbs_codec::{caps, h264};
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
@@ -269,7 +269,10 @@ fn the_damaged_unit_keeps_its_slice_header() {
     assert_eq!(nals, h264::nal_units(unit.data()).count());
     let last = h264::nal_units(bad.data()).last().expect("a NAL unit");
     let kept = h264::nal_units(unit.data()).last().expect("a NAL unit");
-    assert_eq!(last[..conformance::DAMAGE_FROM], kept[..conformance::DAMAGE_FROM]);
+    assert_eq!(
+        last[..conformance::DAMAGE_FROM],
+        kept[..conformance::DAMAGE_FROM]
+    );
 }
 
 #[test]

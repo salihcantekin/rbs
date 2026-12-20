@@ -85,7 +85,9 @@ fn run(decoder: Decoder<'_>, packets: &[EncodedPacket]) -> Result<Option<String>
     };
     if !failed(&submitted) && !failed(&drained) {
         if let Err(e) = submitted.and(drained) {
-            return Err(format!("the damaged unit gave {e:?}, not a recoverable Failed"));
+            return Err(format!(
+                "the damaged unit gave {e:?}, not a recoverable Failed"
+            ));
         }
         return Ok(Some(
             "the platform decoded the damaged unit without an error (it conceals)".into(),

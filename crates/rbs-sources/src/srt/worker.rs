@@ -27,8 +27,8 @@ use std::time::Duration;
 
 use rbs_codec::h264::{self, NAL_SPS, Sps, SpsError};
 use rbs_codec::{
-    AudioDecoder, AudioDecoderConfig, AudioDecoderFactory, VideoDecodeError, VideoDecoder,
-    VideoDecoderConfig,
+    AfterDecodeError, AudioDecoder, AudioDecoderConfig, AudioDecoderFactory, VideoDecodeError,
+    VideoDecoder, VideoDecoderConfig,
 };
 use rbs_core::media::{
     AudioFormat, BitstreamFormat, Bytes, ChannelLayout, CodecId, EncodedPacket, Size, VideoFrame,
@@ -874,8 +874,11 @@ impl SrtWorker {
                 self.demux.recycle(unit.data);
                 return;
             }
-            let config =
-                VideoDecoderConfig::h264_annex_b(MAX_SIZE).with_min_surfaces(DECODER_SURFACES);
+            // SRT cannot ask the sender for a keyframe: a decode error must not freeze
+            // the picture until the next IDR (ADR-0276).
+            let config = VideoDecoderConfig::h264_annex_b(MAX_SIZE)
+                .with_min_surfaces(DECODER_SURFACES)
+                .with_after_error(AfterDecodeError::KeepDecoding);
             match (self.make_video)(&config) {
                 Ok(d) => self.video = Some(d),
                 Err(_) => {
