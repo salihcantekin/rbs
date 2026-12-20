@@ -223,6 +223,15 @@ pub enum Update {
         /// Its state.
         state: InteractState,
     },
+    /// The open browser panel's picture (ADR-0278 decision 7): where the window
+    /// connects, or `None` when the panel has no picture (hidden, closed, its page
+    /// stopped or restarting at a new size). Sent when it changes.
+    BrowserPanel {
+        /// The panel's id (`rbs.browser?id=<id>`).
+        id: String,
+        /// Where to connect, once the picture runs.
+        picture: Option<PreviewEndpoint>,
+    },
     /// One target's picture ([`Command::GrabThumbnails`]); `None` when the adapter has
     /// none for it (the row keeps its icon).
     Thumbnail {

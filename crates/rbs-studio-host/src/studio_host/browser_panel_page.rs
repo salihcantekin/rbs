@@ -18,8 +18,8 @@ use rbs_sources::{
     BrowserMessage, BrowserSettings, HELPER_MISSING, PANEL_KEY, RestartStep, ShowClass,
 };
 
-use super::Host;
 use super::browser_panel::PanelView;
+use super::{Host, Update};
 use crate::browser_panel_settings::BrowserPanel;
 
 /// How long a new panel size waits before the page starts again at that size
@@ -62,6 +62,16 @@ impl PanelPage {
         self.control.helper_running()
     }
 
+    /// The page's size in physical pixels.
+    pub(super) fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    /// The sink the page's pictures arrive in, lent to the panel picture node.
+    pub(super) fn sink(&self) -> Arc<rbs_sources::BrowserFrameSink> {
+        self.control.sink()
+    }
+
     /// Sends one message to the running page; false when none runs.
     pub(super) fn send(&self, message: &BrowserMessage) -> bool {
         self.control.send(message)
@@ -69,14 +79,15 @@ impl PanelPage {
 }
 
 /// The page size in physical pixels for a panel `view`: even sides, as the runner
-/// takes them, never 0.
+/// takes them, never 0 and at most the runner's largest side.
 pub(super) fn physical_size(view: &PanelView) -> (u32, u32) {
     let side = |logical: u32| {
         // The scale is checked to be 1 to 4 and the side at most 3840, so the product
         // fits; the cast rounds a fractional scale to whole pixels.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let px = (f64::from(logical) * f64::from(view.scale)).round() as u32;
-        (px.max(2) + 1) & !1
+        // The runner's largest side (a 4K-wide panel at scale 4 would pass it).
+        ((px.max(2) + 1) & !1).min(rbs_sources::BROWSER_MAX_SIDE)
     };
     (side(view.width), side(view.height))
 }
@@ -215,8 +226,10 @@ impl Host {
 
     /// The control loop's look at the panel page: polls the helper, starts it again
     /// after an exit once its back-off is over, and applies a size whose debounce is
-    /// over. Returns when to look again; `None` while no page exists (P13).
-    pub(super) fn drive_browser_panels(&mut self) -> Option<Duration> {
+    /// over, then brings the panel picture in line. Returns when to look again; `None`
+    /// while no page exists (P13).
+    pub(super) fn drive_browser_panels(&mut self, notify: &dyn Fn(Update)) -> Option<Duration> {
+        self.sync_browser_panel_picture(notify);
         let now = self.clock.now();
         let page = self.browser_panels.page.as_mut()?;
         page.control.control_tick();
@@ -267,7 +280,7 @@ mod tests {
         assert_eq!(physical_size(&view(400, 600, 2.0)), (800, 1200));
         assert_eq!(physical_size(&view(333, 100, 1.5)), (500, 150));
         assert_eq!(physical_size(&view(1, 1, 1.0)), (2, 2));
-        assert_eq!(physical_size(&view(3840, 2160, 4.0)), (15360, 8640));
+        assert_eq!(physical_size(&view(3840, 2160, 4.0)), (8192, 8192));
     }
 
     #[test]

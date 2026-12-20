@@ -254,7 +254,7 @@ pub(super) fn round(
     if let Some(left) = host.drive_scene_grabs(host.clock.now(), notify) {
         arm(&mut wait, &mut armed, left);
     }
-    if let Some(left) = host.drive_browser_panels() {
+    if let Some(left) = host.drive_browser_panels(notify) {
         arm(&mut wait, &mut armed, left);
     }
     if host.texts.fonts_wanted {

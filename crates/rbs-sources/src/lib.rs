@@ -22,6 +22,7 @@
 mod activity;
 mod browser;
 pub mod browser_panel;
+mod browser_panel_picture;
 mod browser_sound;
 pub mod device_send;
 mod filters;
@@ -61,11 +62,12 @@ pub use browser::{
     BrowserSession, BrowserSettings, BrowserSourceNode, BrowserStartError, BrowserTree,
     DEFAULT_FPS as BROWSER_DEFAULT_FPS, DEFAULT_SIZE as BROWSER_DEFAULT_SIZE, DEFAULT_ZOOM,
     HELPER_EXIT, HELPER_MISSING, MAX_CSS_BYTES, MAX_HELPERS, MAX_SCRIPT_BYTES,
-    NETWORK_KEYS as BROWSER_NETWORK_KEYS, NOT_PERMITTED, PANEL_KEY, RestartStep, ShowClass,
-    SourceReach, StartFailure as BrowserStartFailure, agent_may_set_browser_url,
-    apply_browser_live, browser_descriptor, browser_scheme, browser_settings,
-    browser_url_is_network, file_directory_scope, is_profile_id,
+    MAX_SIDE as BROWSER_MAX_SIDE, NETWORK_KEYS as BROWSER_NETWORK_KEYS, NOT_PERMITTED, PANEL_KEY,
+    RestartStep, ShowClass, SourceReach, StartFailure as BrowserStartFailure,
+    agent_may_set_browser_url, apply_browser_live, browser_descriptor, browser_scheme,
+    browser_settings, browser_url_is_network, file_directory_scope, is_profile_id,
 };
+pub use browser_panel_picture::{BROWSER_PANEL_PICTURE_TYPE, BrowserPanelPictureNode};
 pub use browser_sound::{
     ARRIVAL as BROWSER_SOUND_ARRIVAL, BROWSER_SOUND_NODE_TYPE, BrowserSound, BrowserSoundFeed,
     BrowserSoundNode, BrowserSoundStats, browser_sound_descriptor,

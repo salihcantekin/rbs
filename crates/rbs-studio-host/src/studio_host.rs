@@ -77,6 +77,7 @@ mod automation;
 pub use attributes::{AttributeTargetView, AttributesView};
 mod browser_panel;
 mod browser_panel_page;
+mod browser_panel_picture;
 mod calibration;
 mod device_send;
 mod device_sync;

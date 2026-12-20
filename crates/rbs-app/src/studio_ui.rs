@@ -4549,14 +4549,6 @@ impl StudioUi {
         })
     }
 
-    /// Clears one source's clip latch. `id` is the source id: the Mixer list also holds
-    /// audio sources that are not running, and those have no meter slot.
-    pub fn reset_clip(&mut self, id: i32) {
-        if let Some(s) = self.slots.iter_mut().find(|s| s.source.get() as i32 == id) {
-            s.ballistics.reset_clip();
-        }
-    }
-
     /// Takes an update from the control thread. Returns an error text for the error bar,
     /// and the preview endpoint when it arrives.
     pub fn apply(&mut self, u: Update) -> Applied {
@@ -4575,7 +4567,9 @@ impl StudioUi {
             | Update::SeparateFiles(_)
             | Update::CursorTrack(_)
             | Update::VerticalProfile(_)
-            | Update::VerticalStreamProfile(_) => {}
+            | Update::VerticalStreamProfile(_)
+            // The panel layer that draws it comes with the panel UI (ADR-0278 step 5).
+            | Update::BrowserPanel { .. } => {}
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
             Update::TBarReset => self.tbar_resets = self.tbar_resets.wrapping_add(1),
             Update::OpenAddOn(id) => self.open_add_on = Some(id),

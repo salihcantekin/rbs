@@ -499,6 +499,7 @@ impl Host {
             p.picture = None;
         }
         self.restart_interacts();
+        self.browser_panels.pictures.restarted();
         self.restart_studio_grab();
         self.restart_screenshot();
         self.restart_scene_grabs();

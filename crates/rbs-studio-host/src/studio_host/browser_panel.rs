@@ -39,6 +39,8 @@ pub(super) struct BrowserPanelHost {
     pub(super) page: Option<PanelPage>,
     /// The panel class's own slots (decision 6), apart from the browser sources'.
     pub(super) budget: std::sync::Arc<rbs_sources::BrowserBudget>,
+    /// The page's picture in the studio and what the window was told of it.
+    pub(super) pictures: super::browser_panel_picture::PanelPictureState,
 }
 
 impl BrowserPanelHost {
@@ -48,6 +50,7 @@ impl BrowserPanelHost {
             open: Vec::new(),
             page: None,
             budget: rbs_sources::BrowserBudget::shared(),
+            pictures: Default::default(),
         }
     }
 }
