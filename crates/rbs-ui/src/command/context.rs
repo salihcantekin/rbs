@@ -676,8 +676,37 @@ pub fn context_menu(
                 });
                 continue;
             }
+            let param = match e.kind {
+                Kind::Picker { param, .. } => Some(param),
+                _ => None,
+            };
             if let MenuItem::Choices { choices, .. } = item(id.clone(), e, state) {
                 for (title, run, current) in choices {
+                    let grouped = param
+                        .and_then(|p| run.param(p))
+                        .and_then(|value| state.choice_group(&id, value));
+                    if let Some((group_title, group_icon)) = grouped {
+                        let open = items.iter().position(|i| {
+                            matches!(i, MenuItem::Choices { title, .. } if *title == group_title)
+                        });
+                        match open {
+                            Some(at) => {
+                                if let MenuItem::Choices { choices, .. } = &mut items[at] {
+                                    choices.push((title, run, current));
+                                }
+                            }
+                            None if items.len() < MAX_CONTEXT_ITEMS => {
+                                items.push(MenuItem::Choices {
+                                    title: group_title,
+                                    icon: Some(group_icon),
+                                    disabled: None,
+                                    choices: vec![(title, run, current)],
+                                })
+                            }
+                            None => {}
+                        }
+                        continue;
+                    }
                     if items.len() >= MAX_CONTEXT_ITEMS {
                         break;
                     }

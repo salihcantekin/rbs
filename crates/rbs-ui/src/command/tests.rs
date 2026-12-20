@@ -935,3 +935,55 @@ fn parameter_titles_come_from_the_catalogue() {
     );
     assert_eq!(title_of("ui.properties.show?tab=audio"), "Audio…");
 }
+
+/// Add source with NDI and SRT grouped in a Network submenu (owner, 2026-12-20).
+struct AddKinds;
+
+impl CommandState for AddKinds {
+    fn enabled(&self, _: &CommandId) -> Result<(), Disabled> {
+        Ok(())
+    }
+    fn checked(&self, _: &CommandId) -> bool {
+        false
+    }
+    fn choices(&self, _: &CommandId) -> Vec<(String, String, bool)> {
+        [
+            ("Screen", "screen"),
+            ("NDI", "ndi"),
+            ("Colour", "color"),
+            ("SRT", "org.rbs.source.srt"),
+        ]
+        .into_iter()
+        .map(|(t, v)| (t.to_owned(), v.to_owned(), false))
+        .collect()
+    }
+    fn choice_group(&self, id: &CommandId, value: &str) -> Option<(String, &'static str)> {
+        (id.base() == "source.add" && matches!(value, "ndi" | "org.rbs.source.srt"))
+            .then(|| ("Network".to_owned(), "globe"))
+    }
+}
+
+#[test]
+fn add_source_puts_grouped_choices_in_one_submenu_where_the_first_one_was() {
+    let items = context_menu(Context::AddSource, &[], &AddKinds);
+    assert_eq!(
+        ids(&items),
+        [
+            "source.add?kind=screen",
+            "[Network]",
+            "source.add?kind=color"
+        ]
+    );
+    let MenuItem::Choices { icon, choices, .. } = &items[1] else {
+        panic!("Network submenu");
+    };
+    assert_eq!(*icon, Some("globe"));
+    let runs: Vec<String> = choices.iter().map(|(_, run, _)| run.to_string()).collect();
+    assert_eq!(
+        runs,
+        ["source.add?kind=ndi", "source.add?kind=org.rbs.source.srt"]
+    );
+    for (_, run, _) in choices {
+        assert_eq!(choice_icon(run, false), Some("globe"));
+    }
+}

@@ -1014,6 +1014,14 @@ impl StudioUi {
             .collect()
     }
 
+    /// The Sources list filter category (`rbs_sources::SOURCE_CATEGORIES`) of a
+    /// `source.add?kind=` value; `None` for a kind not installed. Add source groups
+    /// the `network` kinds, NDI and SRT, in one submenu (owner, 2026-12-20).
+    pub fn add_source_category(&self, api_id: &str) -> Option<&'static str> {
+        let kind = self.kind_at(self.kind_code_for_api(api_id)?)?;
+        Some(rbs_sources::source_category(kind.type_id().as_str()))
+    }
+
     /// Index in `kind_list` for a `source.add?kind=` value.
     pub fn kind_code_for_api(&self, api_id: &str) -> Option<i32> {
         self.kind_list

@@ -52,6 +52,8 @@ pub fn choice_icon(id: &CommandId, checked: bool) -> Option<&'static str> {
             Some("browser") => "window",
             Some("text") => "text",
             Some("existing") => "copy",
+            // Network receivers (ADR-0229, ADR-0275); SRT is added by its type id.
+            Some("ndi") | Some("org.rbs.source.srt") => "globe",
             _ => "plus",
         },
         "source.monitor" => match id.param("monitor") {

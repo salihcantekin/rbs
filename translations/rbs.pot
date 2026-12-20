@@ -20272,6 +20272,10 @@ msgctxt "menu.existing-source"
 msgid "Existing source"
 msgstr ""
 
+msgctxt "menu.network-sources"
+msgid "Network"
+msgstr ""
+
 msgctxt "menu.grid-3x3"
 msgid "3 × 3 grid"
 msgstr ""

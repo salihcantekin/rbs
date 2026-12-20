@@ -611,6 +611,13 @@ impl CommandState for Shown<'_> {
         }
     }
 
+    fn choice_group(&self, id: &CommandId, value: &str) -> Option<(String, &'static str)> {
+        // Add source's network receivers, NDI and SRT, share one submenu (owner,
+        // 2026-12-20; the Sources list filter's `network` category, ADR-0275).
+        (id.base() == "source.add" && self.studio.add_source_category(value) == Some("network"))
+            .then(|| (show_entry(&m::menu_network_sources), "globe"))
+    }
+
     fn context(&self, id: &CommandId) -> Vec<(&'static str, String)> {
         match (id.base(), self.studio.current_collection()) {
             ("scene.select" | "filter.add" | "filter.flip_live", Some(c)) => {

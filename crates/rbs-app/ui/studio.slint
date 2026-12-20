@@ -5621,8 +5621,9 @@ component SourceProperties inherits VerticalLayout {
     // the first tab opens, except while the source is not running, when the Source tab
     // opens by itself (ADR-0077).
     // A media file has a Source tab too: its file, Loop, Runs, When it comes back and play
-    // range (ADR-0108), though it is no capture kind.
-    property <bool> has-source: data.kind-code >= 0 || data.media || data.slides || data.guest;
+    // range (ADR-0108), though it is no capture kind. An SRT source's card (ADR-0275)
+    // is on its Source tab, though SRT has no kind code (it has no target).
+    property <bool> has-source: data.kind-code >= 0 || data.media || data.slides || data.guest || data.srt;
     // The tabs before Source: Transform, Filters and Audio for a source with a picture
     // and sound, without Audio when it has none, only Audio for sound alone.
     // The tabs the search may switch to, a bit each (`section_keys::find_tab`), and 64

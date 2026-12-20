@@ -102,6 +102,8 @@ messages! {
     menu_center_vertically = "menu.center-vertically": "Center vertically";
     /// Menu text: Existing source
     menu_existing_source = "menu.existing-source": "Existing source";
+    /// Menu text: Network (Add source's submenu of NDI and SRT)
+    menu_network_sources = "menu.network-sources": "Network";
     /// Menu text: 3 × 3 grid
     menu_grid_3x3 = "menu.grid-3x3": "3 × 3 grid";
     /// Menu text: Stop audio recording

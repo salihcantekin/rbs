@@ -28,4 +28,12 @@ pub trait CommandState {
     fn applies(&self, _id: &CommandId) -> bool {
         true
     }
+    /// For a picker whose choices are rows of a menu itself (`*source.add`, the Add
+    /// source menu): the submenu one choice (`value`) goes into, as `(title, icon)`.
+    /// Choices of one title share one submenu, placed where the first of them would
+    /// be; `None` keeps the choice a row of the menu (Add source's Network group of
+    /// NDI and SRT, owner 2026-12-20).
+    fn choice_group(&self, _id: &CommandId, _value: &str) -> Option<(String, &'static str)> {
+        None
+    }
 }
