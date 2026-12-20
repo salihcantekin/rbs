@@ -65,8 +65,14 @@ struct Engine {
     /// The output sample, or `None` when the MFT provides its own.
     output: Option<OwnedSample>,
     pcm: Pcm,
-    /// The MFT's output format.
+    /// The output format as this adapter gives it (mono when `fold`).
     format: AudioFormat,
+    /// The stream is mono but the MFT gives stereo (it does for HE-AAC, which may
+    /// carry parametric stereo): each frame's two equal channels are folded to one, so
+    /// the output keeps the stream's channel count on every platform.
+    fold: bool,
+    /// The stream's own channel count is 1.
+    mono: bool,
     /// Media Foundation time of the next input sample.
     time: i64,
     frame_hns: i64,
@@ -209,6 +215,28 @@ fn set_output_type(mft: &IMFTransform) -> windows::core::Result<(Pcm, AudioForma
     Ok((pcm, format))
 }
 
+/// The adapter's format for the MFT's `format`: mono, and folding, when the stream is
+/// mono and the MFT gives stereo.
+fn folded(mut format: AudioFormat, mono: bool) -> (AudioFormat, bool) {
+    let fold = mono && format.channels == ChannelLayout::Stereo;
+    if fold {
+        format.channels = ChannelLayout::Mono;
+    }
+    (format, fold)
+}
+
+/// Folds the interleaved stereo samples of `out[start..]` to mono in place: each pair
+/// becomes its mean. A trailing half pair is dropped.
+fn fold_to_mono(out: &mut Vec<f32>, start: usize) {
+    let pairs = (out.len() - start) / 2;
+    for i in 0..pairs {
+        let l = out[start + 2 * i];
+        let r = out[start + 2 * i + 1];
+        out[start + i] = 0.5 * (l + r);
+    }
+    out.truncate(start + pairs);
+}
+
 impl Engine {
     fn open(stream: &AacStream) -> Result<Self, CreateError> {
         let runtime = Runtime::start()?;
@@ -243,12 +271,16 @@ impl Engine {
                 .map_err(device("start of stream"))?;
         }
         let frame_hns = CORE_FRAMES as i64 * HNS_PER_SEC / i64::from(stream.core_rate().max(1));
+        let mono = stream.channels == 1;
+        let (format, fold) = folded(format, mono);
         Ok(Self {
             mft,
             input,
             output,
             pcm,
             format,
+            fold,
+            mono,
             time: 0,
             frame_hns,
             _runtime: runtime,
@@ -364,7 +396,7 @@ impl Engine {
                     let (pcm, format) =
                         set_output_type(&self.mft).map_err(|e| failed("SetOutputType", &e))?;
                     self.pcm = pcm;
-                    self.format = format;
+                    (self.format, self.fold) = folded(format, self.mono);
                     continue;
                 }
                 Err(e) => return Err(corrupt("ProcessOutput", &e)),
@@ -393,6 +425,7 @@ impl Engine {
             // SAFETY: see above; the slice is dropped before `Unlock`. Bytes are read
             // as bytes, so no alignment is assumed.
             let bytes = unsafe { std::slice::from_raw_parts(data, len as usize) };
+            let start = out.len();
             match self.pcm {
                 Pcm::F32 => out.extend(
                     bytes
@@ -404,6 +437,9 @@ impl Engine {
                         .chunks_exact(2)
                         .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0),
                 ),
+            }
+            if self.fold {
+                fold_to_mono(out, start);
             }
         }
         // SAFETY: balances the successful `Lock`.
@@ -536,5 +572,24 @@ mod tests {
             &data[..14],
             &[0, 0, 0xfe, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x90]
         );
+    }
+}
+
+#[cfg(test)]
+mod fold_tests {
+    use super::*;
+
+    #[test]
+    fn a_mono_stream_with_stereo_output_folds_to_its_mean() {
+        let (format, fold) = folded(AudioFormat::STEREO_48K, true);
+        assert!(fold);
+        assert_eq!(format.channels, ChannelLayout::Mono);
+        assert_eq!(
+            folded(AudioFormat::STEREO_48K, false),
+            (AudioFormat::STEREO_48K, false)
+        );
+        let mut out = vec![9.0, 0.25, 0.75, -1.0, 0.0, 0.5];
+        fold_to_mono(&mut out, 1);
+        assert_eq!(out, vec![9.0, 0.5, -0.5]);
     }
 }
