@@ -501,7 +501,11 @@ impl SrtWorker {
             }
             at(self.stats_at.map(|t| t + STATS_EVERY));
         }
-        if let Some(h) = self.hidden_since {
+        // Only until the rest starts: a deadline already passed would be `now` again
+        // after every turn, and the worker would never park (device test 2026-12-20).
+        if let Some(h) = self.hidden_since
+            && !self.resting(now)
+        {
             at(Some(h + PICTURE_REST_AFTER));
         }
         next

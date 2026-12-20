@@ -1230,3 +1230,41 @@ fn depth_three_within_the_surfaces(shift: i64) {
         "shift {shift}: a picture dropped unshown"
     );
 }
+
+#[test]
+fn a_hidden_worker_parks_once_its_pictures_rest() {
+    // Device test 2026-12-20: a hidden source spun a core, because the rest deadline
+    // stayed `now` after it passed.
+    let mut rig = Rig::new(IngestMode::Listener, SPS_PYRAMID);
+    rig.fake.state(IngestState::Listening);
+    let now = rig.clock.now();
+    rig.worker.set_shown(false, now);
+    let due = rig.worker.turn(now).expect("the rest starts in 2 s");
+    assert_eq!(due, now + PICTURE_REST_AFTER);
+    let later = now + PICTURE_REST_AFTER + ms(1);
+    rig.clock.set(later);
+    assert_eq!(
+        rig.worker.turn(later),
+        None,
+        "resting and idle: parks until rung"
+    );
+
+    // Connected and hidden: every deadline is in the future, so the thread sleeps.
+    rig.connect();
+    for _ in 0..4 {
+        rig.gop(PLAIN, 30, 0);
+    }
+    rig.run_for(Duration::from_secs(3));
+    for _ in 0..50 {
+        let now = rig.clock.now();
+        if let Some(due) = rig.worker.turn(now) {
+            assert!(
+                due > now,
+                "a hidden connected worker never asks to run at once"
+            );
+            rig.clock.set(due);
+        } else {
+            break;
+        }
+    }
+}
