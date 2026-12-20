@@ -40,14 +40,14 @@ fn kind_word(kind: Option<SourceKind>) -> String {
     )
 }
 
-/// [`what_word`] in the language shown: the Add button's noun ("Add display").
+/// `what_word` in the language shown: the Add button's noun ("Add display").
 #[must_use]
 pub fn picker_what(kind: SourceKind) -> String {
     let w = what_word(kind);
     rbs_ui::text::label(&picker_context(w), w)
 }
 
-/// [`kind_word`] in the language shown: the Add source picker title's noun.
+/// `kind_word` in the language shown: the Add source picker title's noun.
 #[must_use]
 pub fn picker_kind(kind: Option<SourceKind>) -> String {
     let w = kind_word(kind);
