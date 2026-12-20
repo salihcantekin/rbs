@@ -45,7 +45,9 @@ pub async fn open_png(title: &str) -> Result<Option<PathBuf>, String> {
 }
 
 /// A media file for the Media source; `Ok(None)` when cancelled.
-/// Images decode in pure Rust; video uses the platform decoder.
+/// Images decode in pure Rust; video uses the platform decoder. Sound-only files
+/// (mp3, wav, flac, aac) are not offered: the source needs a picture stream
+/// (ADR-0108 decision 9), so offering them only led to a failed source (issue #119).
 #[cfg(any(target_os = "macos", windows))]
 pub async fn open_media(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(rfd::AsyncFileDialog::new()
@@ -53,8 +55,7 @@ pub async fn open_media(title: &str) -> Result<Option<PathBuf>, String> {
         .add_filter(
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_media()),
             &[
-                "mp4", "mkv", "webm", "mov", "m4v", "mp3", "wav", "flac", "aac", "gif", "png",
-                "apng", "webp",
+                "mp4", "mkv", "webm", "mov", "m4v", "gif", "png", "apng", "webp",
             ],
         )
         .add_filter(
