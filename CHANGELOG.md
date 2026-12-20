@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Command reference: every control API command (also usable from MCP tools, Stream Deck and the Any command action of automation rules) with what it does, its parameters, the permission it needs and an example request, in `docs/reference/control-api-commands.md` and as a searchable page on the RBS site. It is generated from the code, so it always matches the build.
 - Background in an item's Style card for every source: a solid or gradient fill under the picture, inside its shape, with the same Motion as the border. It stays in the box, so a scrolling text (ticker) keeps one unbroken band, also in the gap between copies.
 - Settings › Add-ons › Check for languages: download more languages for RBS's windows from the RBS repository, update or remove them; installed languages appear in Settings › General › Language at once, and Choose language… leads there.
 - Settings › General › Language: choose the language of RBS's windows, or follow the system language (English when RBS does not have it). The change applies at once, without a restart.

@@ -8,6 +8,8 @@
 
 The single way to control and observe the engine, used by the desktop UI, remote clients, CLI, Stream Deck and other hardware panels, scripts, user-built apps and tests.
 
+Every method with its parameters, scope, effect and an example request is listed in the generated [command reference](../reference/control-api-commands.md) (also a searchable page on the site, `site/commands.html`). A test in `rbs-mcp` keeps it equal to the method table and the schemas.
+
 ## Shape
 
 - **Commands** change state (add source, set transform, start stream). Commands that edit the scene collection go through its operations and the one shared user undo stack. Live actions (program switch, record and stream start/stop) and client-scoped `ui.*` commands are not put on the undo stack (see below, ADR-0021).

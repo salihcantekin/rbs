@@ -41,7 +41,7 @@ Checked against the tree at `ccfa3d5` (2026-12-04). A change that moves a featur
 | Area | Crates | Spec | ADRs |
 | --- | --- | --- | --- |
 | Studio host (control thread, commands) | `rbs-studio-host` | [studio-host](../specs/studio-host.md) | 0159, 0163, 0164, 0168 |
-| Control API | `rbs-api`, `rbs-api-ws`, `rbs-api-ipc`, `rbs-remote-settings` | [control-api](../specs/control-api.md) | 0044, 0046, 0196 |
+| Control API | `rbs-api`, `rbs-api-ws`, `rbs-api-ipc`, `rbs-remote-settings` | [control-api](../specs/control-api.md), generated [command reference](../reference/control-api-commands.md) | 0044, 0046, 0196 |
 | MCP server for AI tools | `rbs-mcp` | [mcp-server](../specs/mcp-server.md) | 0052, 0134 |
 | Automation rules | `rbs-automation`, `rbs-input` (foreground watch) | [automation](../specs/automation.md) | 0200 |
 | Remote guests | `rbs-peer`, `rbs-peer-str0m`, `rbs-aec`, `rbs-aec-sonora` | [peer-port](../specs/peer-port.md), [guest-source](../specs/guest-source.md), [echo-canceller-port](../specs/echo-canceller-port.md) | 0139, 0201, 0203, 0205, 0206, 0207, 0208, 0209 |
