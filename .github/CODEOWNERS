@@ -47,6 +47,7 @@
 /crates/rbs-transport*/      @salihcantekin
 /crates/rbs-srt/              @salihcantekin
 /crates/rbs-mpegts/           @salihcantekin
+/crates/rbs-sources/src/srt/  @salihcantekin
 /crates/rbs-peer-str0m/     @salihcantekin
 /crates/rbs-plugin-host/     @salihcantekin
 

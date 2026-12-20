@@ -39,6 +39,19 @@ fn reaches_network<'a>(
     }
 }
 
+/// True when a patch sets or removes a key the type's record lists as a network key
+/// (it opens a listening port or points RBS at another host, ADR-0275 decision 10),
+/// or pastes an address (`url`) for such a type. Read from the record, so a type with
+/// network keys needs no arm of its own above.
+fn touches_network_keys<'a>(
+    type_id: &rbs_graph::node::NodeTypeId,
+    mut patch: impl Iterator<Item = &'a str>,
+) -> bool {
+    let network_keys = rbs_sources::source_type(type_id).map_or(&[][..], |t| t.network_keys);
+    !network_keys.is_empty()
+        && patch.any(|k| network_keys.contains(&k) || k == super::srt_secrets::URL_KEY)
+}
+
 /// True when an activity policy would keep a page of `kind` running while nothing
 /// shows it, so it opens connections on its own (ADR-0149 decision 5, ADR-0152
 /// decision 5): a browser's `run: placed` or a linger above 0.
@@ -199,9 +212,16 @@ impl Host {
         }
         // A missing source passes: the command itself answers `not_found`.
         let reaches = match command {
-            Command::SourceSetSettings(p) => self.source_kind(p.source).is_some_and(|kind| {
-                reaches_network(kind, p.settings.iter().map(|(k, v)| (k.as_str(), v)))
-            }),
+            Command::SourceSetSettings(p) => {
+                self.source_kind(p.source).is_some_and(|kind| {
+                    reaches_network(kind, p.settings.iter().map(|(k, v)| (k.as_str(), v)))
+                }) || self
+                    .collection
+                    .source(SourceId::from_raw(p.source))
+                    .is_some_and(|s| {
+                        touches_network_keys(&s.type_id, p.settings.keys().map(String::as_str))
+                    })
+            }
             // The adapter and target are a capture device's; a type this build does
             // not know fails closed.
             Command::SourceRetarget(p) => self.source_kind(p.source).is_some_and(|k| k.is_none()),
@@ -387,5 +407,31 @@ mod tests {
             Some(SourceKind::Text),
             &[(keys::TEXT, json!("see https://example.com"))]
         ));
+    }
+
+    #[test]
+    fn a_type_whose_record_lists_network_keys_reaches_the_network_through_them() {
+        let srt = rbs_graph::node::NodeTypeId::new_static(rbs_sources::types::SRT_SOURCE);
+        for key in [
+            keys::MODE,
+            keys::ADDRESS,
+            keys::PORT,
+            keys::STREAM_ID,
+            keys::PASSPHRASE,
+            "url",
+        ] {
+            assert!(touches_network_keys(&srt, [key].into_iter()), "{key}");
+        }
+        for key in [keys::LATENCY, keys::KEY_LENGTH, keys::SOUND] {
+            assert!(!touches_network_keys(&srt, [key].into_iter()), "{key}");
+        }
+        // The window's kind passes its settings to the record's list: no arm of its own.
+        assert!(!check(
+            Some(SourceKind::Srt),
+            &[(keys::ADDRESS, json!("10.0.0.2"))]
+        ));
+        // A type without network keys is unchanged.
+        let camera = rbs_graph::node::NodeTypeId::new_static(rbs_sources::types::CAMERA_SOURCE);
+        assert!(!touches_network_keys(&camera, [keys::ADDRESS].into_iter()));
     }
 }

@@ -159,14 +159,14 @@ impl UserSession {
         &self,
         make: impl FnOnce(&Path) -> Result<(String, SceneCollection), DataError> + Send + 'static,
     ) -> Pending<String> {
-        self.later(move |data, lock, _| {
+        self.later(move |data, lock, names| {
             let (wanted, document) = make(data.root()).map_err(SessionError::from)?;
             let library = data.scene_collections();
             let name = library.free_name(&wanted).map_err(SessionError::from)?;
             let id = library
                 .create(lock, &name, &document)
                 .map_err(SessionError::from)?;
-            own_profiles(data, lock, &id)?;
+            own_profiles(data, lock, names, &id)?;
             Ok(name)
         })
     }
@@ -243,12 +243,12 @@ pub(super) fn import_profile(
 pub(super) fn import_collection(
     from: PathBuf,
 ) -> impl FnOnce(&UserData, &WriterLock, &Names) -> Result<String, SessionError> + Send + 'static {
-    move |data, lock, _| {
+    move |data, lock, names| {
         let (id, name) = data
             .scene_collections()
             .import(lock, &from)
             .map_err(SessionError::from)?;
-        own_profiles(data, lock, &id)?;
+        own_profiles(data, lock, names, &id)?;
         Ok(name)
     }
 }

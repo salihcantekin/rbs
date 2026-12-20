@@ -537,7 +537,9 @@ impl Host {
     }
 
     pub(super) fn prompt_first(&self, kind: SourceKind) -> Option<PermissionKind> {
-        let p = PermissionKind::of_type(&kind.type_id())?;
+        // The record's question, with the settings a new source of the kind starts
+        // with (ADR-0275 decision 4: for every type but SRT, `of_type`'s answer).
+        let p = rbs_sources::source_type(&kind.type_id())?.permission_for(&Settings::new())?;
         if self.pickers.permission_asked.contains(&p) {
             return None;
         }
@@ -621,10 +623,9 @@ impl Host {
                 .filter(|st| waits_for_permission(st.failed.is_some(), st.fault))
                 .map(|st| st.source)
                 .filter(|id| {
-                    self.collection
-                        .source(*id)
-                        .and_then(|s| PermissionKind::of_type(&s.type_id))
-                        == Some(kind)
+                    self.collection.source(*id).and_then(|s| {
+                        rbs_sources::source_type(&s.type_id)?.permission_for(&s.settings)
+                    }) == Some(kind)
                 })
                 .collect();
             let reopen = !refused.is_empty();

@@ -43,6 +43,10 @@ pub enum SourceKind {
     /// An NDI sender on the local network (ADR-0229). Listed only when the user's NDI
     /// runtime is present on this computer.
     Ndi,
+    /// A live picture and sound from an SRT sender (ADR-0275). Not in
+    /// [`SourceKind::ALL`]: it has no target; Add source asks for its settings.
+    /// It has no control API short name (`type_id` only).
+    Srt,
 }
 
 impl SourceKind {
@@ -58,25 +62,35 @@ impl SourceKind {
         SourceKind::Ndi,
     ];
 
-    /// The source type of this kind.
+    /// The source type of this kind (a table, so a new kind adds a row, not an arm).
     pub fn type_id(self) -> NodeTypeId {
-        NodeTypeId::new_static(match self {
-            SourceKind::Screen => types::DISPLAY_SOURCE,
-            SourceKind::Window => types::WINDOW_SOURCE,
-            SourceKind::Application => types::APPLICATION_SOURCE,
-            SourceKind::Camera => types::CAMERA_SOURCE,
-            SourceKind::AudioInput => types::AUDIO_INPUT_SOURCE,
-            SourceKind::SystemAudio => types::AUDIO_OUTPUT_SOURCE,
-            SourceKind::ApplicationAudio => types::APPLICATION_AUDIO_SOURCE,
-            SourceKind::Image => types::IMAGE_SOURCE,
-            SourceKind::Color => types::COLOR_SOURCE,
-            SourceKind::Media => types::MEDIA_SOURCE,
-            SourceKind::Browser => types::BROWSER_SOURCE,
-            SourceKind::Text => types::TEXT_SOURCE,
-            SourceKind::Slideshow => types::SLIDESHOW_SOURCE,
-            SourceKind::Guest => types::GUEST_SOURCE,
-            SourceKind::Ndi => types::NDI_SOURCE,
-        })
+        const TYPES: [(SourceKind, &str); 16] = [
+            (SourceKind::Screen, types::DISPLAY_SOURCE),
+            (SourceKind::Window, types::WINDOW_SOURCE),
+            (SourceKind::Application, types::APPLICATION_SOURCE),
+            (SourceKind::Camera, types::CAMERA_SOURCE),
+            (SourceKind::AudioInput, types::AUDIO_INPUT_SOURCE),
+            (SourceKind::SystemAudio, types::AUDIO_OUTPUT_SOURCE),
+            (
+                SourceKind::ApplicationAudio,
+                types::APPLICATION_AUDIO_SOURCE,
+            ),
+            (SourceKind::Image, types::IMAGE_SOURCE),
+            (SourceKind::Color, types::COLOR_SOURCE),
+            (SourceKind::Media, types::MEDIA_SOURCE),
+            (SourceKind::Browser, types::BROWSER_SOURCE),
+            (SourceKind::Text, types::TEXT_SOURCE),
+            (SourceKind::Slideshow, types::SLIDESHOW_SOURCE),
+            (SourceKind::Guest, types::GUEST_SOURCE),
+            (SourceKind::Ndi, types::NDI_SOURCE),
+            (SourceKind::Srt, types::SRT_SOURCE),
+        ];
+        NodeTypeId::new_static(
+            TYPES
+                .iter()
+                .find_map(|(k, id)| (*k == self).then_some(*id))
+                .unwrap_or_default(),
+        )
     }
 
     /// The kind of a source type.
@@ -91,6 +105,7 @@ impl SourceKind {
                 SourceKind::Text,
                 SourceKind::Slideshow,
                 SourceKind::Guest,
+                SourceKind::Srt,
             ])
             .find(|k| k.type_id() == *type_id)
     }
@@ -211,6 +226,27 @@ mod same_app_tests {
         assert!(same_app("Chrome.EXE", "chrome"));
         assert!(same_app("Google Chrome", "google chrome"));
         assert!(!same_app("chrome", "chromium.exe"));
+    }
+
+    #[test]
+    fn every_kind_has_a_registered_type_and_is_found_by_it() {
+        use super::SourceKind as K;
+        for k in K::ALL.into_iter().chain([
+            K::Image,
+            K::Color,
+            K::Media,
+            K::Browser,
+            K::Text,
+            K::Slideshow,
+            K::Guest,
+            K::Srt,
+        ]) {
+            let id = k.type_id();
+            assert!(rbs_sources::source_type(&id).is_some(), "{k:?}");
+            assert_eq!(K::of(&id), Some(k));
+        }
+        assert_eq!(K::Srt.api_id(), "", "no short name");
+        assert_eq!(super::super::api_kind(K::Srt), None);
     }
 }
 

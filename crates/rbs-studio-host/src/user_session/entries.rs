@@ -116,7 +116,7 @@ pub(super) fn new_collection(
 ) -> impl Task<EntryId> {
     let name = name.to_owned();
     let starter = starter_collection(canvas);
-    move |data, lock, _| {
+    move |data, lock, names| {
         let lib = data.scene_collections();
         let copied = from.is_some();
         let id = match from {
@@ -125,19 +125,37 @@ pub(super) fn new_collection(
         }
         .map_err(SessionError::from)?;
         if copied {
-            own_profiles(data, lock, &id)?;
+            own_profiles(data, lock, names, &id)?;
         }
         Ok(id)
     }
 }
 
 /// Moves the collection `id` to `deleted/`, with its OBS import report (ADR-0131
-/// decision 11).
+/// decision 11). The SRT source secrets it names that no other saved collection
+/// names are removed (ADR-0275), when the root set the store.
 pub(super) fn delete_collection(id: EntryId) -> impl Task<()> {
-    move |data, lock, _| {
+    move |data, lock, names| {
+        let refs = data
+            .scene_collections()
+            .load(&id)
+            .map(|e| crate::studio_host::srt_secrets::refs_of(&e.document))
+            .unwrap_or_default();
         data.scene_collections()
             .delete(lock, &id)
             .map_err(SessionError::from)?;
+        let store = names.srt_keys.lock().ok().and_then(|s| s.clone());
+        if let (false, Some(store), Some(named)) =
+            (refs.is_empty(), store, super::saved_srt_refs(data))
+        {
+            for r in refs.difference(&named) {
+                crate::studio_host::srt_secrets::remove_entries(
+                    &*store,
+                    rbs_sources::srt::SRT_SECRET_KEYS,
+                    r,
+                );
+            }
+        }
         let _ = std::fs::remove_file(crate::obs_import::report_path(data.root(), &id));
         let _ = data.delete_view_state(lock, &id);
         let _ = data.delete_automation(lock, &id);

@@ -1328,6 +1328,9 @@ pub(super) struct StreamState {
     pub(super) keys: Arc<dyn KeyStore>,
     /// The account of the output profile in use.
     pub(super) key_account: String,
+    /// The SRT sources whose workers were started with secrets from `keys`
+    /// (ADR-0275).
+    pub(super) srt_starts: super::srt_secrets::SrtStarts,
 }
 
 impl StreamState {
@@ -1335,6 +1338,7 @@ impl StreamState {
         Self {
             keys,
             key_account,
+            srt_starts: super::srt_secrets::SrtStarts::default(),
             stream_profile: None,
             vertical_stream_profile: None,
             destinations: Destinations::default(),

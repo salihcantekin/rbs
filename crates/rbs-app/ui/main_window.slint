@@ -1060,7 +1060,7 @@ component TransitionOptions inherits PopoverLayer {
 // choices apply at once and last; a click outside or Escape closes it.
 component ListFilterCard inherits PopoverLayer {
     property <bool> scenes: Overlays.filter-open == 1;
-    property <[string]> names: [@tr("Screens"), @tr("Windows"), @tr("Cameras"), @tr("Audio"), @tr("Pictures"), @tr("Media"), @tr("Browsers"), @tr("Text"), @tr("Slide shows"), @tr("Other")];
+    property <[string]> names: [@tr("Screens"), @tr("Windows"), @tr("Cameras"), @tr("Audio"), @tr("Pictures"), @tr("Media"), @tr("Browsers"), @tr("Text"), @tr("Slide shows"), @tr("Network"), @tr("Other")];
     dismissed => { Overlays.filter-open = 0; }
     card := PopoverCard {
         width: max(Tokens.size-menu-md, body.preferred-width);

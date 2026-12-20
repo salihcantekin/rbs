@@ -181,3 +181,23 @@ fn the_input_monitor_needs_the_master_clock() {
         assert!(input.is_none(), "no input adapter on this platform yet");
     }
 }
+
+#[test]
+fn the_srt_source_has_its_ingest_adapter_and_an_aac_decoder_where_one_exists() {
+    let mut registered = adapters(&Options::default());
+    assert!(registered.errors.is_empty(), "{:?}", registered.errors);
+    let sources = &mut registered.adapters.sources;
+    let ingest = sources.srt_decoding().ingest().map(|f| f.id());
+    assert_eq!(ingest, Some(AdapterId::new(rbs_srt::INGEST_ADAPTER_ID)));
+    // The AAC decoder exists on macOS and Windows only: no SRT source on Linux
+    // (ADR-0275 decision 13).
+    let aac = sources.srt_decoding().aac().is_some();
+    assert_eq!(aac, cfg!(any(windows, target_os = "macos")));
+    let installed = sources.installed();
+    assert_eq!(
+        installed
+            .iter()
+            .any(|t| t.as_str() == rbs_sources::types::SRT_SOURCE),
+        cfg!(any(windows, target_os = "macos"))
+    );
+}

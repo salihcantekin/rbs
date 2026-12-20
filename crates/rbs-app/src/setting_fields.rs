@@ -28,6 +28,10 @@ pub enum Control {
     Picks,
     /// A kind this build does not know: shown, not editable.
     Unknown,
+    /// A write-only text (`hint: secret`, ADR-0275 decision 5): a password box that
+    /// never shows the stored value, *Saved* while the host keeps one (the `has_<key>`
+    /// marker), with Clear and a reveal that asks the host only when pressed.
+    Secret,
 }
 
 impl Control {
@@ -41,6 +45,7 @@ impl Control {
             Control::Picks => 4,
             Control::Unknown => 5,
             Control::Time => 6,
+            Control::Secret => 7,
         }
     }
 }
@@ -107,6 +112,11 @@ pub struct Row {
     pub suggest_label: String,
     /// What the suggestions show while none is picked ("Choose a running app").
     pub suggest_placeholder: String,
+    /// A secret: the host keeps a value for it (its `has_<key>` marker is true).
+    pub saved: bool,
+    /// A secret whose saved value Show asked for: `text` holds it until hidden. Set by
+    /// the owner of the form ([`reveal`]), never from the stored settings.
+    pub revealed: bool,
 }
 
 /// An edit of one field.
@@ -124,6 +134,9 @@ pub enum Edit {
     Pick(i32, bool),
     /// A text's suggested value picked by index: the text becomes that value.
     Suggest(i32),
+    /// A secret's saved value removed: the field is written empty, which the host
+    /// takes as "remove it from the store" (ADR-0275 decision 5).
+    Clear,
 }
 
 /// The day keys of a weekdays field and their labels.
@@ -179,6 +192,25 @@ fn options(f: &SettingField, lists: &dyn Lists) -> Vec<(Value, String)> {
     }
 }
 
+/// The marker key that says a secret `key` is saved (`has_<key>`, ADR-0275).
+#[must_use]
+pub fn secret_marker(key: &str) -> String {
+    format!("has_{key}")
+}
+
+/// A write-only text field (`hint: secret`).
+fn is_secret(f: &SettingField) -> bool {
+    f.kind == "text" && f.hint.as_deref() == Some("secret")
+}
+
+fn field_control(f: &SettingField) -> Control {
+    if is_secret(f) {
+        Control::Secret
+    } else {
+        control(&f.kind)
+    }
+}
+
 fn control(kind: &str) -> Control {
     match kind {
         "number" | "int" => Control::Number,
@@ -207,7 +239,7 @@ fn suggest_names(list: &str) -> (String, String) {
 
 /// `(value, "Label (value)")` suggestions of a text field.
 fn suggestions(f: &SettingField, lists: &dyn Lists) -> Vec<(String, String)> {
-    match (control(&f.kind), f.suggest.as_deref()) {
+    match (field_control(f), f.suggest.as_deref()) {
         (Control::Text, Some(list)) => lists
             .suggested(list)
             .into_iter()
@@ -255,7 +287,8 @@ pub fn rows(fields: &[SettingField], values: &Map<String, Value>, lists: &dyn Li
 fn row(f: &SettingField, values: &Map<String, Value>, lists: &dyn Lists) -> Row {
     let v = value(f, values);
     let opts = options(f, lists);
-    let control = control(&f.kind);
+    let control = field_control(f);
+    let secret = control == Control::Secret;
     let (suggest_label, suggest_placeholder) =
         suggest_names(f.suggest.as_deref().unwrap_or_default());
     let suggested = suggestions(f, lists);
@@ -296,7 +329,12 @@ fn row(f: &SettingField, values: &Map<String, Value>, lists: &dyn Lists) -> Row 
         picked,
         across: f.kind == "weekdays",
         dropdown: matches!(f.kind.as_str(), "scene" | "source" | "host_choice"),
-        text: v.and_then(Value::as_str).unwrap_or_default().to_owned(),
+        // A secret's value is never drawn: the stored settings hold only its marker.
+        text: if secret {
+            String::new()
+        } else {
+            v.and_then(Value::as_str).unwrap_or_default().to_owned()
+        },
         placeholder: placeholder(&f.kind).to_owned(),
         suggest_index: suggested
             .iter()
@@ -305,6 +343,24 @@ fn row(f: &SettingField, values: &Map<String, Value>, lists: &dyn Lists) -> Row 
         suggestions: suggested.into_iter().map(|(_, l)| l).collect(),
         suggest_label: suggest_label.to_owned(),
         suggest_placeholder: suggest_placeholder.to_owned(),
+        saved: secret
+            && values
+                .get(&secret_marker(&f.key))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        revealed: false,
+    }
+}
+
+/// Puts a secret's value, as the host read it for Show, into its row. Does nothing for
+/// a row that is not a saved secret.
+pub fn reveal(rows: &mut [Row], key: &str, value: &str) {
+    if let Some(r) = rows
+        .iter_mut()
+        .find(|r| r.key == key && r.control == Control::Secret && r.saved)
+    {
+        r.text = value.to_owned();
+        r.revealed = true;
     }
 }
 
@@ -341,7 +397,11 @@ pub fn apply(
             }
         }
         Edit::Toggle(on) => json!(on),
+        // An empty secret would read as "remove it": Clear says that, typing does not.
+        Edit::Text(t) if is_secret(f) && t.is_empty() => return false,
         Edit::Text(t) => json!(t),
+        Edit::Clear if is_secret(f) => json!(""),
+        Edit::Clear => return false,
         Edit::Suggest(i) => {
             let list = suggestions(f, lists);
             match usize::try_from(i)
@@ -524,5 +584,63 @@ mod tests {
         assert!(!apply(&fields, &mut values, "app", Edit::Suggest(3), &L));
         let r = rows(&fields, &values, &L);
         assert_eq!((r[0].text.as_str(), r[0].suggest_index), ("game.exe", 0));
+    }
+
+    fn secret(key: &str) -> SettingField {
+        let mut f = field(key, "text");
+        f.hint = Some("secret".into());
+        f.optional = true;
+        f
+    }
+
+    #[test]
+    fn a_secret_is_a_password_box_that_never_shows_a_value_and_is_saved_by_its_marker() {
+        let fields = vec![secret("passphrase"), field("address", "text")];
+        let mut values = Map::new();
+        // Even a value that slipped into the map is never drawn.
+        values.insert("passphrase".into(), json!("leaked-value"));
+        values.insert("address".into(), json!("10.0.0.2"));
+        let r = rows(&fields, &values, &L);
+        assert_eq!(
+            (r[0].control, r[0].text.as_str(), r[0].saved),
+            (Control::Secret, "", false)
+        );
+        assert_eq!(r[0].control.code(), 7);
+        assert_eq!(
+            (r[1].control, r[1].text.as_str()),
+            (Control::Text, "10.0.0.2")
+        );
+        values.insert(secret_marker("passphrase"), json!(true));
+        assert!(rows(&fields, &values, &L)[0].saved);
+        // A plain text field never reads a marker.
+        values.insert(secret_marker("address"), json!(true));
+        assert!(!rows(&fields, &values, &L)[1].saved);
+    }
+
+    #[test]
+    fn a_secret_is_written_when_typed_and_cleared_only_by_clear() {
+        let fields = vec![secret("stream_id"), field("title", "text")];
+        let mut values = Map::new();
+        assert!(!apply(
+            &fields,
+            &mut values,
+            "stream_id",
+            Edit::Text(String::new()),
+            &L
+        ));
+        assert!(values.is_empty());
+        assert!(apply(
+            &fields,
+            &mut values,
+            "stream_id",
+            Edit::Text("live/cam1".into()),
+            &L
+        ));
+        assert_eq!(values["stream_id"], json!("live/cam1"));
+        assert!(apply(&fields, &mut values, "stream_id", Edit::Clear, &L));
+        assert_eq!(values["stream_id"], json!(""));
+        // Clear means nothing for a field that is not a secret.
+        assert!(!apply(&fields, &mut values, "title", Edit::Clear, &L));
+        assert!(!values.contains_key("title"));
     }
 }

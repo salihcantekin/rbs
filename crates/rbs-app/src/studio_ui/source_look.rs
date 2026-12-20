@@ -2,6 +2,7 @@
 
 pub(crate) mod automation_names;
 pub(crate) mod guest_facts;
+pub(crate) mod srt_lines;
 
 use rbs_api::types::TargetPresence;
 use rbs_app::studio_host::{SourceKind, Target};
@@ -74,7 +75,8 @@ pub(super) fn source_icon(kind: Option<SourceKind>) -> &'static str {
         Some(SourceKind::Image | SourceKind::Slideshow) => "image",
         Some(SourceKind::Color) => "palette",
         Some(SourceKind::Media) => "film",
-        Some(SourceKind::Browser | SourceKind::Ndi) => "globe",
+        // Network sources (NDI, SRT: ADR-0275) share the network globe.
+        Some(SourceKind::Browser | SourceKind::Ndi | SourceKind::Srt) => "globe",
         // Until the text UI (ADR-0129 phase (f)) brings its own icon.
         Some(SourceKind::Text) => "text",
         // A guest keeps the default icon until its own is approved with the Guests UI.
@@ -116,6 +118,13 @@ pub(super) fn row_status(r: &SourceRow) -> (String, bool) {
                 )
             })
         }
+        // An SRT source says how its connection is (ADR-0275), read about once a second.
+        SourceStatus::Running if r.srt.is_some() => {
+            srt_lines::row_line(r.id.get()).unwrap_or_else(|| {
+                let idle = rbs_app::srt_card::idle_line();
+                (idle.state, false)
+            })
+        }
         SourceStatus::Running => (
             rbs_ui::text::show(&rbs_ui::text::Message::app_w_running()).to_owned(),
             true,
@@ -135,8 +144,10 @@ pub(super) fn row_status(r: &SourceRow) -> (String, bool) {
 }
 
 /// Tells the guest poll how many guest sources the list holds, and which of them are
-/// connected (an empty guest can be replaced by one of those).
+/// connected (an empty guest can be replaced by one of those); and the SRT status poll
+/// which SRT sources it holds (ADR-0275).
 pub(super) fn note_guest_sources(rows: &[SourceRow]) {
+    srt_lines::note(rows);
     let guests = || rows.iter().filter(|r| r.kind == Some(SourceKind::Guest));
     crate::guest_page::guest_source_count(guests().count());
     crate::guest_page::set_choices(
@@ -188,6 +199,33 @@ mod tests {
         // Whatever the studio reports, the missing type is the reason shown.
         r.status = SourceStatus::Failed("no adapter".into());
         assert_eq!(row_status(&r), (type_missing(), false));
+    }
+
+    #[test]
+    fn a_running_srt_source_shows_its_connection_not_running() {
+        let mut r = crate::studio_ui::multi_select::member_tests::row(41, None, 0.0);
+        r.kind = Some(SourceKind::Srt);
+        r.type_id = SourceKind::Srt.type_id();
+        r.status = SourceStatus::Running;
+        r.srt = Some(rbs_app::studio_host::SrtRow {
+            settings: Default::default(),
+            control: None,
+        });
+        assert_eq!(source_icon(r.kind), "globe");
+        // Before the list is noted, and in Standby (no control yet): connecting.
+        assert_eq!(row_status(&r), ("Connecting…".to_owned(), false));
+        srt_lines::note(std::slice::from_ref(&r));
+        assert_eq!(
+            srt_lines::row_line(41),
+            Some(("Connecting…".to_owned(), false))
+        );
+        assert_eq!(row_status(&r), ("Connecting…".to_owned(), false));
+        // Another kind is untouched.
+        let other = crate::studio_ui::multi_select::member_tests::row(42, None, 0.0);
+        assert_eq!(srt_lines::row_line(42), None);
+        assert!(row_status(&other).1);
+        srt_lines::note(&[]);
+        assert_eq!(srt_lines::row_line(41), None);
     }
 
     #[test]

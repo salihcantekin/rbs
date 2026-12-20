@@ -180,6 +180,17 @@ impl Studio {
                 }
             }
         }
+        // An SRT source's reason (ADR-0275, spec `srt-source.md` "Connection life"):
+        // the worker's, or the decode cap's while a shown scene draws it.
+        if state.reason.is_none()
+            && let Some(control) = self.guests.srt_control_of(e.source)
+        {
+            let shown = self.binder.level_of(e.source).0 >= rbs_scene::activity::Level::Shown;
+            state.reason = control
+                .status()
+                .reason
+                .or_else(|| (shown && control.capped()).then_some("guest_decode_cap"));
+        }
         // A media file whose background open failed says why; the source opens it
         // again by itself after the ADR-0024 back-off (ADR-0108 decisions 3 and 7).
         let mut media_retrying = false;

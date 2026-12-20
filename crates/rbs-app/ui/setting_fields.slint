@@ -4,9 +4,9 @@
 // in the usual setting row. Any schema's fields are drawn the same way, so a type a
 // plugin registers later needs no new UI. The owner wires the edit callbacks.
 import { Theme, Tokens } from "tokens.slint";
-import { TimeField, Checkbox, NumberField, Slider, ValueReadout, Select, SegmentedControl, SettingRow, TextField, Toggle, SettingValue } from "components.slint";
+import { TimeField, Checkbox, NumberField, Slider, ValueReadout, Select, SegmentedControl, SettingRow, TextField, Toggle, SettingValue, Button } from "components.slint";
 import { SettingBlock } from "settings.slint";
-import { SettingFieldData } from "base/types.slint";
+import { SettingFieldData, IconName } from "base/types.slint";
 
 export component SettingFieldView inherits VerticalLayout {
     in property <SettingFieldData> data;
@@ -22,6 +22,14 @@ export component SettingFieldView inherits VerticalLayout {
     callback picked(int /* option */, bool);
     // A text's suggestion picked (`data.suggestions`): its value replaces the text.
     callback suggested(int);
+    // Text confirmed (Return, or focus left): for an owner that stores each field as
+    // it is confirmed (a source's settings), not on every key.
+    callback text-accepted(string);
+    // A secret (`control` 7, ADR-0275): a new value saved, the saved one removed, and
+    // Show (true) or Hide (false) of the saved one, which the owner reads only then.
+    callback secret-saved(string);
+    callback secret-cleared();
+    callback secret-shown(bool);
     property <string> name: root.owner == "" ? data.label : @tr("{} of {}", data.label, root.owner);
     // A number with both ends known is a slider with its value beside it (a trackbar
     // is steadier than a stepper for a level); an open-ended one, or a whole number
@@ -103,6 +111,7 @@ export component SettingFieldView inherits VerticalLayout {
             label: root.name;
             text: data.text;
             edited(t) => { root.text(t); }
+            accepted(t) => { root.text-accepted(t); }
         }
     }
     // What the server offers for the text (running apps): picking one fills it in;
@@ -147,6 +156,71 @@ export component SettingFieldView inherits VerticalLayout {
         hint: data.help;
         divider: root.divider;
         SettingValue { text: data.text; }
+    }
+    // A secret (ADR-0275 decision 5), drawn as the stream key's box: what is typed is
+    // never shown and the saved value never comes back into it. Save or Return hands
+    // it to the owner; the box then empties and shows "Saved" while one is kept.
+    if data.control == 7: SettingRow {
+        label: data.label;
+        hint: data.help;
+        help: data.saved ? @tr("Saved. A new value replaces it; Undo does not bring an old one back.") : "";
+        divider: root.divider && !data.saved;
+        control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+        secret := TextField {
+            label: root.name;
+            password: true;
+            placeholder: data.saved ? @tr("Saved") : "";
+            accepted(t) => {
+                if t != "" {
+                    root.secret-saved(t);
+                    self.text = "";
+                }
+            }
+        }
+        Button {
+            lead: IconName.save;
+            horizontal-stretch: 0;
+            text: @tr("Save");
+            accessible-name: @tr("Save {}", root.name);
+            kind: "secondary";
+            enabled: secret.text != "";
+            clicked => {
+                root.secret-saved(secret.text);
+                secret.text = "";
+            }
+        }
+    }
+    // The saved value's own row, as the stream key's Remove key row: Show reads it only
+    // when pressed; Clear removes it.
+    if data.control == 7 && data.saved: SettingRow {
+        divider: root.divider;
+        fill: data.revealed;
+        label: "";
+        help: "";
+        control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+        if data.revealed: TextField {
+            label: root.name;
+            text: data.text;
+            read-only: true;
+        }
+        Button {
+            lead: data.revealed ? IconName.eye-off : IconName.eye;
+            horizontal-stretch: 0;
+            text: data.revealed ? @tr("Hide") : @tr("Show");
+            accessible-name: data.revealed ? @tr("Hide {}", root.name) : @tr("Show {}", root.name);
+            kind: "ghost";
+            dense: true;
+            clicked => { root.secret-shown(!data.revealed); }
+        }
+        Button {
+            lead: IconName.trash;
+            horizontal-stretch: 0;
+            text: @tr("Clear");
+            accessible-name: @tr("Clear {}", root.name);
+            kind: "ghost";
+            dense: true;
+            clicked => { root.secret-cleared(); }
+        }
     }
     // A time of day: hour and minute dropdowns (the number is seconds since midnight).
     if data.control == 6: SettingRow {

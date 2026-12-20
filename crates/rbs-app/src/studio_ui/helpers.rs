@@ -595,15 +595,38 @@ pub(super) fn library_samples(height: u32) -> Vec<SampleData> {
         .collect()
 }
 
-/// The permission kind a source was refused, if it was (ADR-0141).
+/// The permission kind a source was refused, if it was (ADR-0141): the one its type
+/// asks for with its settings (an SRT caller to a public address asks none, ADR-0275
+/// decision 10).
 pub(super) fn refused(r: &SourceRow) -> Option<PermissionKind> {
     match r.status {
         SourceStatus::Unavailable {
             fault: SourceFault::PermissionDenied,
             ..
-        } => PermissionKind::of_type(&r.kind?.type_id()),
+        } => permission_of(r),
         _ => None,
     }
+}
+
+/// The Add source menu's key of a kind (`source.add?kind=`): its control API short
+/// name, else its type id (a type addressed only by its id, such as SRT, ADR-0275).
+pub(super) fn menu_key(kind: SourceKind) -> &'static str {
+    match kind.api_id() {
+        "" => rbs_sources::source_type(&kind.type_id()).map_or("", |t| t.id.as_str()),
+        id => id,
+    }
+}
+
+/// The permission a source of the list needs, through its type's record and its
+/// settings (`SourceType::permission_for`); every type but SRT answers as
+/// `PermissionKind::of_type`.
+pub(super) fn permission_of(r: &SourceRow) -> Option<PermissionKind> {
+    let settings = r
+        .srt
+        .as_ref()
+        .map(|s| s.settings.clone())
+        .unwrap_or_default();
+    rbs_sources::source_type(&r.type_id)?.permission_for(&settings)
 }
 
 /// The picture that shows the selection's marks: `edited`, the canvas Properties edits
@@ -994,5 +1017,70 @@ impl StudioUi {
         g.set_vertical_problem_tone(p.tone);
         g.set_vertical_problem_more(p.more);
         g.set_vertical_problem_action_code(p.action);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod srt_tests {
+    use super::*;
+    use crate::studio_ui::multi_select::member_tests::row;
+    use rbs_scene::model::SettingValue;
+
+    #[test]
+    fn add_source_keys_are_the_short_name_or_the_type_id() {
+        assert_eq!(menu_key(SourceKind::Camera), "camera");
+        assert_eq!(menu_key(SourceKind::Ndi), "ndi");
+        // SRT has no control API short name: its menu entry is keyed by its type id.
+        assert_eq!(menu_key(SourceKind::Srt), rbs_sources::types::SRT_SOURCE);
+    }
+
+    fn srt_row(settings: &[(&str, &str)]) -> SourceRow {
+        let mut r = row(1, None, 0.0);
+        r.kind = Some(SourceKind::Srt);
+        r.type_id = SourceKind::Srt.type_id();
+        r.status = SourceStatus::Unavailable {
+            fault: SourceFault::PermissionDenied,
+            detail: String::new(),
+        };
+        r.srt = Some(rbs_app::studio_host::SrtRow {
+            settings: settings
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), SettingValue::Text((*v).to_owned())))
+                .collect(),
+            control: None,
+        });
+        r
+    }
+
+    #[test]
+    fn a_refused_source_asks_the_permission_its_settings_need() {
+        // A camera asks as its type always did.
+        let mut cam = row(2, None, 0.0);
+        cam.kind = Some(SourceKind::Camera);
+        cam.type_id = SourceKind::Camera.type_id();
+        cam.status = SourceStatus::Unavailable {
+            fault: SourceFault::PermissionDenied,
+            detail: String::new(),
+        };
+        assert_eq!(
+            refused(&cam),
+            PermissionKind::of_type(&SourceKind::Camera.type_id())
+        );
+        // SRT: the record decides from the settings (ADR-0275 decision 10). A caller
+        // to a public address never asks; a listener asks for the local network on
+        // macOS only (None elsewhere, like `of_type`).
+        let public = srt_row(&[("mode", "caller"), ("address", "203.0.113.7")]);
+        assert_eq!(refused(&public), None);
+        let listener = srt_row(&[("mode", "listener")]);
+        let rec = rbs_sources::source_type(&SourceKind::Srt.type_id()).unwrap();
+        assert_eq!(
+            refused(&listener),
+            rec.permission_for(&listener.srt.as_ref().unwrap().settings)
+        );
+        // A source that was not refused asks nothing.
+        let mut fine = srt_row(&[("mode", "listener")]);
+        fine.status = SourceStatus::Running;
+        assert_eq!(refused(&fine), None);
     }
 }

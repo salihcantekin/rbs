@@ -1296,9 +1296,9 @@ impl App {
                     self.studio.add_browser_page("");
                     return;
                 }
-                Some(SourceKind::Text) => {
-                    // "Text" in the system font, centred; Properties opens on Text.
-                    self.studio.add_text("Text");
+                // Text, centred, opens Properties on Text; SRT opens its card (ADR-0275).
+                Some(kind @ (SourceKind::Text | SourceKind::Srt)) => {
+                    self.studio.add_formless(kind);
                     return;
                 }
                 _ => {}

@@ -124,6 +124,8 @@ mod screenshot;
 mod stinger;
 mod stream_delay;
 use stream_delay::DelayAsk;
+mod srt_host;
+pub mod srt_secrets;
 pub mod sync_measure;
 mod text_live;
 mod text_measure;
@@ -1095,6 +1097,7 @@ impl Host {
             Ok(u) => {
                 self.program.ran_program = program;
                 self.waiting = self.studio.waiting();
+                self.start_srt_sources();
                 // Source failures show in the list; other failures need words.
                 for f in u.failed.iter().filter(|f| f.node != "source") {
                     notify(Update::Error(Message::studio_node_failed(
@@ -1472,6 +1475,10 @@ impl Host {
                     browser: (kind == Some(SourceKind::Browser)).then(|| browser_page_settings(s)),
                     slideshow: (kind == Some(SourceKind::Slideshow)).then(|| s.settings.clone()),
                     browser_reason: seams::page_reason(&self.studio, s.id, state),
+                    srt: (kind == Some(SourceKind::Srt)).then(|| SrtRow {
+                        settings: s.settings.clone(),
+                        control: self.studio.srt_control(s.id),
+                    }),
                     cap_has,
                     cap_l,
                     cap_t,

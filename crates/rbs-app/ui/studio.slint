@@ -12,7 +12,8 @@ import { ReplayControls, ReplaySettings } from "replay.slint";
 import { SourceOptions, TimedShowOptions, ShowHideFields, GroupShowHideFields } from "source_options.slint";
 import { ToggleRow } from "properties_parts.slint";
 import { ScenesGrid, TileSizePopover } from "scenes_grid.slint";
-import { BorderLook, FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
+import { SettingFieldView } from "setting_fields.slint";
+import { BorderLook, SrtCardData, FilterFieldData, FilterLevels, FilterData, GroupPropsData, SourceData, SceneData, LookData, SampleData, KindData, MarkData, ModeData, SyncMeasureData, AttributeGroupRow, AttributeTargetRow, AttributesData, TextData, BrowserData, SourceSettingsData, SourceTargetData, MeterRow, ScaleMark, LoudnessData, VoiceLine, VoiceCheckData, DestinationRow, EncoderData, TokenRow, AiActionRow, StatRow, EntryRow, PermissionRowData, Studio, Sections, Experience, IconName, Icons, SizeBand, Overlays } from "base/types.slint";
 import { Sources } from "base/sources.slint";
 import { Mixer } from "base/mixer.slint";
 import { Outputs } from "base/outputs.slint";
@@ -4607,6 +4608,77 @@ component AudioFields inherits VerticalLayout {
     }
 }
 
+// An SRT source's card (ADR-0275): its status line (state and, while connected, round
+// trip, loss, bit rate and latency), why it does not play with what to do, the open
+// listener warning, then its settings from the type's schema by the shared renderer.
+// A confirmed edit is one undo step; a secret is saved, cleared or shown by its key and
+// is never undone. A pasted srt:// URL fills the fields and is not stored.
+component SrtCard inherits VerticalLayout {
+    in property <SrtCardData> card;
+    // The source's name, for the controls' accessible names.
+    in property <string> name;
+    spacing: Tokens.size-field-gap;
+    // The state in words; the neutral tone (the healthy tone has no contrast rule on
+    // this surface yet). A reason below says what is wrong.
+    StatusLine {
+        text: card.state;
+        tone: 0;
+    }
+    if card.stats != "": Hint { text: card.stats; }
+    if card.reason != "": StatusLine {
+        text: card.reason;
+        tone: 2;
+    }
+    if card.warning != "": StatusLine {
+        text: card.warning;
+        tone: 2;
+    }
+    if card.note != "": StatusLine {
+        text: card.note;
+        tone: 0;
+    }
+    SettingRow {
+        // find: none (a source's card in Properties, not a Settings page).
+        label: @tr("Paste URL");
+        hint: @tr("An srt:// address from the sender fills the settings below. The address itself is not saved.");
+        control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+        url := TextField {
+            label: @tr("SRT URL of {}", root.name);
+            placeholder: "srt://"; // tr: none (the URL scheme)
+            accepted(t) => {
+                if t != "" {
+                    Sources.srt-paste-url(card.id, t);
+                    self.text = "";
+                }
+            }
+        }
+        Button {
+            lead: IconName.link;
+            horizontal-stretch: 0;
+            text: @tr("Fill in");
+            accessible-name: @tr("Fill in the settings of {} from the URL", root.name);
+            kind: "secondary";
+            enabled: url.text != "";
+            clicked => {
+                Sources.srt-paste-url(card.id, url.text);
+                url.text = "";
+            }
+        }
+    }
+    for f[i] in card.fields: SettingFieldView {
+        data: f;
+        owner: root.name;
+        divider: i < card.fields.length - 1;
+        number(v) => { Sources.srt-number(card.id, f.key, v); }
+        toggled(on) => { Sources.srt-toggle(card.id, f.key, on); }
+        chose(o) => { Sources.srt-choose(card.id, f.key, o); }
+        text-accepted(t) => { Sources.srt-text(card.id, f.key, t); }
+        secret-saved(t) => { Sources.srt-secret-save(card.id, f.key, t); }
+        secret-cleared => { Sources.srt-secret-clear(card.id, f.key); }
+        secret-shown(on) => { Sources.srt-secret-show(card.id, f.key, on); }
+    }
+}
+
 // The Source tab: what the source captures now, and a list to point it at another target
 // (ADR-0077). Reload tries a source that is not running again.
 // A slide show's playback row (ADR-0171): "Playback" and, at the right of the same
@@ -4868,6 +4940,11 @@ component SourceFields inherits VerticalLayout {
             data: field;
             index: field.at;
         }
+    }
+    // An SRT source (ADR-0275): the card of the source Properties shows, when it is one.
+    if Sources.srt-cards.length > 0 && Sources.srt-cards[0].id == data.id: SrtCard {
+        card: Sources.srt-cards[0];
+        name: data.name;
     }
     // Runs and Keep running for of a display, window, application or camera (ADR-0152
     // phase 4); a live picture has no When it comes back.

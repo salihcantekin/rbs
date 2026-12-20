@@ -16,6 +16,7 @@ impl Host {
         {
             save.save(&self.collection);
             self.saved = Some(stamp);
+            self.forget_left_srt_secrets();
         }
     }
 
@@ -86,7 +87,7 @@ impl Host {
         inject!(self, Fault::DuringCollectionSwitch);
         let result = match switched {
             Ok(()) => {
-                self.autosave = autosave;
+                self.autosave = srt_secrets::with_store(autosave, &self.streaming.keys);
                 // The new collection's timers, not the old one's.
                 self.studio.set_text_timers(&[]);
                 self.texts.text_timers_restored = false;

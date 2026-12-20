@@ -298,6 +298,13 @@ impl Studio {
                 let cfg = rbs_sources::ndi::read_settings(&s.settings);
                 control.apply_live(cfg.latency.as_millis() as u32, cfg.sound);
             }
+            // The SRT source's `sound` applies live (ADR-0275 decision 4).
+            if let (Some(s), Some(control)) = (
+                collection.source(*source),
+                self.guests.srt_control_of(*source),
+            ) {
+                control.apply_live(rbs_sources::srt::read_settings(&s.settings).sound);
+            }
             adopt::slideshow_live(&mut self.slideshows, collection, *source);
         }
         if let Some(worker) = self.text.as_mut() {
@@ -510,8 +517,20 @@ impl Studio {
             SourceInstance::Guest(g) => {
                 let sound = self.binder.sound_node(entry.source);
                 let level = self.binder.level_of(entry.source).0;
+                let counted = decode_sessions(&self.collection, entry.source);
                 let to = (sound, scheduled, audio_partition);
-                self.guests.adopt(&mut self.engine, entry, *g, level, to)?;
+                self.guests
+                    .adopt(&mut self.engine, entry, *g, (level, counted), to)?;
+            }
+            SourceInstance::Srt(s) => {
+                // Standby until the host has read its secrets and starts the worker
+                // (spec `srt-source.md`, "Secrets").
+                let sound = self.binder.sound_node(entry.source);
+                let level = self.binder.level_of(entry.source).0;
+                let counted = decode_sessions(&self.collection, entry.source);
+                let to = (sound, scheduled, audio_partition);
+                self.guests
+                    .adopt_srt(&mut self.engine, entry, *s, (level, counted), to)?;
             }
             SourceInstance::Ndi(n) => {
                 let n = *n;
@@ -726,4 +745,13 @@ impl Studio {
             }
         }
     }
+}
+
+/// The source's type counts toward the decode-session cap (its record's
+/// `decode_sessions`, ADR-0275 decision 7).
+fn decode_sessions(collection: &SceneCollection, source: SourceId) -> bool {
+    collection
+        .source(source)
+        .and_then(|s| rbs_sources::source_type(&s.type_id))
+        .is_some_and(|t| t.decode_sessions)
 }

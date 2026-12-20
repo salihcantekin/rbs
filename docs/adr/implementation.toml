@@ -537,4 +537,4 @@
 # Item background drawn in box space, replacing the text background
 "0274" = "done"
 # SRT input source, received in-process through a network ingest port
-"0275" = "partial: specs (ingest-port, srt-source, mpegts-demux) written; built: rbs-ingest port and rbs-ingest-test fake, rbs-mpegts demuxer, rbs-srt receiver (caller, listener, AES, libsrt fixtures, ffmpeg interop), decoder side of decision 7 (SPS reorder field, decode-order-stamps case, Media Foundation exact stamp lookup, audio port format rule). Not built: source type, worker, node, host secrets and checks, AAC adapters, window entry"
+"0275" = "partial: built in the cloud: specs, rbs-ingest port + fake, rbs-mpegts demuxer, rbs-srt receiver (caller, listener, AES), decoder order (decision 7), AAC adapters (Media Foundation, AudioToolbox), source type + network category, worker + node, host secrets, network check, per-source permission, decode-cap arbiter, window card. Owed: device runs (AAC and decode-order-stamps conformance on Mac and Windows, end to end with a real sender), P15 numbers, owner check of the UI"

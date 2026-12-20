@@ -177,7 +177,15 @@ impl ApiTarget<'_> {
 
     fn route(&mut self, command: rbs_api::Command) -> Result<Response, ApiError> {
         self.refuse_output(&command)?;
-        self.dispatch(command)
+        match command {
+            // An SRT source has no short name and no target (ADR-0275).
+            rbs_api::Command::SourceAdd(p)
+                if p.kind.is_none() && Host::is_srt_type(p.type_id.as_deref()) =>
+            {
+                self.add_srt(p)
+            }
+            command => self.dispatch(command),
+        }
     }
 
     /// Hands `command` to the answer of its group.

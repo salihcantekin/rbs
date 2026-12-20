@@ -449,7 +449,12 @@ pub(crate) fn field_rows(
     values: &Map<String, Value>,
     lists: &dyn Lists,
 ) -> ModelRc<SettingFieldData> {
-    let rows: Vec<SettingFieldData> = fields::rows(fields, values, lists)
+    rows_model(fields::rows(fields, values, lists))
+}
+
+/// Drawn rows as the `SettingFieldView` model.
+pub(crate) fn rows_model(rows: Vec<fields::Row>) -> ModelRc<SettingFieldData> {
+    let rows: Vec<SettingFieldData> = rows
         .into_iter()
         .map(|r| SettingFieldData {
             key: r.key.into(),
@@ -483,6 +488,8 @@ pub(crate) fn field_rows(
             suggest_index: r.suggest_index,
             suggest_label: r.suggest_label.into(),
             suggest_placeholder: r.suggest_placeholder.into(),
+            saved: r.saved,
+            revealed: r.revealed,
         })
         .collect();
     ModelRc::new(VecModel::from(rows))

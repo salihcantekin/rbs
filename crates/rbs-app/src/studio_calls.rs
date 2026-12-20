@@ -10,6 +10,7 @@ mod outputs;
 mod scenes;
 mod settings;
 mod source_settings;
+mod srt;
 
 use crate::Ctx;
 use crate::ui::Globals;
@@ -25,4 +26,5 @@ pub(super) fn install(g: &Globals<'_>, ctx: &Ctx) {
     browser::install(g, ctx);
     outputs::install(g, ctx);
     settings::install(g, ctx);
+    srt::install(g, ctx);
 }

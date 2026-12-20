@@ -136,6 +136,9 @@ pub fn api_kind(k: SourceKind) -> Option<api::SourceKind> {
         SourceKind::Slideshow => api::SourceKind::Slideshow,
         SourceKind::Guest => api::SourceKind::Guest,
         SourceKind::Ndi => api::SourceKind::Ndi,
+        // A kind without a short name (SRT, ADR-0275 decision 4) is addressed by its
+        // type id only.
+        _ => return None,
     })
 }
 

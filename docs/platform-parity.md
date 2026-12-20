@@ -27,6 +27,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Image slide show, colour, image | Yes | Yes | Built | ADR-0171, ADR-0074 |
 | Guest source (remote guest) | Built | Built | No video decoder | Behind `RBS_GUESTS` (ADR-0209); decoders: VideoToolbox, Media Foundation H.264 |
 | NDI source (receive) | Built (`rbs-ndi-runner`) | Built (`rbs-ndi-runner`) | No (not a release target) | ADR-0229; loads the user's NDI Runtime (v5+); macOS Apple silicon and Windows x64 device trial open |
+| SRT source | Built (AudioToolbox AAC, VideoToolbox) | Built (Media Foundation AAC and H.264) | No (no AAC decoder; not a release target) | ADR-0275; H.264 + AAC in MPEG-TS; device trial open |
 
 ## Encoding and output
 

@@ -63,6 +63,9 @@ type Task = Box<dyn FnOnce(&UserData, &WriterLock, &Names) + Send>;
 pub struct Names {
     profiles: Mutex<HashMap<EntryId, String>>,
     collections: Mutex<HashMap<EntryId, String>>,
+    /// The credential store of SRT source secrets, so a copied or imported collection
+    /// gets secrets of its own (ADR-0275); `None` until the root sets it.
+    srt_keys: Mutex<Option<Arc<dyn crate::stream_key::KeyStore>>>,
 }
 
 impl Names {
@@ -543,14 +546,24 @@ fn settle(
 
 /// Gives every kept browser profile of the saved collection `id` a new id (a copied
 /// or imported collection never shares a sign-in, ADR-0132 decision 10). Writer thread.
-fn own_profiles(data: &UserData, lock: &WriterLock, id: &EntryId) -> Result<(), SessionError> {
+/// Also gives every SRT source of it a new `secret_ref` with copies of its secrets
+/// (ADR-0275), when the root set the credential store ([`UserSession::set_srt_key_store`]).
+fn own_profiles(
+    data: &UserData,
+    lock: &WriterLock,
+    names: &Names,
+    id: &EntryId,
+) -> Result<(), SessionError> {
     let lib = data.scene_collections();
     let mut entry = lib.load(id).map_err(SessionError::from)?;
     let empty = std::collections::BTreeSet::new();
-    if crate::browser_profiles::renew(&mut entry.document, &empty, true)
-        .map_err(SessionError::NoProfileId)?
-        > 0
-    {
+    let renewed = crate::browser_profiles::renew(&mut entry.document, &empty, true)
+        .map_err(SessionError::NoProfileId)?;
+    let store = names.srt_keys.lock().ok().and_then(|s| s.clone());
+    let rekeyed = store.is_some_and(|store| {
+        crate::studio_host::srt_secrets::rekey_collection(&*store, &mut entry.document) > 0
+    });
+    if renewed > 0 || rekeyed {
         lib.save(lock, id, &entry).map_err(SessionError::from)?;
     }
     Ok(())
@@ -573,6 +586,23 @@ pub fn saved_profile_ids(data: &UserData) -> Option<std::collections::BTreeSet<S
         ));
     }
     Some(ids)
+}
+
+/// Every SRT source `secret_ref` a saved collection names, or `None` when any
+/// collection cannot be read (nothing is removed then, ADR-0275).
+pub fn saved_srt_refs(data: &UserData) -> Option<std::collections::BTreeSet<String>> {
+    let lib = data.scene_collections();
+    let listing = lib.list().ok()?;
+    if !listing.problems.is_empty() {
+        return None;
+    }
+    let mut refs = std::collections::BTreeSet::new();
+    for entry in listing.entries {
+        refs.extend(crate::studio_host::srt_secrets::refs_of(
+            &lib.load(&entry.id).ok()?.document,
+        ));
+    }
+    Some(refs)
 }
 
 /// The output profile and scene collection in use.
@@ -1017,6 +1047,38 @@ impl CollectionSaver {
         self.id.as_str()
     }
 
+    /// The credential store of SRT source secrets (the stream key's, ADR-0275): a
+    /// copied or imported collection then gets secrets of its own.
+    pub fn set_srt_key_store(&self, store: Arc<dyn crate::stream_key::KeyStore>) {
+        if let Ok(mut s) = self.shared.names.srt_keys.lock() {
+            *s = Some(store);
+        }
+    }
+
+    /// On the writer thread, after the saves asked for before: removes the SRT source
+    /// secrets of `refs` from `store` that no saved collection names (ADR-0275, spec
+    /// `srt-source.md` "Life cycle"). Nothing is removed when any collection cannot be
+    /// read.
+    pub fn forget_srt_secrets(
+        &self,
+        refs: std::collections::BTreeSet<String>,
+        store: Arc<dyn crate::stream_key::KeyStore>,
+    ) {
+        self.shared
+            .push(Job::Run(Box::new(move |data, _lock, _names| {
+                let Some(named) = saved_srt_refs(data) else {
+                    return;
+                };
+                for r in refs.difference(&named) {
+                    crate::studio_host::srt_secrets::remove_entries(
+                        &*store,
+                        rbs_sources::srt::SRT_SECRET_KEYS,
+                        r,
+                    );
+                }
+            })));
+    }
+
     /// Asks the writer thread to save `collection` (replacing a save of it still
     /// waiting).
     pub fn save(&self, collection: &SceneCollection) {
@@ -1339,6 +1401,45 @@ mod tests {
 
     fn quiet() -> OnError {
         Arc::new(|_| {})
+    }
+
+    /// ADR-0275: the secrets of an SRT source that left go once no saved collection
+    /// names its handle; a handle a saved collection names keeps its secrets.
+    #[test]
+    fn srt_secrets_go_only_when_no_saved_collection_names_them() {
+        use crate::stream_key::{KeyStore, MemoryKeyStore};
+        use crate::studio_host::srt_secrets::{account, reveal};
+        use rbs_scene::model::{SettingValue, Settings};
+        let kept = "0123456789abcdef0123456789abcdef";
+        let left = "fedcba9876543210fedcba9876543210";
+        let d = Dir::new("srt-secrets");
+        let (s, mut collection) = open(&d.0, quiet());
+        let mut settings = Settings::new();
+        settings.insert("secret_ref".into(), SettingValue::Text(kept.into()));
+        settings.insert("has_passphrase".into(), SettingValue::Bool(true));
+        collection
+            .add_source(
+                "Phone",
+                rbs_graph::node::NodeTypeId::new_static(rbs_sources::types::SRT_SOURCE),
+                settings,
+            )
+            .unwrap();
+        let store = Arc::new(MemoryKeyStore::new());
+        for r in [kept, left] {
+            store
+                .write(
+                    &account(r, "passphrase").unwrap(),
+                    &rbs_transport::Secret::new("0123456789ab"),
+                )
+                .unwrap();
+        }
+        let saver = s.collection_saver().unwrap();
+        saver.save(&collection);
+        let refs = [kept.to_owned(), left.to_owned()].into_iter().collect();
+        saver.forget_srt_secrets(refs, Arc::clone(&store) as Arc<dyn KeyStore>);
+        s.flush();
+        assert!(reveal(&*store, kept, "passphrase").unwrap().is_some());
+        assert!(reveal(&*store, left, "passphrase").unwrap().is_none());
     }
 
     #[test]

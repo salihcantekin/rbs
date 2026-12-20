@@ -1011,7 +1011,7 @@ impl StudioUi {
         self.kind_list
             .iter()
             .enumerate()
-            .map(|(index, kind)| (index as i32, kind.api_id(), kind.label()))
+            .map(|(index, kind)| (index as i32, menu_key(*kind), kind.label()))
             .collect()
     }
 
@@ -1019,7 +1019,7 @@ impl StudioUi {
     pub fn kind_code_for_api(&self, api_id: &str) -> Option<i32> {
         self.kind_list
             .iter()
-            .position(|kind| kind.api_id() == api_id)
+            .position(|kind| menu_key(*kind) == api_id)
             .map(|index| index as i32)
     }
 
