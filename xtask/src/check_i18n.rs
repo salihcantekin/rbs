@@ -372,9 +372,9 @@ fn shipped_gaps(root: &Path, pot: &[Entry]) -> Vec<String> {
 
 // ---- 3. Labels built in Rust ------------------------------------------------------
 
-/// Whether a literal's content reads as a label: an upper-case start, words of letters
-/// (each word's letters after its first in lower case), `-` or `'`, at least one lower
-/// case letter, no sentence end.
+/// Whether a literal's content reads as a label or a phrase: an upper-case start, words
+/// of letters (each word's letters after its first in lower case, `'` inside, `,` `;`
+/// `:` after), joined by spaces or `-`, at least one lower case letter, no sentence end.
 fn is_label(content: &str) -> bool {
     let t = content.trim();
     if !t.chars().next().is_some_and(|c| c.is_ascii_uppercase())
@@ -384,6 +384,7 @@ fn is_label(content: &str) -> bool {
         return false;
     }
     t.split([' ', '-']).all(|word| {
+        let word = word.strip_suffix([',', ';', ':']).unwrap_or(word);
         let mut chars = word.chars();
         chars.next().is_some_and(char::is_alphabetic)
             && chars.all(|c| c.is_lowercase() || c == '\'')
@@ -572,6 +573,7 @@ msgstr ""
             "Add-ons",
             "Don't save",
             "Go",
+            "Not allowed; allow it first",
         ] {
             assert!(is_label(yes), "{yes}");
         }

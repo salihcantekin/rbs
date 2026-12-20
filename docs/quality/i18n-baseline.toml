@@ -15,9 +15,9 @@
 "crates/rbs-import-obs/src/profile.rs" = 11
 "crates/rbs-studio-host/src/add_ons.rs" = 1
 "crates/rbs-studio-host/src/record_profile.rs" = 2
-"crates/rbs-studio-host/src/studio_host/control_api/api_cursor_track.rs" = 1
+"crates/rbs-studio-host/src/studio_host/control_api/api_cursor_track.rs" = 3
 "crates/rbs-studio-host/src/studio_host/outputs.rs" = 1
 "crates/rbs-studio-host/src/studio_host/pointer_chain.rs" = 1
 "crates/rbs-studio-host/src/studio_host/recording.rs" = 1
 "crates/rbs-studio-host/src/studio_host/support.rs" = 1
-"crates/rbs-ui/src/shortcut.rs" = 10
+"crates/rbs-ui/src/shortcut.rs" = 11
