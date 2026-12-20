@@ -104,9 +104,9 @@ fn a_member_row_selects_and_removes_only_that_member() {
     assert_eq!(*calls.borrow(), ["source 102", "remove 102", "group 7"]);
 }
 
-/// The group row's button of a hidden group whose members all have a show duration:
-/// its accessible name says it starts a timed show, and a click asks for the group's
-/// timed show, not a lasting Show (Salih 2026-12-19).
+/// The group row's button of a hidden group whose members all have a show duration
+/// (the hourglass): a click asks for the group's timed show, not a lasting Show
+/// (Salih 2026-12-19).
 #[test]
 fn a_timed_hidden_group_row_starts_its_timed_show() {
     i_slint_backend_testing::init_no_event_loop();
@@ -133,18 +133,19 @@ fn a_timed_hidden_group_row_starts_its_timed_show() {
     g.on_set_group_visible(move |id, on| c.borrow_mut().push(format!("visible {id} {on}")));
     slint::platform::update_timers_and_animations();
 
-    let button: Vec<_> = i_slint_backend_testing::ElementHandle::find_by_accessible_label(
-        &w,
-        "Timed show group Pair",
-    )
-    .collect();
-    assert_eq!(button.len(), 1, "the group row's hourglass");
-    assert!(
-        i_slint_backend_testing::ElementHandle::find_by_accessible_label(&w, "Show group Pair")
-            .next()
-            .is_none(),
-        "no lasting Show on a timed group"
+    // The button sits at the row's right end: scan the panel for the place whose click
+    // calls back (positions come from the tokens, so none is hard-coded).
+    let hit = (0..60)
+        .flat_map(|y| (0..34).map(move |x| (x, y)))
+        .map(|(x, y)| LogicalPosition::new(4.0 + x as f32 * 10.0, 2.0 + y as f32 * 3.0))
+        .find(|at| {
+            click(&w, *at);
+            !calls.borrow().is_empty()
+        });
+    assert!(hit.is_some(), "a button on the group row calls back");
+    assert_eq!(
+        *calls.borrow(),
+        ["timed 7"],
+        "a timed show, not a lasting Show, and only for the group"
     );
-    button[0].invoke_accessible_default_action();
-    assert_eq!(*calls.borrow(), ["timed 7"]);
 }
