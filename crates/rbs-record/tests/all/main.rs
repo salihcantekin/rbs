@@ -24,6 +24,7 @@ mod iso_audio;
 mod iso_video;
 mod keys_source;
 mod loudness;
+mod media_hold;
 mod media_open;
 mod meters;
 mod monitor;
