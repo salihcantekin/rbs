@@ -93,11 +93,11 @@ mod platform {
             assert_eq!(rate, 48_000, "{name}");
             // Not silence: the tone peaks near 0.037 (lossy formats a little lower).
             assert!(loudest > 0.01, "{name}: peak {loudest}");
-            // 0.5 s, give or take 50 ms of encoder priming or padding.
-            assert!(
-                (21_600..=26_400).contains(&frames),
-                "{name}: {frames} frames"
-            );
+            // 0.5 s, give or take 50 ms of encoder priming or padding. AVFoundation
+            // hands out FLAC's last block whole (4608 frames each, 27 648 for this
+            // file, seen on the macOS PR check), so FLAC may run up to one block over.
+            let most = if *ext == "flac" { 28_800 } else { 26_400 };
+            assert!((21_600..=most).contains(&frames), "{name}: {frames} frames");
         }
     }
 
