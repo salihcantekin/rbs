@@ -429,6 +429,9 @@ pub(super) fn with_input_counters(studio: &Studio, mut info: api::SourceInfo) ->
 /// secret.
 pub(super) fn api_srt(s: &rbs_sources::srt::SrtStatus) -> api::SrtStreamInfo {
     use rbs_sources::srt::SrtState as S;
+    // The link counters describe a connection: shown only while connected, so a
+    // listener whose sender just left shows no stale numbers (Mac device test).
+    let live = s.state == S::Connected;
     api::SrtStreamInfo {
         state: match s.state {
             S::Connecting => api::SrtState::Connecting,
@@ -439,10 +442,10 @@ pub(super) fn api_srt(s: &rbs_sources::srt::SrtStatus) -> api::SrtStreamInfo {
         },
         reason: s.reason.map(str::to_owned),
         detail: s.detail.map(str::to_owned),
-        rtt_ms: s.rtt_ms,
-        loss_permille: s.loss_permille,
-        bit_rate: s.bitrate_bps,
-        latency_ms: s.effective_latency_ms,
+        rtt_ms: s.rtt_ms.filter(|_| live),
+        loss_permille: s.loss_permille.filter(|_| live),
+        bit_rate: s.bitrate_bps.filter(|_| live),
+        latency_ms: s.effective_latency_ms.filter(|_| live),
         open_listener: s.open_listener,
     }
 }
@@ -828,6 +831,20 @@ mod srt_tests {
         assert_eq!(waiting.reason.as_deref(), Some("srt_waiting"));
         assert!(waiting.open_listener);
         assert_eq!(waiting.rtt_ms, None);
+
+        // The sender just left: the worker still holds its last counters.
+        let left = api_srt(&SrtStatus {
+            state: SrtState::Listening,
+            rtt_ms: Some(0),
+            bitrate_bps: Some(0),
+            effective_latency_ms: Some(200),
+            ..SrtStatus::default()
+        });
+        assert_eq!(
+            (left.rtt_ms, left.bit_rate, left.latency_ms),
+            (None, None, None),
+            "no stale counters once the sender left"
+        );
 
         let refused = api_srt(&SrtStatus {
             state: SrtState::Refused,
