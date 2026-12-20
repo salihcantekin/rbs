@@ -71,11 +71,15 @@ mod platform {
                 decoder.next_picture().unwrap().is_none(),
                 "{name}: a picture"
             );
-            let length = decoder.duration().expect("a stated length");
-            assert!(
-                length > Duration::from_millis(400) && length < Duration::from_millis(600),
-                "{name}: {length:?}"
-            );
+            // A raw ADTS `.aac` has no index, so Media Foundation states no length
+            // for it (seen on the Windows PR check); the player then shows no end.
+            match decoder.duration() {
+                Some(length) => assert!(
+                    length > Duration::from_millis(400) && length < Duration::from_millis(600),
+                    "{name}: {length:?}"
+                ),
+                None => assert_eq!(*ext, "aac", "{name}: no stated length"),
+            }
             let mut frames = 0usize;
             let mut loudest = 0f32;
             let mut rate = 0;
