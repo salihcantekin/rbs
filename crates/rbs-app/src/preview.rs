@@ -296,9 +296,16 @@ fn setup(which: Picture, mut sub: PreviewSubscriber, done: impl Fn(bool), genera
                     }
                     Ok(None) => {}
                     Err(e) => {
-                        // At quit the studio stops after `close`, and a picture asked
-                        // to rest ends (ADR-0223); those ends are expected.
-                        if current() && !(which == Picture::Program && resting()) {
+                        // At quit the studio stops after `close`, a picture asked to
+                        // rest ends (ADR-0223), and the host replaces a browser panel's
+                        // picture whenever its page restarts or moves (ADR-0279); those
+                        // ends are expected.
+                        if which == Picture::Browser {
+                            rbs_core::debug!(
+                                rbs_core::log::Area::Ui,
+                                "browser panel: the page's picture connection ended: {e}"
+                            );
+                        } else if current() && !(which == Picture::Program && resting()) {
                             rbs_core::warn!(
                                 rbs_core::log::Area::Ui,
                                 "preview: the studio's preview ended: {e}"
