@@ -1531,7 +1531,8 @@ export struct MarkData { x: length, y: length, w: length, h: length, kind: int }
 
 // One line of the Source tab's target list: `index` is its place in the answer, `current` marks the source's own target (ADR-0077).
 // One mode of a camera in the Source settings window: its size and the frame rates it runs at.
-export struct ModeData { label: string, rates: [string] }
+// `runs` has one text per rate: what the camera runs at when that is not the rate, else empty.
+export struct ModeData { label: string, rates: [string], runs: [string] }
 
 // What the Source settings window shows for one source (ADR-0077): the camera's modes with
 // the chosen mode and rate, or the rates of a screen or window and its cursor choice.

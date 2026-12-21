@@ -128,6 +128,41 @@ fn camera_rates(rates: Vec<u32>) -> Rates {
         .collect()
 }
 
+/// The rate a camera runs at for `size` when `asked` is wanted, by the capture port's
+/// rule (`rbs_capture::camera::choose_mode`): the mode whose range holds the rate or is
+/// closest to it, and the rate clamped into that range.
+fn camera_runs_at(modes: &[rbs_sources::SourceMode], size: (u32, u32), asked: u32) -> Option<u32> {
+    modes
+        .iter()
+        .filter(|m| (m.width, m.height) == size)
+        .map(|m| asked.min(m.max_fps).max(m.min_fps))
+        .min_by_key(|runs| runs.abs_diff(asked))
+}
+
+/// The text under a camera's frame rate when it does not run at the chosen one: the
+/// camera has no such rate at this size, or the choice is above the canvas's rate.
+fn rate_note(
+    modes: &[rbs_sources::SourceMode],
+    size: (u32, u32),
+    choice: Option<u32>,
+    canvas_fps: u32,
+) -> SharedString {
+    use rbs_ui::text::{Message, show};
+    let asked = choice.unwrap_or(canvas_fps).min(canvas_fps);
+    match camera_runs_at(modes, size, asked) {
+        Some(runs) if runs == choice.unwrap_or(canvas_fps) => SharedString::default(),
+        Some(runs) if runs == asked => {
+            show(&Message::app_w_rate_runs_capped(i64::from(runs))).into()
+        }
+        Some(runs) => show(&Message::app_w_rate_runs_missing(
+            i64::from(runs),
+            i64::from(asked),
+        ))
+        .into(),
+        None => SharedString::default(),
+    }
+}
+
 /// Answers of the host to the Source settings window, so a later picture or note for
 /// the same answer does not reset the user's edits.
 static LOADS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
@@ -194,6 +229,11 @@ pub(super) fn source_settings_data(
                 .map(|((w, h), r)| ModeData {
                     label: format!("{w} \u{d7} {h}").into(),
                     rates: strings(r),
+                    runs: ModelRc::new(VecModel::from(
+                        r.iter()
+                            .map(|r| rate_note(&view.modes, (*w, *h), *r, canvas_fps))
+                            .collect::<Vec<_>>(),
+                    )),
                 })
                 .collect::<Vec<_>>(),
         )),

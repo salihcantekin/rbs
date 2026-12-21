@@ -17070,6 +17070,14 @@ msgctxt "app-words.rate-same-as-canvas"
 msgid "Same as canvas ({fps} fps)"
 msgstr ""
 
+msgctxt "app-words.rate-runs-missing"
+msgid "Runs at {fps} fps: the camera has no {asked} fps at this size."
+msgstr ""
+
+msgctxt "app-words.rate-runs-capped"
+msgid "Runs at {fps} fps: a camera never runs faster than the canvas."
+msgstr ""
+
 msgctxt "app-words.keyframe-default"
 msgid "2 s (default)"
 msgstr ""
