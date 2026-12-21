@@ -2,7 +2,7 @@
 # fall. Never edit by hand: `cargo xtask check-code --lower` writes a fallen count down.
 
 [counts]
-app-os-cfgs = 259
+app-os-cfgs = 256
 hot-path-locks = 39
 source-class-arms = 64
 source-kind-arms = 104

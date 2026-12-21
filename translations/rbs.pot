@@ -1518,11 +1518,6 @@ msgstr ""
 
 #: crates/rbs-app/ui/browser_panel.slint
 msgctxt "BrowserPanelView"
-msgid "The page shows in the main window. Dock this panel back to see it."
-msgstr ""
-
-#: crates/rbs-app/ui/browser_panel.slint
-msgctxt "BrowserPanelView"
 msgid "This browser panel was removed. Close it from its tab menu."
 msgstr ""
 

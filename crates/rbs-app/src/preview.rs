@@ -4,7 +4,9 @@
 //! Slint does not redraw. Outside studio mode there is one picture, the program; in
 //! studio mode a second one shows the preview scene (ADR-0061), and while its panel shows
 //! a third one shows the vertical canvas (ADR-0093), and a fourth the shown browser
-//! panel's page (ADR-0278), each with its own connection, area, covers and marks.
+//! panel's page (ADR-0278), each with its own connection, area, covers and marks. The
+//! first three are in the main window; the browser panel's page is in the window that
+//! holds its panel, the main window or a floating one (ADR-0279).
 //!
 //! UI thread only (the layer is not `Send`); the subscriber receives frames on its own
 //! thread and hands each to the UI thread.
@@ -25,7 +27,71 @@ use rbs_ui::layout::Rect;
 use rbs_ui::transform::{self, MarkKind};
 use slint::ComponentHandle;
 
-use crate::ui::{MainWindow, Overlays, Shell, Theme};
+use crate::ui::{AppMenus, ContextMenus, FloatWindow, MainWindow, Overlays, Shell, Theme};
+
+/// A window a picture layer can be placed in: the main window, and a floating window
+/// for the browser panel's page (ADR-0279). It gives what [`covers`] reads.
+pub trait LayerHost: ComponentHandle + GlobalsOf {
+    fn shell(&self) -> Shell<'_>;
+    fn overlays(&self) -> Overlays<'_>;
+    fn context_menus(&self) -> ContextMenus<'_>;
+    fn app_menus(&self) -> AppMenus<'_>;
+    /// Whether this window draws the bottom toast, the error bar, the End stream,
+    /// silent output and quit questions over its panels and slides out auto-hide
+    /// panels: the main window. A floating window lays its questions out above its
+    /// panels, so they cover nothing.
+    fn draws_bars(&self) -> bool;
+    /// Whether the drop guide of window `index` (`Shell.drop-window`) is drawn here.
+    fn drop_here(&self, index: i32) -> bool;
+}
+
+impl LayerHost for MainWindow {
+    fn shell(&self) -> Shell<'_> {
+        self.global::<Shell>()
+    }
+    fn overlays(&self) -> Overlays<'_> {
+        self.global::<Overlays>()
+    }
+    fn context_menus(&self) -> ContextMenus<'_> {
+        self.global::<ContextMenus>()
+    }
+    fn app_menus(&self) -> AppMenus<'_> {
+        self.global::<AppMenus>()
+    }
+    fn draws_bars(&self) -> bool {
+        true
+    }
+    fn drop_here(&self, index: i32) -> bool {
+        index >= 0
+    }
+}
+
+macro_rules! layer_host {
+    ($($window:ty),*) => {
+        $(impl LayerHost for $window {
+            fn shell(&self) -> Shell<'_> {
+                self.global::<Shell>()
+            }
+            fn overlays(&self) -> Overlays<'_> {
+                self.global::<Overlays>()
+            }
+            fn context_menus(&self) -> ContextMenus<'_> {
+                self.global::<ContextMenus>()
+            }
+            fn app_menus(&self) -> AppMenus<'_> {
+                self.global::<AppMenus>()
+            }
+            fn draws_bars(&self) -> bool {
+                false
+            }
+            fn drop_here(&self, index: i32) -> bool {
+                index == self.get_window()
+            }
+        })*
+    };
+}
+
+layer_host!(FloatWindow);
 
 // Every mark of a selection reaches the layer.
 const _: () = assert!(
@@ -50,6 +116,8 @@ const RETIRE_JOIN: Duration = Duration::ZERO;
 
 struct Preview {
     layer: PreviewLayer,
+    /// The window it is attached to (`browser_panel_ui::window_key`), once attached.
+    host: Option<usize>,
     /// The marks last given to the layer, in its units.
     marks: Vec<Mark>,
     /// Scratch for what Slint draws over the layer (window logical pixels) and the same in
@@ -99,6 +167,11 @@ thread_local! {
     /// Each picture's zoomed rectangle inside its panel content (ADR-0228), `None` at Fit.
     static VIEW: [Cell<Option<[f32; 4]>>; 4] =
         const { [Cell::new(None), Cell::new(None), Cell::new(None), Cell::new(None)] };
+    /// The window the browser panel's page goes in (`browser_panel_ui::window_key`);
+    /// its area is in `AREA` (ADR-0279).
+    static BROWSER_HOST: Cell<Option<usize>> = const { Cell::new(None) };
+    /// The browser panel picture's endpoint, to connect again in another window.
+    static BROWSER_ENDPOINT: RefCell<Option<PreviewEndpoint>> = const { RefCell::new(None) };
 }
 
 /// Connects `which` to `endpoint` off the UI thread, then makes its layer on the UI
@@ -167,6 +240,7 @@ fn setup(which: Picture, mut sub: PreviewSubscriber, done: impl Fn(bool), genera
     PREVIEW.with(|p| {
         p.borrow_mut()[i] = Some(Preview {
             layer,
+            host: None,
             marks: Vec::with_capacity(MAX_MARKS),
             covers: Vec::with_capacity(MAX_CUTOUTS),
             cutouts: Vec::with_capacity(MAX_CUTOUTS),
@@ -298,14 +372,109 @@ pub fn place(window: &MainWindow) {
     }
 }
 
-fn place_one(window: &MainWindow, which: Picture) {
+/// [`place`] for a floating window: only the browser panel's page goes there
+/// (ADR-0279). Called after every view sync and before every redraw of that window.
+pub fn place_float(window: &FloatWindow) {
+    place_one(window, Picture::Browser);
+}
+
+/// Places a floating window's browser panel page before every redraw of that window,
+/// as [`place`] does for the main window: its menus and popups open, move and close
+/// with a redraw (ADR-0279).
+pub fn follow_float(fw: &FloatWindow) {
+    let weak = fw.as_weak();
+    let set = crate::entry::set_rendering_notifier(fw.window(), move |state, _| {
+        if matches!(state, slint::RenderingState::BeforeRendering)
+            && let Some(fw) = weak.upgrade()
+        {
+            place_float(&fw);
+        }
+    });
+    if let Err(e) = set {
+        rbs_core::warn!(
+            rbs_core::log::Area::Ui,
+            "floating window: no rendering notifier: {e:?}"
+        );
+    }
+}
+
+/// Connects main-window picture `which` (0 Program, 1 the preview scene, 2 the
+/// vertical canvas) and notes on the app whether it is ready.
+pub(crate) fn connect_main(which: usize, endpoint: PreviewEndpoint) {
+    let picture = match which {
+        0 => Picture::Program,
+        1 => Picture::Scene,
+        _ => Picture::Vertical,
+    };
+    connect(picture, endpoint, move |ok| {
+        let ctx = crate::CTX.with(|c| c.borrow().clone());
+        if let Some(ctx) = ctx {
+            ctx.update(move |app| {
+                let s = &mut app.studio;
+                let (ready, failed) = match picture {
+                    Picture::Program => (&mut s.preview_ready, &mut s.preview_failed),
+                    Picture::Scene => (&mut s.scene_preview_ready, &mut s.scene_preview_failed),
+                    _ => (
+                        &mut s.vertical_preview_ready,
+                        &mut s.vertical_preview_failed,
+                    ),
+                };
+                *ready = ok;
+                *failed = !ok;
+            });
+        }
+    });
+}
+
+/// [`place`] in the main window and every floating window.
+pub(crate) fn place_all(app: &crate::App) {
+    place(&app.main);
+    for f in &app.floats {
+        place_float(&f.window);
+    }
+}
+
+/// Where the browser panel's page goes: its window (`browser_panel_ui::window_key`) and
+/// the area there (logical pixels), `None` while it shows nowhere. When the layer is
+/// attached to another window, the picture connects again rather than moving the layer:
+/// a moved layer on Windows waits for a new frame, which a still page does not send,
+/// while a new connection gets the last picture again from the preview node; the new
+/// layer attaches to this window as soon as it connects (ADR-0279 decision 2).
+pub fn set_browser(at: Option<(usize, [f32; 4])>) {
+    set_area(Picture::Browser, at.map(|(_, area)| area));
+    let Some((host, _)) = at else {
+        return;
+    };
+    BROWSER_HOST.set(Some(host));
+    let elsewhere = PREVIEW.with(|p| {
+        p.borrow()[Picture::Browser.index()]
+            .as_ref()
+            .and_then(|st| st.host)
+            .is_some_and(|attached| attached != host)
+    });
+    if elsewhere {
+        let endpoint = BROWSER_ENDPOINT.with(|e| e.borrow().clone());
+        connect_browser(endpoint);
+    }
+}
+
+fn place_one<W: LayerHost>(window: &W, which: Picture) {
     let i = which.index();
+    let key = crate::browser_panel_ui::window_key(window.window());
+    // The browser panel's page goes only in the window that holds its panel.
+    if which == Picture::Browser && BROWSER_HOST.get() != Some(key) {
+        return;
+    }
     PREVIEW.with(|p| {
         // Never nested in practice; a redraw inside a layer call would skip one placement.
         let Ok(mut p) = p.try_borrow_mut() else {
             return;
         };
         let Some(st) = p[i].as_mut() else { return };
+        // Attached to another window: `set_browser` connects it again for this one.
+        if st.host.is_some_and(|host| host != key) {
+            return;
+        }
         if !st.attached {
             let window_handle = window.window().window_handle();
             let Ok(handle) = window_handle.window_handle() else {
@@ -320,6 +489,7 @@ fn place_one(window: &MainWindow, which: Picture) {
                 return;
             }
             st.attached = true;
+            st.host = Some(key);
         }
         let Some([x, y, w, h]) = AREA
             .with(|a| a[i].get())
@@ -366,11 +536,11 @@ fn place_one(window: &MainWindow, which: Picture) {
 /// popups, the bottom toast, the error bar, a slid-out auto-hide panel (ADR-0054 decision
 /// 2), overlays and drawn menus. Fills `out` (cleared first by `open_in`); the preview
 /// layer cuts them out and the meter bridge hides under them (ADR-0035 decision 4).
-pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
+pub fn covers<W: LayerHost>(window: &W, out: &mut Vec<Rect>) {
     // What Slint draws over the layer: its in-window popups, the bottom toast, the
     // error bar and a slid-out auto-hide panel (ADR-0054 decision 2). The layer cuts them out.
     rbs_app::popups::open_in(window.window(), out);
-    let shell = window.global::<Shell>();
+    let shell = window.shell();
     let toast = |c: crate::ui::Cover| Rect {
         x: c.x,
         y: c.y,
@@ -378,35 +548,38 @@ pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
         h: c.height,
     };
     let studio = window.globals();
-    if shell.get_toast_kind() != 0
-        || !studio.sources.get_deleted().is_empty()
-        || !studio.outputs.get_marker_note().is_empty()
+    let bars = window.draws_bars();
+    if bars
+        && (shell.get_toast_kind() != 0
+            || !studio.sources.get_deleted().is_empty()
+            || !studio.outputs.get_marker_note().is_empty())
     {
         out.push(toast(shell.get_bottom_toast()));
     }
     // The error bar's place also holds the first-close notice (ADR-0056).
-    if shell.get_error_kind() != 0 || shell.get_background_notice() != 0 {
+    if bars && (shell.get_error_kind() != 0 || shell.get_background_notice() != 0) {
         out.push(toast(shell.get_top_toast()));
     }
     // The End stream, silent output and quit questions (U4), under Go live and Record.
-    if shell.get_end_stream_confirm()
-        || shell.get_end_vertical_confirm()
-        || shell.get_silent_confirm() != 0
-        || shell.get_quit_confirm()
+    if bars
+        && (shell.get_end_stream_confirm()
+            || shell.get_end_vertical_confirm()
+            || shell.get_silent_confirm() != 0
+            || shell.get_quit_confirm())
     {
         out.push(toast(shell.get_confirm_cover()));
     }
     // A slid-out auto-hide panel (ADR-0049) is drawn over the dock area too.
-    if shell.get_flyout_open() {
+    if bars && shell.get_flyout_open() {
         out.push(toast(shell.get_flyout()));
     }
     // The drop guide while a tab is dragged (ADR-0049 decision 5).
-    if shell.get_drop_open() && shell.get_drop_window() >= 0 {
+    if shell.get_drop_open() && window.drop_here(shell.get_drop_window()) {
         out.push(toast(shell.get_drop_cover()));
     }
     // The info hint popover and the tooltip are layers of the window, not popups
     // (ADR-0094): they count themselves.
-    let overlays = window.global::<Overlays>();
+    let overlays = window.overlays();
     let overlay = |c: crate::ui::OverlayCover| Rect {
         x: c.x,
         y: c.y,
@@ -433,7 +606,10 @@ pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
     }
     // Drawn only while it has rows (`main_window.slint`).
     if overlays.get_send_levels_open()
-        && slint::Model::row_count(&window.global::<crate::ui::Mixer>().get_send_levels()) > 0
+        && studio
+            .mixer
+            .as_ref()
+            .is_some_and(|m| slint::Model::row_count(&m.get_send_levels()) > 0)
     {
         out.push(overlay(overlays.get_send_levels_cover()));
     }
@@ -454,7 +630,7 @@ pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
     }
     // The drawn context menu, its submenu and a group's submenu inside it (ADR-0137
     // decision 9).
-    let menus = window.global::<crate::ui::ContextMenus>();
+    let menus = window.context_menus();
     if menus.get_open() {
         out.push(overlay(menus.get_cover()));
         if menus.get_sub_open() {
@@ -464,7 +640,7 @@ pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
             out.push(overlay(menus.get_sub2_cover()));
         }
     }
-    let app_menu = window.global::<crate::ui::AppMenus>();
+    let app_menu = window.app_menus();
     if app_menu.get_open() || app_menu.get_palette_open() {
         out.push(overlay(app_menu.get_cover()));
     }
@@ -604,9 +780,18 @@ pub fn close() {
 /// The shown browser panel's page picture (ADR-0278 decision 7): the old one goes,
 /// and `endpoint`, when given, connects.
 pub fn connect_browser(endpoint: Option<PreviewEndpoint>) {
+    BROWSER_ENDPOINT.with(|e| e.borrow_mut().clone_from(&endpoint));
     close_one(Picture::Browser);
     if let Some(endpoint) = endpoint {
-        connect(Picture::Browser, endpoint, |ok| {
+        let generation =
+            GENERATION[Picture::Browser.index()].load(std::sync::atomic::Ordering::Relaxed);
+        connect(Picture::Browser, endpoint, move |ok| {
+            // A newer connection (or none) replaced this one: nothing to say or place.
+            if GENERATION[Picture::Browser.index()].load(std::sync::atomic::Ordering::Relaxed)
+                != generation
+            {
+                return;
+            }
             if !ok {
                 rbs_core::warn!(
                     rbs_core::log::Area::Ui,
@@ -619,7 +804,7 @@ pub fn connect_browser(endpoint: Option<PreviewEndpoint>) {
             // (SC-PC, 2026-12-21: blank panel after a resize until the next redraw).
             let ctx = crate::CTX.with(|c| c.borrow().clone());
             if let Some(ctx) = ctx {
-                ctx.update(|app| place(&app.main));
+                ctx.update(|app| place_all(app));
             }
         });
     }

@@ -208,6 +208,9 @@ struct FloatSlot {
     panels: Vec<PanelId>,
     index: Option<usize>,
     models: DockModels,
+    /// Where its dock area is in the window (a browser panel's page is placed from
+    /// it, ADR-0279).
+    origin: (f32, f32),
 }
 
 /// View › Theme entries: label, theme id, checked.
@@ -1775,56 +1778,29 @@ impl Ctx {
         });
     }
 
-    #[cfg(any(target_os = "macos", windows))]
     fn connect_preview(&self, endpoint: rbs_gpu::share::PreviewEndpoint) {
-        preview::connect(preview::Picture::Program, endpoint, |ok| {
-            let ctx = CTX.with(|c| c.borrow().clone());
-            if let Some(ctx) = ctx {
-                ctx.update(move |app| {
-                    app.studio.preview_ready = ok;
-                    app.studio.preview_failed = !ok;
-                });
-            }
-        });
+        Self::connect_picture(0, endpoint);
     }
-
-    #[cfg(not(any(target_os = "macos", windows)))]
-    fn connect_preview(&self, _endpoint: rbs_gpu::share::PreviewEndpoint) {}
 
     /// The preview scene's picture in studio mode (ADR-0061).
-    #[cfg(any(target_os = "macos", windows))]
     fn connect_scene_preview(&self, endpoint: rbs_gpu::share::PreviewEndpoint) {
-        preview::connect(preview::Picture::Scene, endpoint, |ok| {
-            let ctx = CTX.with(|c| c.borrow().clone());
-            if let Some(ctx) = ctx {
-                ctx.update(move |app| {
-                    app.studio.scene_preview_ready = ok;
-                    app.studio.scene_preview_failed = !ok;
-                });
-            }
-        });
+        Self::connect_picture(1, endpoint);
     }
-
-    #[cfg(not(any(target_os = "macos", windows)))]
-    fn connect_scene_preview(&self, _endpoint: rbs_gpu::share::PreviewEndpoint) {}
 
     /// The vertical canvas's picture (ADR-0093 decision 7). On Windows it shares the
     /// window's DirectComposition target with the other pictures (#310).
-    #[cfg(any(target_os = "macos", windows))]
     fn connect_vertical_preview(&self, endpoint: rbs_gpu::share::PreviewEndpoint) {
-        preview::connect(preview::Picture::Vertical, endpoint, |ok| {
-            let ctx = CTX.with(|c| c.borrow().clone());
-            if let Some(ctx) = ctx {
-                ctx.update(move |app| {
-                    app.studio.vertical_preview_ready = ok;
-                    app.studio.vertical_preview_failed = !ok;
-                });
-            }
-        });
+        Self::connect_picture(2, endpoint);
     }
 
-    #[cfg(not(any(target_os = "macos", windows)))]
-    fn connect_vertical_preview(&self, _endpoint: rbs_gpu::share::PreviewEndpoint) {}
+    /// Connects main-window picture `which` (0 Program, 1 the preview scene, 2 the
+    /// vertical canvas) and notes whether it is ready; no picture layers elsewhere.
+    fn connect_picture(which: usize, endpoint: rbs_gpu::share::PreviewEndpoint) {
+        #[cfg(any(target_os = "macos", windows))]
+        preview::connect_main(which, endpoint);
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let _ = (which, endpoint);
+    }
 
     /// Shows the Settings window at `section`, made on first use and kept until it is
     /// closed, and at `target` in it when given (settings search).
@@ -2130,17 +2106,24 @@ impl Ctx {
             app.studio.vertical_picture_failed = false;
         }
         let shown = !app.hidden && !pictures_ui::covered();
-        // Browser panels (ADR-0278): what the host is told, their notices and their page.
-        let scale = app.main.window().scale_factor();
+        // Browser panels (ADR-0278): what the host is told, their notices and their page,
+        // in the main window or a floating one (ADR-0279).
+        let browser_place = |id: &str| {
+            use browser_panel_ui::{Place, window_key};
+            if let Some(area) = in_main(id) {
+                let w = app.main.window();
+                return Some(Place {
+                    window: window_key(w),
+                    area,
+                    scale: w.scale_factor(),
+                    visible: shown,
+                });
+            }
+            let in_float = |f| browser_panel_ui::in_float(f, id, bar, border, app.hidden);
+            app.floats.iter().find_map(in_float)
+        };
         let call = |c| app.studio.call_as(c, studio_host::ApiReply::Quiet);
-        if browser_panel_ui::sync(
-            app.session.workspace(),
-            &in_main,
-            &float_has,
-            shown,
-            scale,
-            &call,
-        ) {
+        if browser_panel_ui::sync(app.session.workspace(), &browser_place, &call) {
             let rev = browser_panel_ui::rev();
             app.main.global::<BrowserPanels>().set_rev(rev);
             app.floats
@@ -2226,7 +2209,7 @@ impl Ctx {
         {
             use preview::Picture;
             preview::set_areas(app, [picture_main, scene_main, vertical_main]);
-            preview::set_area(Picture::Browser, browser_panel_ui::picture_area());
+            preview::set_browser(browser_panel_ui::picture_area());
             // The handles go on the edited scene's picture only.
             let (marked, other) = if studio_mode {
                 (Picture::Scene, Picture::Program)
@@ -2242,7 +2225,7 @@ impl Ctx {
                 app.studio.vertical_marks()
             };
             preview::set_marks(&app.main, Picture::Vertical, vertical_marks);
-            preview::place(&app.main);
+            preview::place_all(app);
         }
     }
 
@@ -2915,7 +2898,13 @@ impl Ctx {
 
     fn new_float(&self) -> Option<FloatSlot> {
         let fw = FloatWindow::new().ok()?;
-        rbs_app::window_events::install(&fw);
+        // A browser panel's page here sees the window's events first (ADR-0279).
+        rbs_app::window_events::install_with(
+            &fw,
+            browser_panel_ui::watch(|_, _| slint::winit_030::EventResult::Propagate),
+        );
+        #[cfg(any(target_os = "macos", windows))]
+        preview::follow_float(&fw);
         install(&fw.global::<Shell>(), self);
         replay_page::install(&fw.global::<ReplayBuffer>(), self);
         install_menus(&fw.global::<Menus>(), self);
@@ -2959,6 +2948,7 @@ impl Ctx {
             panels: Vec::new(),
             index: None,
             models,
+            origin: (0.0, 0.0),
         })
     }
 }
@@ -2988,6 +2978,12 @@ fn install(g: &Shell<'_>, ctx: &Ctx) {
             ctx.update(move |app: &mut App| {
                 if window == 0 {
                     app.main_origin = (x, y);
+                } else if let Some(f) = app
+                    .floats
+                    .iter_mut()
+                    .find(|f| f.index == Some(window as usize))
+                {
+                    f.origin = (x, y);
                 }
                 app.set_area(window as usize, Rect::sized(w, h));
             });

@@ -6,10 +6,11 @@
 //! - The host's rows (`Update::BrowserPanels`) name each panel and its page's state;
 //!   the address never reaches the window.
 //! - The page runs while its panel is open in the shown workspace, at the panel's
-//!   size in logical pixels and the main window's scale factor. Only a panel docked in
-//!   the main window and on screen is shown; a floating one says where the page shows.
-//! - A click on the page gives it the keyboard; a click elsewhere, F6 or the window
-//!   losing focus takes it away. While it has the keyboard, keys go to the page and no
+//!   size in logical pixels and its window's scale factor. A panel that is the active
+//!   tab of the main window or of a floating window, on screen, is shown; the picture
+//!   layer goes into that window (ADR-0279).
+//! - A click on the page gives it the keyboard; a click elsewhere, F6 or its window
+//!   losing focus takes it away. Only the window that holds the page passes its events. While it has the keyboard, keys go to the page and no
 //!   shortcut of the window runs. Typed text is never logged.
 //!
 //! UI thread only. With no browser panel in the workspace nothing here runs (P13): no
@@ -44,8 +45,7 @@ pub(crate) mod view_state {
     pub const ENGINE: i32 = 1;
     /// Another panel's page holds the slot.
     pub const NO_SLOT: i32 = 2;
-    /// The panel floats; the page shows in the main window only.
-    pub const FLOATING: i32 = 3;
+    // 3 was "the panel floats" before floating windows drew the page (ADR-0279).
     /// Its definition was removed.
     pub const GONE: i32 = 4;
     /// This system draws no picture layers (Linux).
@@ -82,11 +82,71 @@ struct Pointer {
     over: bool,
 }
 
-/// The shown panel's page in the main window: its definition id, the area (logical
+/// Where an open browser panel's content is: the window that holds it as its active
+/// tab, the area there and whether that window shows anything now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Place {
+    /// The window, by [`window_key`].
+    pub window: usize,
+    /// The panel's content in that window (logical pixels).
+    pub area: [f32; 4],
+    /// That window's scale factor.
+    pub scale: f32,
+    /// That window is not hidden, minimised or covered.
+    pub visible: bool,
+}
+
+/// Where a browser panel is in a floating window: `content` is its content in the
+/// window's dock area when it is that window's active tab, `origin` where the dock area
+/// is in the window. Shown while the app is not hidden and the window is visible and
+/// not minimised (a floating window covered by other apps still counts as shown).
+pub(crate) fn float_place(
+    content: Option<[f32; 4]>,
+    origin: (f32, f32),
+    window: usize,
+    scale: f32,
+    visible: bool,
+) -> Option<Place> {
+    let [x, y, w, h] = content?;
+    Some(Place {
+        window,
+        area: [x + origin.0, y + origin.1, w, h],
+        scale,
+        visible,
+    })
+}
+
+/// [`float_place`] of panel `id` in floating window `f` (`bar` and `border` as
+/// `studio_ui::active_content` takes them); `hidden` while the app is hidden.
+pub(crate) fn in_float(
+    f: &crate::FloatSlot,
+    id: &str,
+    bar: f32,
+    border: f32,
+    hidden: bool,
+) -> Option<Place> {
+    let window = slint::ComponentHandle::window(&f.window);
+    float_place(
+        crate::studio_ui::active_content(&f.models.stacks, id, bar, border),
+        f.origin,
+        window_key(window),
+        window.scale_factor(),
+        !hidden && window.is_visible() && !window.is_minimized(),
+    )
+}
+
+/// A window's identity for [`Place::window`]: the address of its `slint::Window`, which
+/// the window's own event callbacks are given too. Compared only, never read.
+pub(crate) fn window_key(window: &slint::Window) -> usize {
+    std::ptr::from_ref(window) as usize
+}
+
+/// The shown panel's page: its definition id, its window, the area there (logical
 /// pixels) and the window's scale factor.
 #[derive(Debug, Clone, PartialEq)]
 struct Shown {
     id: String,
+    window: usize,
     area: [f32; 4],
     scale: f32,
 }
@@ -186,8 +246,8 @@ pub(crate) fn set_site(id: &str, site: Option<&str>) {
     });
 }
 
-/// What panel `panel` draws, given where it is.
-fn view_state(panel: &PanelId, floating: bool, rows: Option<&[BrowserPanelStatus]>) -> i32 {
+/// What panel `panel` draws.
+fn view_state(panel: &PanelId, rows: Option<&[BrowserPanelStatus]>) -> i32 {
     use view_state as v;
     let Some(id) = definition(panel) else {
         return v::NONE;
@@ -202,9 +262,6 @@ fn view_state(panel: &PanelId, floating: bool, rows: Option<&[BrowserPanelStatus
     let Some(row) = rows.iter().find(|p| p.id == id) else {
         return v::GONE;
     };
-    if floating {
-        return v::FLOATING;
-    }
     match row.state {
         BrowserPanelState::EngineMissing => v::ENGINE,
         BrowserPanelState::NoSlot => v::NO_SLOT,
@@ -243,17 +300,13 @@ pub(crate) fn install(g: &BrowserPanels<'_>, ctx: &crate::Ctx) {
 }
 
 /// Brings the host, the picture layer and the panels' notices in line with the
-/// workspace: `in_main` is a panel's content in the main window (logical pixels),
-/// `floating` whether a floating window holds it, `visible` whether the main window
-/// shows anything (not hidden, minimised or covered) and `scale` its scale factor.
-/// `send` takes the `browser_panel.view` calls. Returns whether a notice changed
-/// (the windows' `BrowserPanels.rev` is bumped then).
+/// workspace: `place` is where a panel is the active tab (the main window or a
+/// floating one), `None` when it is a hidden tab or not open. `send` takes the
+/// `browser_panel.view` calls. Returns whether a notice changed (the windows'
+/// `BrowserPanels.rev` is bumped then).
 pub(crate) fn sync(
     ws: &Workspace,
-    in_main: &dyn Fn(&str) -> Option<[f32; 4]>,
-    floating: &dyn Fn(&str) -> bool,
-    visible: bool,
-    scale: f32,
+    place: &dyn Fn(&str) -> Option<Place>,
     send: &dyn Fn(rbs_api::Command),
 ) -> bool {
     let open: Vec<(PanelId, String)> = ws
@@ -272,7 +325,7 @@ pub(crate) fn sync(
     let states: Vec<(String, i32)> = open
         .iter()
         .map(|(p, _)| {
-            let state = view_state(p, floating(p.as_str()), rows.as_deref());
+            let state = view_state(p, rows.as_deref());
             (p.as_str().to_owned(), state)
         })
         .collect();
@@ -295,27 +348,26 @@ pub(crate) fn sync(
             if !known(id) {
                 continue;
             }
-            let area = in_main(panel.as_str()).filter(|a| a[2] >= 1.0 && a[3] >= 1.0);
-            let (width, height) = area.map_or_else(
-                || {
-                    before
-                        .iter()
-                        .find(|t| &t.id == id)
-                        .map_or(DEFAULT_SIZE, |t| (t.width, t.height))
-                },
-                logical_size,
+            let at = place(panel.as_str()).filter(|p| p.area[2] >= 1.0 && p.area[3] >= 1.0);
+            let earlier = before.iter().find(|t| &t.id == id);
+            let (width, height) = at.map_or_else(
+                || earlier.map_or(DEFAULT_SIZE, |t| (t.width, t.height)),
+                |p| logical_size(p.area),
             );
-            let on_screen = visible && area.is_some();
-            if on_screen && let Some(a) = area {
+            // A panel nowhere on screen keeps the scale its page has.
+            let scale = at.map_or_else(|| earlier.map_or(1.0, |t| t.scale), |p| p.scale);
+            let on_screen = at.filter(|p| p.visible);
+            if let Some(p) = on_screen {
                 shown.get_or_insert(Shown {
                     id: id.clone(),
-                    area: a,
-                    scale,
+                    window: p.window,
+                    area: p.area,
+                    scale: p.scale,
                 });
             }
             now.push(Told {
                 id: id.clone(),
-                shown: on_screen,
+                shown: on_screen.is_some(),
                 width,
                 height,
                 scale: scale.clamp(1.0, BrowserPanelView::MAX_SCALE),
@@ -368,16 +420,16 @@ pub(crate) fn rev() -> i32 {
     REV.get()
 }
 
-/// Where the shown page's picture goes in the main window (logical pixels), when the
-/// connected picture is that panel's.
+/// Where the shown page's picture goes: its window (by [`window_key`]) and the area
+/// there (logical pixels), when the connected picture is that panel's.
 #[allow(dead_code, reason = "used only where picture layers exist")]
-pub(crate) fn picture_area() -> Option<[f32; 4]> {
+pub(crate) fn picture_area() -> Option<(usize, [f32; 4])> {
     let connected = PICTURE.with(|p| p.borrow().clone())?;
     SHOWN.with(|s| {
         s.borrow()
             .as_ref()
             .filter(|s| s.id == connected)
-            .map(|s| s.area)
+            .map(|s| (s.window, s.area))
     })
 }
 
@@ -485,20 +537,22 @@ fn send_input(id: &str, event: InputEvent) {
     });
 }
 
-/// The main window's events, seen first by the shown page: [`on_event`].
+/// A window's events (the main window's and each floating window's), seen first by
+/// the shown page when that window holds it: [`on_event`].
 pub(crate) fn watch(
     mut inner: impl FnMut(&slint::Window, &WindowEvent) -> EventResult + 'static,
 ) -> impl FnMut(&slint::Window, &WindowEvent) -> EventResult + 'static {
-    move |window, event| match on_event(event) {
+    move |window, event| match on_event(window_key(window), event) {
         Some(result) => result,
         None => inner(window, event),
     }
 }
 
-/// Takes `event` for the shown page when it is the page's; `None` lets the window have
-/// it. With no page shown it returns at once.
-fn on_event(event: &WindowEvent) -> Option<EventResult> {
-    let s = SHOWN.with(|s| s.borrow().clone())?;
+/// Takes `event` of window `window` for the shown page when it is the page's; `None`
+/// lets the window have it. With no page shown, or the page in another window, it
+/// returns at once.
+fn on_event(window: usize, event: &WindowEvent) -> Option<EventResult> {
+    let s = SHOWN.with(|s| s.borrow().as_ref().filter(|s| s.window == window).cloned())?;
     POINTER.with(|p| {
         let mut p = p.borrow_mut();
         on_page_event(&mut p, &s, event)
@@ -694,6 +748,7 @@ mod tests {
     fn a_click_under_a_menu_is_not_the_page_s() {
         let s = Shown {
             id: "a".into(),
+            window: 1,
             area: [10.0, 10.0, 100.0, 100.0],
             scale: 2.0,
         };
@@ -740,37 +795,35 @@ mod tests {
         use view_state as v;
         let p = panel_id("abcdefghijkl").unwrap();
         let mixer = PanelId::parse("rbs.mixer").unwrap();
-        assert_eq!(view_state(&mixer, false, None), v::NONE);
+        assert_eq!(view_state(&mixer, None), v::NONE);
         if !SUPPORTED {
-            assert_eq!(view_state(&p, false, Some(&[])), v::PLATFORM);
+            assert_eq!(view_state(&p, Some(&[])), v::PLATFORM);
             return;
         }
         // Before the host's first rows: no notice.
-        assert_eq!(view_state(&p, false, None), v::PAGE);
-        assert_eq!(view_state(&p, false, Some(&[])), v::GONE);
+        assert_eq!(view_state(&p, None), v::PAGE);
+        assert_eq!(view_state(&p, Some(&[])), v::GONE);
         let rows = |s| vec![status("abcdefghijkl", s)];
         assert_eq!(
-            view_state(&p, false, Some(&rows(BrowserPanelState::Running))),
+            view_state(&p, Some(&rows(BrowserPanelState::Running))),
             v::PAGE
         );
         assert_eq!(
-            view_state(&p, false, Some(&rows(BrowserPanelState::NoSlot))),
+            view_state(&p, Some(&rows(BrowserPanelState::NoSlot))),
             v::NO_SLOT
         );
         assert_eq!(
-            view_state(&p, false, Some(&rows(BrowserPanelState::EngineMissing))),
+            view_state(&p, Some(&rows(BrowserPanelState::EngineMissing))),
             v::ENGINE
         );
-        assert_eq!(
-            view_state(&p, true, Some(&rows(BrowserPanelState::Running))),
-            v::FLOATING
-        );
+        // A floating panel shows its page too (ADR-0279): no notice for where it is.
     }
 
     #[test]
     fn a_point_maps_onto_the_page_in_physical_pixels() {
         let s = Shown {
             id: "abcdefghijkl".into(),
+            window: 1,
             area: [100.0, 50.0, 300.0, 400.0],
             scale: 2.0,
         };
@@ -807,6 +860,7 @@ mod tests {
     fn keys_reach_the_page_only_while_it_has_the_keyboard() {
         let s = Shown {
             id: "abcdefghijkl".into(),
+            window: 1,
             area: [0.0, 0.0, 100.0, 100.0],
             scale: 1.0,
         };
@@ -842,6 +896,87 @@ mod tests {
         rbs_app::window_events::set_page_keys(false);
     }
 
+    /// A floating panel's page is shown in its own window, at that window's scale
+    /// (ADR-0279), and only that window's events reach it.
+    #[test]
+    fn a_floating_panel_shows_its_page_in_its_own_window() {
+        if !SUPPORTED {
+            return;
+        }
+        let p = panel_id("abcdefghijkl").unwrap();
+        let ws = Workspace::new("w", rbs_ui::layout::Node::tabs(vec![p.clone()]));
+        set_rows(vec![status("abcdefghijkl", BrowserPanelState::Running)]);
+        let sent = RefCell::new(Vec::new());
+        let float = Place {
+            window: 7,
+            area: [10.0, 20.0, 300.0, 400.0],
+            scale: 1.5,
+            visible: true,
+        };
+        let place = |id: &str| (id == p.as_str()).then_some(float);
+        sync(&ws, &place, &|c| sent.borrow_mut().push(c));
+        let told = sent.borrow().clone();
+        let [rbs_api::Command::BrowserPanel(BrowserPanelCommand::View(v))] = &told[..] else {
+            panic!("one view call: {told:?}");
+        };
+        assert!(v.open && v.shown);
+        assert_eq!((v.width, v.height), (300, 400));
+        assert!((v.scale - 1.5).abs() < f32::EPSILON);
+        assert_eq!(picture_area(), None, "no picture connected yet");
+        PICTURE.with(|c| *c.borrow_mut() = Some("abcdefghijkl".into()));
+        assert_eq!(picture_area(), Some((7, [10.0, 20.0, 300.0, 400.0])));
+        // A press in the main window (another window) is not the page's.
+        let press = WindowEvent::MouseInput {
+            device_id: slint::winit_030::winit::event::DeviceId::dummy(),
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+        };
+        let moved = WindowEvent::CursorMoved {
+            device_id: slint::winit_030::winit::event::DeviceId::dummy(),
+            position: slint::winit_030::winit::dpi::PhysicalPosition::new(30.0, 60.0),
+        };
+        assert!(on_event(1, &moved).is_none());
+        assert!(on_event(1, &press).is_none());
+        assert!(!POINTER.with(|p| p.borrow().focused));
+        // The floating window's press focuses the page.
+        assert!(on_event(7, &moved).is_none());
+        assert!(matches!(
+            on_event(7, &press),
+            Some(EventResult::PreventDefault)
+        ));
+        assert!(POINTER.with(|p| p.borrow().focused));
+        // Hidden (the app hidden): told not shown, and the keyboard goes back.
+        sent.borrow_mut().clear();
+        let hidden = |id: &str| {
+            (id == p.as_str()).then_some(Place {
+                visible: false,
+                ..float
+            })
+        };
+        sync(&ws, &hidden, &|c| sent.borrow_mut().push(c));
+        let told = sent.borrow().clone();
+        let [rbs_api::Command::BrowserPanel(BrowserPanelCommand::View(v))] = &told[..] else {
+            panic!("one view call: {told:?}");
+        };
+        assert!(v.open && !v.shown);
+        assert!(!POINTER.with(|p| p.borrow().focused));
+        assert_eq!(picture_area(), None);
+    }
+
+    #[test]
+    fn a_floating_window_places_its_active_browser_tab_below_its_toolbar() {
+        // Not its active tab (or not there): nowhere.
+        assert_eq!(float_place(None, (0.0, 40.0), 7, 2.0, true), None);
+        let p = float_place(Some([5.0, 6.0, 300.0, 200.0]), (0.0, 40.0), 7, 2.0, true).unwrap();
+        assert_eq!(p.window, 7);
+        assert_eq!(p.area, [5.0, 46.0, 300.0, 200.0]);
+        assert!((p.scale - 2.0).abs() < f32::EPSILON);
+        assert!(p.visible);
+        // Minimised, not yet shown or the app hidden: placed but not shown.
+        let hidden = float_place(Some([5.0, 6.0, 300.0, 200.0]), (0.0, 40.0), 7, 2.0, false);
+        assert!(!hidden.unwrap().visible);
+    }
+
     /// A still page sends one frame after a restart at a new size. The window must
     /// attach the new picture's layer as soon as it connects, before that frame
     /// arrives, or the frame lands on a layer without a window and the panel stays
@@ -857,7 +992,7 @@ mod tests {
         let end = body.find("\n}\n").expect("connect_browser ends");
         let body = &body[..end];
         let placed = body
-            .find("place(&app.main)")
+            .find("place_all(app)")
             .expect("connect_browser places the new layer on connect");
         let failed = body
             .find("return;")

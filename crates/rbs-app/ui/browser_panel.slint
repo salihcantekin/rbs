@@ -25,7 +25,6 @@ export component BrowserPanelView inherits Rectangle {
         height: parent.height;
         title: root.title;
         message: root.state == 2 ? @tr("One browser panel can run at a time. Close the other one first.")
-            : root.state == 3 ? @tr("The page shows in the main window. Dock this panel back to see it.")
             : root.state == 4 ? @tr("This browser panel was removed. Close it from its tab menu.")
             : @tr("Browser panels need macOS or Windows.");
     }
