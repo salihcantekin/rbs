@@ -1594,6 +1594,11 @@ fn apply_control(page: &Page, browser: &Browser, message: &Control) {
         Control::Shown(shown) => {
             if let Some(host) = browser.host() {
                 host.set_windowless_frame_rate(if *shown { page.fps } else { 1 });
+                // Shown again: paint the view now, so a still page's picture comes
+                // back without waiting for the page to change (ADR-0278).
+                if *shown {
+                    host.invalidate(PaintElementType::VIEW);
+                }
             }
         }
     }

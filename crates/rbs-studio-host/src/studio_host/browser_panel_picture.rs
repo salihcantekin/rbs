@@ -91,6 +91,14 @@ impl Host {
             {
                 Ok((picture, _)) => {
                     self.browser_panels.pictures.picture = Some(PanelPicture { id, picture, size });
+                    // A page that painted once before this picture existed (a restart
+                    // at a new size) and is still paints nothing more: hidden and
+                    // shown again, its last picture is published once more and the
+                    // engine paints the view (SC-PC, 2026-12-21: 3 of 8 resizes
+                    // stayed blank until the tab was switched away and back).
+                    if let Some(page) = self.browser_panels.page.as_ref() {
+                        page.repaint();
+                    }
                 }
                 Err(e) => rbs_core::warn!(
                     rbs_core::log::Area::Browser,
