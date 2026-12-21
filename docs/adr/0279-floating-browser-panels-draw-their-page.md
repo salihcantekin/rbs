@@ -1,6 +1,6 @@
 # ADR-0279: Floating browser panels draw their page, and a later change resizes the page in place
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-21
 - Deciders: Salih (owner)
 - Amends: ADR-0278 decision 9 (the floating note)
@@ -65,3 +65,5 @@ Round 1: independent AI session (fresh context; given the ADR, ADR-0278, the rul
 6. The event hook cloned the shown page for every window's events. -> It compares the window first; decision 4 says what it costs.
 7. Decision 5 would have stretched the page for good: the layer letterboxes to the capacity's shape. -> The window draws the painted part through the layer's view rectangle; the 750 ms debounce against ADR-0278's 100 ms is recorded.
 8. Follow-up docs missing, and the floating page is a change to existing UI. -> Docs in the same change; the owner checks it on the device (Consequences).
+
+Owner approval: Salih, 2026-12-21 (project thread decision card: "Yes, accept and merge"), after the SC-PC device check of decisions 1 to 4. Decision 5 stays a proposal for a later decision.
