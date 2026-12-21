@@ -4,10 +4,6 @@
 //! draws it with the picture layer the Preview panel uses. Hidden, the picture leaves
 //! the render partition (decision 8; the page paints once a second meanwhile).
 
-use std::sync::atomic::Ordering;
-use std::time::Duration;
-
-use rbs_core::time::Timestamp;
 use rbs_gpu::share::{PreviewDesc, PreviewEndpoint};
 use rbs_record::PictureId;
 use rbs_sources::BrowserPanelPictureNode;
@@ -21,51 +17,6 @@ pub(super) struct PanelPicture {
     picture: PictureId,
     /// The page size it was made at.
     size: (u32, u32),
-    /// When it was made, while the window has not connected to it yet.
-    unseen_since: Option<Timestamp>,
-}
-
-/// How often the host looks whether the window connected to a new panel picture.
-pub(super) const CONNECT_POLL: Duration = Duration::from_millis(50);
-
-/// How long the host waits for the window to connect to a new panel picture before it
-/// stops looking (a panel that does not draw it, such as a floating one).
-pub(super) const CONNECT_WAIT: Duration = Duration::from_secs(5);
-
-/// What the host does about a panel picture the window has not connected to yet.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Connect {
-    /// Look again after [`CONNECT_POLL`].
-    Wait,
-    /// The window connected: have the page paint its picture again, once.
-    Repaint,
-    /// Nothing more to do.
-    Done,
-}
-
-/// The step for a picture made at `made` (`None`: already settled), given whether the
-/// window is subscribed to it. A page that painted once before the window connected
-/// (a restart at a new size: the window switches to the new picture about half a
-/// second after the page's one paint) is asked to paint again once it has, so a still
-/// page is not left blank (SC-PC, 2026-12-21: 10 of 16 resizes).
-pub(super) fn connect_step(made: Option<Timestamp>, subscribed: bool, now: Timestamp) -> Connect {
-    match made {
-        None => Connect::Done,
-        Some(_) if subscribed => Connect::Repaint,
-        Some(made) if now.saturating_since(made) >= CONNECT_WAIT => Connect::Done,
-        Some(_) => Connect::Wait,
-    }
-}
-
-impl PanelPictureState {
-    /// When to look at the panel picture again: soon while the window has not
-    /// connected to a new one.
-    pub(super) fn wait(&self) -> Option<Duration> {
-        self.picture
-            .as_ref()
-            .and_then(|p| p.unseen_since)
-            .map(|_| CONNECT_POLL)
-    }
 }
 
 /// What the host keeps of the panel picture.
@@ -139,12 +90,7 @@ impl Host {
                 .add_node_picture(running, &self.adapters.sources, node, desc)
             {
                 Ok((picture, _)) => {
-                    self.browser_panels.pictures.picture = Some(PanelPicture {
-                        id,
-                        picture,
-                        size,
-                        unseen_since: Some(self.clock.now()),
-                    });
+                    self.browser_panels.pictures.picture = Some(PanelPicture { id, picture, size });
                 }
                 Err(e) => rbs_core::warn!(
                     rbs_core::log::Area::Browser,
@@ -153,7 +99,6 @@ impl Host {
             }
             self.waiting = self.studio.waiting();
         }
-        self.repaint_once_seen();
         let now = self
             .browser_panels
             .pictures
@@ -181,27 +126,6 @@ impl Host {
         }
     }
 
-    /// Has the page paint again once the window connected to a new panel picture.
-    fn repaint_once_seen(&mut self) {
-        let Some(p) = self.browser_panels.pictures.picture.as_mut() else {
-            return;
-        };
-        let subscribed = self
-            .studio
-            .picture_stats(p.picture)
-            .is_some_and(|s| s.subscribed.load(Ordering::Relaxed));
-        match connect_step(p.unseen_since, subscribed, self.clock.now()) {
-            Connect::Wait => {}
-            Connect::Repaint => {
-                p.unseen_since = None;
-                if let Some(page) = self.browser_panels.page.as_ref() {
-                    page.repaint();
-                }
-            }
-            Connect::Done => p.unseen_since = None,
-        }
-    }
-
     /// Takes the panel picture out of the studio; false when the studio kept it (try
     /// again at the next round).
     fn remove_browser_panel_picture(&mut self) -> bool {
@@ -222,34 +146,5 @@ impl Host {
             return false;
         }
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn at(ms: u64) -> Timestamp {
-        Timestamp::from_nanos(ms * 1_000_000)
-    }
-
-    #[test]
-    fn a_new_panel_picture_repaints_its_page_once_the_window_connects() {
-        let made = Some(at(1_000));
-        // The page painted once before the window connected: wait for the window.
-        assert_eq!(connect_step(made, false, at(1_600)), Connect::Wait);
-        assert_eq!(connect_step(made, false, at(2_000)), Connect::Wait);
-        // Connected: paint again, once (the caller then clears `made`).
-        assert_eq!(connect_step(made, true, at(2_050)), Connect::Repaint);
-        assert_eq!(connect_step(None, true, at(2_100)), Connect::Done);
-    }
-
-    #[test]
-    fn a_panel_picture_no_window_connects_to_stops_being_watched() {
-        let made = Some(at(1_000));
-        assert_eq!(connect_step(made, false, at(5_999)), Connect::Wait);
-        assert_eq!(connect_step(made, false, at(6_000)), Connect::Done);
-        // Already settled: a later connection repaints nothing.
-        assert_eq!(connect_step(None, false, at(7_000)), Connect::Done);
     }
 }

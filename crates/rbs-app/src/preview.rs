@@ -612,6 +612,14 @@ pub fn connect_browser(endpoint: Option<PreviewEndpoint>) {
                     rbs_core::log::Area::Ui,
                     "browser panel: the page's picture did not connect"
                 );
+                return;
+            }
+            // Attach the new layer before its first frame, which is posted after this:
+            // a still page sends one frame, and a layer without a window loses it
+            // (SC-PC, 2026-12-21: blank panel after a resize until the next redraw).
+            let ctx = crate::CTX.with(|c| c.borrow().clone());
+            if let Some(ctx) = ctx {
+                ctx.update(|app| place(&app.main));
             }
         });
     }

@@ -80,16 +80,6 @@ impl PanelPage {
         self.control.sink()
     }
 
-    /// Has the page show its picture again: its last picture is republished and the
-    /// engine paints the view, as when a hidden panel is shown again. A hidden page
-    /// is left alone. Control path; never waits.
-    pub(super) fn repaint(&self) {
-        if self.control.shown() {
-            self.control.set_shown(false);
-            self.control.set_shown(true);
-        }
-    }
-
     /// Sends one message to the running page; false when none runs.
     pub(super) fn send(&self, message: &BrowserMessage) -> bool {
         self.control.send(message)
@@ -316,16 +306,10 @@ impl Host {
             self.run_browser_panel_page();
         }
         let page = self.browser_panels.page.as_ref()?;
-        let wait = match page.resize {
+        Some(match page.resize {
             Some((_, due)) => due.saturating_since(now).min(PAGE_POLL),
             None => PAGE_POLL,
-        };
-        Some(
-            self.browser_panels
-                .pictures
-                .wait()
-                .map_or(wait, |soon| soon.min(wait)),
-        )
+        })
     }
 }
 

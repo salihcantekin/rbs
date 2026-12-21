@@ -841,4 +841,27 @@ mod tests {
         assert_eq!(sent.borrow().len(), before);
         rbs_app::window_events::set_page_keys(false);
     }
+
+    /// A still page sends one frame after a restart at a new size. The window must
+    /// attach the new picture's layer as soon as it connects, before that frame
+    /// arrives, or the frame lands on a layer without a window and the panel stays
+    /// blank until the next redraw (SC-PC, 2026-12-21). The preview layer exists only
+    /// on Windows and macOS, so this reads the source the way `window_place` does.
+    #[test]
+    fn the_browser_panel_picture_is_attached_when_it_connects() {
+        let src = include_str!("preview.rs");
+        let start = src
+            .find("pub fn connect_browser(")
+            .expect("connect_browser exists");
+        let body = &src[start..];
+        let end = body.find("\n}\n").expect("connect_browser ends");
+        let body = &body[..end];
+        let placed = body
+            .find("place(&app.main)")
+            .expect("connect_browser places the new layer on connect");
+        let failed = body
+            .find("return;")
+            .expect("a failed connect returns first");
+        assert!(failed < placed, "only a connected layer is placed");
+    }
 }
