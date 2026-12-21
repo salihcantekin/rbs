@@ -568,7 +568,11 @@ fn engine_with_a_failing_sink() -> Engine {
 fn a_bypass_wakes_the_bound_control_thread() {
     let mut engine = engine_with_a_failing_sink();
     let started = std::time::Instant::now();
-    std::thread::park_timeout(LIMIT);
+    // A park may end early (an unpark left over from the start-up), so park again until
+    // the bypass is there. Without its unpark this waits out `LIMIT` and fails below.
+    while !engine.bypass_pending() && started.elapsed() < LIMIT {
+        std::thread::park_timeout(LIMIT.saturating_sub(started.elapsed()));
+    }
     assert!(
         engine.bypass_pending(),
         "a bypass must stay visible when nobody polls service()"
