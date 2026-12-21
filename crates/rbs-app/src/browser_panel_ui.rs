@@ -104,6 +104,9 @@ thread_local! {
     static POINTER: RefCell<Pointer> = RefCell::new(Pointer::default());
     /// The other site each panel's page shows (decision 11), by definition id.
     static SITES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    /// What Slint draws over the page now (menus, popups, toasts), window logical
+    /// pixels: a click there is the menu's, not the page's.
+    static COVERS: RefCell<Vec<[f32; 4]>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The definition id of a browser panel's id.
@@ -401,7 +404,31 @@ fn unfocus() {
 
 /// A point of the window (physical pixels) on the shown page: page pixels, or `None`
 /// off the page.
+/// Takes what Slint draws over the page now (`preview::covers`).
+#[allow(dead_code, reason = "the preview layer calls it; Linux has none")]
+pub(crate) fn set_covers(covers: impl Iterator<Item = [f32; 4]>) {
+    COVERS.with(|c| {
+        let mut c = c.borrow_mut();
+        c.clear();
+        c.extend(covers);
+    });
+}
+
+/// Whether physical point `at` is under something Slint draws over the page.
+fn covered(at: (f64, f64), scale: f32) -> bool {
+    let (x, y) = (at.0 / f64::from(scale), at.1 / f64::from(scale));
+    COVERS.with(|c| {
+        c.borrow().iter().any(|r| {
+            let [rx, ry, rw, rh] = r.map(f64::from);
+            x >= rx && y >= ry && x < rx + rw && y < ry + rh
+        })
+    })
+}
+
 fn on_page(at: (f64, f64), s: &Shown) -> Option<(i32, i32)> {
+    if covered(at, s.scale) {
+        return None;
+    }
     let scale = f64::from(s.scale);
     let [x, y, w, h] = s.area.map(f64::from);
     let (px, py) = (at.0 - x * scale, at.1 - y * scale);
@@ -662,6 +689,21 @@ fn clicks(p: &mut Pointer, button: MouseButton) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_under_a_menu_is_not_the_page_s() {
+        let s = Shown {
+            id: "a".into(),
+            area: [10.0, 10.0, 100.0, 100.0],
+            scale: 2.0,
+        };
+        assert_eq!(on_page((40.0, 40.0), &s), Some((20, 20)));
+        set_covers([[15.0, 15.0, 30.0, 30.0]].into_iter());
+        assert_eq!(on_page((40.0, 40.0), &s), None, "under the menu");
+        assert_eq!(on_page((120.0, 120.0), &s), Some((100, 100)));
+        set_covers(std::iter::empty());
+        assert_eq!(on_page((40.0, 40.0), &s), Some((20, 20)));
+    }
 
     #[test]
     fn another_site_follows_the_name_and_http_says_not_secure() {

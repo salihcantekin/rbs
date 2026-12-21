@@ -341,6 +341,10 @@ fn place_one(window: &MainWindow, which: Picture) {
             height: f64::from(r.h * scale),
         };
         covers(window, &mut st.covers);
+        // The page takes no click under a menu or popup drawn over it.
+        if which == Picture::Browser {
+            crate::browser_panel_ui::set_covers(st.covers.iter().map(|r| [r.x, r.y, r.w, r.h]));
+        }
         st.cutouts.clear();
         st.cutouts.extend(st.covers.iter().map(|&c| in_layer(c)));
         st.layer.set_rect(in_layer(Rect { x, y, w, h }));

@@ -23,8 +23,10 @@ use super::{Host, Update};
 use crate::browser_panel_settings::BrowserPanel;
 
 /// How long a new panel size waits before the page starts again at that size
-/// (ADR-0278 decision 9), so a drag of the divider restarts it once.
-pub(super) const RESIZE_DEBOUNCE: Duration = Duration::from_millis(100);
+/// (ADR-0278 decision 9), so a drag of the divider, with its pauses, restarts it once
+/// after it ends; meanwhile the old picture stays, letterboxed (SC-PC, 2026-12-21: at
+/// 100 ms a slow drag restarted the page again and again).
+pub(super) const RESIZE_DEBOUNCE: Duration = Duration::from_millis(750);
 
 /// While a page runs the host looks at it at least this often: an exit is seen and its
 /// restart back-off runs without a frame or a request to wake the loop.

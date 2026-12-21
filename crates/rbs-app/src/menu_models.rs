@@ -56,6 +56,11 @@ impl MenuModels {
         self.shown = Some(v);
     }
 
+    /// Forgets what was shown, so the next update builds every list again.
+    pub(crate) fn forget(&mut self) {
+        self.shown = None;
+    }
+
     pub(crate) fn push(&self, g: &Menus<'_>) {
         g.set_titles(ModelRc::from(self.titles.clone()));
         g.set_icons(ModelRc::from(self.icons.clone()));
