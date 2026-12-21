@@ -54,7 +54,7 @@ use rbs_core::time::Timestamp;
 use rbs_graph::node::{LinkKind, NodeDescriptor, NodeKind, NodeTypeId, Pin};
 
 pub use control::{MediaControl, PlayState, RECORDS as MEDIA_CONTROL_RECORDS};
-pub use picture::{MediaNodeError, MediaPhase, MediaPictureNode};
+pub use picture::{MediaNodeError, MediaPhase, MediaPictureNode, NEEDS_PICTURE, NEEDS_SOUND};
 pub use player::PAUSE_RELEASE;
 pub use return_edge::ReturnEdge;
 pub use sound::MediaSoundNode;
@@ -218,6 +218,11 @@ pub(crate) struct Shared {
     pub(crate) sound_gen: AtomicU32,
     /// The file has an audio stream (known after the first open).
     pub(crate) has_audio: AtomicBool,
+    /// An audio file source (ADR-0277 decision 4): the worker opens only the sound
+    /// (`DecodeTarget::sound_only`), there is no picture node, no picture ring is
+    /// offered, the worker writes the cursor and the control path sets the end hold.
+    /// Fixed when the source is built.
+    pub(crate) sound_only: bool,
     /// The stated duration in nanoseconds plus one; 0 while unknown.
     pub(crate) duration: AtomicU64,
     /// The render adapter's LUID plus one, recorded by the picture node's `prepare` on
@@ -329,7 +334,7 @@ pub(crate) struct Handoff {
 }
 
 impl Shared {
-    fn new(player: player::Player, block_period: Duration) -> Arc<Self> {
+    fn new(player: player::Player, block_period: Duration, sound_only: bool) -> Arc<Self> {
         Arc::new(Self {
             stats: Arc::new(MediaStats::default()),
             inlet: Mutex::new(None),
@@ -342,6 +347,7 @@ impl Shared {
             sound_from: AtomicU64::new(0),
             sound_gen: AtomicU32::new(0),
             has_audio: AtomicBool::new(false),
+            sound_only,
             duration: AtomicU64::new(0),
             import_luid: AtomicU64::new(0),
             block_period,
@@ -521,6 +527,7 @@ pub fn media_pair(
             audio,
         ),
         audio.period(),
+        false,
     );
     MediaPair {
         picture: MediaPictureNode::new(Arc::clone(&shared)),
@@ -553,12 +560,64 @@ pub fn media_pair_probing(
             audio,
         ),
         audio.period(),
+        false,
     );
     MediaPair {
         picture: MediaPictureNode::new(Arc::clone(&shared)),
         control: MediaControl::new(Arc::clone(&shared)),
         sound: MediaSoundNode::new(audio, shared),
     }
+}
+
+/// The sound node and control of one audio file source (ADR-0277 decision 4): the
+/// media worker in its sound-only mode, with no picture node, picture ring or texture.
+pub struct MediaSoundOnly {
+    /// The sound node: the item's only node, in the audio partition.
+    pub sound: MediaSoundNode,
+    /// Play, pause, seek, restart, range and loop, as for a media file.
+    pub control: MediaControl,
+}
+
+/// The nodes of an audio file source (ADR-0277 decision 4). With `probing` the first
+/// run tries `candidates` in order on its worker thread and the first that opens the
+/// sound becomes the source's adapter; otherwise `candidates` must hold the one
+/// adapter, and the open runs inline unless
+/// [`MediaControl::set_open_in_background`] is set. Every candidate must declare
+/// `media.decode.sound_only`.
+pub fn media_sound_only(
+    candidates: Vec<Arc<dyn rbs_media_decode::MediaDecoderFactory>>,
+    probing: bool,
+    path: std::path::PathBuf,
+    loop_playback: bool,
+    restart_when_shown: bool,
+    clock: Arc<dyn rbs_core::time::Clock>,
+    audio: rbs_audio::AudioGraphConfig,
+) -> Option<MediaSoundOnly> {
+    let player = if probing {
+        player::Player::probing(
+            candidates,
+            path,
+            loop_playback,
+            restart_when_shown,
+            clock,
+            audio,
+        )
+    } else {
+        let factory = candidates.into_iter().next()?;
+        player::Player::new(
+            factory,
+            path,
+            loop_playback,
+            restart_when_shown,
+            clock,
+            audio,
+        )
+    };
+    let shared = Shared::new(player, audio.period(), true);
+    Some(MediaSoundOnly {
+        control: MediaControl::new(Arc::clone(&shared)),
+        sound: MediaSoundNode::new(audio, shared),
+    })
 }
 
 /// The render adapter's LUID as stored in `Shared::import_luid`: the LUID plus one, or
@@ -578,6 +637,10 @@ fn target_of(slot: u64) -> rbs_media_decode::DecodeTarget {
 impl Shared {
     /// Where the worker's native pictures will be imported (port invariant 11).
     pub(crate) fn decode_target(&self) -> rbs_media_decode::DecodeTarget {
+        if self.sound_only {
+            // No picture is imported (ADR-0277 decision 3).
+            return rbs_media_decode::DecodeTarget::none().with_sound_only();
+        }
         let target = target_of(self.import_luid.load(Ordering::Acquire));
         if self.keep_alpha.load(Ordering::Acquire) {
             target.with_keep_alpha()

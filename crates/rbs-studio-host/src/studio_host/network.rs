@@ -30,7 +30,7 @@ fn reaches_network<'a>(
             rbs_sources::BROWSER_NETWORK_KEYS.contains(&k)
                 && (k != keys::KEEP_RUNNING || v.as_bool() == Some(true))
         }),
-        Some(SourceKind::Image | SourceKind::Media) => {
+        Some(SourceKind::Image | SourceKind::Media | SourceKind::AudioFile) => {
             patch.any(|(k, v)| k == keys::PATH && v.as_str().is_some_and(|p| !is_local_path(p)))
         }
         // Capture targets are listed by their adapters; colours and texts name no
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn an_image_or_media_path_must_be_local() {
-        for kind in [SourceKind::Image, SourceKind::Media] {
+        for kind in [SourceKind::Image, SourceKind::Media, SourceKind::AudioFile] {
             assert!(!check(Some(kind), &[(keys::PATH, json!("/home/a/b.png"))]));
             assert!(check(
                 Some(kind),

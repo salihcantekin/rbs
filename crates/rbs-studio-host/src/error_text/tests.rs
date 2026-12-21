@@ -111,6 +111,30 @@ fn every_source_error_without_an_adapter_error_has_its_own_message() {
 }
 
 #[test]
+fn a_file_without_the_stream_its_type_plays_says_which_source_plays_it() {
+    // ADR-0277 decision 6: a sound file added as a media file points to Audio file.
+    let picture = SourceError::InvalidSetting {
+        key: "path",
+        expected: rbs_record::MEDIA_NEEDS_PICTURE,
+    };
+    assert_eq!(source_error(&picture).id(), "source-error.no-picture");
+    assert_eq!(
+        media_node_error(&MediaNodeError::Invalid(rbs_record::MEDIA_NEEDS_PICTURE)).id(),
+        "source-error.no-picture"
+    );
+    assert!(source_error(&picture).english().contains("Audio file"));
+    let sound = SourceError::InvalidSetting {
+        key: "path",
+        expected: rbs_record::MEDIA_NEEDS_SOUND,
+    };
+    assert_eq!(source_error(&sound).id(), "source-error.no-sound");
+    assert_eq!(
+        media_node_error(&MediaNodeError::Invalid(rbs_record::MEDIA_NEEDS_SOUND)).id(),
+        "source-error.no-sound"
+    );
+}
+
+#[test]
 fn every_param_error_has_its_own_message() {
     use rbs_params::ParamError as P;
     for e in [

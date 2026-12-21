@@ -489,6 +489,7 @@ impl Studio {
                     None => {}
                 }
             }
+            SourceInstance::AudioFile(a) => self.adopt_audio_file(entry, *a)?,
             SourceInstance::Text(t) => {
                 // Render partition (ADR-0129). The worker owns the picture sender.
                 let t = *t;
@@ -586,6 +587,44 @@ impl Studio {
             watch: Watch::Audio(a.stats, meter),
             offset: Some(offset),
             sent_offset_ns,
+            sound: SoundHalf::None,
+        });
+        Ok(())
+    }
+
+    /// A sound file (ADR-0277): its sound node is the source's entry node, in the audio
+    /// partition; its control joins the media files' (`media.*`, the playback card).
+    fn adopt_audio_file(
+        &mut self,
+        entry: &mut Entry,
+        a: rbs_sources::AudioFileSource,
+    ) -> Result<(), RecordError> {
+        entry.state.adapter = a.adapter;
+        // As a media file (ADR-0108 decision 10, ADR-0152 decision 7): the binder's
+        // level and `on_return` before the apply that prepares it, and a file added
+        // while running waits for Play.
+        let (level, on_return) = self.binder.level_of(entry.source);
+        if let Some(on_return) = on_return {
+            a.control
+                .set_on_return(rbs_sources::media_return_edge(on_return));
+        }
+        if self.take_held_media(entry.source) {
+            a.control.hold_until_play();
+        }
+        let _ = a.control.set_on_air(level == Level::OnAir);
+        a.control
+            .set_pause_release(self.settings.media_pause_release);
+        let meter = meters::for_source(&mut self.meters, entry.source, &self.settings.audio_graph);
+        let partition = self.settings.partitions.audio;
+        self.engine
+            .adopt::<()>(partition, entry.state.node, Box::new(a.sound))?;
+        self.media_controls.insert(entry.source, a.control);
+        entry.instance = Some(Instance {
+            partition,
+            gpu: false,
+            watch: Watch::Sound(meter),
+            offset: None,
+            sent_offset_ns: 0,
             sound: SoundHalf::None,
         });
         Ok(())

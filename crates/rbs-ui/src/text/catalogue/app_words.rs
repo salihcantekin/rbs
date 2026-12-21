@@ -131,6 +131,10 @@ messages! {
     /// Shown by the window as it is.
     app_w_choose_a_media_file = "app-words.choose-a-media-file": "Choose a media file";
     /// Shown by the window as it is.
+    app_w_choose_a_sound_file = "app-words.choose-a-sound-file": "Choose a sound file";
+    /// Shown by the window as it is.
+    app_w_sound_files = "app-words.sound-files": "Sound files";
+    /// Shown by the window as it is.
     app_w_all_files = "app-words.all-files": "All files";
     /// Shown by the window as it is.
     app_w_image = "app-words.image": "Image";

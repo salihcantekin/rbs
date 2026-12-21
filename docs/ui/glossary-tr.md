@@ -7,7 +7,7 @@ Rules of style: natural, professional Turkish; the user is addressed formally ("
 | English | Türkçe | Note |
 | --- | --- | --- |
 | Scene | Sahne | Scene collection: Sahne koleksiyonu. Active / Inactive scene: Etkin / Etkin olmayan sahne |
-| Source | Kaynak | Global source: Genel kaynak |
+| Source | Kaynak | Global source: Genel kaynak. Media file: Medya dosyası. Audio file: Ses dosyası (ADR-0277) |
 | Output | Çıkış | Output profile: Çıkış profili. Output size: Çıkış boyutu |
 | Canvas | Tuval | Vertical output: Dikey çıkış |
 | Preview / Program | Önizleme / Program | Studio mode: Stüdyo modu |

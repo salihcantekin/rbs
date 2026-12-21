@@ -206,7 +206,8 @@ impl ActivityChoice {
     }
 }
 
-/// A media file's stored settings, as Properties shows them (ADR-0108).
+/// A media or sound file's stored settings, as Properties shows them (ADR-0108,
+/// ADR-0277).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaSettings {
     /// The file's path.
@@ -221,7 +222,8 @@ pub struct MediaSettings {
 
 impl MediaSettings {
     pub(super) fn of(source: &Source) -> Option<Self> {
-        if source.type_id.as_str() != types::MEDIA_SOURCE {
+        // A media file or a sound file (ADR-0277 decision 5), read from the record.
+        if !rbs_sources::source_type(&source.type_id).is_some_and(|t| t.media_player) {
             return None;
         }
         let flag = |key: &str| !matches!(source.settings.get(key), Some(SettingValue::Bool(false)));

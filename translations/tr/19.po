@@ -23092,3 +23092,43 @@ msgstr "Yayın oturumu"
 msgctxt "import-note.stream-service"
 msgid "Stream service"
 msgstr "Yayın hizmeti"
+
+msgctxt "app-words.choose-a-sound-file"
+msgid "Choose a sound file"
+msgstr "Bir ses dosyası seçin"
+
+msgctxt "app-words.sound-files"
+msgid "Sound files"
+msgstr "Ses dosyaları"
+
+msgctxt "source-error.no-picture"
+msgid "This file has no picture. To play its sound, add it as an Audio file source."
+msgstr "Bu dosyada görüntü yok. Sesini çalmak için Ses dosyası kaynağı olarak ekleyin."
+
+msgctxt "source-error.no-sound"
+msgid "This file has no sound."
+msgstr "Bu dosyada ses yok."
+
+msgctxt "param.org.rbs.source.audio-file"
+msgid "Audio file"
+msgstr "Ses dosyası"
+
+msgctxt "param.org.rbs.source.audio-file.end_ms"
+msgid "End"
+msgstr "Bitir"
+
+msgctxt "param.org.rbs.source.audio-file.end_ms.help"
+msgid "Greater than the start; absent plays to the end."
+msgstr "Başlangıçtan büyük olmalı; boş bırakılırsa sona kadar oynar."
+
+msgctxt "param.org.rbs.source.audio-file.loop"
+msgid "Loop"
+msgstr "Döngü"
+
+msgctxt "param.org.rbs.source.audio-file.start_ms"
+msgid "Start"
+msgstr "Başlat"
+
+msgctxt "picker.what.audio-file"
+msgid "audio file"
+msgstr "ses dosyası"

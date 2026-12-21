@@ -21,6 +21,10 @@ messages! {
     source_error_media = "source-error.media": "The media file could not be opened: {detail}.", detail: Detail;
     #[doc = "The media settings are not valid: {detail}."]
     source_error_media_settings = "source-error.media-settings": "The media settings are not valid: {detail}.", detail: Detail;
+    #[doc = "This file has no picture. To play its sound, add it as an Audio file source."]
+    source_error_no_picture = "source-error.no-picture": "This file has no picture. To play its sound, add it as an Audio file source.";
+    #[doc = "This file has no sound."]
+    source_error_no_sound = "source-error.no-sound": "This file has no sound.";
     #[doc = "The source could not be made: {detail}."]
     source_error_other = "source-error.other": "The source could not be made: {detail}.", detail: Detail;
 }

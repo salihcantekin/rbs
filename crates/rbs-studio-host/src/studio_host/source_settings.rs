@@ -519,7 +519,8 @@ impl Host {
         if source.type_id.as_str() == types::SLIDESHOW_SOURCE {
             return self.slideshow_command(raw, op);
         }
-        if source.type_id.as_str() != types::MEDIA_SOURCE {
+        // A media file or a sound file (ADR-0277 decision 5), read from the record.
+        if !rbs_sources::source_type(&source.type_id).is_some_and(|t| t.media_player) {
             return Err(Refusal::Invalid(Message::source_source_media_file(&raw)));
         }
         if matches!(op, MediaOp::Next | MediaOp::Previous) {

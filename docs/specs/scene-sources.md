@@ -110,7 +110,7 @@ A capture source instantiated with a `mapping` passes its switch to `CaptureRequ
 
 ### Settings
 
-Every built-in type (capture, audio, image, colour, media, browser, text, slide show, guest) declares its keys as an `rbs-params` document schema in `rbs_sources::schema`, except the identity keys (`adapter` and `target` of a device, `path` and `sample` of a still, `adapter` and `path` of a media file, `url` and `profile_id` of a page), which stay text outside it (ADR-0213 decisions 1 to 4; values and stored keys unchanged). A media file's rules the schema cannot say (a required local `path`, `end_ms` after `start_ms`) are checked beside it. `validate_settings` checks a whole settings map against it, and an edit (`source.set_settings`) checks only the keys it touches (`schema::check_edit`). Loading is lenient: when the source is opened, a stored value the schema refuses (an `fps` of 0, a `width` without `height`, an unknown colour) is read as Automatic and logged as a warning, so an older or hand-edited document still opens (a colour with an unreadable `color` is black, a media file with `end_ms` before `start_ms` plays to its end). The window's colour lists and the option keys (ADR-0133) come from the same schema.
+Every built-in type (capture, audio, image, colour, media, browser, text, slide show, guest) declares its keys as an `rbs-params` document schema in `rbs_sources::schema`, except the identity keys (`adapter` and `target` of a device, `path` and `sample` of a still, `adapter` and `path` of a media or audio file, `url` and `profile_id` of a page), which stay text outside it (ADR-0213 decisions 1 to 4; values and stored keys unchanged). A media file's rules the schema cannot say (a required local `path`, `end_ms` after `start_ms`) are checked beside it. `validate_settings` checks a whole settings map against it, and an edit (`source.set_settings`) checks only the keys it touches (`schema::check_edit`). Loading is lenient: when the source is opened, a stored value the schema refuses (an `fps` of 0, a `width` without `height`, an unknown colour) is read as Automatic and logged as a warning, so an older or hand-edited document still opens (a colour with an unreadable `color` is black, a media file with `end_ms` before `start_ms` plays to its end). The window's colour lists and the option keys (ADR-0133) come from the same schema.
 
 | Key | Value | Types | Meaning |
 | --- | --- | --- | --- |
@@ -245,7 +245,7 @@ A camera takes one client at a time: on Windows (Media Foundation) a second open
 
 The settings Region section's preview is the capture port's `region_grab` (long side at most 960, not `thumbnail`). Where the adapter answers `Unsupported` (cameras) it is one frame of the running source from the studio instead (ADR-0176); a source in standby gets none. The add-source region step is not in the desktop UI yet (rule 16).
 
-[Media file](scene-sources/media.md) describes the media file source and its playback control handle.
+[Media file](scene-sources/media.md) describes the media file source, its sound-only sibling the audio file source (`org.rbs.source.audio-file`, ADR-0277), and their playback control handle.
 
 [Browser](scene-sources/browser.md) describes the browser source.
 

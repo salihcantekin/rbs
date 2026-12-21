@@ -786,6 +786,28 @@ impl Host {
         self.add_placed(SourceKind::Media, settings, name.unwrap_or(base), &layout)
     }
 
+    /// A new sound file source for `path` (ADR-0277), placed in the edited scene as an
+    /// audio source is: one undo step. Named after the file.
+    pub(super) fn add_audio_file(
+        &mut self,
+        path: &std::path::Path,
+        name: Option<&str>,
+    ) -> Result<SourceId, Refusal> {
+        let mut settings = Settings::new();
+        settings.insert(
+            keys::PATH.into(),
+            SettingValue::Text(path.display().to_string()),
+        );
+        let kind = SourceKind::AudioFile;
+        let base = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| kind.label());
+        let layout = self.default_layout(Some(kind));
+        self.add_placed(kind, settings, name.unwrap_or(base), &layout)
+    }
+
     /// A new source of `kind` with `settings`, named after `base` (made unique) and
     /// placed in the edited scene with `layout`: one undo step.
     pub(super) fn add_placed(

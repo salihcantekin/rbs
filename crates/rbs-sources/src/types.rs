@@ -19,6 +19,9 @@ pub const AUDIO_INPUT_SOURCE: &str = "org.rbs.source.audio-input";
 pub const AUDIO_OUTPUT_SOURCE: &str = "org.rbs.source.audio-output";
 /// The audio one application plays.
 pub const APPLICATION_AUDIO_SOURCE: &str = "org.rbs.source.application-audio";
+/// One local sound file: mp3, wav, m4a, aac, flac or aiff (ADR-0277). The sound-only
+/// sibling of [`MEDIA_SOURCE`], played by the same decode worker.
+pub const AUDIO_FILE_SOURCE: &str = "org.rbs.source.audio-file";
 
 /// A picture file or a built-in sample picture (ADR-0074).
 pub const IMAGE_SOURCE: &str = "org.rbs.source.image";
@@ -45,7 +48,7 @@ pub const NDI_SOURCE: &str = "org.rbs.source.ndi";
 pub const SRT_SOURCE: &str = "org.rbs.source.srt";
 
 /// Every built-in source type, in the order Add source lists them.
-pub const ALL: [&str; 16] = [
+pub const ALL: [&str; 17] = [
     DISPLAY_SOURCE,
     WINDOW_SOURCE,
     APPLICATION_SOURCE,
@@ -53,6 +56,7 @@ pub const ALL: [&str; 16] = [
     AUDIO_INPUT_SOURCE,
     AUDIO_OUTPUT_SOURCE,
     APPLICATION_AUDIO_SOURCE,
+    AUDIO_FILE_SOURCE,
     IMAGE_SOURCE,
     SLIDESHOW_SOURCE,
     COLOR_SOURCE,
@@ -273,6 +277,9 @@ pub(crate) enum SourceClass {
     Still,
     /// A local media file (ADR-0108). Always a video pin and an audio pin.
     Media,
+    /// A local sound file (ADR-0277): the media decode worker in sound-only mode. An
+    /// audio pin only.
+    AudioFile,
     /// A browser page (ADR-0109). Network-capable. Video pin only.
     Browser,
     /// A text, clock or timer (ADR-0129). Video pin only; still or not depends on

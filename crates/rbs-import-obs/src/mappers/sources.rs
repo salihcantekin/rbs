@@ -32,6 +32,8 @@ pub mod rbs {
     pub const COLOR: &str = "org.rbs.source.color";
     /// Media file.
     pub const MEDIA: &str = "org.rbs.source.media";
+    /// Sound file (ADR-0277).
+    pub const AUDIO_FILE: &str = "org.rbs.source.audio-file";
     /// Browser page.
     pub const BROWSER: &str = "org.rbs.source.browser";
 
@@ -39,7 +41,7 @@ pub mod rbs {
     pub const SLIDESHOW: &str = "org.rbs.source.slideshow";
 
     /// Every type a source mapper may produce.
-    pub const ALL: [&str; 11] = [
+    pub const ALL: [&str; 12] = [
         DISPLAY,
         WINDOW,
         CAMERA,
@@ -49,6 +51,7 @@ pub mod rbs {
         IMAGE,
         COLOR,
         MEDIA,
+        AUDIO_FILE,
         BROWSER,
         SLIDESHOW,
     ];
@@ -651,7 +654,14 @@ impl SourceMapper for Media {
         if file.is_empty() {
             return SourceOutcome::skip(Message::import_media_source_has_file());
         }
-        let mut m = MappedSource::new(rbs::MEDIA);
+        // OBS's Media Source also plays sound files; RBS has a type of its own for them
+        // (ADR-0277 decision 8), when this RBS has it.
+        let sound_file = is_sound_file(file) && ctx.has(rbs::AUDIO_FILE);
+        let mut m = MappedSource::new(if sound_file {
+            rbs::AUDIO_FILE
+        } else {
+            rbs::MEDIA
+        });
         m.has_audio = true;
         m.settings
             .insert(keys::PATH.to_owned(), SettingValue::Text(file.to_owned()));
@@ -675,6 +685,16 @@ impl SourceMapper for Media {
         }
         SourceOutcome::Mapped(m)
     }
+}
+
+/// Whether `file` names a sound-only file by its extension (ADR-0277 decision 8): one
+/// the Audio file source offers on some platform.
+fn is_sound_file(file: &str) -> bool {
+    const SOUND: [&str; 7] = ["mp3", "wav", "m4a", "aac", "flac", "aif", "aiff"];
+    Path::new(file)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| SOUND.iter().any(|s| s.eq_ignore_ascii_case(e)))
 }
 
 /// OBS's default browser CSS: anything else is reported.
@@ -786,6 +806,15 @@ mod tests {
                 app: "gnome-terminal".into()
             }
         );
+    }
+
+    #[test]
+    fn sound_files_are_known_by_their_extension() {
+        assert!(is_sound_file("C:\\Music\\intro.MP3"));
+        assert!(is_sound_file("/Users/a/loop.flac"));
+        assert!(is_sound_file("/Users/a/take.aiff"));
+        assert!(!is_sound_file("/Users/a/clip.mp4"));
+        assert!(!is_sound_file("/Users/a/no-extension"));
     }
 
     #[test]

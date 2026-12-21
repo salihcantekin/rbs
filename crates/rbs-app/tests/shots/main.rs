@@ -10,6 +10,7 @@ mod add_ons_shots;
 mod advanced_shots;
 mod ai_tools_shots;
 mod app_capture_shots;
+mod audio_file_shots;
 mod automation_shots;
 mod border_gradient_shots;
 mod browser_props_shots;

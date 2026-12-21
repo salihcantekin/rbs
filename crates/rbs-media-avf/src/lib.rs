@@ -5,6 +5,8 @@
 //!
 //! - `open` creates an `AVURLAsset` and an `AVAssetReader` with one track output for
 //!   the first video track, asking for `32BGRA`; VideoToolbox decodes in hardware.
+//!   A file with no video track is `DecodeError::NoPicture`. Opened `sound_only`
+//!   (ADR-0277), no video track is read and the sound reader starts at open.
 //!   The stated length is the asset's duration.
 //! - Sound has its own `AVAssetReader` with one track output for the first audio track
 //!   (interleaved 32-bit float PCM at the track's own rate), created on the first
@@ -79,17 +81,19 @@ impl AdapterFactory for AvfMediaFactory {
 
     fn probe(&self) -> Result<CapabilitySet, ProbeError> {
         if cfg!(target_os = "macos") {
-            Ok(CapabilitySet::new().with(
-                caps::PIXEL,
-                CapabilityValue::Set(vec![
-                    if self.native {
-                        pixel::ZERO_COPY
-                    } else {
-                        pixel::CPU_UPLOAD
-                    }
-                    .to_owned(),
-                ]),
-            ))
+            Ok(CapabilitySet::new()
+                .with(
+                    caps::PIXEL,
+                    CapabilityValue::Set(vec![
+                        if self.native {
+                            pixel::ZERO_COPY
+                        } else {
+                            pixel::CPU_UPLOAD
+                        }
+                        .to_owned(),
+                    ]),
+                )
+                .with(caps::SOUND_ONLY, CapabilityValue::Flag(true)))
         } else {
             Err(ProbeError::new("AVFoundation needs macOS"))
         }
@@ -104,12 +108,16 @@ impl MediaDecoderFactory for AvfMediaFactory {
 
     /// Keeps alpha through the copy path, whichever factory this is (ADR-0140
     /// decision 2); the import device is not needed (an `IoSurface` opens anywhere).
+    /// `sound_only` opens only the sound track (ADR-0277 decision 3).
     #[cfg(target_os = "macos")]
     fn open_for(
         &self,
         path: &Path,
         target: &rbs_media_decode::DecodeTarget,
     ) -> Result<Box<dyn MediaDecoder>, DecodeError> {
+        if target.sound_only {
+            return Ok(Box::new(mac::AvfDecoder::open_sound_only(path)?));
+        }
         Ok(Box::new(mac::AvfDecoder::open(
             path,
             self.native,

@@ -478,13 +478,19 @@ impl Player {
             }
             self.factory = Some(factory);
         }
-        shared.offer_rings(Some((
-            Rings {
-                pictures: ready.pictures,
-                returns: ready.returns,
-            },
-            Arc::clone(&self.progress),
-        )));
+        if shared.sound_only {
+            // No picture node takes rings (ADR-0277 decision 4): none are offered, so
+            // the pause release is not held back waiting for a hand-off.
+            drop(ready);
+        } else {
+            shared.offer_rings(Some((
+                Rings {
+                    pictures: ready.pictures,
+                    returns: ready.returns,
+                },
+                Arc::clone(&self.progress),
+            )));
+        }
         self.queue_allocations = self.queue_allocations.saturating_add(1);
         self.phase = MediaPhase::Playing;
         self.started_at = self.clock.now();

@@ -58,10 +58,12 @@ pub use image_track::{
 pub use media::{
     MAX_SPARES as MEDIA_MAX_SPARES, MEDIA_CONTROL_RECORDS, MEDIA_NODE_TYPE, MEDIA_SOUND_NODE_TYPE,
     MediaControl, MediaNodeError, MediaPair, MediaPhase, MediaPictureNode, MediaSoundNode,
-    MediaStats, NATIVE_WAITING as MEDIA_NATIVE_WAITING, PAUSE_RELEASE as MEDIA_PAUSE_RELEASE,
-    PlayState as MediaPlayState, ReturnEdge as MediaReturnEdge, SPARE_GRACE as MEDIA_SPARE_GRACE,
-    VIDEO_PIN as MEDIA_VIDEO_PIN, live_spares as media_live_spares, media_descriptor, media_pair,
-    media_pair_probing, media_sound_descriptor,
+    MediaSoundOnly, MediaStats, NATIVE_WAITING as MEDIA_NATIVE_WAITING,
+    NEEDS_PICTURE as MEDIA_NEEDS_PICTURE, NEEDS_SOUND as MEDIA_NEEDS_SOUND,
+    PAUSE_RELEASE as MEDIA_PAUSE_RELEASE, PlayState as MediaPlayState,
+    ReturnEdge as MediaReturnEdge, SPARE_GRACE as MEDIA_SPARE_GRACE, VIDEO_PIN as MEDIA_VIDEO_PIN,
+    live_spares as media_live_spares, media_descriptor, media_pair, media_pair_probing,
+    media_sound_descriptor, media_sound_only,
 };
 pub use output::{OUTPUT_NODE_TYPE, OutputNode, output_descriptor};
 pub use preview::{PREVIEW_NODE_TYPE, PreviewNode, PreviewNodeStats, preview_descriptor};

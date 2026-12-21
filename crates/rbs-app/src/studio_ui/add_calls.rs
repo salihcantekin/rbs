@@ -80,6 +80,26 @@ impl StudioUi {
         self.add_file(K::Media, path);
     }
 
+    /// Adds a sound file the user picked (ADR-0277), by its type id: the type has no
+    /// control API short name (decision 2).
+    pub fn add_audio_file(&mut self, path: &std::path::Path) {
+        self.adding_source(false);
+        self.call(C::SourceAdd(rq::AddSource {
+            type_id: Some(rbs_sources::types::AUDIO_FILE_SOURCE.to_owned()),
+            kind: None,
+            path: Some(path.display().to_string()),
+            ..made(K::Media)
+        }));
+    }
+
+    /// Whether `id` is a sound file source: its Change… opens the sound file dialog.
+    pub fn is_audio_file(&self, id: i32) -> bool {
+        let id = rbs_scene::model::SourceId::from_raw(id as u32);
+        self.rows
+            .iter()
+            .any(|r| r.id == id && r.kind == Some(rbs_app::studio_host::SourceKind::AudioFile))
+    }
+
     /// Adds a slide show of the folder the user picked (ADR-0171). The new source is
     /// selected.
     pub fn add_slideshow_folder(&mut self, folder: &std::path::Path) {
