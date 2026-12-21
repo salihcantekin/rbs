@@ -168,6 +168,12 @@ fn another_camera_mode_keeps_the_rate_or_follows_the_canvas() {
         rates: ModelRc::new(VecModel::from(
             rates.iter().map(|r| (*r).into()).collect::<Vec<_>>(),
         )),
+        runs: ModelRc::new(VecModel::from(
+            rates
+                .iter()
+                .map(|r| format!("{label} {r}").into())
+                .collect::<Vec<_>>(),
+        )),
     };
     let w = open(SourceSettingsData {
         id: 3,
@@ -184,6 +190,8 @@ fn another_camera_mode_keeps_the_rate_or_follows_the_canvas() {
     assert_eq!((w.get_mode_index(), w.get_rate_index()), (0, 1));
     w.invoke_choose_mode(1);
     assert_eq!((w.get_mode_index(), w.get_rate_index()), (1, 1), "30 stays");
+    // The text under the rate follows the draft, not the stored choice.
+    assert_eq!(w.get_rate_runs(), "720p 30 fps");
     w.set_rate_index(2);
     w.invoke_choose_mode(0);
     assert_eq!((w.get_mode_index(), w.get_rate_index()), (0, 0), "not 50");
