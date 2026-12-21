@@ -110,6 +110,7 @@ export component SettingFieldView inherits VerticalLayout {
         TextField {
             label: root.name;
             text: data.text;
+            placeholder: data.placeholder;
             edited(t) => { root.text(t); }
             accepted(t) => { root.text-accepted(t); }
         }
@@ -165,7 +166,8 @@ export component SettingFieldView inherits VerticalLayout {
         hint: data.help;
         help: data.saved ? @tr("Saved. A new value replaces it; Undo does not bring an old one back.") : "";
         divider: root.divider && !data.saved;
-        control-width: Tokens.size-menu-md + Tokens.size-menu-sm / 2;
+        // The box takes the row's width under its name, Save at its right.
+        stack: true;
         secret := TextField {
             label: root.name;
             password: true;
@@ -183,6 +185,7 @@ export component SettingFieldView inherits VerticalLayout {
             text: @tr("Save");
             accessible-name: @tr("Save {}", root.name);
             kind: "secondary";
+            dense: true;
             enabled: secret.text != "";
             clicked => {
                 root.secret-saved(secret.text);

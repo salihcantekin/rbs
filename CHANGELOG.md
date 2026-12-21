@@ -8,7 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
-- SRT source (Windows and macOS): receive a stream from a phone app, a hardware or software encoder or another computer over SRT, as listener (default) or caller, with an optional passphrase and stream id kept in the system's password store and a status line with round trip, loss and bit rate, which control API clients read as `srt` on `source.list` rows. NDI and SRT sources now sit under a new Network filter in Sources.
+- SRT source (Windows and macOS): receive a stream from a phone app, a hardware or software encoder or another computer over SRT, as listener (default) or caller, with an optional passphrase and stream id kept in the system's password store and a status line with round trip, loss and bit rate, which control API clients read as `srt` on `source.list` rows. NDI and SRT sources now sit under a new Network filter in Sources and in a Network submenu of the Add source menu.
 - Command reference: every control API command (also usable from MCP tools, Stream Deck and the Any command action of automation rules) with what it does, its parameters, the permission it needs and an example request, in `docs/reference/control-api-commands.md` and as a searchable page on the RBS site. It is generated from the code, so it always matches the build. In the Rule window, the link button next to an Any command action's Command opens that command's entry.
 - Background in an item's Style card for every source: a solid or gradient fill under the picture, inside its shape, with the same Motion as the border. It stays in the box, so a scrolling text (ticker) keeps one unbroken band, also in the gap between copies.
 - Settings › Add-ons › Check for languages: download more languages for RBS's windows from the RBS repository, update or remove them; installed languages appear in Settings › General › Language at once, and Choose language… leads there.
@@ -42,6 +42,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Changed
 
+- Add source menu is shorter: similar types sit in submenus (Capture, Audio, Media, Network) in every Add source menu, the Colour source is now called Shape, and Media file is now Video file with its own film icon. Saved scenes and the control API are unchanged.
 - A new camera source runs at the canvas's frame rate instead of 30 fps; cameras already in a scene keep their rate.
 - A Text source's background colour moved to the item's Style card (Background); saved scenes move it there by themselves. The Text tab keeps Padding.
 - When a recording leaves separate video files out because this computer cannot take them all, the recording note now says so and points to Test this computer; the matching control API refusals say in plain words what to change.

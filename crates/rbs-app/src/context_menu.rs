@@ -44,6 +44,8 @@ pub struct Item {
     pub checked: bool,
     /// `(title, id to run, current)` of a submenu.
     pub choices: Vec<(String, String, bool)>,
+    /// Runs of `choices` that are a submenu inside the submenu (Add source › Network).
+    pub groups: Vec<rbs_ui::command::ChoiceGroup>,
     /// Why it is disabled; empty when enabled.
     pub reason: String,
 }
@@ -92,6 +94,7 @@ pub fn items(context: Context, target: &[(String, String)], state: &dyn CommandS
                 checkable: checked.is_some(),
                 checked: checked.unwrap_or(false),
                 choices: Vec::new(),
+                groups: Vec::new(),
                 reason: disabled.map(String::from).unwrap_or_default(),
             },
             MenuItem::Choices {
@@ -99,7 +102,9 @@ pub fn items(context: Context, target: &[(String, String)], state: &dyn CommandS
                 icon,
                 disabled,
                 choices,
+                groups,
             } => Item {
+                groups,
                 kind: Kind::Choices,
                 title,
                 icon: item_icon(icon, None),
@@ -124,6 +129,7 @@ pub fn items(context: Context, target: &[(String, String)], state: &dyn CommandS
                 checkable: false,
                 checked: false,
                 choices: Vec::new(),
+                groups: Vec::new(),
                 reason: String::new(),
             },
         })

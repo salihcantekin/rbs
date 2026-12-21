@@ -62,6 +62,12 @@ pub fn values(settings: &Settings) -> Map<String, Value> {
 #[must_use]
 pub fn rows(settings: &Settings, revealed: Option<(&str, &str)>) -> Vec<fields::Row> {
     let mut rows = fields::rows(&fields(), &values(settings), &NoLists);
+    // A listener's empty address listens on every interface: the box says so.
+    if rbs_sources::srt::settings::listen_endpoint(settings).is_some() {
+        for r in rows.iter_mut().filter(|r| r.key == keys::ADDRESS) {
+            r.placeholder = t(&Msg::app_srt_any_interface());
+        }
+    }
     if let Some((key, value)) = revealed {
         fields::reveal(&mut rows, key, value);
     }
@@ -292,6 +298,9 @@ mod tests {
         }
         let mode = &listener[0];
         assert_eq!((mode.control, mode.index), (Control::Choice, 1));
+        // A listener's empty address says it listens everywhere; a caller's has no hint.
+        assert_eq!(listener[1].placeholder, "All network interfaces (0.0.0.0)");
+        assert_eq!(caller[1].placeholder, "");
     }
 
     #[test]

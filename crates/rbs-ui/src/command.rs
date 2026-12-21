@@ -38,7 +38,7 @@ pub use search::{
     MAX_SEARCH_RESULTS, SETTINGS_SEARCH_ROOM, search, settings_hit_title, settings_hit_title_with,
     settings_section_title,
 };
-pub use state::CommandState;
+pub use state::{CommandState, GROUPED_PICKERS};
 
 use crate::panel::{PanelId, built_in};
 use crate::text::catalogue::command::entry as t;

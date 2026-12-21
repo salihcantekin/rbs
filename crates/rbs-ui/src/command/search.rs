@@ -129,6 +129,7 @@ pub fn search(state: &dyn CommandState, query: &str) -> Vec<MenuItem> {
                     icon,
                     disabled,
                     choices,
+                    ..
                 } => {
                     for (choice, run, current) in choices {
                         let title = format!("{title}: {choice}");

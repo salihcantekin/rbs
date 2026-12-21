@@ -10,6 +10,8 @@ messages! {
     app_srt_connected = "app-srt.connected": "Connected";
     /// SRT status: the sender left or the connection was lost (spec wording).
     app_srt_waiting = "app-srt.waiting": "Waiting for the sender";
+    /// The address box of a listener left empty: it listens on every interface.
+    app_srt_any_interface = "app-srt.any-interface": "All network interfaces (0.0.0.0)";
     /// SRT status: refused; the reason line says why.
     app_srt_refused = "app-srt.refused": "Not connected";
     /// SRT status line while connected: the connection's numbers (`IngestStats`).
