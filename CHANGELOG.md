@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Audio file source (Windows and macOS): play music and sound effects from mp3, wav, m4a, aac and flac files (aiff too on macOS), with the same Loop, play range and playback controls as a video file. Find it under the audio types in Add source. A sound file added as a video file now says to add it as an Audio file, and an OBS Media Source that plays a sound file imports as one.
 - SRT source (Windows and macOS): receive a stream from a phone app, a hardware or software encoder or another computer over SRT, as listener (default) or caller, with an optional passphrase and stream id kept in the system's password store and a status line with round trip, loss and bit rate, which control API clients read as `srt` on `source.list` rows. NDI and SRT sources now sit under a new Network filter in Sources and in a Network submenu of the Add source menu.
 - Command reference: every control API command (also usable from MCP tools, Stream Deck and the Any command action of automation rules) with what it does, its parameters, the permission it needs and an example request, in `docs/reference/control-api-commands.md` and as a searchable page on the RBS site. It is generated from the code, so it always matches the build. In the Rule window, the link button next to an Any command action's Command opens that command's entry.
 - Background in an item's Style card for every source: a solid or gradient fill under the picture, inside its shape, with the same Motion as the border. It stays in the box, so a scrolling text (ticker) keeps one unbroken band, also in the gap between copies.
@@ -64,6 +65,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Video file: the file picker no longer offers sound-only files (mp3, wav, flac, aac); the new Audio file source plays them.
 - SRT source: a damaged frame no longer freezes the picture until the sender's next keyframe (often 8 seconds or more); decoding goes on and the damage clears at the next keyframe, as in OBS and vMix.
 - Words still shown in English in Turkish now follow the language: the log area names in Settings › Advanced, the profile rows of the OBS import check, the cursor track's refusals and the warning for Shift with a punctuation key in shortcuts.
 - Automation: an action after Switch scene now waits until the transition has finished, so a rule that switches to an intro scene and then starts recording no longer records the old scene first.

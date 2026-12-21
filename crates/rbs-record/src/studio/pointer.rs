@@ -61,7 +61,7 @@ pub(super) fn video_filter(
             Watch::Video(stats) => stats.picture_size(),
             Watch::Text(stats) => stats.picture_size(),
             Watch::Sized { size } => Some(*size),
-            Watch::Media(_) | Watch::Audio(_, _) => None,
+            Watch::Media(_) | Watch::Audio(_, _) | Watch::Sound(_) => None,
         })
         .map(|(w, h)| [w, h]);
     // A type with its own node (background removal, ADR-0179) builds it; the generic

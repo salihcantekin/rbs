@@ -1045,8 +1045,8 @@ impl StudioUi {
         let Some(kind) = self.rows.iter().find(|r| r.id == id).and_then(|r| r.kind) else {
             return;
         };
-        // A media file has no targets: its Source tab shows the file instead.
-        if kind == SourceKind::Media {
+        // A media or sound file has no targets: its Source tab shows the file instead.
+        if matches!(kind, SourceKind::Media | SourceKind::AudioFile) {
             return;
         }
         self.source_targets_for = Some(id);

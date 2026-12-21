@@ -146,3 +146,14 @@ fn raw_path_is_remote(path: &str) -> bool {
         || lower.starts_with("/dev/")
         || lower.starts_with("/dev\\")
 }
+
+/// The sound files the Audio file source offers in the file dialog (ADR-0277 decision
+/// 6): what this platform's decoder plays. AIFF only on macOS (AVFoundation); Media
+/// Foundation has no AIFF reader.
+pub fn sound_file_extensions() -> &'static [&'static str] {
+    if cfg!(target_os = "macos") {
+        &["mp3", "wav", "m4a", "aac", "flac", "aif", "aiff"]
+    } else {
+        &["mp3", "wav", "m4a", "aac", "flac"]
+    }
+}

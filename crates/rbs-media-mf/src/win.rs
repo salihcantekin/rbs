@@ -139,7 +139,18 @@ fn reader(
             .SetStreamSelection(ALL, false)
             .and_then(|()| reader.SetStreamSelection(stream, true))
     }
-    .map_err(|e| failed("stream selection", &e))?;
+    .map_err(|e| {
+        if e.code() == windows::Win32::Media::MediaFoundation::MF_E_INVALIDSTREAMNUMBER {
+            // The file has no such stream (ADR-0277 decision 3).
+            if stream == AUDIO {
+                DecodeError::NoSound
+            } else {
+                DecodeError::NoPicture
+            }
+        } else {
+            failed("stream selection", &e)
+        }
+    })?;
     Ok(reader)
 }
 
@@ -262,8 +273,10 @@ fn left_to_turn(path: &Path, native: &IMFMediaType, shape: &VideoShape) -> Rotat
 /// The decoder of one file.
 pub(crate) struct MfDecoder {
     path: std::path::PathBuf,
-    video: IMFSourceReader,
-    shape: VideoShape,
+    /// The picture reader; `None` when opened sound-only (ADR-0277 decision 3).
+    video: Option<IMFSourceReader>,
+    /// The picture's geometry; `None` when opened sound-only.
+    shape: Option<VideoShape>,
     /// The turn that shows the track upright (spec invariant 12), applied to every
     /// picture: by the video processor for a native picture, on the copy otherwise.
     rotation: Rotation,
@@ -313,7 +326,7 @@ impl MfDecoder {
             if is_unsupported(e.code())
                 || e.code() == windows::Win32::Media::MediaFoundation::MF_E_INVALIDSTREAMNUMBER
             {
-                DecodeError::Unsupported("the file has no picture stream".into())
+                DecodeError::NoPicture
             } else {
                 failed("video stream", &e)
             }
@@ -362,8 +375,8 @@ impl MfDecoder {
         };
         Ok(Self {
             path: path.to_owned(),
-            video,
-            shape,
+            video: Some(video),
+            shape: Some(shape),
             rotation,
             sound: None,
             has_audio,
@@ -375,6 +388,47 @@ impl MfDecoder {
             gpu,
             _runtime: runtime,
         })
+    }
+
+    /// Opens only the sound of `path` (ADR-0277 decision 3): no picture reader, no
+    /// D3D11 device. The sound output is negotiated here, so a sound Media Foundation
+    /// cannot decode is refused at open. A file with no sound stream is
+    /// [`DecodeError::NoSound`].
+    pub(crate) fn open_sound_only(path: &Path) -> Result<Self, DecodeError> {
+        let runtime = Runtime::start()?;
+        let probe = reader(path, AUDIO, false, None)?;
+        // SAFETY: valid stream indices of a live reader.
+        if unsafe { probe.GetNativeMediaType(AUDIO, 0) }.is_err() {
+            return Err(DecodeError::NoSound);
+        }
+        // SAFETY: a valid attribute of the media source.
+        let duration = unsafe { probe.GetPresentationAttribute(SOURCE, &MF_PD_DURATION) }
+            .ok()
+            .and_then(|value: PROPVARIANT| u64::try_from(&value).ok())
+            .filter(|&v| v > 0)
+            .and_then(|v| hns(i64::try_from(v).ok()?));
+        drop(probe);
+        let sound_edit = std::fs::File::open(path)
+            .ok()
+            .and_then(|mut file| crate::edits::sound_edit(&mut file))
+            .filter(|edit| !edit.is_identity());
+        let mut decoder = Self {
+            path: path.to_owned(),
+            video: None,
+            shape: None,
+            rotation: Rotation::None,
+            sound: None,
+            has_audio: true,
+            duration,
+            sound_edit,
+            cursor: Duration::ZERO,
+            last_duration: None,
+            rgba: crate::SwizzleSpare::new(),
+            gpu: None,
+            _runtime: runtime,
+        };
+        decoder.open_sound()?;
+        Ok(decoder)
     }
 
     fn open_sound(&mut self) -> Result<&mut Sound, DecodeError> {
@@ -527,7 +581,9 @@ impl MediaDecoder for MfDecoder {
     fn seek(&mut self, cursor: Duration) -> Result<(), DecodeError> {
         self.cursor = cursor;
         self.last_duration = None;
-        seek_reader(&self.video, cursor)?;
+        if let Some(video) = &self.video {
+            seek_reader(video, cursor)?;
+        }
         if let Some(sound) = &self.sound {
             seek_reader(&sound.reader, cursor)?;
         }
@@ -535,24 +591,32 @@ impl MediaDecoder for MfDecoder {
     }
 
     fn next_picture(&mut self) -> Result<Option<PictureSample>, DecodeError> {
-        let Some((sample, stamp, changed)) = read(&self.video, VIDEO)? else {
+        // Opened sound-only: there is no picture stream to read.
+        let Some(video) = self.video.as_ref() else {
+            return Ok(None);
+        };
+        let Some((sample, stamp, changed)) = read(video, VIDEO)? else {
             return Ok(None);
         };
         if changed {
-            self.shape = VideoShape::read(&self.video)?;
+            self.shape = Some(VideoShape::read(video)?);
         }
+        let shape = self
+            .shape
+            .as_ref()
+            .ok_or_else(|| DecodeError::Failed("a picture without its geometry".into()))?;
         // SAFETY: an attribute read on a live sample.
         let stated = unsafe { sample.GetSampleDuration() }.ok().and_then(hns);
-        let frame_duration = frame_duration_rule(stated, false, self.shape.nominal)
+        let frame_duration = frame_duration_rule(stated, false, shape.nominal)
             .or(self.last_duration)
-            .or(self.shape.nominal);
+            .or(shape.nominal);
         self.last_duration = frame_duration;
         let pts = hns(stamp);
         if pts.is_none() && frame_duration.is_none() {
             return Err(DecodeError::NoTimestamp);
         }
         if let Some(gpu) = self.gpu.as_mut()
-            && let Some(picture) = gpu.picture(&sample, self.shape.crop, self.rotation)?
+            && let Some(picture) = gpu.picture(&sample, shape.crop, self.rotation)?
         {
             return Ok(Some(PictureSample {
                 pts,
@@ -560,8 +624,8 @@ impl MediaDecoder for MfDecoder {
                 picture,
             }));
         }
-        let mut bytes = picture_bytes(&sample, &self.shape, &mut self.rgba)?;
-        let (mut width, mut height) = (self.shape.crop.width, self.shape.crop.height);
+        let mut bytes = picture_bytes(&sample, shape, &mut self.rgba)?;
+        let (mut width, mut height) = (shape.crop.width, shape.crop.height);
         if self.rotation != Rotation::None {
             let mut turned = Vec::new();
             let turned_size = rotate_rgba(&bytes, width, height, self.rotation, &mut turned);

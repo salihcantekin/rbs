@@ -14,7 +14,8 @@ use crate::studio_host::{ActivityChoice, SourceKind, api_return, api_run};
 /// The "Runs" list of a kind; empty for a kind without one.
 fn runs(kind: Option<SourceKind>) -> Option<OptionList<Run>> {
     Some(match kind {
-        Some(SourceKind::Media) => MEDIA_RUNS,
+        // A sound file plays like a media file (ADR-0277 decision 5).
+        Some(SourceKind::Media | SourceKind::AudioFile) => MEDIA_RUNS,
         Some(
             SourceKind::Browser
             | SourceKind::Screen
@@ -30,7 +31,7 @@ fn runs(kind: Option<SourceKind>) -> Option<OptionList<Run>> {
 /// The "When it comes back" list of a kind; empty for a kind without one.
 fn returns(kind: Option<SourceKind>) -> Option<OptionList<OnReturn>> {
     match kind {
-        Some(SourceKind::Media) => Some(MEDIA_RETURNS),
+        Some(SourceKind::Media | SourceKind::AudioFile) => Some(MEDIA_RETURNS),
         Some(SourceKind::Browser) => Some(BROWSER_RETURNS),
         _ => None,
     }

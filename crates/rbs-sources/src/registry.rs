@@ -25,12 +25,15 @@ use rbs_scene::binder::{COMPOSITOR_TYPE, MIXER_TYPE, NodeTypes};
 use rbs_scene::model::{SettingValue, Settings, Source};
 
 pub use crate::instance::{
-    AudioSource, BrowserSource, MediaSource, SourceInstance, StillSource, TextSource, VideoSource,
+    AudioFileSource, AudioSource, BrowserSource, MediaSource, SourceInstance, StillSource,
+    TextSource, VideoSource,
 };
 pub use crate::media_settings::apply_media_live;
 use crate::media_settings::{media_range, validate_media};
 use crate::permissions::{self, AdapterAnswer, PermissionInfo, PermissionKind};
 use crate::types::{self, SourceClass, class_of, keys};
+
+mod media;
 
 /// Largest sync offset an audio source may ask for, unless the context says otherwise.
 pub const DEFAULT_MAX_AUDIO_OFFSET: Duration = Duration::from_millis(200);
@@ -978,6 +981,10 @@ impl SourceTypes {
             Some(SourceClass::Audio(kind)) => !self.audio_candidates(kind).is_empty(),
             Some(SourceClass::Still | SourceClass::Browser | SourceClass::Slideshow) => true,
             Some(SourceClass::Media) => !self.media_candidates(None).is_empty(),
+            Some(SourceClass::AudioFile) => self
+                .media_candidates(None)
+                .iter()
+                .any(|factory| self.opens_sound_only(factory.as_ref())),
             Some(SourceClass::Text) => !self.text.is_empty(),
             Some(SourceClass::Guest) => self.guest.is_complete(),
             Some(SourceClass::Ndi) => self.ndi.as_ref().is_some_and(|t| t.runtime_available()),
@@ -1029,6 +1036,8 @@ impl SourceTypes {
                     table.insert_sound(t.clone(), sound);
                     rbs_nodes::media_descriptor()
                 }
+                // A sound file is one sound node, the entry node (ADR-0277 decision 1).
+                Some(SourceClass::AudioFile) => rbs_nodes::media_sound_descriptor(),
                 Some(SourceClass::Browser) => {
                     // A page is a picture node and a sound node (ADR-0109 decision 6).
                     let sound = NodeTypeId::new_static(crate::BROWSER_SOUND_NODE_TYPE);
@@ -1259,6 +1268,7 @@ impl SourceTypes {
                 Ok(SourceInstance::Still(StillSource { node, stats }))
             }
             SourceClass::Media => self.instantiate_media(source, ctx),
+            SourceClass::AudioFile => self.instantiate_audio_file(source, ctx),
             SourceClass::Browser => self.instantiate_browser(source, ctx),
             SourceClass::Guest => {
                 if !self.guest.is_complete() {
@@ -1422,174 +1432,6 @@ impl SourceTypes {
             self.guest.clone(),
             crate::srt::read_settings(settings),
         ))))
-    }
-
-    fn instantiate_media(
-        &self,
-        source: &Source,
-        ctx: &InstanceContext,
-    ) -> Result<SourceInstance, SourceError> {
-        // The file is its identity and checked; the rest is read leniently
-        // (ADR-0213 decision 4).
-        crate::media_settings::check_media_path(&source.settings)?;
-        text(&source.settings, keys::ADAPTER)?;
-        let path_text = text(&source.settings, keys::PATH)?.ok_or(SourceError::InvalidSetting {
-            key: keys::PATH,
-            expected: "a local absolute path",
-        })?;
-        let v = crate::schema::read_logged(
-            &source.type_id,
-            &source.settings,
-            rbs_core::log::Area::Engine,
-        );
-        let path =
-            rbs_media_decode::accept_local_media_path(path_text).map_err(|error| match error {
-                rbs_media_decode::PathError::Invalid(expected) => SourceError::InvalidSetting {
-                    key: keys::PATH,
-                    expected,
-                },
-                rbs_media_decode::PathError::Media(text) => SourceError::Media(text),
-            })?;
-        let named = text(&source.settings, keys::ADAPTER)?;
-        let candidates = self.media_candidates(named);
-        if candidates.is_empty() {
-            return Err(match named {
-                Some(name) => SourceError::AdapterUnavailable(AdapterId::new(name)),
-                None => SourceError::NoAdapter(source.type_id.clone()),
-            });
-        }
-        let loop_playback = v.toggle(keys::LOOP).unwrap_or(true);
-        // The return edge comes from the activity policy (ADR-0152 decision 6); the
-        // old `restart_when_shown` key is mapped into it by the document upgrade and
-        // the host.
-        let restart = activity_traits(&source.type_id)
-            .effective(Some(&source.activity))
-            .on_return
-            == Some(rbs_scene::activity::OnReturn::Restart);
-        // An end at or before the start plays the whole file.
-        let start = v
-            .int(keys::START_MS)
-            .and_then(|ms| u64::try_from(ms).ok())
-            .map_or(Duration::ZERO, Duration::from_millis);
-        let end = v
-            .int(keys::END_MS)
-            .and_then(|ms| u64::try_from(ms).ok())
-            .map(Duration::from_millis)
-            .filter(|end| *end > start);
-        // An adapter that reads the file may take seconds to open it (a cloud
-        // placeholder, a sleeping disk, a network drive): the probe and every open then
-        // run on the source's worker thread and the control path never waits
-        // (ADR-0108 decisions 3 and 7). Only when every candidate opens at once
-        // (`media.open.instant`) does the probe run here and refuse the file now.
-        let instant = candidates.iter().all(|factory| {
-            self.media.capabilities(&factory.id()).is_some_and(|caps| {
-                caps.get(&rbs_media_decode::caps::OPEN_INSTANT)
-                    == Some(&CapabilityValue::Flag(true))
-            })
-        });
-        let (pair, adapter) = if instant {
-            self.media_pair_probed(source, ctx, &candidates, path, loop_playback, restart)?
-        } else {
-            // Until the first run's probe chose one, the source names the adapter it
-            // tries first; the studio shows the chosen one once it opened.
-            let adapter = candidates
-                .first()
-                .map(|factory| factory.id())
-                .ok_or_else(|| SourceError::NoAdapter(source.type_id.clone()))?;
-            let pair = rbs_nodes::media_pair_probing(
-                candidates,
-                path,
-                loop_playback,
-                restart,
-                Arc::clone(&ctx.clock),
-                ctx.audio,
-            );
-            (pair, adapter)
-        };
-        // Plays when shown. A file the user adds while the studio runs stays stopped
-        // until Play (owner, 2026-11-20): the studio holds that one, not every load.
-        pair.control
-            .set_range(start, end)
-            .map_err(|_| SourceError::InvalidSetting {
-                key: keys::END_MS,
-                expected: "greater than start_ms",
-            })?;
-        let stats = pair.picture.stats();
-        Ok(SourceInstance::Media(Box::new(MediaSource {
-            picture: pair.picture,
-            sound: pair.sound,
-            control: pair.control,
-            stats,
-            adapter,
-        })))
-    }
-
-    /// The probe on the calling thread, for candidates that all open at once
-    /// (`media.open.instant`, ADR-0108 decision 3): the first adapter that opens the
-    /// file and yields a picture wins; when all refuse, the most specific error is
-    /// returned. Its decoder is kept for the first run when the adapter allows it
-    /// (ADR-0218 decision 3), else dropped here.
-    fn media_pair_probed(
-        &self,
-        source: &Source,
-        ctx: &InstanceContext,
-        candidates: &[Arc<dyn rbs_media_decode::MediaDecoderFactory>],
-        path: std::path::PathBuf,
-        loop_playback: bool,
-        restart: bool,
-    ) -> Result<(rbs_nodes::MediaPair, AdapterId), SourceError> {
-        let mut refusal: Option<(u8, SourceError)> = None;
-        let mut chosen = None;
-        let mut probed = None;
-        for factory in candidates {
-            match probe_media(factory.as_ref(), &path) {
-                Ok(decoder) => {
-                    chosen = Some(Arc::clone(factory));
-                    probed = factory.reusable_after_probe().then_some(decoder);
-                    break;
-                }
-                Err((rank, error)) => {
-                    if refusal.as_ref().is_none_or(|(best, _)| rank < *best) {
-                        refusal = Some((rank, error));
-                    }
-                }
-            }
-        }
-        let Some(factory) = chosen else {
-            return Err(refusal
-                .map(|(_, error)| error)
-                .unwrap_or_else(|| SourceError::NoAdapter(source.type_id.clone())));
-        };
-        let pair = rbs_nodes::media_pair(
-            factory.clone(),
-            path,
-            loop_playback,
-            restart,
-            Arc::clone(&ctx.clock),
-            ctx.audio,
-        );
-        if let Some(decoder) = probed {
-            // At most a few are kept process-wide; past that it is dropped here.
-            if !pair.control.keep_probe_decoder(decoder) {
-                rbs_core::debug!(
-                    rbs_core::log::Area::Engine,
-                    "media probe decoder not kept: {} already kept",
-                    rbs_nodes::MEDIA_MAX_SPARES
-                );
-            }
-        }
-        // The candidates after the chosen one, tried in order when it cannot keep
-        // the file's alpha as the stinger (ADR-0140 decision 2).
-        let after: Vec<Arc<dyn rbs_media_decode::MediaDecoderFactory>> = candidates
-            .iter()
-            .skip_while(|f| !Arc::ptr_eq(f, &factory))
-            .skip(1)
-            .cloned()
-            .collect();
-        if !after.is_empty() {
-            pair.control.set_alpha_alternates(after);
-        }
-        Ok((pair, factory.id()))
     }
 
     fn instantiate_browser(
@@ -1783,46 +1625,6 @@ fn default_endpoint(
             .or_else(|| endpoints.first())?;
         Some((Arc::clone(b), chosen.id.clone()))
     })
-}
-
-/// Opens `path` with `factory` and reads one picture. Returns the decoder, which the
-/// caller keeps for the first run only when the factory allows it (ADR-0218 decision
-/// 3) and drops otherwise. On refusal returns a rank (lower is more specific:
-/// `InvalidSetting`, then a named missing codec, then any other failure) and the error.
-fn probe_media(
-    factory: &dyn rbs_media_decode::MediaDecoderFactory,
-    path: &std::path::Path,
-) -> Result<Box<dyn rbs_media_decode::MediaDecoder>, (u8, SourceError)> {
-    use rbs_media_decode::DecodeError;
-    let rank = |error: &DecodeError| match error {
-        DecodeError::Unsupported(_) => 1,
-        _ => 2,
-    };
-    let mut decoder = factory
-        .open(path)
-        .map_err(|error| (rank(&error), SourceError::Media(error.to_string())))?;
-    let sample = decoder
-        .next_picture()
-        .map_err(|error| (rank(&error), SourceError::Media(error.to_string())))?;
-    let picture = sample.map(|sample| sample.picture).ok_or((
-        0,
-        SourceError::InvalidSetting {
-            key: keys::PATH,
-            expected: "a file with a picture stream",
-        },
-    ))?;
-    if let Some(why) =
-        rbs_media_decode::refuse_picture(picture.width, picture.height, picture.system_bytes())
-    {
-        return Err((
-            0,
-            SourceError::InvalidSetting {
-                key: keys::WIDTH,
-                expected: why.expected(),
-            },
-        ));
-    }
-    Ok(decoder)
 }
 
 /// The `audio` line of a device open (ADR-0158 spec, "What is logged"): Info, Error

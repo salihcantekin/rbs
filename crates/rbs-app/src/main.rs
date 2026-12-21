@@ -1264,8 +1264,8 @@ impl App {
                     pick_png();
                     return;
                 }
-                Some(SourceKind::Media) => {
-                    file_calls::pick_media();
+                Some(kind @ (SourceKind::Media | SourceKind::AudioFile)) => {
+                    file_calls::pick_media(kind == SourceKind::AudioFile);
                     return;
                 }
                 Some(SourceKind::Slideshow) => {

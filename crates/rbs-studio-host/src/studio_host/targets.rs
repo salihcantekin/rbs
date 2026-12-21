@@ -29,6 +29,9 @@ pub enum SourceKind {
     /// A local video or animated picture (ADR-0108). Not in [`SourceKind::ALL`]:
     /// added with a path like [`SourceKind::Image`].
     Media,
+    /// A local sound file (ADR-0277). Not in [`SourceKind::ALL`]: added with a path
+    /// like [`SourceKind::Media`]. It has no control API short name (`type_id` only).
+    AudioFile,
     /// A web page from the browser helper (ADR-0109). Not in [`SourceKind::ALL`].
     Browser,
     /// A text, drawn by the registered text renderer (ADR-0129). Not in
@@ -64,7 +67,7 @@ impl SourceKind {
 
     /// The source type of this kind (a table, so a new kind adds a row, not an arm).
     pub fn type_id(self) -> NodeTypeId {
-        const TYPES: [(SourceKind, &str); 16] = [
+        const TYPES: [(SourceKind, &str); 17] = [
             (SourceKind::Screen, types::DISPLAY_SOURCE),
             (SourceKind::Window, types::WINDOW_SOURCE),
             (SourceKind::Application, types::APPLICATION_SOURCE),
@@ -78,6 +81,7 @@ impl SourceKind {
             (SourceKind::Image, types::IMAGE_SOURCE),
             (SourceKind::Color, types::COLOR_SOURCE),
             (SourceKind::Media, types::MEDIA_SOURCE),
+            (SourceKind::AudioFile, types::AUDIO_FILE_SOURCE),
             (SourceKind::Browser, types::BROWSER_SOURCE),
             (SourceKind::Text, types::TEXT_SOURCE),
             (SourceKind::Slideshow, types::SLIDESHOW_SOURCE),
@@ -99,6 +103,7 @@ impl SourceKind {
             SourceKind::Image,
             SourceKind::Color,
             SourceKind::Media,
+            SourceKind::AudioFile,
             SourceKind::Browser,
             SourceKind::Text,
             SourceKind::Slideshow,
@@ -162,7 +167,10 @@ impl SourceKind {
 
     /// True when Add source opens a file or URL dialog instead of a device list.
     pub fn picks_path(self) -> bool {
-        matches!(self, SourceKind::Media | SourceKind::Image)
+        matches!(
+            self,
+            SourceKind::Media | SourceKind::AudioFile | SourceKind::Image
+        )
     }
 }
 
@@ -243,6 +251,7 @@ mod same_app_tests {
             K::Image,
             K::Color,
             K::Media,
+            K::AudioFile,
             K::Browser,
             K::Text,
             K::Slideshow,
@@ -255,6 +264,13 @@ mod same_app_tests {
         }
         assert_eq!(K::Srt.api_id(), "", "no short name");
         assert_eq!(super::super::api_kind(K::Srt), None);
+        assert_eq!(
+            K::AudioFile.api_id(),
+            "",
+            "no short name (ADR-0277 decision 2)"
+        );
+        assert_eq!(super::super::api_kind(K::AudioFile), None);
+        assert!(K::AudioFile.is_audio() && K::AudioFile.picks_path());
     }
 }
 

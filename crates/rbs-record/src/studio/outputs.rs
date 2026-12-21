@@ -1040,6 +1040,13 @@ impl Studio {
                     resyncs: 0,
                     errors: 0,
                 },
+                Watch::Sound(meter) => SourceProgress {
+                    name: e.state.name.clone(),
+                    frames: 0,
+                    peak_db: Some(peak_db(meter)),
+                    resyncs: 0,
+                    errors: 0,
+                },
                 Watch::Audio(a, meter) => {
                     let c = a.read();
                     SourceProgress {

@@ -615,7 +615,10 @@ impl Ctx<'_> {
         source.audio = self.audio_of(src, &m, &mut notes);
         let audio_only = matches!(
             m.type_id,
-            src_types::AUDIO_INPUT | src_types::AUDIO_OUTPUT | src_types::APP_AUDIO
+            src_types::AUDIO_INPUT
+                | src_types::AUDIO_OUTPUT
+                | src_types::APP_AUDIO
+                | src_types::AUDIO_FILE
         );
         let region = self.filters_of(src, &name, id, &m, &mut source, map_ctx);
         source.region = region.map(|[l, t, r, b]| SourceRegion::new(l, t, r, b));

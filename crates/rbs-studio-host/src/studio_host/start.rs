@@ -308,8 +308,13 @@ pub(super) fn installed_kinds(
     sources: &rbs_sources::SourceTypes,
 ) -> (Vec<SourceKind>, Vec<NodeTypeId>) {
     let installed = sources.installed();
+    // A sound file is listed right after the audio kinds (ADR-0277 decision 1).
     let kinds = SourceKind::ALL
         .into_iter()
+        .flat_map(|k| match k {
+            SourceKind::ApplicationAudio => vec![k, SourceKind::AudioFile],
+            k => vec![k],
+        })
         .filter(|k| installed.contains(&k.type_id()))
         .chain(
             [

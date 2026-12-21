@@ -91,6 +91,12 @@ impl Host {
         }
     }
 
+    /// True when `type_id` names the sound file source type (`source.add` by
+    /// `type_id`, ADR-0277 decision 2).
+    pub(super) fn is_audio_file_type(type_id: Option<&str>) -> bool {
+        type_id == Some(rbs_sources::types::AUDIO_FILE_SOURCE)
+    }
+
     /// True when `type_id` names the SRT source type (`source.add` by `type_id`).
     pub(super) fn is_srt_type(type_id: Option<&str>) -> bool {
         type_id.is_some_and(|t| {

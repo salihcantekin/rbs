@@ -185,7 +185,10 @@ fn check_picture(factory: TestCaptureFactory, named: bool, varied: bool) {
         Update::SourceSettings(view) if view.id == id => Some(()),
         _ => None,
     });
-    let picture = next(&rx, &clock, |u| match u {
+    // At real time: without an adapter grab the picture is a frame of the running
+    // source, read back within `GRAB_WAIT` of studio time, which `next` could run
+    // through before WARP rendered one (Windows PR check, 2026-12-21).
+    let picture = next_at_real_time(&rx, &clock, |u| match u {
         Update::RegionPreview {
             id: got, picture, ..
         } if *got == id => Some(picture.clone()),
