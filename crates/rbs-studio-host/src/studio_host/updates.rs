@@ -232,6 +232,10 @@ pub enum Update {
         /// Where to connect, once the picture runs.
         picture: Option<PreviewEndpoint>,
     },
+    /// A pop-up the browser panel's page opened with a user gesture (ADR-0278
+    /// decision 11): an `https` address the window opens in the system browser. At
+    /// most one a second. Never logged.
+    BrowserPanelPopup(String),
     /// One target's picture ([`Command::GrabThumbnails`]); `None` when the adapter has
     /// none for it (the row keeps its icon).
     Thumbnail {

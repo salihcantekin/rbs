@@ -41,6 +41,8 @@ pub(super) struct BrowserPanelHost {
     pub(super) budget: std::sync::Arc<rbs_sources::BrowserBudget>,
     /// The page's picture in the studio and what the window was told of it.
     pub(super) pictures: super::browser_panel_picture::PanelPictureState,
+    /// When the last pop-up went to the system browser (decision 11: one a second).
+    pub(super) last_popup: Option<rbs_core::time::Timestamp>,
 }
 
 impl BrowserPanelHost {
@@ -51,6 +53,7 @@ impl BrowserPanelHost {
             page: None,
             budget: rbs_sources::BrowserBudget::shared(),
             pictures: Default::default(),
+            last_popup: None,
         }
     }
 }

@@ -75,6 +75,7 @@ const NEW_SCROLL_SPEED: f32 = 100.0;
 /// Codes of `Studio.rec-state`.
 pub(crate) mod activity_choice;
 mod add_calls;
+mod browser_panels;
 mod doing;
 use doing::Doing;
 pub(crate) mod add_picker;
@@ -4536,25 +4537,16 @@ impl StudioUi {
         }
     }
 
-    /// The recording's duration so far, while one runs.
-    /// The main recording's time recorded (pauses left out, ADR-0124) and its file.
-    pub fn recording_for(&self) -> Option<(Duration, String)> {
-        self.rec_file.as_ref().map(|(p, since)| {
-            let recorded = match self.rec_pause[0] {
-                Some((s, _)) if s.paused => Duration::from_nanos(s.recorded_ns),
-                Some((s, at)) => Duration::from_nanos(s.recorded_ns) + at.elapsed(),
-                None => since.elapsed(),
-            };
-            (recorded, file_name(p))
-        })
-    }
-
     /// Takes an update from the control thread. Returns an error text for the error bar,
     /// and the preview endpoint when it arrives.
     pub fn apply(&mut self, u: Update) -> Applied {
         let mut out = Applied::default();
         self.forget_edits_on_restart(&u);
-        if self.monitor_update(&u) || self.loudness_update(&u) || self.mirror_update(&u) {
+        if self.monitor_update(&u)
+            || self.loudness_update(&u)
+            || self.mirror_update(&u)
+            || self.browser_panel_update(&u)
+        {
             return out;
         }
         match u {
@@ -4568,8 +4560,8 @@ impl StudioUi {
             | Update::CursorTrack(_)
             | Update::VerticalProfile(_)
             | Update::VerticalStreamProfile(_)
-            // The panel layer that draws it comes with the panel UI (ADR-0278 step 5).
-            | Update::BrowserPanel { .. } => {}
+            | Update::BrowserPanel { .. }
+            | Update::BrowserPanelPopup(_) => {}
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
             Update::TBarReset => self.tbar_resets = self.tbar_resets.wrapping_add(1),
             Update::OpenAddOn(id) => self.open_add_on = Some(id),

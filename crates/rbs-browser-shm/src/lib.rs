@@ -60,12 +60,14 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 pub mod bell;
 mod copy_queue;
 mod gpu_slots;
+pub mod popup;
 pub mod sound;
 
 use gpu_slots::{FRAMES, GPU_COUNT};
 
 pub use bell::{BellPush, Doorbell, HelperBell};
 pub use copy_queue::{Collected, CopyDone, CopyQueue};
+pub use popup::PopupBox;
 pub use sound::{MAX_SOUND_CHANNELS, OwnedSoundPacket, SoundPacket, SoundRing};
 
 /// The OS monotonic clock in nanoseconds (`CLOCK_UPTIME_RAW` on macOS,

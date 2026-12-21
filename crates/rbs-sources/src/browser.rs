@@ -294,6 +294,7 @@ impl BrowserSettings {
             frames: String::new(),
             sound: String::new(),
             sample_rate: 0,
+            popups: String::new(),
             page: PageOptions {
                 css: self.css.clone(),
                 zoom_percent: u16::try_from(self.zoom_percent).unwrap_or(u16::MAX),
@@ -902,6 +903,8 @@ pub struct BrowserControlSidecar {
     /// The GPU path failed for this source: later starts use shared memory until
     /// the source is stopped (ADR-0157 decision 9). Kept here, not in the scene.
     shared_memory: AtomicBool,
+    /// A browser panel's page: its tree gets a pop-up section (ADR-0278 decision 11).
+    popups: bool,
 }
 
 /// A helper that ran this long clears the restart back-off when it exits later.
@@ -999,6 +1002,7 @@ impl BrowserControlSidecar {
             background: AtomicBool::new(false),
             capped: AtomicBool::new(false),
             shared_memory: AtomicBool::new(false),
+            popups: false,
         }
     }
 
@@ -1010,13 +1014,21 @@ impl BrowserControlSidecar {
         settings: BrowserSettings,
         tree: Arc<dyn BrowserTree>,
     ) -> Self {
-        let control = Self::new(PANEL_KEY, budget);
+        let mut control = Self::new(PANEL_KEY, budget);
+        control.popups = true;
         control.set_starter(Starter {
             settings,
             tree: Some(tree),
             sound: None,
         });
         control
+    }
+
+    /// The address of a pop-up the running page opened with a user gesture since the
+    /// last call (a browser panel's page, ADR-0278 decision 11). Untrusted text: the
+    /// caller checks it before the system browser sees it. Control path; never waits.
+    pub fn take_popup(&self) -> Option<String> {
+        self.session.lock().ok()?.as_mut()?.take_popup()
     }
 
     /// Stops the page and frees its slot (a browser panel that closed). Control path.
@@ -1113,6 +1125,9 @@ impl BrowserControlSidecar {
         let mut configure = starter.settings.configure();
         if let Some(page) = self.page() {
             configure.page = page;
+        }
+        if self.popups {
+            configure.popups = rbs_browser_ipc::WANT_POPUPS.to_owned();
         }
         if let Some(id) = starter.settings.profile_id.as_deref() {
             configure.page.profile_dir = tree.profile_dir(id).unwrap_or_default();
@@ -1457,6 +1472,12 @@ pub trait BrowserSession: Send {
     /// back-off (ADR-0157 decision 9).
     fn gpu_fallback(&self) -> bool {
         false
+    }
+    /// The address of a pop-up the page opened with a user gesture since the last
+    /// call, from a tree started with a pop-up section (a browser panel's, ADR-0278
+    /// decision 11). Untrusted text: the caller checks it. Never waits.
+    fn take_popup(&mut self) -> Option<String> {
+        None
     }
     /// Copies the latest helper frame into `sink`.
     fn refresh_sink(&mut self, sink: &BrowserFrameSink) {

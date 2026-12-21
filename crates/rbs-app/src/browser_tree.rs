@@ -418,6 +418,7 @@ impl RunnerBrowserTree {
                 }
             }
         };
+        let popups = child.popups();
         let supervisor = match sound {
             // The page's sound reaches the sound node through the feed, on the
             // supervisor thread (ADR-0109 decision 6).
@@ -431,6 +432,8 @@ impl RunnerBrowserTree {
         };
         Ok(Box::new(RunnerSession {
             supervisor,
+            popups,
+            popup_seen: 0,
             _live: Live::new(&self.live),
             #[cfg(any(windows, target_os = "macos"))]
             slots,
@@ -515,6 +518,9 @@ impl PageSound for FeedSound {
 
 struct RunnerSession {
     supervisor: Supervisor,
+    /// A browser panel's pop-up section and the last offer read (ADR-0278 decision 11).
+    popups: Option<Arc<rbs_browser_shm::PopupBox>>,
+    popup_seen: u32,
     _live: Live,
     #[cfg(windows)]
     slots: Option<std::sync::Arc<crate::browser_gpu::PageSlots>>,
@@ -572,6 +578,10 @@ impl BrowserSession for RunnerSession {
 
     fn gpu_fallback(&self) -> bool {
         self.supervisor.exit_cause() == Cause::GpuFallback
+    }
+
+    fn take_popup(&mut self) -> Option<String> {
+        self.popups.as_ref()?.take(&mut self.popup_seen)
     }
 }
 

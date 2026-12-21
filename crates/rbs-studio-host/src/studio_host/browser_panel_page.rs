@@ -245,6 +245,13 @@ impl Host {
         let now = self.clock.now();
         let page = self.browser_panels.page.as_mut()?;
         page.control.control_tick();
+        while let Some(address) = page.control.take_popup() {
+            let last = &mut self.browser_panels.last_popup;
+            if popup_allowed(&address, *last, now) {
+                *last = Some(now);
+                notify(Update::BrowserPanelPopup(address));
+            }
+        }
         if let Some((_, due)) = page.resize
             && now >= due
         {
@@ -271,9 +278,39 @@ impl Host {
     }
 }
 
+/// The shortest time between two pop-ups the system browser opens (decision 11).
+pub(super) const POPUP_GAP: Duration = Duration::from_secs(1);
+
+/// Whether a pop-up the page asked for goes to the system browser: an `https` address
+/// the panel address check accepts, at most one a [`POPUP_GAP`]. The helper only
+/// offers pop-ups from a user gesture; the address is never logged.
+fn popup_allowed(address: &str, last: Option<Timestamp>, now: Timestamp) -> bool {
+    let https = address
+        .get(..8)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
+    let checked = crate::browser_panel_settings::check_url(address).is_ok_and(|a| a == address);
+    let spaced = last.is_none_or(|last| now.saturating_since(last) >= POPUP_GAP);
+    https && checked && spaced
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_spaced_https_pop_ups_reach_the_system_browser() {
+        let t0 = Timestamp::from_nanos(5_000_000_000);
+        let half = Timestamp::from_nanos(5_500_000_000);
+        let later = Timestamp::from_nanos(6_000_000_000);
+        assert!(popup_allowed("https://example.com/a", None, t0));
+        assert!(!popup_allowed("http://example.com/a", None, t0));
+        assert!(!popup_allowed("file:///etc/passwd", None, t0));
+        assert!(!popup_allowed("javascript:alert(1)", None, t0));
+        assert!(!popup_allowed(" https://example.com", None, t0));
+        assert!(!popup_allowed("https://", None, t0));
+        assert!(!popup_allowed("https://example.com/a", Some(t0), half));
+        assert!(popup_allowed("https://example.com/a", Some(t0), later));
+    }
 
     fn view(width: u32, height: u32, scale: f32) -> PanelView {
         PanelView {
