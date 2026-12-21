@@ -316,10 +316,16 @@ impl Host {
             self.run_browser_panel_page();
         }
         let page = self.browser_panels.page.as_ref()?;
-        Some(match page.resize {
+        let wait = match page.resize {
             Some((_, due)) => due.saturating_since(now).min(PAGE_POLL),
             None => PAGE_POLL,
-        })
+        };
+        Some(
+            self.browser_panels
+                .pictures
+                .wait()
+                .map_or(wait, |soon| soon.min(wait)),
+        )
     }
 }
 
