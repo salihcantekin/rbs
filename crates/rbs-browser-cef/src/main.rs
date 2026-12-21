@@ -1555,6 +1555,14 @@ fn browse(
 fn reload(page: &Page, browser: &Browser, start: Start, bypass_cache: bool) {
     let _ = page.with_cycle(|c| c.navigate(page.now(), start));
     page.ours.store(true, Ordering::Release);
+    // A panel's Reload goes back to its saved address, wherever a link took the page
+    // (ADR-0278 decision 11); a source reloads the page it shows.
+    if page.popups.is_some()
+        && let Some(frame) = browser.main_frame()
+    {
+        frame.load_url(Some(&page.url.as_str().into()));
+        return;
+    }
     if bypass_cache {
         browser.reload_ignore_cache();
     } else {

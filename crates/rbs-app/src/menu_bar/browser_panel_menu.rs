@@ -33,7 +33,7 @@ pub enum BrowserPanelOp {
 }
 
 /// Whether a choice goes after its submenu's divider: Add browser panel… (decision 4).
-pub(super) fn is_tail(id: &CommandId) -> bool {
+pub(crate) fn is_tail(id: &CommandId) -> bool {
     id.base() == "ui.browser_panel.select" && id.param("id") == Some(ADD)
 }
 

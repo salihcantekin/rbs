@@ -401,6 +401,7 @@ mod settings_open;
 mod track_menu;
 mod view_menu;
 pub use browser_panel_menu::BrowserPanelOp;
+pub(crate) use browser_panel_menu::is_tail;
 pub use density::{density_from_id, density_id};
 use direct::direct_choices;
 pub use group_menu::GroupOp;

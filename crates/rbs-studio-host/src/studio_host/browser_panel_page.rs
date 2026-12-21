@@ -44,8 +44,10 @@ pub(super) struct PanelPage {
     resize: Option<((u32, u32), Timestamp)>,
     /// Why the last start was refused, until one succeeds.
     refused: Option<&'static str>,
-    /// The other site the window was last told the page shows (decision 11).
-    site: Option<String>,
+    /// The other site the window was last told this page shows (decision 11); `None`
+    /// until this page's first report, so a restarted page back on its saved site
+    /// clears the site an earlier page left in the title.
+    site: Option<Option<String>>,
 }
 
 impl PanelPage {
@@ -277,8 +279,8 @@ impl Host {
                 .get(&page.id)
                 .map(|p| p.url.as_str());
             let other = off_site(&site, saved);
-            if other != page.site {
-                page.site.clone_from(&other);
+            if page.site.as_ref() != Some(&other) {
+                page.site = Some(other.clone());
                 notify(Update::BrowserPanelSite {
                     id: page.id.clone(),
                     site: other,
