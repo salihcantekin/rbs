@@ -3,8 +3,8 @@
 //! DirectComposition visual on Windows, ADR-0036). A new frame changes the layer only;
 //! Slint does not redraw. Outside studio mode there is one picture, the program; in
 //! studio mode a second one shows the preview scene (ADR-0061), and while its panel shows
-//! a third one shows the vertical canvas (ADR-0093), each with its own connection, area,
-//! covers and marks.
+//! a third one shows the vertical canvas (ADR-0093), and a fourth the shown browser
+//! panel's page (ADR-0278), each with its own connection, area, covers and marks.
 //!
 //! UI thread only (the layer is not `Send`); the subscriber receives frames on its own
 //! thread and hands each to the UI thread.
@@ -73,10 +73,17 @@ pub enum Picture {
     Scene = 1,
     /// The vertical canvas's program, while its panel shows (ADR-0093 decision 7).
     Vertical = 2,
+    /// The open browser panel's page (ADR-0278 decision 7), while its panel shows.
+    Browser = 3,
 }
 
 impl Picture {
-    const ALL: [Picture; 3] = [Picture::Program, Picture::Scene, Picture::Vertical];
+    const ALL: [Picture; 4] = [
+        Picture::Program,
+        Picture::Scene,
+        Picture::Vertical,
+        Picture::Browser,
+    ];
 
     fn index(self) -> usize {
         self as usize
@@ -84,13 +91,14 @@ impl Picture {
 }
 
 thread_local! {
-    static PREVIEW: RefCell<[Option<Preview>; 3]> = const { RefCell::new([None, None, None]) };
+    static PREVIEW: RefCell<[Option<Preview>; 4]> =
+        const { RefCell::new([None, None, None, None]) };
     /// Each picture's panel content in the main window (logical pixels), if shown there.
-    static AREA: [Cell<Option<[f32; 4]>>; 3] =
-        const { [Cell::new(None), Cell::new(None), Cell::new(None)] };
+    static AREA: [Cell<Option<[f32; 4]>>; 4] =
+        const { [Cell::new(None), Cell::new(None), Cell::new(None), Cell::new(None)] };
     /// Each picture's zoomed rectangle inside its panel content (ADR-0228), `None` at Fit.
-    static VIEW: [Cell<Option<[f32; 4]>>; 3] =
-        const { [Cell::new(None), Cell::new(None), Cell::new(None)] };
+    static VIEW: [Cell<Option<[f32; 4]>>; 4] =
+        const { [Cell::new(None), Cell::new(None), Cell::new(None), Cell::new(None)] };
 }
 
 /// Connects `which` to `endpoint` off the UI thread, then makes its layer on the UI
@@ -124,7 +132,8 @@ pub fn connect(
 /// Bumped by [`close`]: a frame thread of an earlier connection ends within one receive
 /// timeout and drops its subscriber, so the studio's publisher does no preview work
 /// while nothing shows it (P13; ADR-0056 decision 5). Its end is then not logged.
-static GENERATION: [std::sync::atomic::AtomicU64; 3] = [
+static GENERATION: [std::sync::atomic::AtomicU64; 4] = [
+    std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
@@ -581,6 +590,22 @@ pub fn set_marks(window: &MainWindow, which: Picture, marks: &[transform::Mark])
 pub fn close() {
     for which in Picture::ALL {
         close_one(which);
+    }
+}
+
+/// The shown browser panel's page picture (ADR-0278 decision 7): the old one goes,
+/// and `endpoint`, when given, connects.
+pub fn connect_browser(endpoint: Option<PreviewEndpoint>) {
+    close_one(Picture::Browser);
+    if let Some(endpoint) = endpoint {
+        connect(Picture::Browser, endpoint, |ok| {
+            if !ok {
+                rbs_core::warn!(
+                    rbs_core::log::Area::Ui,
+                    "browser panel: the page's picture did not connect"
+                );
+            }
+        });
     }
 }
 

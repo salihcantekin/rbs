@@ -147,6 +147,10 @@ fn rejects_broken_files() {
             "more than once",
         ),
         (
+            "format = 1\nname = \"x\"\n[[windows]]\nkind = \"main\"\nlayout = { tabs = [\"rbs.browser\"] }",
+            "needs its id",
+        ),
+        (
             "format = 1\nname = \"\"\n[[windows]]\nkind = \"main\"\nlayout = { tabs = [] }",
             "name",
         ),
@@ -880,4 +884,14 @@ fn a_panel_moved_to_the_full_height_edge_makes_that_area_full_height() {
     let m = w.main_layout().expect("main window");
     assert!(m.left.full_height && m.left.layout.is_some());
     assert!(w.move_to_full_edge(&id("rbs.mixer"), Edge::Top).is_err());
+}
+
+#[test]
+fn a_browser_panel_is_kept_with_its_id() {
+    // ADR-0278 decision 3: `rbs.browser?id=<id>`, titled from its definition.
+    let text = "format = 1\nname = \"x\"\n[[windows]]\nkind = \"main\"\nlayout = { tabs = [\"rbs.browser?id=abcdefghijkl\"] }";
+    let w = Workspace::from_toml(text).unwrap();
+    let id = PanelId::parse("rbs.browser?id=abcdefghijkl").unwrap();
+    assert!(w.is_open(&id));
+    assert!(crate::panel::built_in(&id).is_some());
 }

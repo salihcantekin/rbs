@@ -1,0 +1,53 @@
+// The Add and Edit browser panel window (ADR-0278 decision 4): Name, Address and Keep
+// me signed in, drawn from the panel's schema by the shared `SettingFieldView`. Add or
+// Save sends them; a refusal (an address that is not http or https, eight panels
+// already) shows under the fields and the window stays open. It has no menu, so it
+// needs no OverlayHost.
+import { Theme, Tokens } from "tokens.slint";
+import { DialogActions, ErrorText } from "components.slint";
+import { SettingsCard } from "settings.slint";
+import { SettingFieldView } from "setting_fields.slint";
+import { BrowserPanelForm } from "base/browser_panels.slint";
+
+export component BrowserPanelWindow inherits Window {
+    default-font-family: Theme.font-family;
+    default-font-size: Tokens.type-body-size;
+    title: BrowserPanelForm.title;
+    icon: @image-url("../assets/brand/icon-win-256.png");
+    preferred-width: Tokens.size-floating-w;
+    min-width: Tokens.size-rule-min-w;
+    min-height: Tokens.size-floating-min-h;
+    background: Theme.surface-base;
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                BrowserPanelForm.cancel();
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            padding: Tokens.space-4;
+            spacing: Tokens.space-3;
+            alignment: start;
+            SettingsCard {
+                for f[i] in BrowserPanelForm.fields: SettingFieldView {
+                    data: f;
+                    divider: i > 0;
+                    toggled(on) => { BrowserPanelForm.field-toggle(f.key, on); }
+                    text(t) => { BrowserPanelForm.field-text(f.key, t); }
+                }
+            }
+            if BrowserPanelForm.error != "": ErrorText {
+                text: BrowserPanelForm.error;
+            }
+            DialogActions {
+                confirm-text: BrowserPanelForm.confirm;
+                confirm-enabled: !BrowserPanelForm.busy;
+                cancelled => { BrowserPanelForm.cancel(); }
+                confirmed => { BrowserPanelForm.save(); }
+            }
+        }
+    }
+}

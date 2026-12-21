@@ -40,6 +40,7 @@ impl StudioUi {
         // The Guests panel's (ADR-0208 rule 3b) and the Rule window's own questions.
         if crate::guest_page::panel_answered(self, ticket, &result)
             || crate::automation_rule::answered(ticket, &result)
+            || crate::browser_panel_dialog::answered(ticket, &result)
         {
             return;
         }

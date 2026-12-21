@@ -23088,3 +23088,123 @@ msgstr "Yayın oturumu"
 msgctxt "import-note.stream-service"
 msgid "Stream service"
 msgstr "Yayın hizmeti"
+
+msgctxt "BrowserPanelView"
+msgid "Pages need the browser engine. Install it once in Settings › Add-ons."
+msgstr "Sayfalar tarayıcı motoruna ihtiyaç duyar. Ayarlar › Eklentiler bölümünden bir kez kurun."
+
+msgctxt "BrowserPanelView"
+msgid "Open Add-ons"
+msgstr "Eklentileri aç"
+
+msgctxt "BrowserPanelView"
+msgid "One browser panel can run at a time. Close the other one first."
+msgstr "Aynı anda bir tarayıcı paneli çalışabilir. Önce diğerini kapatın."
+
+msgctxt "BrowserPanelView"
+msgid "The page shows in the main window. Dock this panel back to see it."
+msgstr "Sayfa ana pencerede görünür. Görmek için bu paneli yerine yerleştirin."
+
+msgctxt "BrowserPanelView"
+msgid "This browser panel was removed. Close it from its tab menu."
+msgstr "Bu tarayıcı paneli kaldırıldı. Sekme menüsünden kapatın."
+
+msgctxt "BrowserPanelView"
+msgid "Browser panels need macOS or Windows."
+msgstr "Tarayıcı panelleri macOS veya Windows gerektirir."
+
+msgctxt "app-words.remove-browser-panel"
+msgid "Remove the browser panel {name}?"
+msgstr "{name} tarayıcı paneli kaldırılsın mı?"
+
+msgctxt "app-words.its-sign-in-is-deleted-too"
+msgid "The sign-in it keeps on this computer is deleted too."
+msgstr "Bu bilgisayarda tuttuğu oturum da silinir."
+
+msgctxt "app-words.forget-sign-in-of"
+msgid "Forget the sign-in of {name}?"
+msgstr "{name} oturumu unutulsun mu?"
+
+msgctxt "app-words.the-page-signs-out-and-starts-again"
+msgid "The page signs out of every site and starts again."
+msgstr "Sayfa her siteden çıkış yapar ve yeniden başlar."
+
+msgctxt "app-words.forget-sign-in"
+msgid "Forget sign-in"
+msgstr "Oturumu unut"
+
+msgctxt "app-words.add-browser-panel"
+msgid "Add browser panel"
+msgstr "Tarayıcı paneli ekle"
+
+msgctxt "app-words.edit-browser-panel"
+msgid "Edit browser panel"
+msgstr "Tarayıcı panelini düzenle"
+
+msgctxt "app-words.the-browser-panel-window-cannot-be-opened"
+msgid "The browser panel window cannot be opened."
+msgstr "Tarayıcı paneli penceresi açılamıyor."
+
+msgctxt "command.ui.browser_panel.select"
+msgid "Browser panels"
+msgstr "Tarayıcı panelleri"
+
+msgctxt "command.ui.browser_panel.select.tooltip"
+msgid "Open a browser panel, or close it if it is open"
+msgstr "Bir tarayıcı panelini açar veya açıksa kapatır"
+
+msgctxt "command.ui.browser_panel.reload"
+msgid "Reload"
+msgstr "Yeniden yükle"
+
+msgctxt "command.ui.browser_panel.reload.tooltip"
+msgid "Load the panel's saved address again"
+msgstr "Panelin kayıtlı adresini yeniden yükler"
+
+msgctxt "command.ui.browser_panel.edit"
+msgid "Edit browser panel…"
+msgstr "Tarayıcı panelini düzenle…"
+
+msgctxt "command.ui.browser_panel.edit.tooltip"
+msgid "Change the panel's name, address or sign-in"
+msgstr "Panelin adını, adresini veya oturumunu değiştirir"
+
+msgctxt "command.ui.browser_panel.forget_sign_in"
+msgid "Forget sign-in"
+msgstr "Oturumu unut"
+
+msgctxt "command.ui.browser_panel.forget_sign_in.tooltip"
+msgid "Sign the panel out of every site and start its page again"
+msgstr "Paneli her siteden çıkarır ve sayfasını yeniden başlatır"
+
+msgctxt "command.ui.browser_panel.remove"
+msgid "Remove browser panel"
+msgstr "Tarayıcı panelini kaldır"
+
+msgctxt "command.ui.browser_panel.remove.tooltip"
+msgid "Delete this browser panel and the sign-in it keeps"
+msgstr "Bu tarayıcı panelini ve tuttuğu oturumu siler"
+
+msgctxt "menu.add-browser-panel"
+msgid "Add browser panel…"
+msgstr "Tarayıcı paneli ekle…"
+
+msgctxt "menu.browser-panels-need-macos-or-windows"
+msgid "Browser panels need macOS or Windows."
+msgstr "Tarayıcı panelleri macOS veya Windows gerektirir."
+
+msgctxt "menu.the-browser-panel-is-gone"
+msgid "The browser panel was removed."
+msgstr "Tarayıcı paneli kaldırıldı."
+
+msgctxt "menu.the-panel-keeps-no-sign-in"
+msgid "The panel keeps no sign-in."
+msgstr "Panel oturum tutmuyor."
+
+msgctxt "menu.the-page-is-not-running"
+msgid "The page is not running."
+msgstr "Sayfa çalışmıyor."
+
+msgctxt "panel.browser"
+msgid "Browser panel"
+msgstr "Tarayıcı paneli"

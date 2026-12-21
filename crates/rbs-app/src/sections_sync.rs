@@ -4,6 +4,8 @@
 
 use slint::ComponentHandle;
 
+use crate::section_keys::section_key;
+use crate::settings_sections::SETTINGS_SECTIONS;
 use crate::ui::Sections;
 use crate::{App, Ctx};
 
@@ -102,4 +104,122 @@ impl View {
         g.set_scenes_tile(self.tile);
         g.set_scenes_double_click_air(self.double_click_air);
     }
+}
+
+/// The ids in a comma-separated list of sections (Properties' Collapse all).
+pub(crate) fn fold_ids(ids: &str) -> impl Iterator<Item = &str> {
+    ids.split(',').map(str::trim).filter(|id| !id.is_empty())
+}
+
+/// A list of sections for Collapse all / Expand all: 0 none, 1 some are open, 2 all
+/// are closed.
+pub(crate) fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
+    let mut any = false;
+    for id in fold_ids(ids) {
+        if !closed(id) {
+            return 1;
+        }
+        any = true;
+    }
+    if any { 2 } else { 0 }
+}
+
+/// Connects one window's `Sections` global to the workspace's closed sections.
+pub(crate) fn install_sections(g: &Sections<'_>, ctx: &Ctx) {
+    // Pure: Slint asks again when `rev` changes; while the app is busy the section is open.
+    let c = ctx.clone();
+    g.on_closed(move |id, _rev| {
+        let (key, listed_is_closed) = section_key(id.as_str());
+        c.app
+            .try_borrow()
+            // Busy (never at render time): the section's default.
+            .map_or(!listed_is_closed, |app| {
+                app.session.workspace().section_closed(&key) == listed_is_closed
+            })
+    });
+    let c = ctx.clone();
+    g.on_group_state(move |prefix, _rev| {
+        c.app.try_borrow().map_or(0, |app| {
+            let ws = app.session.workspace();
+            let mut cards = SETTINGS_SECTIONS
+                .iter()
+                .filter(|id| id.starts_with(prefix.as_str()));
+            match cards.next() {
+                None => 0,
+                Some(_)
+                    if SETTINGS_SECTIONS
+                        .iter()
+                        .filter(|id| id.starts_with(prefix.as_str()))
+                        .all(|id| ws.section_closed(id)) =>
+                {
+                    2
+                }
+                Some(_) => 1,
+            }
+        })
+    });
+    let c = ctx.clone();
+    g.on_set_group(move |prefix, closed| {
+        c.update(move |app: &mut App| {
+            let mut changed = false;
+            for id in SETTINGS_SECTIONS
+                .iter()
+                .filter(|id| id.starts_with(prefix.as_str()))
+            {
+                changed |= app.session.set_section_closed(id, closed).is_ok();
+            }
+            if changed {
+                app.changed();
+            }
+        });
+    });
+    crate::section_keys::install_search(g);
+    // Properties' Collapse all / Expand all: the sections it draws now, by id.
+    let c = ctx.clone();
+    g.on_list_state(move |ids, _rev| {
+        c.app.try_borrow().map_or(0, |app| {
+            let ws = app.session.workspace();
+            fold_state(ids.as_str(), |id| {
+                let (key, listed_is_closed) = section_key(id);
+                ws.section_closed(&key) == listed_is_closed
+            })
+        })
+    });
+    let c = ctx.clone();
+    g.on_set_list(move |ids, closed| {
+        c.update(move |app: &mut App| {
+            let mut changed = false;
+            for id in fold_ids(ids.as_str()) {
+                let (key, listed_is_closed) = section_key(id);
+                changed |= app
+                    .session
+                    .set_section_closed(&key, closed == listed_is_closed)
+                    .is_ok();
+            }
+            if changed {
+                app.changed();
+            }
+        });
+    });
+    let c = ctx.clone();
+    g.on_set_closed(move |id, closed| {
+        let (key, listed_is_closed) = section_key(id.as_str());
+        c.update(move |app: &mut App| {
+            if app
+                .session
+                .set_section_closed(&key, closed == listed_is_closed)
+                .is_ok()
+            {
+                app.changed();
+            }
+        });
+    });
+    let c = ctx.clone();
+    g.on_set_mixer_scene_share(move |share| {
+        c.update(move |app: &mut App| {
+            app.session.set_mixer_scene_share(share);
+            app.changed();
+        });
+    });
+    install(g, ctx);
 }

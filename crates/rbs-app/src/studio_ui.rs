@@ -4537,8 +4537,7 @@ impl StudioUi {
         }
     }
 
-    /// Takes an update from the control thread. Returns an error text for the error bar,
-    /// and the preview endpoint when it arrives.
+    /// Takes an update from the control thread; returns the error-bar text and preview endpoint.
     pub fn apply(&mut self, u: Update) -> Applied {
         let mut out = Applied::default();
         self.forget_edits_on_restart(&u);
@@ -4561,6 +4560,7 @@ impl StudioUi {
             | Update::VerticalProfile(_)
             | Update::VerticalStreamProfile(_)
             | Update::BrowserPanel { .. }
+            | Update::BrowserPanels(_)
             | Update::BrowserPanelPopup(_) => {}
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
             Update::TBarReset => self.tbar_resets = self.tbar_resets.wrapping_add(1),

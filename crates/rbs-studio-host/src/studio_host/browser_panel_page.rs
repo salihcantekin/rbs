@@ -241,6 +241,7 @@ impl Host {
     /// over, then brings the panel picture in line. Returns when to look again; `None`
     /// while no page exists (P13).
     pub(super) fn drive_browser_panels(&mut self, notify: &dyn Fn(Update)) -> Option<Duration> {
+        self.sync_browser_panel_rows(notify);
         self.sync_browser_panel_picture(notify);
         let now = self.clock.now();
         let page = self.browser_panels.page.as_mut()?;

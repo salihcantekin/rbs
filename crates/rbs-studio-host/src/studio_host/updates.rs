@@ -236,6 +236,10 @@ pub enum Update {
     /// decision 11): an `https` address the window opens in the system browser. At
     /// most one a second. Never logged.
     BrowserPanelPopup(String),
+    /// The browser panels' rows, as `browser_panel.list` answers them (never an
+    /// address), when they change: the first round, a definition added, edited or
+    /// removed, or a page's state.
+    BrowserPanels(Vec<rbs_api::request::BrowserPanelStatus>),
     /// One target's picture ([`Command::GrabThumbnails`]); `None` when the adapter has
     /// none for it (the row keeps its icon).
     Thumbnail {

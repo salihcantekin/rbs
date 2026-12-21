@@ -28,6 +28,9 @@ messages! {
     panel_guests = "panel.guests": "Guests";
     /// The Automation panel.
     panel_automation = "panel.automation": "Automation";
+    /// A browser panel (ADR-0278) whose definition is unknown here; a known one shows
+    /// its own name.
+    panel_browser = "panel.browser": "Browser panel";
     /// The status bar, as a panel.
     panel_status_bar = "panel.status-bar": "Status bar";
     /// The vertical canvas's picture panel (ADR-0093 decision 7).

@@ -95,6 +95,10 @@ pub(crate) fn install_name_prompt(g: &Overlays<'_>, ctx: &Ctx) {
                         automation_page::remove(app, id);
                         Ok(None)
                     }
+                    Some(Ask::BrowserPanel(remove)) => {
+                        app.browser_panel_confirmed(remove);
+                        Ok(None)
+                    }
                     _ => app.save_workspace_as(&name).map(|()| None),
                 };
                 match done {

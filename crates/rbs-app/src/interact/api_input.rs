@@ -16,6 +16,17 @@ pub fn call(source: SourceId, event: InputEvent) -> rbs_api::Command {
     })
 }
 
+/// `browser_panel.input` carrying `event` for browser panel `id`'s page (ADR-0278
+/// decision 10), sent quiet as for an Interact window.
+pub fn panel_call(id: String, event: InputEvent) -> rbs_api::Command {
+    rbs_api::Command::BrowserPanel(rbs_api::request::BrowserPanelCommand::Input(
+        rbs_api::request::BrowserPanelInput {
+            id,
+            events: events(event),
+        },
+    ))
+}
+
 fn modifiers(bits: u8) -> BrowserModifiers {
     BrowserModifiers {
         shift: bits & wire::SHIFT != 0,

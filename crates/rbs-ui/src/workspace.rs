@@ -1086,6 +1086,10 @@ impl Workspace {
         }
         let mut seen: Vec<&PanelId> = Vec::new();
         for p in self.panels() {
+            // A browser panel is named by its definition (ADR-0278 decision 3).
+            if p.base() == "rbs.browser" && p.param("id").is_none() {
+                return invalid("a browser panel needs its id (rbs.browser?id=...)");
+            }
             if seen.contains(&p) {
                 return Err(WorkspaceError::Invalid(format!(
                     "panel {p} appears more than once"

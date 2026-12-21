@@ -197,6 +197,20 @@ pub(crate) fn install_main_window_handlers(main: &MainWindow, ctx: &Ctx) {
     crate::problem_ui::install(&main.globals(), ctx);
     meters_ui::install(main, ctx);
     install_sections(&main.global::<Sections>(), ctx);
+    crate::browser_panel_ui::install(&main.global::<BrowserPanels>(), ctx);
+    {
+        let c = ctx.clone();
+        crate::browser_panel_ui::set_input(move |id, event| {
+            let call = crate::interact::api_input::panel_call(id, event);
+            // Input is not worth a full sync: sent at once when the app is free.
+            match c.app.try_borrow() {
+                Ok(app) => app.studio.call_as(call, studio_host::ApiReply::Quiet),
+                Err(_) => c.update(move |app| {
+                    app.studio.call_as(call, studio_host::ApiReply::Quiet);
+                }),
+            }
+        });
+    }
     install_experience(&main.global::<Experience>());
     // The stored language, now that the UI toolkit runs (ADR-0273 decision 6).
     crate::language_page::start(&mut ctx.app.borrow_mut());

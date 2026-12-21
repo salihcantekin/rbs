@@ -72,6 +72,7 @@ globals_of!(
     InteractWindow: [none, none],
     GuestWindow: [none, none],
     RuleWindow: [none, none],
+    BrowserPanelWindow: [none, none],
     VoiceCheckWindow: [some, none],
     BusFiltersWindow: [some, some],
 );

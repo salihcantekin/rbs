@@ -271,6 +271,16 @@ pub const BUILT_IN_PANELS: &[PanelInfo] = &[
         false,
         false,
     ),
+    // A user's web page, such as a live chat (ADR-0278 decision 3): one entry for every
+    // `rbs.browser?id=<id>`, titled by its definition and left out of the flat Panels
+    // list (the Browser panels submenu lists them). Its picture is a native layer.
+    info(
+        "rbs.browser",
+        &T::panel_browser,
+        UpdateRate::Display,
+        false,
+        false,
+    ),
     info(
         "rbs.status-bar",
         &T::panel_status_bar,

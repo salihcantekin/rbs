@@ -10,8 +10,8 @@
 use rbs_api::error::{ApiError, ErrorKind};
 use rbs_api::request::{self as req, BrowserPanelCommand, Empty, Response};
 
-use super::Host;
 use super::browser_panel_page::PanelPage;
+use super::{Host, Update};
 use crate::browser_panel_settings::{
     self as settings, BrowserPanel, BrowserPanels, MAX_PANELS, check_name, check_url,
 };
@@ -43,6 +43,8 @@ pub(super) struct BrowserPanelHost {
     pub(super) pictures: super::browser_panel_picture::PanelPictureState,
     /// When the last pop-up went to the system browser (decision 11: one a second).
     pub(super) last_popup: Option<rbs_core::time::Timestamp>,
+    /// The rows last sent to the window ([`Update::BrowserPanels`]).
+    pub(super) sent_rows: Option<Vec<req::BrowserPanelStatus>>,
 }
 
 impl BrowserPanelHost {
@@ -54,6 +56,7 @@ impl BrowserPanelHost {
             budget: rbs_sources::BrowserBudget::shared(),
             pictures: Default::default(),
             last_popup: None,
+            sent_rows: None,
         }
     }
 }
@@ -170,11 +173,10 @@ impl Host {
             .ok_or_else(|| not_found(id))
     }
 
-    /// `browser_panel.list`'s answer: never an address, only its host.
-    pub(super) fn api_browser_panel_list(&self) -> req::BrowserPanelList {
-        use rbs_sources::browser_panel::FIELDS;
-        let panels = self
-            .browser_panels
+    /// The panels' rows, as `browser_panel.list` answers them: never an address, only
+    /// its host.
+    fn browser_panel_rows(&self) -> Vec<req::BrowserPanelStatus> {
+        self.browser_panels
             .panels
             .panels
             .iter()
@@ -185,11 +187,26 @@ impl Host {
                 keep_signed_in: p.keep_signed_in,
                 state: self.browser_panel_state(&p.id),
             })
-            .collect();
+            .collect()
+    }
+
+    /// Tells the window the panels' rows when they changed (a definition, or a page's
+    /// state), so its menu, titles and callouts follow. At most eight short rows.
+    pub(super) fn sync_browser_panel_rows(&mut self, notify: &dyn Fn(Update)) {
+        let rows = self.browser_panel_rows();
+        if self.browser_panels.sent_rows.as_ref() != Some(&rows) {
+            self.browser_panels.sent_rows = Some(rows.clone());
+            notify(Update::BrowserPanels(rows));
+        }
+    }
+
+    /// `browser_panel.list`'s answer: never an address, only its host.
+    pub(super) fn api_browser_panel_list(&self) -> req::BrowserPanelList {
+        use rbs_sources::browser_panel::FIELDS;
         req::BrowserPanelList {
             max: MAX_PANELS,
             running_max: RUNNING_MAX,
-            panels,
+            panels: self.browser_panel_rows(),
             fields: FIELDS
                 .iter()
                 .map(rbs_automation::describe::setting_field)

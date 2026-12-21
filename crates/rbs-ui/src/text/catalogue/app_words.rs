@@ -778,4 +778,20 @@ messages! {
     app_w_shared_smaller = "app-words.shared-smaller": "{size}, smaller than the canvas", size: Message;
     /// The master mix, beside the tracks.
     app_w_master = "app-words.master": "Master";
+    /// Asks before a browser panel is removed (ADR-0278 decision 4).
+    app_w_remove_browser_panel = "app-words.remove-browser-panel": "Remove the browser panel {name}?", name: Name;
+    /// What removing a browser panel deletes.
+    app_w_its_sign_in_is_deleted_too = "app-words.its-sign-in-is-deleted-too": "The sign-in it keeps on this computer is deleted too.";
+    /// Asks before a browser panel forgets its sign-in.
+    app_w_forget_sign_in_of = "app-words.forget-sign-in-of": "Forget the sign-in of {name}?", name: Name;
+    /// What Forget sign-in does to a browser panel's page.
+    app_w_the_page_signs_out_and_starts_again = "app-words.the-page-signs-out-and-starts-again": "The page signs out of every site and starts again.";
+    /// The confirm button of Forget sign-in.
+    app_w_forget_sign_in = "app-words.forget-sign-in": "Forget sign-in";
+    /// The Add browser panel window's title.
+    app_w_add_browser_panel = "app-words.add-browser-panel": "Add browser panel";
+    /// The Edit browser panel window's title.
+    app_w_edit_browser_panel = "app-words.edit-browser-panel": "Edit browser panel";
+    /// The browser panel window could not be made.
+    app_w_the_browser_panel_window_cannot_be_opened = "app-words.the-browser-panel-window-cannot-be-opened": "The browser panel window cannot be opened.";
 }

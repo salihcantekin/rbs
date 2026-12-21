@@ -759,6 +759,9 @@ fn apply_all(ctx: &Ctx, app: &App) {
     crate::automation_rule::each_window(|w| {
         look::apply(&w.global::<Theme>(), &w.global::<Tokens>(), look);
     });
+    crate::browser_panel_dialog::each_window(|w| {
+        look::apply(&w.global::<Theme>(), &w.global::<Tokens>(), look);
+    });
     crate::voice_window::each_window(|w| {
         look::apply(&w.global::<Theme>(), &w.global::<Tokens>(), look);
     });
