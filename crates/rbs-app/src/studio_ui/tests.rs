@@ -398,6 +398,42 @@ fn a_camera_can_go_back_to_the_canvas_rate() {
     assert!(choices.patch(-1, 0, true, (0, 0), (false, true))["fps"].is_null());
 }
 
+/// Owner, 2026-12-21: a BRIO has no 50 fps, so "Same as canvas (50 fps)" ran at 60 and
+/// the window did not say so.
+#[test]
+fn a_camera_without_the_rate_says_what_it_runs_at() {
+    use slint::Model as _;
+    let mode = |min_fps, max_fps| rbs_sources::SourceMode {
+        width: 1920,
+        height: 1080,
+        min_fps,
+        max_fps,
+    };
+    let notes = |modes: Vec<rbs_sources::SourceMode>, stored| {
+        let mut view = camera_view(Some((1920, 1080)), stored);
+        view.modes = modes;
+        let (data, choices) = source_settings_data(&view, 50);
+        let runs = data.modes.row_data(0).unwrap().runs;
+        let notes: Vec<String> = runs.iter().map(|r| r.to_string()).collect();
+        (choices.rates[0].clone(), notes)
+    };
+    let missing = "Runs at 60 fps: the camera has no 50 fps at this size.";
+    // The BRIO's rates: fixed ones around 50.
+    let brio = || vec![mode(24, 24), mode(30, 30), mode(60, 60)];
+    let (rates, runs) = notes(brio(), None);
+    assert_eq!(rates, [None, Some(24), Some(30), Some(60)]);
+    assert_eq!(runs, [missing, "", "", ""]);
+    // A stored 50 the camera does not have is listed, with the same note.
+    let (rates, runs) = notes(brio(), Some(50));
+    assert_eq!(rates, [None, Some(24), Some(30), Some(50), Some(60)]);
+    assert_eq!(runs, [missing, "", "", missing, ""]);
+    // A camera with 50: only the choice above the canvas's rate runs slower.
+    let (rates, runs) = notes(vec![mode(50, 60)], None);
+    assert_eq!(rates, [None, Some(50), Some(60)]);
+    let capped = "Runs at 50 fps: a camera never runs faster than the canvas.";
+    assert_eq!(runs, ["", "", capped]);
+}
+
 #[test]
 fn nothing_chosen_leaves_the_stored_values() {
     let (data, choices) = source_settings_data(&camera_view(None, None), 50);

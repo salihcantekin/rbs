@@ -271,6 +271,8 @@ export component SourceSettingsWindow inherits Window {
     property <bool> display: d.kind-code == 0;
     // The rates of the chosen mode for a camera; a screen's and window's own list.
     property <[string]> rates: camera ? (mode-index >= 0 && mode-index < d.modes.length ? d.modes[mode-index].rates : d.rates) : d.rates;
+    // What the camera runs at instead of the chosen rate; empty when it runs at it.
+    out property <string> rate-runs: camera && mode-index >= 0 && mode-index < d.modes.length && rate-index >= 0 && rate-index < d.modes[mode-index].runs.length ? d.modes[mode-index].runs[rate-index] : "";
     property <[string]> chrome-edge-labels: [@tr("Top"), @tr("Right"), @tr("Bottom"), @tr("Left")];
     property <[string]> chrome-fill-labels: [@tr("Cover"), @tr("Fit")];
     function pick-chrome-edge(t: int, r: int, b: int, l: int) -> int {
@@ -590,6 +592,7 @@ export component SourceSettingsWindow inherits Window {
                     SettingRow {
                         label: @tr("Frame rate");
                         summary: @tr("How often a new picture is taken");
+                        help: root.rate-runs;
                         divider: camera;
                         Select {
                             label: @tr("Frame rate");

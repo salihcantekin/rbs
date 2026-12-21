@@ -702,6 +702,10 @@ messages! {
     app_w_quality_smallest = "app-words.quality-smallest": "36 (smallest files)";
     /// A camera's frame rate: none stored, it follows the canvas.
     app_w_rate_same_as_canvas = "app-words.rate-same-as-canvas": "Same as canvas ({fps} fps)", fps: Int;
+    /// Under a camera's frame rate, when it has no such rate: what it runs at instead.
+    app_w_rate_runs_missing = "app-words.rate-runs-missing": "Runs at {fps} fps: the camera has no {asked} fps at this size.", fps: Int, asked: Int;
+    /// Under a camera's frame rate above the canvas's: what it runs at instead.
+    app_w_rate_runs_capped = "app-words.rate-runs-capped": "Runs at {fps} fps: a camera never runs faster than the canvas.", fps: Int;
     /// Keyframe interval 2 s.
     app_w_keyframe_default = "app-words.keyframe-default": "2 s (default)";
     /// An output size equal to the canvas.

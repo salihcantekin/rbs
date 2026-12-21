@@ -19,26 +19,28 @@ fn strings(v: &[&str]) -> ModelRc<SharedString> {
 }
 
 fn camera(range: i32) -> SourceSettingsData {
-    let rates = strings(&[
-        "Same as canvas (50 fps)",
-        "24 fps",
-        "25 fps",
-        "30 fps",
-        "50 fps",
-        "60 fps",
+    let rates = strings(&["Same as canvas (50 fps)", "24 fps", "30 fps", "60 fps"]);
+    // A camera without 50 fps on a 50 fps canvas (owner, 2026-12-21).
+    let runs = strings(&[
+        "Runs at 60 fps: the camera has no 50 fps at this size.",
+        "",
+        "",
+        "",
     ]);
     SourceSettingsData {
         id: 3,
-        name: "Cam Link 4K".into(),
+        name: "BRIO 4K Stream Edition".into(),
         kind_code: 3,
         modes: ModelRc::new(VecModel::from(vec![
             ModeData {
                 label: "1920 \u{d7} 1080".into(),
                 rates: rates.clone(),
+                runs: runs.clone(),
             },
             ModeData {
                 label: "1280 \u{d7} 720".into(),
                 rates: rates.clone(),
+                runs: runs.clone(),
             },
         ])),
         mode_labels: strings(&["1920 \u{d7} 1080", "1280 \u{d7} 720"]),
