@@ -52,6 +52,14 @@ msgid "Old text"
 msgstr "Eski metin"
 "#;
 
+/// The turn of a test that sets the language: search folding (`text::fold`) keeps it for
+/// the whole process, so one test's language would change another's on a parallel thread.
+fn language_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn texts(p: &probe::Probe) -> [String; 5] {
     [
         p.get_hello(),
@@ -65,6 +73,7 @@ fn texts(p: &probe::Probe) -> [String; 5] {
 
 #[test]
 fn a_po_file_translates_every_tr_live_and_english_comes_back() {
+    let _turn = language_turn();
     i_slint_backend_testing::init_no_event_loop();
     let p = probe::Probe::new().expect("a headless window");
     p.set_n(3);
@@ -122,6 +131,7 @@ fn setting_a_language_never_starts_the_toolkit() {
 
 #[test]
 fn slint_uses_the_decimal_separator_of_every_language_of_the_table() {
+    let _turn = language_turn();
     i_slint_backend_testing::init_no_event_loop();
     let _window = probe::Probe::new().expect("a headless window");
     for rules in rbs_ui::text::po::languages() {
@@ -143,6 +153,7 @@ fn slint_uses_the_decimal_separator_of_every_language_of_the_table() {
 /// from `round(...)` read the same in every language.
 #[test]
 fn numbers_in_machine_text_stay_whole_in_turkish() {
+    let _turn = language_turn();
     i_slint_backend_testing::init_no_event_loop();
     let p = probe::Probe::new().expect("a headless window");
     let turkish = Translation::parse("tr", TURKISH).expect("a valid file");
