@@ -1312,13 +1312,17 @@ pub fn spawn(
                     let c = worker.counts();
                     rbs_core::info!(
                         rbs_core::log::Area::Capture,
-                        "srt worker {n}: connections {}, discontinuities {}, format changes {}, damaged {}, overflows {}, dropped {}, late {}, decode errors {}",
+                        "srt worker {n}: connections {}, discontinuities {}, format changes {}, damaged {}, overflows {}, dropped {}, unmapped {}, pictures {}, published {}, rested {}, late {}, decode errors {}",
                         c.connections,
                         c.discontinuities,
                         c.format_changes,
                         c.damaged_units,
                         c.overflows,
                         c.dropped_units,
+                        c.unmapped_units,
+                        c.pictures,
+                        c.published,
+                        c.rested,
                         c.late_pictures,
                         c.decode_errors
                     );
