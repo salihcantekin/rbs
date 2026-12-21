@@ -23,6 +23,7 @@ Legend: **Yes** built and checked on a device; **Built** in the tree, not yet ch
 | Media file: GIF, APNG, WebP | Yes (`rbs-media-anim`) | Yes | Built | Pure Rust |
 | Audio file (sound only) | Built (`rbs-media-avf`: mp3, wav, m4a, aac, flac, aiff; device check owed) | Built (`rbs-media-mf`: mp3, wav, m4a, aac, flac; device check owed) | No (no sound-only adapter) | ADR-0277 |
 | Browser page | Built (CEF, IOSurface path, ADR-0167) | Built (CEF, D3D12 fence path, ADR-0157) | Built (software paint) | macOS and Windows real-engine checks and the sandbox are open (ADR-0109) |
+| Browser panel (a page in a dockable panel, ADR-0278) | Built, untested on a device | Built, untested on a device | No (menu entry disabled, the panel says why) | Shown in the main window only; a floating panel shows a notice. Device check and render-tick numbers are open |
 | Text source | Yes (`rbs-text-parley`) | Yes | Built | ADR-0129 |
 | Text source "Keys pressed" (shortcuts) | Yes (`rbs-input-mac` key tap) | Yes (`rbs-input-win` Raw Input keyboard) | No (the Kind row says no keys on this system) | ADR-0266; device checks owed |
 | Image slide show, colour, image | Yes | Yes | Built | ADR-0171, ADR-0074 |

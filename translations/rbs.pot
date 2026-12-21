@@ -1501,6 +1501,36 @@ msgctxt "BrowserFields"
 msgid "Keep the sign-in of {}"
 msgstr ""
 
+#: crates/rbs-app/ui/browser_panel.slint
+msgctxt "BrowserPanelView"
+msgid "Pages need the browser engine. Install it once in Settings › Add-ons."
+msgstr ""
+
+#: crates/rbs-app/ui/browser_panel.slint
+msgctxt "BrowserPanelView"
+msgid "Open Add-ons"
+msgstr ""
+
+#: crates/rbs-app/ui/browser_panel.slint
+msgctxt "BrowserPanelView"
+msgid "One browser panel can run at a time. Close the other one first."
+msgstr ""
+
+#: crates/rbs-app/ui/browser_panel.slint
+msgctxt "BrowserPanelView"
+msgid "The page shows in the main window. Dock this panel back to see it."
+msgstr ""
+
+#: crates/rbs-app/ui/browser_panel.slint
+msgctxt "BrowserPanelView"
+msgid "This browser panel was removed. Close it from its tab menu."
+msgstr ""
+
+#: crates/rbs-app/ui/browser_panel.slint
+msgctxt "BrowserPanelView"
+msgid "Browser panels need macOS or Windows."
+msgstr ""
+
 #: crates/rbs-app/ui/bus_filters.slint
 msgctxt "BusFiltersWindow"
 msgid "Master filters"
@@ -17236,6 +17266,38 @@ msgctxt "app-words.master"
 msgid "Master"
 msgstr ""
 
+msgctxt "app-words.remove-browser-panel"
+msgid "Remove the browser panel {name}?"
+msgstr ""
+
+msgctxt "app-words.its-sign-in-is-deleted-too"
+msgid "The sign-in it keeps on this computer is deleted too."
+msgstr ""
+
+msgctxt "app-words.forget-sign-in-of"
+msgid "Forget the sign-in of {name}?"
+msgstr ""
+
+msgctxt "app-words.the-page-signs-out-and-starts-again"
+msgid "The page signs out of every site and starts again."
+msgstr ""
+
+msgctxt "app-words.forget-sign-in"
+msgid "Forget sign-in"
+msgstr ""
+
+msgctxt "app-words.add-browser-panel"
+msgid "Add browser panel"
+msgstr ""
+
+msgctxt "app-words.edit-browser-panel"
+msgid "Edit browser panel"
+msgstr ""
+
+msgctxt "app-words.the-browser-panel-window-cannot-be-opened"
+msgid "The browser panel window cannot be opened."
+msgstr ""
+
 msgctxt "attribute.copy-source-s-attributes-first"
 msgid "Copy a source's attributes first."
 msgstr ""
@@ -17822,6 +17884,46 @@ msgstr ""
 
 msgctxt "command.ui.panel.close.tooltip"
 msgid "Close a panel"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.select"
+msgid "Browser panels"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.select.tooltip"
+msgid "Open a browser panel, or close it if it is open"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.reload"
+msgid "Reload"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.reload.tooltip"
+msgid "Load the panel's saved address again"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.edit"
+msgid "Edit browser panel…"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.edit.tooltip"
+msgid "Change the panel's name, address or sign-in"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.forget_sign_in"
+msgid "Forget sign-in"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.forget_sign_in.tooltip"
+msgid "Sign the panel out of every site and start its page again"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.remove"
+msgid "Remove browser panel"
+msgstr ""
+
+msgctxt "command.ui.browser_panel.remove.tooltip"
+msgid "Delete this browser panel and the sign-in it keeps"
 msgstr ""
 
 msgctxt "command.scene.select"
@@ -20152,6 +20254,26 @@ msgctxt "menu.next-tab-stack"
 msgid "Next tab stack"
 msgstr ""
 
+msgctxt "menu.add-browser-panel"
+msgid "Add browser panel…"
+msgstr ""
+
+msgctxt "menu.browser-panels-need-macos-or-windows"
+msgid "Browser panels need macOS or Windows."
+msgstr ""
+
+msgctxt "menu.the-browser-panel-is-gone"
+msgid "The browser panel was removed."
+msgstr ""
+
+msgctxt "menu.the-panel-keeps-no-sign-in"
+msgid "The panel keeps no sign-in."
+msgstr ""
+
+msgctxt "menu.the-page-is-not-running"
+msgid "The page is not running."
+msgstr ""
+
 msgctxt "menu.monitor-off"
 msgid "Monitor off"
 msgstr ""
@@ -21248,6 +21370,18 @@ msgstr ""
 
 msgctxt "panel.automation"
 msgid "Automation"
+msgstr ""
+
+msgctxt "panel.browser"
+msgid "Browser panel"
+msgstr ""
+
+msgctxt "panel.browser-on-site"
+msgid "{name} · {host}"
+msgstr ""
+
+msgctxt "panel.browser-on-insecure-site"
+msgid "{name} · {host} · Not secure"
 msgstr ""
 
 msgctxt "panel.status-bar"
@@ -24818,6 +24952,30 @@ msgstr ""
 
 msgctxt "param.org.rbs.output.device-send.volume"
 msgid "Volume"
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.keep_signed_in"
+msgid "Keep me signed in"
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.keep_signed_in.help"
+msgid "Keeps the page's sign-in and cookies on this computer between runs."
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.name"
+msgid "Name"
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.name.help"
+msgid "The panel's title, such as Chat."
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.url"
+msgid "Address"
+msgstr ""
+
+msgctxt "param.org.rbs.panel.browser.url.help"
+msgid "The page to show, such as your stream's pop-out chat. It is never shown on air."
 msgstr ""
 
 msgctxt "param.org.rbs.source.application"

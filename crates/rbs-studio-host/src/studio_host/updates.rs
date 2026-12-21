@@ -223,6 +223,32 @@ pub enum Update {
         /// Its state.
         state: InteractState,
     },
+    /// The open browser panel's picture (ADR-0278 decision 7): where the window
+    /// connects, or `None` when the panel has no picture (hidden, closed, its page
+    /// stopped or restarting at a new size). Sent when it changes.
+    BrowserPanel {
+        /// The panel's id (`rbs.browser?id=<id>`).
+        id: String,
+        /// Where to connect, once the picture runs.
+        picture: Option<PreviewEndpoint>,
+    },
+    /// A pop-up the browser panel's page opened with a user gesture (ADR-0278
+    /// decision 11): an `https` address the window opens in the system browser. At
+    /// most one a second. Never logged.
+    BrowserPanelPopup(String),
+    /// The site a browser panel's page shows when it is not the saved address's
+    /// (ADR-0278 decision 11): `scheme://host[:port]`, never a path or query, `None`
+    /// when the page is back on the saved site. By definition id. Sent when it changes.
+    BrowserPanelSite {
+        /// The panel's definition id.
+        id: String,
+        /// The other site, if any.
+        site: Option<String>,
+    },
+    /// The browser panels' rows, as `browser_panel.list` answers them (never an
+    /// address), when they change: the first round, a definition added, edited or
+    /// removed, or a page's state.
+    BrowserPanels(Vec<rbs_api::request::BrowserPanelStatus>),
     /// One target's picture ([`Command::GrabThumbnails`]); `None` when the adapter has
     /// none for it (the row keeps its icon).
     Thumbnail {

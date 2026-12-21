@@ -201,7 +201,13 @@ fn rows_of(
             let mut out = vec![Row::plain(Kind::Back, &title)];
             for row in rbs_ui::command::choice_rows(choices.len(), &groups) {
                 match row {
-                    rbs_ui::command::ChoiceRow::Choice(i) => out.push(choice(&choices[i])),
+                    rbs_ui::command::ChoiceRow::Choice(i) => {
+                        // Add browser panel… after a divider (ADR-0278 decision 4).
+                        if crate::menu_bar::is_tail(&choices[i].1) && out.len() > 1 {
+                            out.push(Row::plain(Kind::Separator, ""));
+                        }
+                        out.push(choice(&choices[i]));
+                    }
                     rbs_ui::command::ChoiceRow::Group(g) => {
                         let index = groups.iter().position(|x| x == g).unwrap_or(0);
                         out.push(Row {
@@ -390,6 +396,10 @@ mod tests {
                     ("Default".into(), "p1".into(), true),
                     ("Podcast".into(), "p2".into(), false),
                 ],
+                "ui.browser_panel.select" => vec![
+                    ("Chat".into(), "rbs.browser?id=abcdefghijkl".into(), true),
+                    ("Add browser panel…".into(), "add".into(), false),
+                ],
                 _ => Vec::new(),
             }
         }
@@ -480,5 +490,17 @@ mod tests {
         assert_eq!(r[1].id, "profile.select?id=p1");
         assert!(r[1].checked);
         assert_eq!(picker_of(&State, "no.such"), None);
+    }
+
+    #[test]
+    fn add_browser_panel_follows_a_divider() {
+        let (category, at) = picker_of(&State, "ui.browser_panel.select").unwrap();
+        let r = rows(&State, category, &at.to_string(), "", &none);
+        let kinds: Vec<Kind> = r.iter().map(|r| r.kind).collect();
+        assert_eq!(
+            kinds,
+            [Kind::Back, Kind::Command, Kind::Separator, Kind::Command]
+        );
+        assert_eq!(r[3].id, "ui.browser_panel.select?id=add");
     }
 }

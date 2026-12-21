@@ -9,6 +9,8 @@ mod source_schema;
 mod voice_check;
 // The device sends (protocol 1.149) too.
 mod device_send;
+// The browser panels (protocol 1.174) too.
+mod browser_panel;
 
 pub(super) fn automation_requests() -> Vec<Request> {
     let rule = json!({"name": "BRB", "trigger": {"type": "org.rbs.trigger.manual"},
@@ -38,6 +40,7 @@ pub(super) fn automation_requests() -> Vec<Request> {
     .chain(source_schema::source_schema_requests())
     .chain(voice_check::voice_check_requests())
     .chain(device_send::device_send_requests())
+    .chain(browser_panel::browser_panel_requests())
     .collect()
 }
 

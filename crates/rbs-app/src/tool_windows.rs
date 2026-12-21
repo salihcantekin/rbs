@@ -311,6 +311,7 @@ pub(crate) fn exclude_module_windows(exclude: bool) -> bool {
     let ok = Cell::new(true);
     let one = |w: &slint::Window| ok.set(exclude_window_from_capture(w, exclude) && ok.get());
     automation_rule::each_window(|w| one(w.window()));
+    crate::browser_panel_dialog::each_window(|w| one(w.window()));
     interact::each_window(|w| one(w.window()));
     voice_window::each_window(|w| one(w.window()));
     bus_window::each_window(|w| one(w.window()));
@@ -319,5 +320,9 @@ pub(crate) fn exclude_module_windows(exclude: bool) -> bool {
 
 /// How many windows their own modules keep open (Rule, Interact, Voice check).
 pub(crate) fn module_window_count() -> usize {
-    automation_rule::count() + interact::count() + voice_window::count() + bus_window::count()
+    automation_rule::count()
+        + interact::count()
+        + voice_window::count()
+        + bus_window::count()
+        + crate::browser_panel_dialog::count()
 }

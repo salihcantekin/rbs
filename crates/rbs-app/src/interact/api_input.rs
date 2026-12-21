@@ -16,6 +16,17 @@ pub fn call(source: SourceId, event: InputEvent) -> rbs_api::Command {
     })
 }
 
+/// `browser_panel.input` carrying `event` for browser panel `id`'s page (ADR-0278
+/// decision 10), sent quiet as for an Interact window.
+pub fn panel_call(id: String, event: InputEvent) -> rbs_api::Command {
+    rbs_api::Command::BrowserPanel(rbs_api::request::BrowserPanelCommand::Input(
+        rbs_api::request::BrowserPanelInput {
+            id,
+            events: events(event),
+        },
+    ))
+}
+
 fn modifiers(bits: u8) -> BrowserModifiers {
     BrowserModifiers {
         shift: bits & wire::SHIFT != 0,
@@ -110,8 +121,24 @@ fn events(event: InputEvent) -> Vec<E> {
                 })
                 .collect();
         }
+        InputEvent::Edit(command) => E::Edit {
+            command: edit_command(command),
+        },
     };
     vec![one]
+}
+
+/// The API edit command of a wire one (ADR-0278 decision 10).
+fn edit_command(command: wire::EditCommand) -> rbs_api::request::BrowserEditCommand {
+    use rbs_api::request::BrowserEditCommand as A;
+    match command {
+        wire::EditCommand::Copy => A::Copy,
+        wire::EditCommand::Cut => A::Cut,
+        wire::EditCommand::Paste => A::Paste,
+        wire::EditCommand::SelectAll => A::SelectAll,
+        wire::EditCommand::Undo => A::Undo,
+        wire::EditCommand::Redo => A::Redo,
+    }
 }
 
 #[cfg(test)]

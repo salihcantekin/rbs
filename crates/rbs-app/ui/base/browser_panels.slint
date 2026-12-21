@@ -1,0 +1,33 @@
+// Browser panels (ADR-0278): what each `rbs.browser?id=<id>` panel draws. The page is a
+// native picture layer the shell places over the panel; Rust says per panel whether
+// the page or a notice shows.
+
+import { SettingFieldData } from "types.slint";
+
+export global BrowserPanels {
+    // Bumped by Rust when a panel's state changes, so `state` is asked again.
+    in property <int> rev;
+    // What panel `id` draws (`browser_panel_ui::view_state`): -1 not a browser panel,
+    // 0 the page, 1 no browser engine, 2 no page slot, 3 floating, 4 removed, 5 this
+    // system cannot show pages in panels.
+    pure callback state(string /* panel id */, int /* rev */) -> int;
+    // Open Add-ons, to install the browser engine.
+    callback open-engine();
+}
+
+// The Add and Edit browser panel window (ADR-0278 decision 4): the panel's fields,
+// drawn from its schema by the shared `SettingFieldView`. Rust fills it; Save sends
+// `browser_panel.add` or `browser_panel.edit`. A refusal stays under the fields.
+export global BrowserPanelForm {
+    in property <string> title;
+    in property <[SettingFieldData]> fields;
+    // The confirm button: Add for a new panel, Save for an edit.
+    in property <string> confirm;
+    in property <string> error;
+    // Waiting for the host's answer.
+    in property <bool> busy;
+    callback field-text(string /* key */, string);
+    callback field-toggle(string /* key */, bool);
+    callback save();
+    callback cancel();
+}

@@ -32,6 +32,16 @@ messages! {
     menu_bottom_edge = "menu.bottom-edge": "Bottom edge";
     /// Menu text: Next tab stack
     menu_next_tab_stack = "menu.next-tab-stack": "Next tab stack";
+    /// The last choice of Browser panels (ADR-0278 decision 4).
+    menu_add_browser_panel = "menu.add-browser-panel": "Add browser panel…";
+    /// Why the browser panel entries are off on Linux (ADR-0278 decision 14).
+    menu_browser_panels_need_macos_or_windows = "menu.browser-panels-need-macos-or-windows": "Browser panels need macOS or Windows.";
+    /// Why a browser panel entry is off: its definition was removed.
+    menu_the_browser_panel_is_gone = "menu.the-browser-panel-is-gone": "The browser panel was removed.";
+    /// Why Forget sign-in is off for a panel that keeps none.
+    menu_the_panel_keeps_no_sign_in = "menu.the-panel-keeps-no-sign-in": "The panel keeps no sign-in.";
+    /// Why Reload is off while the page does not run.
+    menu_the_page_is_not_running = "menu.the-page-is-not-running": "The page is not running.";
     /// Menu text: Monitor off
     menu_monitor_off = "menu.monitor-off": "Monitor off";
     /// Menu text: Monitor and output

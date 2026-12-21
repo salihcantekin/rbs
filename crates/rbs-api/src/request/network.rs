@@ -38,6 +38,7 @@ impl Command {
                         .is_some_and(far)
             }
             Command::Guest(g) => g.reaches_network(),
+            Command::BrowserPanel(b) => b.reaches_network(),
             _ => false,
         }
     }

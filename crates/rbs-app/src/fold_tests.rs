@@ -1,6 +1,6 @@
 //! Tests of the Properties folds (Collapse all) and the fold state helpers.
 
-use crate::{fold_ids, fold_state};
+use crate::sections_sync::{fold_ids, fold_state};
 
 #[test]
 fn fold_state_reads_open_some_and_all_closed() {

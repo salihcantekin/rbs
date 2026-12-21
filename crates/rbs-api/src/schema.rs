@@ -96,6 +96,10 @@ const SHARDS: &[(&str, &str)] = &[
     ("area", include_str!("../schemas/area.json")),
     ("automation", include_str!("../schemas/automation.json")),
     ("browser", include_str!("../schemas/browser.json")),
+    (
+        "browser_panel",
+        include_str!("../schemas/browser_panel.json"),
+    ),
     ("bus", include_str!("../schemas/bus.json")),
     ("calibration", include_str!("../schemas/calibration.json")),
     ("canvas", include_str!("../schemas/canvas.json")),
@@ -209,6 +213,7 @@ pub fn generate_schemas() -> Result<BTreeMap<String, MethodSchemas>, serde_json:
         .chain(second_entries()?)
         .chain(voice_check_entries()?)
         .chain(device_send_entries()?)
+        .chain(browser_panel_entries()?)
         .chain(stream_delay_entries()?)
         .chain(item_entries()?)
         .chain(media_entries()?)
@@ -644,6 +649,49 @@ fn stream_delay_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Er
         (
             "stream.end_now".into(),
             object_union_pair::<OnCanvases, OutputCommandResult>(WireRequest::StreamEndNow)?,
+        ),
+    ])
+}
+
+/// `browser_panel.*` (protocol 1.174, ADR-0278).
+#[cfg(feature = "schema")]
+fn browser_panel_entries() -> Result<Vec<(String, MethodSchemas)>, serde_json::Error> {
+    use crate::request::{
+        BrowserPanelAdd, BrowserPanelAdded, BrowserPanelEdit, BrowserPanelInput, BrowserPanelList,
+        BrowserPanelRef, BrowserPanelView,
+    };
+    Ok(vec![
+        (
+            "browser_panel.list".into(),
+            pair::<Empty, BrowserPanelList>(WireRequest::BrowserPanelList)?,
+        ),
+        (
+            "browser_panel.add".into(),
+            pair::<BrowserPanelAdd, BrowserPanelAdded>(WireRequest::BrowserPanelAdd)?,
+        ),
+        (
+            "browser_panel.edit".into(),
+            pair::<BrowserPanelEdit, Empty>(WireRequest::BrowserPanelEdit)?,
+        ),
+        (
+            "browser_panel.remove".into(),
+            pair::<BrowserPanelRef, Empty>(WireRequest::BrowserPanelRemove)?,
+        ),
+        (
+            "browser_panel.forget_sign_in".into(),
+            pair::<BrowserPanelRef, Empty>(WireRequest::BrowserPanelForgetSignIn)?,
+        ),
+        (
+            "browser_panel.reload".into(),
+            pair::<BrowserPanelRef, Empty>(WireRequest::BrowserPanelReload)?,
+        ),
+        (
+            "browser_panel.view".into(),
+            pair::<BrowserPanelView, Empty>(WireRequest::BrowserPanelView)?,
+        ),
+        (
+            "browser_panel.input".into(),
+            pair::<BrowserPanelInput, Empty>(WireRequest::BrowserPanelInput)?,
         ),
     ])
 }

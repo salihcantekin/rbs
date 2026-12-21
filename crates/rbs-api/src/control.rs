@@ -74,6 +74,13 @@ impl Caller {
             automation: None,
         }
     }
+
+    /// The local user itself: the desktop app or a same-user IPC peer without a
+    /// token, never a token, a remote session or an automation rule (ADR-0278
+    /// decision 13).
+    pub fn is_local_user(&self) -> bool {
+        self.token.is_none() && !self.remote && self.automation.is_none()
+    }
 }
 
 /// The control thread's answer to a [`Forwarded`] command.

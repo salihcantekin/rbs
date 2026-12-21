@@ -91,6 +91,23 @@ pub mod exit {
     }
 }
 
+/// The site of an `http` or `https` address: `scheme://host[:port]`, lower case,
+/// without user name, password, path, query or fragment. `None` for another scheme or
+/// no host. A panel's helper sends only this (ADR-0278 decision 11), never the address itself.
+pub fn site_of(address: &str) -> Option<String> {
+    let (scheme, rest) = address.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    if host.is_empty() || host.starts_with(':') {
+        return None;
+    }
+    Some(format!("{scheme}://{}", host.to_ascii_lowercase()))
+}
+
 /// Configure kind.
 pub const KIND_CONFIGURE: u8 = 1;
 /// Straight-alpha sRGB `Rgba8`.
@@ -148,6 +165,10 @@ pub struct Configure {
     pub sample_rate: u32,
     /// CSS, zoom, the user's script, timers and retry (ADR-0132, ADR-0149).
     pub page: PageOptions,
+    /// Name of the studio-allocated pop-up section (`rbs_browser_shm::PopupBox`,
+    /// ADR-0278 decision 11). Empty: pop-ups are cancelled, as for a browser source.
+    /// The studio asks for one with [`WANT_POPUPS`] before the spawn names it.
+    pub popups: String,
     /// Shared textures, when this tree paints on the GPU. `None`: shared memory.
     pub gpu: Option<GpuShare>,
 }
@@ -404,6 +425,14 @@ impl PageOptions {
     }
 }
 
+/// What the studio puts in [`Configure::popups`] to ask the spawn for a pop-up
+/// section; the spawn replaces it with the section's name. Never sent.
+pub const WANT_POPUPS: &str = "*";
+
+/// The block that names the pop-up section, after the page block and before a GPU
+/// block (ADR-0278 decision 11).
+const POPUP_BLOCK: &[u8; 4] = b"RBSp";
+
 /// Encodes a configure payload, including the length prefix.
 pub fn encode_configure(config: &Configure) -> Vec<u8> {
     let url = config.url.as_bytes();
@@ -431,6 +460,10 @@ pub fn encode_configure(config: &Configure) -> Vec<u8> {
     body.extend_from_slice(sound);
     body.extend_from_slice(&config.sample_rate.to_le_bytes());
     config.page.encode(&mut body);
+    if !config.popups.is_empty() && config.popups != WANT_POPUPS {
+        body.extend_from_slice(POPUP_BLOCK);
+        put_text(&mut body, &config.popups);
+    }
     if let Some(gpu) = &config.gpu {
         PageOptions::encode_gpu(&mut body, gpu);
     }
@@ -473,6 +506,14 @@ pub fn decode_configure(bytes: &[u8]) -> Option<Configure> {
     } else {
         PageOptions::decode(&mut rest)?
     };
+    let popups = match rest.strip_prefix(POPUP_BLOCK.as_slice()) {
+        Some(mut tail) => {
+            let name = take_text(&mut tail)?;
+            rest = tail;
+            name
+        }
+        None => String::new(),
+    };
     let gpu = PageOptions::decode_gpu(rest)?;
     Some(Configure {
         url,
@@ -484,6 +525,7 @@ pub fn decode_configure(bytes: &[u8]) -> Option<Configure> {
         sound,
         sample_rate,
         page,
+        popups,
         gpu,
     })
 }
@@ -540,6 +582,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_site_keeps_only_scheme_host_and_port() {
+        assert_eq!(
+            site_of("https://www.YouTube.com/live_chat?v=abc#x").as_deref(),
+            Some("https://www.youtube.com")
+        );
+        assert_eq!(
+            site_of("HTTP://user:pw@example.com:8080/a").as_deref(),
+            Some("http://example.com:8080")
+        );
+        assert_eq!(
+            site_of("https://example.com").as_deref(),
+            Some("https://example.com")
+        );
+        assert_eq!(site_of("file:///etc/passwd"), None);
+        assert_eq!(site_of("about:blank"), None);
+        assert_eq!(site_of("https:///path"), None);
+        assert_eq!(site_of("https://:443/"), None);
+    }
+
+    #[test]
     fn configure_round_trips_with_the_frame_section() {
         let config = Configure {
             url: "https://example.com/overlay".into(),
@@ -550,6 +612,7 @@ mod tests {
             frames: "/rbsb.1.0".into(),
             sound: "/rbsb.1.1".into(),
             sample_rate: 48_000,
+            popups: String::new(),
             page: PageOptions::default(),
             gpu: None,
         };
@@ -599,6 +662,44 @@ mod tests {
     }
 
     #[test]
+    fn the_popup_block_names_its_section_before_a_gpu_block() {
+        let base = Configure {
+            url: "https://example.com".into(),
+            width: 400,
+            height: 600,
+            fps: 30,
+            transparent: false,
+            frames: "/rbsb.1.0".into(),
+            sound: String::new(),
+            sample_rate: 0,
+            popups: "/rbsp.1.0".into(),
+            page: PageOptions::default(),
+            gpu: None,
+        };
+        assert_eq!(
+            decode_configure(&encode_configure(&base)),
+            Some(base.clone())
+        );
+        let gpu = Configure {
+            gpu: Some(GpuShare::D3d(D3dShare {
+                adapter_luid: 7,
+                fence: 11,
+                textures: [1, 2, 3, 4, 0, 0, 0, 0],
+                count: 4,
+            })),
+            ..base.clone()
+        };
+        assert_eq!(decode_configure(&encode_configure(&gpu)), Some(gpu));
+        // The request itself is never sent: no block, so pop-ups stay cancelled.
+        let asked = Configure {
+            popups: WANT_POPUPS.into(),
+            ..base
+        };
+        let sent = decode_configure(&encode_configure(&asked)).unwrap();
+        assert!(sent.popups.is_empty());
+    }
+
+    #[test]
     fn the_macos_gpu_block_round_trips_and_an_unknown_version_gives_shared_memory() {
         let config = Configure {
             url: "https://example.com".into(),
@@ -609,6 +710,7 @@ mod tests {
             frames: "/rbsb.1.0".into(),
             sound: String::new(),
             sample_rate: 0,
+            popups: String::new(),
             page: PageOptions::default(),
             gpu: Some(GpuShare::Metal(MetalShare {
                 registry_id: 0x1_0000_0abc,

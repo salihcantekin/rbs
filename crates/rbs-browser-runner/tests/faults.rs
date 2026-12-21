@@ -46,6 +46,7 @@ fn config() -> Configure {
         frames: String::new(),
         sound: String::new(),
         sample_rate: 0,
+        popups: String::new(),
         page: rbs_browser_ipc::PageOptions::default(),
         gpu: None,
     }

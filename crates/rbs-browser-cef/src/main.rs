@@ -71,6 +71,9 @@ struct Page {
     closed: AtomicBool,
     /// The studio's sound section; `None`: page audio is dropped.
     sound: Option<SoundRing>,
+    /// A browser panel's pop-up section (ADR-0278 decision 11); `None`: pop-ups are
+    /// cancelled and go nowhere (a browser source, ADR-0109 decision 10).
+    popups: Option<rbs_browser_shm::PopupBox>,
     /// The rate the studio asked for (0: the engine's own).
     sample_rate: u32,
     /// Rate and channels of the current audio stream (CEF's audio thread).
@@ -610,10 +613,10 @@ wrap_life_span_handler! {
             _browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             _popup_id: ::std::os::raw::c_int,
-            _target_url: Option<&CefString>,
+            target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             _target_disposition: WindowOpenDisposition,
-            _user_gesture: ::std::os::raw::c_int,
+            user_gesture: ::std::os::raw::c_int,
             _popup_features: Option<&PopupFeatures>,
             _window_info: Option<&mut WindowInfo>,
             _client: Option<&mut Option<Client>>,
@@ -621,6 +624,18 @@ wrap_life_span_handler! {
             _extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
+            // Every pop-up is cancelled here. A panel's page hands one the user opened
+            // (a click, not a script on its own) with an https address to the studio,
+            // which opens it in the system browser (ADR-0278 decision 11).
+            if user_gesture != 0
+                && let (Some(page), Some(url)) = (page(), target_url)
+                && let Some(popups) = page.popups.as_ref()
+            {
+                let url = url.to_string();
+                if url.starts_with("https://") {
+                    let _ = popups.offer(&url);
+                }
+            }
             1
         }
 
@@ -697,6 +712,14 @@ wrap_load_handler! {
                 return;
             }
             let _ = page.with_cycle(|c| c.committed(page.now()));
+            // A panel's page: tell the studio which site it shows now, never the
+            // address itself (ADR-0278 decision 11).
+            if let Some(popups) = page.popups.as_ref()
+                && let Some(site) =
+                    rbs_browser_ipc::site_of(&CefString::from(&frame.url()).to_string())
+            {
+                let _ = popups.show_site(&site);
+            }
             // Every commit, so a zoom Chromium kept for the host never shows
             // (ADR-0149 decision 4).
             if let Some(host) = browser.host() {
@@ -1099,8 +1122,12 @@ fn run_browser(args: &args::Args, app: &mut App, engine: &engine::Engine) -> i32
     let sound = (!config.sound.is_empty())
         .then(|| SoundRing::open(&config.sound).ok())
         .flatten();
+    let popups = (!config.popups.is_empty())
+        .then(|| rbs_browser_shm::PopupBox::open(&config.popups).ok())
+        .flatten();
     let page = PAGE.get_or_init(|| Page {
         ring,
+        popups,
         writer: Mutex::new(writer),
         transparent: config.transparent,
         scope,
@@ -1528,6 +1555,14 @@ fn browse(
 fn reload(page: &Page, browser: &Browser, start: Start, bypass_cache: bool) {
     let _ = page.with_cycle(|c| c.navigate(page.now(), start));
     page.ours.store(true, Ordering::Release);
+    // A panel's Reload goes back to its saved address, wherever a link took the page
+    // (ADR-0278 decision 11); a source reloads the page it shows.
+    if page.popups.is_some()
+        && let Some(frame) = browser.main_frame()
+    {
+        frame.load_url(Some(&page.url.as_str().into()));
+        return;
+    }
     if bypass_cache {
         browser.reload_ignore_cache();
     } else {

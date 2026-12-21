@@ -1,0 +1,32 @@
+// A browser panel (ADR-0278): a user's web page, such as a live chat. The page is a
+// native picture layer the shell places over this panel's content (decision 7), so the
+// panel itself draws nothing while the page shows. When the page cannot be drawn here
+// the panel says why, with the action that fixes it (U9).
+
+import { EmptyState } from "components.slint";
+import { IconName } from "base/types.slint";
+import { BrowserPanels } from "base/browser_panels.slint";
+
+export component BrowserPanelView inherits Rectangle {
+    in property <string> panel;
+    in property <string> title;
+    property <int> state: BrowserPanels.state(root.panel, BrowserPanels.rev);
+    if root.state == 1: EmptyState {
+        width: parent.width;
+        height: parent.height;
+        title: root.title;
+        message: @tr("Pages need the browser engine. Install it once in Settings › Add-ons.");
+        action: @tr("Open Add-ons");
+        action-icon: IconName.gear;
+        act => { BrowserPanels.open-engine(); }
+    }
+    if root.state >= 2: EmptyState {
+        width: parent.width;
+        height: parent.height;
+        title: root.title;
+        message: root.state == 2 ? @tr("One browser panel can run at a time. Close the other one first.")
+            : root.state == 3 ? @tr("The page shows in the main window. Dock this panel back to see it.")
+            : root.state == 4 ? @tr("This browser panel was removed. Close it from its tab menu.")
+            : @tr("Browser panels need macOS or Windows.");
+    }
+}

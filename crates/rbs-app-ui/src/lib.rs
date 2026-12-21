@@ -13,22 +13,22 @@
 macro_rules! reexport {
     ($types:ident, $main:ident, $settings:ident, $dialogs:ident) => {
         pub use $dialogs::{
-            AttributesWindow, GuestWindow, InteractWindow, ObsImportWindow, ProjectorWindow,
-            RuleWindow, SourceSettingsWindow, SyncMeasureWindow, VoiceCheckWindow,
+            AttributesWindow, BrowserPanelWindow, GuestWindow, InteractWindow, ObsImportWindow,
+            ProjectorWindow, RuleWindow, SourceSettingsWindow, SyncMeasureWindow, VoiceCheckWindow,
         };
         pub use $main::{BusFiltersWindow, FloatWindow, MainWindow};
         pub use $settings::SettingsWindow;
         pub use $types::{
             AddOnRowData, AiActionRow, AppMenuPicker, AppMenuRow, AppMenus, Appearance,
             AttributeGroupRow, AttributeTargetRow, AttributesData, Automation, AutomationRuleRow,
-            BorderLook, BrowserData, ContextChoice, ContextItem, ContextMenus, Cover,
-            DestinationRow, DeviceSendData, EdgeTabData, EncoderData, EntryRow, Experience,
-            FilterData, FilterFieldData, FilterLevels, FocusReveal, GroupPropsData,
-            GuestPanelChoice, GuestPanelRow, GuestReturnSourceData, GuestRowData, Guests,
-            HandleData, IconName, Icons, KindData, LiveDestinationRow, LogAreaRow, LookData,
-            LoudnessData, MarkData, MenuChoice, MenuGroup, MenuRow, Menus, MeterRow, Mixer,
-            ModeData, ObsReportRow, ObsSceneChoice, Outputs, OverlayCover, Overlays, PanelEntry,
-            PermissionRowData, PickerRow, RailData, ReplayBuffer, Rule, RuleActionData,
+            BorderLook, BrowserData, BrowserPanelForm, BrowserPanels, ContextChoice, ContextItem,
+            ContextMenus, Cover, DestinationRow, DeviceSendData, EdgeTabData, EncoderData,
+            EntryRow, Experience, FilterData, FilterFieldData, FilterLevels, FocusReveal,
+            GroupPropsData, GuestPanelChoice, GuestPanelRow, GuestReturnSourceData, GuestRowData,
+            Guests, HandleData, IconName, Icons, KindData, LiveDestinationRow, LogAreaRow,
+            LookData, LoudnessData, MarkData, MenuChoice, MenuGroup, MenuRow, Menus, MeterRow,
+            Mixer, ModeData, ObsReportRow, ObsSceneChoice, Outputs, OverlayCover, Overlays,
+            PanelEntry, PermissionRowData, PickerRow, RailData, ReplayBuffer, Rule, RuleActionData,
             RulePartData, SampleData, ScaleMark, SceneData, SceneSketchBox, Sections, SendLevelRow,
             SettingFieldData, SettingsFind, SettingsHit, SettingsScroll, Shell, ShortcutChip,
             ShortcutRow, Shortcuts, SizeBand, SourceData, SourceSettingsData, SourceTargetData,

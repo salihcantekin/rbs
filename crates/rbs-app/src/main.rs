@@ -24,6 +24,8 @@ mod appearance;
 mod appearance_page;
 mod automation_page;
 mod automation_rule;
+mod browser_panel_dialog;
+mod browser_panel_ui;
 mod config;
 mod context_menu;
 mod entry;
@@ -43,6 +45,8 @@ mod library_transfer;
 mod look;
 mod measure_ui;
 mod menu_bar;
+mod menu_models;
+use menu_models::MenuModels;
 mod menu_wiring;
 use menu_wiring::*;
 mod meter_bridge;
@@ -68,6 +72,7 @@ mod samples_install;
 mod screenshot_notice;
 mod section_keys;
 mod sections_sync;
+use sections_sync::install_sections;
 mod settings_find;
 use settings_find::settings_search;
 mod settings_sections;
@@ -111,7 +116,6 @@ use rbs_ui::store::{StoreError, WorkspaceStore};
 use rbs_ui::text::{Message, show};
 use rbs_ui::workspace::WindowContent;
 use rbs_ui::{LayoutCommand, LayoutSession, LiveStatus, Origin, PanelId, Toast, builtin};
-use section_keys::section_key;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use studio_start::deliver;
 
@@ -194,7 +198,6 @@ fn same_tabs(a: &ModelRc<TabData>, b: &ModelRc<TabData>) -> bool {
 }
 
 use picture_area::below_strip;
-use settings_sections::SETTINGS_SECTIONS;
 use studio_ui::set_rows;
 
 /// One floating OS window. `panels` are the panels it showed at the last sync,
@@ -373,61 +376,6 @@ struct App {
     /// Settings › Virtual camera (ADR-0066).
     vcam: vcam_page::Camera,
     replay: replay_page::Replay,
-}
-
-/// The `Menus` global's models, shared by every window (`menu_bar`).
-#[derive(Default)]
-struct MenuModels {
-    titles: Rc<VecModel<slint::SharedString>>,
-    icons: Rc<VecModel<slint::Image>>,
-    enabled: Rc<VecModel<bool>>,
-    checked: Rc<VecModel<bool>>,
-    choices: Rc<VecModel<ModelRc<MenuChoice>>>,
-    groups: Rc<VecModel<ModelRc<MenuGroup>>>,
-    after: Rc<VecModel<ModelRc<MenuChoice>>>,
-    /// The values shown, so an unchanged menu bar is not rebuilt.
-    shown: Option<menu_bar::Values>,
-}
-
-impl MenuModels {
-    fn update(&mut self, v: menu_bar::Values) {
-        if self.shown.as_ref() == Some(&v) {
-            return;
-        }
-        set_rows(
-            &self.titles,
-            v.titles.iter().map(|t| t.as_str().into()).collect(),
-        );
-        if self.shown.as_ref().map(|s| &s.icons) != Some(&v.icons) {
-            set_rows(
-                &self.icons,
-                v.icons.iter().map(|n| icons::menu_image(n)).collect(),
-            );
-        }
-        set_rows(&self.enabled, v.enabled.clone());
-        set_rows(&self.checked, v.checked.clone());
-        if self
-            .shown
-            .as_ref()
-            .map(|s| (&s.choices, &s.groups, &s.after))
-            != Some((&v.choices, &v.groups, &v.after))
-        {
-            self.choices.set_vec(menu_lists(&v.choices));
-            self.after.set_vec(menu_lists(&v.after));
-            self.groups.set_vec(menu_groups(&v.groups));
-        }
-        self.shown = Some(v);
-    }
-
-    fn push(&self, g: &Menus<'_>) {
-        g.set_titles(ModelRc::from(self.titles.clone()));
-        g.set_icons(ModelRc::from(self.icons.clone()));
-        g.set_enabled(ModelRc::from(self.enabled.clone()));
-        g.set_checked(ModelRc::from(self.checked.clone()));
-        g.set_choices(ModelRc::from(self.choices.clone()));
-        g.set_groups(ModelRc::from(self.groups.clone()));
-        g.set_after(ModelRc::from(self.after.clone()));
-    }
 }
 
 impl App {
@@ -912,6 +860,7 @@ impl App {
             Run::Arrange(op) => self.studio.arrange_command(op),
             Run::Group(group, op) => self.run_group(group, op, confirm),
             Run::Track(op) => self.run_track(op, confirm),
+            Run::BrowserPanel(op) => self.run_browser_panel(op, confirm),
             // Removing a rule cannot be undone, so the window asks first.
             Run::Automation(AutomationCommand::Remove(r)) if confirm => self.ask_remove_rule(r.id),
             Run::OpenRule(id, copy) => automation_page::open_rule(id, copy),
@@ -1045,6 +994,7 @@ impl App {
         let (title, confirm, value, field) = match ask {
             Ask::SharedLevels(id) => return self.ask_shared_levels(id),
             Ask::RemoveRule(id) => return self.ask_remove_rule(id),
+            Ask::BrowserPanel(_) => return,
             Ask::Workspace | Ask::Track(_) => (
                 show(&Message::app_w_save_as_new_workspace()),
                 show(&Message::app_w_save()),
@@ -2180,6 +2130,23 @@ impl Ctx {
             app.studio.vertical_picture_failed = false;
         }
         let shown = !app.hidden && !pictures_ui::covered();
+        // Browser panels (ADR-0278): what the host is told, their notices and their page.
+        let scale = app.main.window().scale_factor();
+        let call = |c| app.studio.call_as(c, studio_host::ApiReply::Quiet);
+        if browser_panel_ui::sync(
+            app.session.workspace(),
+            &in_main,
+            &float_has,
+            shown,
+            scale,
+            &call,
+        ) {
+            let rev = browser_panel_ui::rev();
+            app.main.global::<BrowserPanels>().set_rev(rev);
+            app.floats
+                .iter()
+                .for_each(|f| f.window.global::<BrowserPanels>().set_rev(rev));
+        }
         let mixer_shown = shown && in_main("rbs.mixer").is_some();
         let mixer_shown = mixer_shown || (!app.hidden && float_has("rbs.mixer"));
         use studio_ui::preview_state as ps;
@@ -2196,7 +2163,7 @@ impl Ctx {
         let scene_state = match s.state {
             0 => ps::STARTING,
             2 => ps::STOPPED,
-            _ if !s.preview_offered || !cfg!(any(target_os = "macos", windows)) => ps::NO_PLATFORM,
+            _ if !s.preview_offered || !picture_area::LAYERS => ps::NO_PLATFORM,
             _ if s.scene_preview_failed => ps::NO_SESSION,
             _ if scene_main.is_none() && float_has("rbs.preview") => ps::OTHER_WINDOW,
             _ if s.scene_preview_ready => ps::SHOWN,
@@ -2206,7 +2173,7 @@ impl Ctx {
             0 => ps::STARTING,
             2 => ps::STOPPED,
             _ if s.vertical.is_none() => ps::NO_CANVAS,
-            _ if !s.preview_offered || !cfg!(any(target_os = "macos", windows)) => ps::NO_PLATFORM,
+            _ if !s.preview_offered || !picture_area::LAYERS => ps::NO_PLATFORM,
             _ if s.vertical_picture_failed => ps::FAILED,
             _ if s.vertical_preview_failed => ps::NO_SESSION,
             _ if vertical_main.is_none() && float_has(studio_ui::VERTICAL_PANEL) => {
@@ -2238,7 +2205,7 @@ impl Ctx {
 
         // A picture costs a compositor pass each frame: the vertical one runs while its
         // panel shows here (ADR-0093 decision 7), the main ones rest unseen (ADR-0223).
-        let able = cfg!(any(target_os = "macos", windows)) && running && s.preview_offered;
+        let able = picture_area::LAYERS && running && s.preview_offered;
         let vertical_wanted = able && s.vertical.is_some() && vertical_main.is_some();
         let vertical_wanted = vertical_wanted && !s.vertical_picture_failed;
         let main_wanted = picture_main.is_some() || scene_main.is_some();
@@ -2259,6 +2226,7 @@ impl Ctx {
         {
             use preview::Picture;
             preview::set_areas(app, [picture_main, scene_main, vertical_main]);
+            preview::set_area(Picture::Browser, browser_panel_ui::picture_area());
             // The handles go on the edited scene's picture only.
             let (marked, other) = if studio_mode {
                 (Picture::Scene, Picture::Program)
@@ -2956,6 +2924,7 @@ impl Ctx {
         shortcuts_page::install_press(&fw.global::<Shortcuts>(), self);
         install_studio(&fw.globals(), self);
         install_sections(&fw.global::<Sections>(), self);
+        browser_panel_ui::install(&fw.global::<BrowserPanels>(), self);
         install_experience(&fw.global::<Experience>());
         look::apply(
             &fw.global::<Theme>(),
@@ -3200,6 +3169,8 @@ enum Ask {
     SharedLevels(i32),
     /// Automation rule `id` is removed (ADR-0200): a confirmation, no field.
     RemoveRule(u32),
+    /// A browser panel is removed (`true`) or forgets its sign-in (ADR-0278).
+    BrowserPanel(bool),
 }
 
 /// The system file dialog for import and export (ADR-0051).
@@ -3214,126 +3185,8 @@ fn close_preview() {
     interact::drop_pictures();
 }
 
-/// The ids in a comma-separated list of sections (Properties' Collapse all).
-fn fold_ids(ids: &str) -> impl Iterator<Item = &str> {
-    ids.split(',').map(str::trim).filter(|id| !id.is_empty())
-}
-
-/// A list of sections for Collapse all / Expand all: 0 none, 1 some are open, 2 all
-/// are closed.
-fn fold_state(ids: &str, closed: impl Fn(&str) -> bool) -> i32 {
-    let mut any = false;
-    for id in fold_ids(ids) {
-        if !closed(id) {
-            return 1;
-        }
-        any = true;
-    }
-    if any { 2 } else { 0 }
-}
-
 /// The AI tools section of Settings (ADR-0134) is shown: its server side is in.
 pub(crate) const AI_TOOLS_READY: bool = true;
-
-/// Connects one window's `Sections` global to the workspace's closed sections.
-fn install_sections(g: &Sections<'_>, ctx: &Ctx) {
-    // Pure: Slint asks again when `rev` changes; while the app is busy the section is open.
-    let c = ctx.clone();
-    g.on_closed(move |id, _rev| {
-        let (key, listed_is_closed) = section_key(id.as_str());
-        c.app
-            .try_borrow()
-            // Busy (never at render time): the section's default.
-            .map_or(!listed_is_closed, |app| {
-                app.session.workspace().section_closed(&key) == listed_is_closed
-            })
-    });
-    let c = ctx.clone();
-    g.on_group_state(move |prefix, _rev| {
-        c.app.try_borrow().map_or(0, |app| {
-            let ws = app.session.workspace();
-            let mut cards = SETTINGS_SECTIONS
-                .iter()
-                .filter(|id| id.starts_with(prefix.as_str()));
-            match cards.next() {
-                None => 0,
-                Some(_)
-                    if SETTINGS_SECTIONS
-                        .iter()
-                        .filter(|id| id.starts_with(prefix.as_str()))
-                        .all(|id| ws.section_closed(id)) =>
-                {
-                    2
-                }
-                Some(_) => 1,
-            }
-        })
-    });
-    let c = ctx.clone();
-    g.on_set_group(move |prefix, closed| {
-        c.update(move |app: &mut App| {
-            let mut changed = false;
-            for id in SETTINGS_SECTIONS
-                .iter()
-                .filter(|id| id.starts_with(prefix.as_str()))
-            {
-                changed |= app.session.set_section_closed(id, closed).is_ok();
-            }
-            if changed {
-                app.changed();
-            }
-        });
-    });
-    section_keys::install_search(g);
-    // Properties' Collapse all / Expand all: the sections it draws now, by id.
-    let c = ctx.clone();
-    g.on_list_state(move |ids, _rev| {
-        c.app.try_borrow().map_or(0, |app| {
-            let ws = app.session.workspace();
-            fold_state(ids.as_str(), |id| {
-                let (key, listed_is_closed) = section_key(id);
-                ws.section_closed(&key) == listed_is_closed
-            })
-        })
-    });
-    let c = ctx.clone();
-    g.on_set_list(move |ids, closed| {
-        c.update(move |app: &mut App| {
-            let mut changed = false;
-            for id in fold_ids(ids.as_str()) {
-                let (key, listed_is_closed) = section_key(id);
-                changed |= app
-                    .session
-                    .set_section_closed(&key, closed == listed_is_closed)
-                    .is_ok();
-            }
-            if changed {
-                app.changed();
-            }
-        });
-    });
-    let c = ctx.clone();
-    g.on_set_closed(move |id, closed| {
-        let (key, listed_is_closed) = section_key(id.as_str());
-        c.update(move |app: &mut App| {
-            if app
-                .session
-                .set_section_closed(&key, closed == listed_is_closed)
-                .is_ok()
-            {
-                app.changed();
-            }
-        });
-    });
-    let c = ctx.clone();
-    g.on_set_mixer_scene_share(move |share| {
-        c.update(move |app: &mut App| {
-            app.session.set_mixer_scene_share(share);
-            app.changed();
-        });
-    });
-    sections_sync::install(g, ctx);
-}
 
 /// Opens the Source settings window for a source (centred on the main window; one at a
 /// time: another source's replaces the content of the open one).
@@ -3628,9 +3481,9 @@ fn run(
             .and_then(|root| rbs_app::browser_profiles::dir_beside(&root))
     });
     if let Some(dir) = sweep_dir {
-        let data = user.data().clone();
+        let (data, panels) = (user.data().clone(), config.clone());
         rbs_app::browser_profiles::sweep_at_start(dir, move || {
-            rbs_app::user_session::saved_profile_ids(&data)
+            rbs_app::browser_panel_settings::kept_profile_ids(&data, &panels)
         });
     }
     // What closing the main window does (ADR-0056); a bad file means the default.
@@ -3680,7 +3533,8 @@ fn run(
     }
     let main = MainWindow::new()?;
     main.global::<Studio>().set_second_copy(second_copy);
-    rbs_app::window_events::install_with(&main, pictures_ui::watch(title_bar::events(&main)));
+    let events = pictures_ui::watch(title_bar::events(&main));
+    rbs_app::window_events::install_with(&main, browser_panel_ui::watch(events));
     look::apply(
         &main.global::<Theme>(),
         &main.global::<Tokens>(),

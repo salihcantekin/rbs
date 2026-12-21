@@ -78,7 +78,7 @@ fn apply(app: &mut App) {
 /// Forgets what was pushed, so the next sync builds every Rust-built string again in
 /// the language now shown (menus, the command list, the settings search, this row).
 fn rebuild(app: &mut App) {
-    app.menus.shown = None;
+    app.menus.forget();
     // The word lists pushed once per window (option lists, access levels).
     crate::studio_ui::StudioUi::attach_texts(&app.main.globals());
     if let Some(w) = &app.settings {

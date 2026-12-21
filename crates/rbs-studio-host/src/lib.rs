@@ -21,6 +21,7 @@
 
 pub mod add_ons;
 pub mod api_tokens;
+pub mod browser_panel_settings;
 pub mod browser_profiles;
 pub mod calibration_file;
 pub mod canvas_profile;

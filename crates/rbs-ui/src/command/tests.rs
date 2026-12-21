@@ -666,6 +666,29 @@ fn the_vertical_panel_menu_hides_the_picture_and_removes_the_output_apart() {
     assert_eq!(titles.last().map(String::as_str), Some("Close"));
 }
 
+#[test]
+fn a_browser_panel_menu_starts_with_its_own_entries() {
+    // ADR-0278 decision 4: Reload, Edit, Forget sign-in and Remove, then the panel's.
+    let target = [("id".to_owned(), "rbs.browser?id=abcdefghijkl".to_owned())];
+    let titles: Vec<String> = context_menu(Context::Panel, &target, &Fake)
+        .into_iter()
+        .filter_map(|i| match i {
+            MenuItem::Command { title, .. } => Some(title),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        titles[..4],
+        [
+            "Reload",
+            "Edit browser panel…",
+            "Forget sign-in",
+            "Remove browser panel"
+        ]
+    );
+    assert_eq!(titles.last().map(String::as_str), Some("Close"));
+}
+
 struct Layouts;
 
 impl CommandState for Layouts {

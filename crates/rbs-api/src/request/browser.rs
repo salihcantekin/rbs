@@ -246,6 +246,31 @@ pub enum BrowserInputEvent {
         /// The characters.
         text: String,
     },
+    /// An edit command of the focused frame (protocol 1.174, ADR-0278 decision 10):
+    /// what Ctrl or Cmd with C, X, V, A, Z and Shift+Z do in the page.
+    Edit {
+        /// The command.
+        command: BrowserEditCommand,
+    },
+}
+
+/// The edit command of a `browser.input` `edit` event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum BrowserEditCommand {
+    /// Copy the selection.
+    Copy,
+    /// Cut the selection.
+    Cut,
+    /// Paste the clipboard.
+    Paste,
+    /// Select all.
+    SelectAll,
+    /// Undo.
+    Undo,
+    /// Redo.
+    Redo,
 }
 
 fn one_click() -> u8 {

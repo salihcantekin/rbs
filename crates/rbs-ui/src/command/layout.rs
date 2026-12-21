@@ -192,6 +192,7 @@ pub const MENU_LAYOUT: &[(Menu, &[&str])] = &[
         Menu::Window,
         &[
             "ui.panel.select",
+            "ui.browser_panel.select",
             "|",
             "ui.panel.maximize?id=rbs.preview",
             "|",
@@ -229,6 +230,11 @@ pub const NOT_IN_MENU: &[&str] = &[
     "ui.panel.move",
     "ui.panel.float",
     "ui.panel.close",
+    // A browser panel's own menu (ADR-0278 decision 4).
+    "ui.browser_panel.reload",
+    "ui.browser_panel.edit",
+    "ui.browser_panel.forget_sign_in",
+    "ui.browser_panel.remove",
     // Add filter acts on a source (`source`): it runs from the Add filter button of
     // Properties and the control API's `filter.add`, not from a menu bar menu.
     "filter.add",

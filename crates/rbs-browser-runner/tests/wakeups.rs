@@ -72,6 +72,7 @@ fn measure(name: &str, args: &[&str], fps: u32, sound: bool) {
         frames: String::new(),
         sound: String::new(),
         sample_rate: if sound { 48_000 } else { 0 },
+        popups: String::new(),
         page: rbs_browser_ipc::PageOptions::default(),
         gpu: None,
     };

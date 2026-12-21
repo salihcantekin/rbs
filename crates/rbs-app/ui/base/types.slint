@@ -867,6 +867,8 @@ export global Menus {
     // A grouped picker's submenus and the choices after them (`menu_bar::Values`).
     in property <[[MenuGroup]]> groups;
     in property <[[MenuChoice]]> after;
+    // Each choice submenu's choices after a divider (Add browser panel…), mostly empty.
+    in property <[[MenuChoice]]> tails;
     // Runs a command registry id (ADR-0050).
     callback run(string);
 }

@@ -4,7 +4,8 @@
 
 use cef::*;
 use rbs_browser_ipc::input::{
-    self as wire, Button, InputEvent, Key, key_char, mac_key_char, mac_key_code, windows_key_code,
+    self as wire, Button, EditCommand, InputEvent, Key, key_char, mac_key_char, mac_key_code,
+    windows_key_code,
 };
 
 /// CEF's event flags for the wire's modifier bits.
@@ -76,6 +77,20 @@ pub fn send(host: &BrowserHost, event: &InputEvent) {
             down,
             modifiers,
         } => send_key(host, *key, *down, *modifiers),
+        // The focused frame's own commands (ADR-0278 decision 10): no key event, so
+        // the OS keyboard layout and the platform's shortcut keys do not matter.
+        InputEvent::Edit(command) => {
+            if let Some(frame) = host.browser().and_then(|b| b.focused_frame()) {
+                match command {
+                    EditCommand::Copy => frame.copy(),
+                    EditCommand::Cut => frame.cut(),
+                    EditCommand::Paste => frame.paste(),
+                    EditCommand::SelectAll => frame.select_all(),
+                    EditCommand::Undo => frame.undo(),
+                    EditCommand::Redo => frame.redo(),
+                }
+            }
+        }
         InputEvent::Text(text) => {
             for unit in text.encode_utf16() {
                 host.send_key_event(Some(&KeyEvent {

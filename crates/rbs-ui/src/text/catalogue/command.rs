@@ -202,6 +202,26 @@ messages! {
     command_ui_panel_close = "command.ui.panel.close": "Close";
     /// Tooltip of the command `ui.panel.close`.
     command_ui_panel_close_tooltip = "command.ui.panel.close.tooltip": "Close a panel";
+    /// Title of the command `ui.browser_panel.select` (ADR-0278 decision 4).
+    command_ui_browser_panel_select = "command.ui.browser_panel.select": "Browser panels";
+    /// Tooltip of the command `ui.browser_panel.select`.
+    command_ui_browser_panel_select_tooltip = "command.ui.browser_panel.select.tooltip": "Open a browser panel, or close it if it is open";
+    /// Title of the command `ui.browser_panel.reload`.
+    command_ui_browser_panel_reload = "command.ui.browser_panel.reload": "Reload";
+    /// Tooltip of the command `ui.browser_panel.reload`.
+    command_ui_browser_panel_reload_tooltip = "command.ui.browser_panel.reload.tooltip": "Load the panel's saved address again";
+    /// Title of the command `ui.browser_panel.edit`.
+    command_ui_browser_panel_edit = "command.ui.browser_panel.edit": "Edit browser panel…";
+    /// Tooltip of the command `ui.browser_panel.edit`.
+    command_ui_browser_panel_edit_tooltip = "command.ui.browser_panel.edit.tooltip": "Change the panel's name, address or sign-in";
+    /// Title of the command `ui.browser_panel.forget_sign_in`.
+    command_ui_browser_panel_forget_sign_in = "command.ui.browser_panel.forget_sign_in": "Forget sign-in";
+    /// Tooltip of the command `ui.browser_panel.forget_sign_in`.
+    command_ui_browser_panel_forget_sign_in_tooltip = "command.ui.browser_panel.forget_sign_in.tooltip": "Sign the panel out of every site and start its page again";
+    /// Title of the command `ui.browser_panel.remove`.
+    command_ui_browser_panel_remove = "command.ui.browser_panel.remove": "Remove browser panel";
+    /// Tooltip of the command `ui.browser_panel.remove`.
+    command_ui_browser_panel_remove_tooltip = "command.ui.browser_panel.remove.tooltip": "Delete this browser panel and the sign-in it keeps";
     /// Title of the command `scene.select`.
     command_scene_select = "command.scene.select": "Scene";
     /// Tooltip of the command `scene.select`.

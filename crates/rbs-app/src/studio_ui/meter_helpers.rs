@@ -214,3 +214,13 @@ pub(super) const METER_STEPS: f32 = 1024.0;
 pub(super) fn snap(position: f32) -> f32 {
     (position * METER_STEPS).round() / METER_STEPS
 }
+
+impl StudioUi {
+    /// Clears one source's clip latch. `id` is the source id: the Mixer list also holds
+    /// audio sources that are not running, and those have no meter slot.
+    pub fn reset_clip(&mut self, id: i32) {
+        if let Some(s) = self.slots.iter_mut().find(|s| s.source.get() as i32 == id) {
+            s.ballistics.reset_clip();
+        }
+    }
+}

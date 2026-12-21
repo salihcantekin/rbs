@@ -75,6 +75,9 @@ mod add_ons;
 mod attributes;
 mod automation;
 pub use attributes::{AttributeTargetView, AttributesView};
+mod browser_panel;
+mod browser_panel_page;
+mod browser_panel_picture;
 mod calibration;
 mod device_send;
 mod device_sync;
@@ -351,7 +354,24 @@ fn browser_input_event(
             }
             InputEvent::Text(text.clone())
         }
+        E::Edit { command } => InputEvent::Edit(edit_command(*command)),
     })
+}
+
+/// The wire edit command of an API one (ADR-0278 decision 10).
+fn edit_command(
+    command: rbs_api::request::BrowserEditCommand,
+) -> rbs_browser_ipc::input::EditCommand {
+    use rbs_api::request::BrowserEditCommand as A;
+    use rbs_browser_ipc::input::EditCommand as W;
+    match command {
+        A::Copy => W::Copy,
+        A::Cut => W::Cut,
+        A::Paste => W::Paste,
+        A::SelectAll => W::SelectAll,
+        A::Undo => W::Undo,
+        A::Redo => W::Redo,
+    }
 }
 
 /// Why a `browser.input` event is not valid.
@@ -783,6 +803,8 @@ struct Host {
     monitor: monitor::MonitorHost,
     /// This computer's device sends and their run state (ADR-0246).
     device_sends: device_send::DeviceSendHost,
+    /// This computer's browser panels and the ones the window has open (ADR-0278).
+    browser_panels: browser_panel::BrowserPanelHost,
     /// The loudness meter: shown or not, its settings and what was sent.
     loudness_state: loudness::LoudnessState,
     /// The replay buffer's settings and state (ADR-0088).

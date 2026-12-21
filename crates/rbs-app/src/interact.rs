@@ -45,11 +45,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Presses of one button closer than this in time and in [`CLICK_SLOP`] physical
 /// pixels count as a double or triple click (the common desktop default).
-const CLICK_GAP_MS: u128 = 500;
-const CLICK_SLOP: f64 = 4.0;
+pub(crate) const CLICK_GAP_MS: u128 = 500;
+pub(crate) const CLICK_SLOP: f64 = 4.0;
 
 /// Page pixels one wheel line scrolls (as Chromium scrolls a line).
-const LINE_PX: f64 = 40.0;
+pub(crate) const LINE_PX: f64 = 40.0;
 
 /// A page larger than this share of its display opens smaller, in its shape.
 const MOST_OF_DISPLAY: f64 = 0.8;
@@ -382,7 +382,7 @@ fn to_page(at: (f64, f64), window: (u32, u32), page: (u32, u32)) -> Option<(i32,
 }
 
 /// The wire's modifier bits for the keyboard's modifiers and the held buttons.
-fn modifier_bits(m: ModifiersState, held: u8) -> u8 {
+pub(crate) fn modifier_bits(m: ModifiersState, held: u8) -> u8 {
     let mut bits = held;
     for (on, bit) in [
         (m.shift_key(), wire::SHIFT),
@@ -397,7 +397,7 @@ fn modifier_bits(m: ModifiersState, held: u8) -> u8 {
     bits
 }
 
-fn held_bit(button: Button) -> u8 {
+pub(crate) fn held_bit(button: Button) -> u8 {
     match button {
         Button::Left => wire::LEFT_HELD,
         Button::Middle => wire::MIDDLE_HELD,
@@ -406,7 +406,7 @@ fn held_bit(button: Button) -> u8 {
 }
 
 /// The wire's key for a key the page takes as a key (not only as text).
-fn wire_key(key: &WKey) -> Option<Key> {
+pub(crate) fn wire_key(key: &WKey) -> Option<Key> {
     Some(match key {
         WKey::Named(n) => Key::Named(match n {
             WNamed::Enter => NamedKey::Enter,
@@ -452,7 +452,7 @@ fn wire_key(key: &WKey) -> Option<Key> {
 
 /// Text a key press types into the page: none while a shortcut modifier is held, and
 /// none for the keys the runner types itself (Enter, Tab, Backspace, Escape).
-fn typed_text(key: &WKey, text: Option<&str>, m: ModifiersState) -> Option<String> {
+pub(crate) fn typed_text(key: &WKey, text: Option<&str>, m: ModifiersState) -> Option<String> {
     if m.control_key() || m.super_key() {
         return None;
     }

@@ -1,6 +1,6 @@
 # ADR-0016: Native desktop UI, no web technology
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0278](0278-browser-panels.md) (decision 1: a user-chosen page drawn as a picture in a browser panel)
 - Date: 2026-11-02
 - Supersedes: the UI toolkit candidates named in ADR-0008 ("Slint or Tauri"); the rest of ADR-0008 stands
 

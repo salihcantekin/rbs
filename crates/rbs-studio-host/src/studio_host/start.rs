@@ -130,8 +130,7 @@ pub(super) fn start(
     let (kinds, installed) = installed_kinds(&adapters.sources);
     // Video and audio encoders are probed on first use (ADR-0154's neighbour, F-08):
     // output settings about to open, or a recording or stream about to start.
-    let encoders = Vec::new();
-    let cannot_record = None;
+    let (encoders, cannot_record) = (Vec::new(), None);
     let update = Update::Started {
         preview: studio.preview(),
         kinds: Vec::clone(&kinds),
@@ -178,6 +177,7 @@ pub(super) fn start(
         vcam: outputs::CameraState::new(config.virtual_camera.map(|f| f.0)),
         monitor: monitor::MonitorHost::new(config.monitor, can_monitor),
         device_sends: device_send::DeviceSendHost::new(config.device_sends),
+        browser_panels: browser_panel::BrowserPanelHost::new(config.browser_panels),
         loudness_state: loudness::LoudnessState::new(config.loudness),
         replay: replay::ReplayHost::new(),
         screenshot: Default::default(),

@@ -37,6 +37,11 @@ pub fn rust_part() -> String {
         rbs_sources::device_send::DEVICE_SEND_TYPE,
         &rbs_sources::device_send::FIELDS,
     );
+    rbs_params::labels::push_doc_fields(
+        &mut labels,
+        rbs_sources::browser_panel::BROWSER_PANEL_TYPE,
+        &rbs_sources::browser_panel::FIELDS,
+    );
     for a in rbs_remote_settings::Access::ALL {
         let ctx = format!("access.{}", a.word());
         labels.push(rbs_params::labels::LabelEntry::new(

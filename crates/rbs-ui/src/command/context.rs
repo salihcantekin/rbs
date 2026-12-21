@@ -416,6 +416,15 @@ pub const CONTEXT_LAYOUT: &[(Context, &[&str])] = &[
     ),
 ];
 
+/// The first entries of a browser panel's menu (ADR-0278 decision 4).
+const BROWSER_PANEL_EXTRAS: &[&str] = &[
+    "ui.browser_panel.reload",
+    "ui.browser_panel.edit",
+    "ui.browser_panel.forget_sign_in",
+    "ui.browser_panel.remove",
+    "|",
+];
+
 /// Collects the ordered command/group/separator tokens for `context` and `target`.
 fn collect_context_ids(
     context: Context,
@@ -438,6 +447,14 @@ fn collect_context_ids(
             "ui.scenes.double_click_air",
             "|",
         ]);
+    }
+    // A browser panel's own entries (ADR-0278 decision 4).
+    if context == Context::Panel
+        && target
+            .iter()
+            .any(|(k, v)| k == "id" && v.starts_with("rbs.browser?"))
+    {
+        ids.extend_from_slice(BROWSER_PANEL_EXTRAS);
     }
     if matches!(context, Context::Panel | Context::Preview)
         && target.iter().any(|(k, v)| k == "id" && v == VERTICAL_PANEL)

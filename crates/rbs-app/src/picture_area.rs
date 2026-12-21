@@ -1,5 +1,10 @@
 //! Where the native picture of a picture panel goes below its strips (the audio-only
-//! strip, ADR-0237's problem strip).
+//! strip, ADR-0237's problem strip), and whether this system draws native picture
+//! layers at all.
+
+/// The window draws native picture layers (Core Animation on macOS, DirectComposition
+/// on Windows, ADR-0034, ADR-0036); Linux has none, so its picture panels show a notice.
+pub(crate) const LAYERS: bool = cfg!(any(target_os = "macos", windows));
 
 /// The picture area of a panel `[x, y, w, h]`: below its `strips` strips of height `strip` each (the audio-only strip, the problem strip of
 /// ADR-0237), unless the panel is too short to keep them and the picture (then the

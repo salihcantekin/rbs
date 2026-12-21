@@ -48,6 +48,13 @@ thread_local! {
     static WATCHES: RefCell<Vec<Watch>> = const { RefCell::new(Vec::new()) };
     static KEY_TAKER: RefCell<Option<KeyTaker>> = const { RefCell::new(None) };
     static MODIFIERS: Cell<ModifiersState> = const { Cell::new(ModifiersState::empty()) };
+    static PAGE_KEYS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A browser panel's page has the keyboard (ADR-0278 decision 10): no chord is taken
+/// for the window then, so it reaches the page.
+pub fn set_page_keys(on: bool) {
+    PAGE_KEYS.set(on);
 }
 
 /// Sets who may take a chord from every RBS window before its own shortcut scope sees
@@ -88,8 +95,9 @@ fn offer_key(event: &WindowEvent) -> bool {
             else {
                 return false;
             };
-            // Only chords with a modifier: plain typing never comes here.
-            if !(ctrl || meta) {
+            // Only chords with a modifier: plain typing never comes here. A page with
+            // the keyboard takes every chord itself.
+            if !(ctrl || meta) || PAGE_KEYS.get() {
                 return false;
             }
             let taker = KEY_TAKER.with(|t| t.borrow().clone());

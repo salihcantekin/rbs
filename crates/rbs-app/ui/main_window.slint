@@ -10,6 +10,8 @@ import { AppMenu, AppMenuButton, CommandPalette } from "app_menu.slint";
 import { ProgramPanel, ScenesPanel, SourcesPanel, PropertiesPanel, MixerPanel, LiveControlsPanel, TransitionPanel, OutputsPanel, LibraryPanel, StatsPanel } from "studio.slint";
 import { GuestsPanel } from "guests_panel.slint";
 import { AutomationPanel } from "automation_panel.slint";
+import { BrowserPanelView } from "browser_panel.slint";
+import { BrowserPanels } from "base/browser_panels.slint";
 import { LiveDestinationRow, TabData, StackData, RailData, HandleData, ToolbarData, EdgeTabData, Cover, Menus, Shell, Sections, Experience, IconName, Icons, Overlays, Shortcuts, AppMenus, Studio, Automation } from "base/types.slint";
 import { Sources } from "base/sources.slint";
 import { Mixer } from "base/mixer.slint";
@@ -142,7 +144,9 @@ component LiveIndicator inherits Rectangle {
 // A panel's content: the panels connected to the studio, a placeholder for the others.
 component PanelContent inherits Rectangle {
     in property <TabData> tab;
-    property <bool> connected: tab.id == "rbs.program" || tab.id == "rbs.transition" || tab.id == "rbs.scenes" || tab.id == "rbs.sources" || tab.id == "rbs.properties" || tab.id == "rbs.mixer" || tab.id == "rbs.preview" || tab.id == "rbs.live-controls" || tab.id == "rbs.outputs" || tab.id == "rbs.library" || tab.id == "rbs.stats" || tab.id == "rbs.guests" || tab.id == "rbs.automation" || tab.id == "rbs.program?canvas=vertical";
+    // A browser panel (ADR-0278) answers 0 or more; every other panel -1.
+    property <int> browser: BrowserPanels.state(tab.id, BrowserPanels.rev);
+    property <bool> connected: browser >= 0 || tab.id == "rbs.program" || tab.id == "rbs.transition" || tab.id == "rbs.scenes" || tab.id == "rbs.sources" || tab.id == "rbs.properties" || tab.id == "rbs.mixer" || tab.id == "rbs.preview" || tab.id == "rbs.live-controls" || tab.id == "rbs.outputs" || tab.id == "rbs.library" || tab.id == "rbs.stats" || tab.id == "rbs.guests" || tab.id == "rbs.automation" || tab.id == "rbs.program?canvas=vertical";
     background: Theme.surface-raised;
     if tab.id == "rbs.program" || tab.id == "rbs.preview" || tab.id == "rbs.program?canvas=vertical": ProgramPanel {
         width: parent.width;
@@ -197,6 +201,12 @@ component PanelContent inherits Rectangle {
     if tab.id == "rbs.automation": AutomationPanel {
         width: parent.width;
         height: parent.height;
+    }
+    if browser >= 0: BrowserPanelView {
+        width: parent.width;
+        height: parent.height;
+        panel: tab.id;
+        title: tab.title;
     }
     if tab.id == "rbs.stats": StatsPanel {
         width: parent.width;
@@ -3018,17 +3028,25 @@ export component MainWindow inherits Window {
                 enabled: Menus.enabled[46];
                 for c in Menus.choices[20]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
             }
+            Menu {
+                title: Menus.titles[47];
+                icon: Menus.icons[47];
+                enabled: Menus.enabled[47];
+                for c in Menus.choices[21]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
+                for _ in Menus.choices[21].length > 0 ? 1 : 0: MenuSeparator { }
+                for c in Menus.tails[21]: MenuItem { title: c.title; icon: c.icon; activated => { Menus.run(c.id); } }
+            }
             MenuSeparator { }
-            MenuItem { title: Menus.titles[47]; icon: Menus.icons[47]; enabled: Menus.enabled[47]; checkable: true; checked: Menus.checked[47]; activated => { Menus.run("ui.panel.maximize?id=rbs.preview"); } }
+            MenuItem { title: Menus.titles[48]; icon: Menus.icons[48]; enabled: Menus.enabled[48]; checkable: true; checked: Menus.checked[48]; activated => { Menus.run("ui.panel.maximize?id=rbs.preview"); } }
             MenuSeparator { }
-            MenuItem { title: Menus.titles[48]; icon: Menus.icons[48]; enabled: Menus.enabled[48]; activated => { Menus.run("ui.window.minimize"); } }
-            MenuItem { title: Menus.titles[49]; icon: Menus.icons[49]; enabled: Menus.enabled[49]; activated => { Menus.run("ui.window.zoom"); } }
+            MenuItem { title: Menus.titles[49]; icon: Menus.icons[49]; enabled: Menus.enabled[49]; activated => { Menus.run("ui.window.minimize"); } }
+            MenuItem { title: Menus.titles[50]; icon: Menus.icons[50]; enabled: Menus.enabled[50]; activated => { Menus.run("ui.window.zoom"); } }
         }
         Menu {
             title: @tr("Help");
-            MenuItem { title: Menus.titles[50]; icon: Menus.icons[50]; enabled: Menus.enabled[50]; activated => { Menus.run("ui.app_menu.open"); } }
+            MenuItem { title: Menus.titles[51]; icon: Menus.icons[51]; enabled: Menus.enabled[51]; activated => { Menus.run("ui.app_menu.open"); } }
             MenuSeparator { }
-            MenuItem { title: Menus.titles[51]; icon: Menus.icons[51]; enabled: Menus.enabled[51]; activated => { Menus.run("ui.help.whats_new"); } }
+            MenuItem { title: Menus.titles[52]; icon: Menus.icons[52]; enabled: Menus.enabled[52]; activated => { Menus.run("ui.help.whats_new"); } }
         }
     }
     // END generated menu bar
@@ -3503,17 +3521,25 @@ export component FloatWindow inherits Window {
                 enabled: Menus.enabled[46];
                 for c in Menus.choices[20]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
             }
+            Menu {
+                title: Menus.titles[47];
+                icon: Menus.icons[47];
+                enabled: Menus.enabled[47];
+                for c in Menus.choices[21]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
+                for _ in Menus.choices[21].length > 0 ? 1 : 0: MenuSeparator { }
+                for c in Menus.tails[21]: MenuItem { title: c.title; icon: c.icon; activated => { Menus.run(c.id); } }
+            }
             MenuSeparator { }
-            MenuItem { title: Menus.titles[47]; icon: Menus.icons[47]; enabled: Menus.enabled[47]; checkable: true; checked: Menus.checked[47]; activated => { Menus.run("ui.panel.maximize?id=rbs.preview"); } }
+            MenuItem { title: Menus.titles[48]; icon: Menus.icons[48]; enabled: Menus.enabled[48]; checkable: true; checked: Menus.checked[48]; activated => { Menus.run("ui.panel.maximize?id=rbs.preview"); } }
             MenuSeparator { }
-            MenuItem { title: Menus.titles[48]; icon: Menus.icons[48]; enabled: Menus.enabled[48]; activated => { Menus.run("ui.window.minimize"); } }
-            MenuItem { title: Menus.titles[49]; icon: Menus.icons[49]; enabled: Menus.enabled[49]; activated => { Menus.run("ui.window.zoom"); } }
+            MenuItem { title: Menus.titles[49]; icon: Menus.icons[49]; enabled: Menus.enabled[49]; activated => { Menus.run("ui.window.minimize"); } }
+            MenuItem { title: Menus.titles[50]; icon: Menus.icons[50]; enabled: Menus.enabled[50]; activated => { Menus.run("ui.window.zoom"); } }
         }
         Menu {
             title: @tr("Help");
-            MenuItem { title: Menus.titles[50]; icon: Menus.icons[50]; enabled: Menus.enabled[50]; activated => { Menus.run("ui.app_menu.open"); } }
+            MenuItem { title: Menus.titles[51]; icon: Menus.icons[51]; enabled: Menus.enabled[51]; activated => { Menus.run("ui.app_menu.open"); } }
             MenuSeparator { }
-            MenuItem { title: Menus.titles[51]; icon: Menus.icons[51]; enabled: Menus.enabled[51]; activated => { Menus.run("ui.help.whats_new"); } }
+            MenuItem { title: Menus.titles[52]; icon: Menus.icons[52]; enabled: Menus.enabled[52]; activated => { Menus.run("ui.help.whats_new"); } }
         }
     }
     // END generated menu bar

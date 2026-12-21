@@ -80,6 +80,21 @@ impl StudioUi {
     }
 }
 
+impl StudioUi {
+    /// The recording's duration so far, while one runs.
+    /// The main recording's time recorded (pauses left out, ADR-0124) and its file.
+    pub fn recording_for(&self) -> Option<(Duration, String)> {
+        self.rec_file.as_ref().map(|(p, since)| {
+            let recorded = match self.rec_pause[0] {
+                Some((s, _)) if s.paused => Duration::from_nanos(s.recorded_ns),
+                Some((s, at)) => Duration::from_nanos(s.recorded_ns) + at.elapsed(),
+                None => since.elapsed(),
+            };
+            (recorded, file_name(p))
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::left_out_note;

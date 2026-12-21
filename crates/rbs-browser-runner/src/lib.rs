@@ -17,6 +17,7 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rbs_browser_ipc::control::Control;
@@ -25,7 +26,7 @@ use rbs_browser_ipc::{
     restart_delay, startup_lost,
 };
 use rbs_browser_shm::{
-    BellPush, Doorbell, FrameRing, OwnedSoundPacket, RingReader, SlotLayout, SoundRing,
+    BellPush, Doorbell, FrameRing, OwnedSoundPacket, PopupBox, RingReader, SlotLayout, SoundRing,
 };
 use rbs_core::log::Area;
 
@@ -80,6 +81,8 @@ pub struct HelperChild {
     handover_deadline: Option<Instant>,
     /// The page's sound section, when the studio asked for sound.
     sound: Option<SoundRing>,
+    /// The pop-up section, when the studio asked for one (ADR-0278 decision 11).
+    popups: Option<Arc<PopupBox>>,
     sound_scratch: Vec<f32>,
     last_beat: u64,
     last_beat_at: Instant,
@@ -104,6 +107,12 @@ pub struct HelperChild {
 }
 
 impl HelperChild {
+    /// The pop-up section, when the studio asked for one (ADR-0278 decision 11): the
+    /// studio's control thread reads it, so it outlives the supervisor's hold.
+    pub fn popups(&self) -> Option<Arc<PopupBox>> {
+        self.popups.clone()
+    }
+
     /// True when the OS process is still running. Never waits.
     pub fn process_alive(&mut self) -> bool {
         match self.child.as_mut().and_then(|child| child.try_wait().ok()) {
@@ -462,9 +471,19 @@ pub fn spawn_helper_prepared(
     } else {
         None
     };
+    // A panel's page asks for a pop-up section (ADR-0278 decision 11); a source's
+    // page has none and the runner cancels its pop-ups.
+    let popups = if config.popups == rbs_browser_ipc::WANT_POPUPS {
+        Some(Arc::new(PopupBox::create().map_err(|e| e.to_string())?))
+    } else {
+        None
+    };
     let bell = Doorbell::create(ring.name()).map_err(|e| e.to_string())?;
     let mut configure = config.clone();
     configure.frames = ring.name().to_owned();
+    configure.popups = popups
+        .as_ref()
+        .map_or_else(String::new, |popups| popups.name().to_owned());
     configure.sound = sound
         .as_ref()
         .map_or_else(String::new, |sound| sound.name().to_owned());
@@ -520,6 +539,7 @@ pub fn spawn_helper_prepared(
         reader,
         bell,
         sound,
+        popups,
         sound_scratch: Vec::new(),
         last_beat: 0,
         last_beat_at: Instant::now(),

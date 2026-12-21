@@ -46,6 +46,9 @@ pub struct Values {
     pub choices: Vec<Vec<(String, String, bool)>>,
     pub groups: Vec<Vec<GroupValues>>,
     pub after: Vec<Vec<(String, String, bool)>>,
+    /// Each choice submenu's choices after its divider (`browser_panel_menu::is_tail`),
+    /// in the same order as `choices`.
+    pub tails: Vec<Vec<(String, String, bool)>>,
 }
 
 /// One choice of a picker: title, command id and whether it is checked.
@@ -125,6 +128,14 @@ pub fn values(state: &dyn CommandState) -> Values {
                     v.icons.push(item_icon(icon, None));
                     v.enabled.push(disabled.is_none() && !choices.is_empty());
                     v.checked.push(false);
+                    let (tail, choices): (Vec<_>, Vec<_>) = choices
+                        .into_iter()
+                        .partition(|(_, id, _)| browser_panel_menu::is_tail(id));
+                    v.tails.push(
+                        tail.into_iter()
+                            .map(|(t, id, on)| (t, id.to_string(), on))
+                            .collect(),
+                    );
                     let nest = choices
                         .first()
                         .is_some_and(|c| rbs_ui::command::GROUPED_PICKERS.contains(&c.1.base()));
@@ -162,8 +173,9 @@ impl CommandState for Shape {
     fn checked(&self, _: &CommandId) -> bool {
         false
     }
-    fn choices(&self, _: &CommandId) -> Vec<(String, String, bool)> {
-        Vec::new()
+    fn choices(&self, id: &CommandId) -> Vec<(String, String, bool)> {
+        // The shape knows which submenus have a divider and a tail.
+        browser_panel_menu::shape_choices(id)
     }
 }
 
@@ -378,6 +390,7 @@ impl Shown<'_> {
 
 mod arrange;
 mod automation_menu;
+mod browser_panel_menu;
 mod density;
 mod direct;
 mod group_menu;
@@ -387,6 +400,8 @@ mod scenes_view;
 mod settings_open;
 mod track_menu;
 mod view_menu;
+pub use browser_panel_menu::BrowserPanelOp;
+pub(crate) use browser_panel_menu::is_tail;
 pub use density::{density_from_id, density_id};
 use direct::direct_choices;
 pub use group_menu::GroupOp;
@@ -402,6 +417,9 @@ impl CommandState for Shown<'_> {
             && self.studio.current_collection().as_deref() != Some(c)
         {
             return Err(txt(&m::menu_in_another_scene_collection));
+        }
+        if browser_panel_menu::owns(id.base()) {
+            return self.browser_panel_enabled(id);
         }
         self.enabled_scene_source(id)
             .or_else(|| self.enabled_ui(id))
@@ -480,6 +498,7 @@ impl CommandState for Shown<'_> {
                 })
                 .collect(),
             "ui.panel.select" => self.panels.clone(),
+            "ui.browser_panel.select" => self.browser_panel_choices(),
             // A locked layout offers no place to move to: the submenu is disabled.
             "ui.panel.move" if self.workspace.locked => Vec::new(),
             "ui.panel.move" => {
@@ -1329,6 +1348,8 @@ pub enum Run {
     Group(i32, GroupOp),
     /// A track entry (ADR-0170 decision 9).
     Track(TrackOp),
+    /// A browser panel entry (ADR-0278 decision 4).
+    BrowserPanel(BrowserPanelOp),
     /// Arrange the scene the vertical canvas shows (`canvas.auto_layout`).
     AutoLayoutVertical(rbs_api::request::VerticalLayout),
     /// The vertical canvas's size in pixels (`canvas.vertical_size`).
@@ -1425,6 +1446,9 @@ pub fn run(text: &str, state: &Shown<'_>) -> Option<Run> {
     let id = CommandId::parse(text).ok()?;
     let entry = registry::resolve_catalogued_entry(&id)?;
     state.enabled(&id).ok()?;
+    if browser_panel_menu::owns(id.base()) {
+        return browser_panel_menu::run(&id);
+    }
     if let Kind::Picker { param, .. } = entry.kind {
         return dispatch::run_picker(&id, param, state);
     }

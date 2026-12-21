@@ -102,6 +102,10 @@ pub struct BrowserGrant {
     pub reason: Option<&'static str>,
 }
 
+/// The claim key of a browser panel's page in the panel class's own budget
+/// (ADR-0278 decision 6). Not a source: no scene names it.
+pub const PANEL_KEY: SourceId = SourceId::from_raw(0);
+
 /// Shared by the composition root. A dead helper must be [`BrowserBudget::release`]d
 /// so it does not keep a slot.
 #[derive(Debug, Default)]
@@ -290,6 +294,7 @@ impl BrowserSettings {
             frames: String::new(),
             sound: String::new(),
             sample_rate: 0,
+            popups: String::new(),
             page: PageOptions {
                 css: self.css.clone(),
                 zoom_percent: u16::try_from(self.zoom_percent).unwrap_or(u16::MAX),
@@ -898,6 +903,8 @@ pub struct BrowserControlSidecar {
     /// The GPU path failed for this source: later starts use shared memory until
     /// the source is stopped (ADR-0157 decision 9). Kept here, not in the scene.
     shared_memory: AtomicBool,
+    /// A browser panel's page: its tree gets a pop-up section (ADR-0278 decision 11).
+    popups: bool,
 }
 
 /// A helper that ran this long clears the restart back-off when it exits later.
@@ -995,7 +1002,44 @@ impl BrowserControlSidecar {
             background: AtomicBool::new(false),
             capped: AtomicBool::new(false),
             shared_memory: AtomicBool::new(false),
+            popups: false,
         }
+    }
+
+    /// A page with no browser node and no scene (ADR-0278 decision 5): a browser panel
+    /// the studio host owns. `budget` is the panel class's own and the page its only
+    /// claim, keyed by [`PANEL_KEY`]; the page has no sound.
+    pub fn for_panel(
+        budget: Arc<BrowserBudget>,
+        settings: BrowserSettings,
+        tree: Arc<dyn BrowserTree>,
+    ) -> Self {
+        let mut control = Self::new(PANEL_KEY, budget);
+        control.popups = true;
+        control.set_starter(Starter {
+            settings,
+            tree: Some(tree),
+            sound: None,
+        });
+        control
+    }
+
+    /// The address of a pop-up the running page opened with a user gesture since the
+    /// last call (a browser panel's page, ADR-0278 decision 11). Untrusted text: the
+    /// caller checks it before the system browser sees it. Control path; never waits.
+    pub fn take_popup(&self) -> Option<String> {
+        self.session.lock().ok()?.as_mut()?.take_popup()
+    }
+
+    /// The site the running panel page shows, when it changed since the last call
+    /// (ADR-0278 decision 11). Untrusted text. Control path; never waits.
+    pub fn take_site(&self) -> Option<String> {
+        self.session.lock().ok()?.as_mut()?.take_site()
+    }
+
+    /// Stops the page and frees its slot (a browser panel that closed). Control path.
+    pub fn stop(&self) {
+        self.stop_background(false);
     }
 
     /// True once this source's GPU path fell back to shared memory, until the source
@@ -1087,6 +1131,9 @@ impl BrowserControlSidecar {
         let mut configure = starter.settings.configure();
         if let Some(page) = self.page() {
             configure.page = page;
+        }
+        if self.popups {
+            configure.popups = rbs_browser_ipc::WANT_POPUPS.to_owned();
         }
         if let Some(id) = starter.settings.profile_id.as_deref() {
             configure.page.profile_dir = tree.profile_dir(id).unwrap_or_default();
@@ -1431,6 +1478,17 @@ pub trait BrowserSession: Send {
     /// back-off (ADR-0157 decision 9).
     fn gpu_fallback(&self) -> bool {
         false
+    }
+    /// The address of a pop-up the page opened with a user gesture since the last
+    /// call, from a tree started with a pop-up section (a browser panel's, ADR-0278
+    /// decision 11). Untrusted text: the caller checks it. Never waits.
+    fn take_popup(&mut self) -> Option<String> {
+        None
+    }
+    /// The site (`scheme://host[:port]`) of the page a panel's tree shows, when it
+    /// changed since the last call (ADR-0278 decision 11). Untrusted text. Never waits.
+    fn take_site(&mut self) -> Option<String> {
+        None
     }
     /// Copies the latest helper frame into `sink`.
     fn refresh_sink(&mut self, sink: &BrowserFrameSink) {

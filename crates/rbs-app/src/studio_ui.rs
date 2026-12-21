@@ -75,6 +75,7 @@ const NEW_SCROLL_SPEED: f32 = 100.0;
 /// Codes of `Studio.rec-state`.
 pub(crate) mod activity_choice;
 mod add_calls;
+mod browser_panels;
 mod doing;
 use doing::Doing;
 pub(crate) mod add_picker;
@@ -1263,8 +1264,7 @@ impl StudioUi {
         }));
     }
 
-    /// One stored setting of a media file (`loop`, `restart_when_shown`, `path`): one
-    /// undo step.
+    /// One stored setting of a media file (`loop`, `restart_when_shown`, `path`): one undo step.
     pub fn set_media_setting(&mut self, id: i32, key: &str, value: serde_json::Value) {
         self.deleted.clear();
         self.send_settings(id, std::iter::once((key.to_owned(), value)).collect(), 0);
@@ -4536,33 +4536,15 @@ impl StudioUi {
         }
     }
 
-    /// The recording's duration so far, while one runs.
-    /// The main recording's time recorded (pauses left out, ADR-0124) and its file.
-    pub fn recording_for(&self) -> Option<(Duration, String)> {
-        self.rec_file.as_ref().map(|(p, since)| {
-            let recorded = match self.rec_pause[0] {
-                Some((s, _)) if s.paused => Duration::from_nanos(s.recorded_ns),
-                Some((s, at)) => Duration::from_nanos(s.recorded_ns) + at.elapsed(),
-                None => since.elapsed(),
-            };
-            (recorded, file_name(p))
-        })
-    }
-
-    /// Clears one source's clip latch. `id` is the source id: the Mixer list also holds
-    /// audio sources that are not running, and those have no meter slot.
-    pub fn reset_clip(&mut self, id: i32) {
-        if let Some(s) = self.slots.iter_mut().find(|s| s.source.get() as i32 == id) {
-            s.ballistics.reset_clip();
-        }
-    }
-
-    /// Takes an update from the control thread. Returns an error text for the error bar,
-    /// and the preview endpoint when it arrives.
+    /// Takes an update from the control thread; returns the error-bar text and preview endpoint.
     pub fn apply(&mut self, u: Update) -> Applied {
         let mut out = Applied::default();
         self.forget_edits_on_restart(&u);
-        if self.monitor_update(&u) || self.loudness_update(&u) || self.mirror_update(&u) {
+        if self.monitor_update(&u)
+            || self.loudness_update(&u)
+            || self.mirror_update(&u)
+            || self.browser_panel_update(&u)
+        {
             return out;
         }
         match u {
@@ -4575,7 +4557,11 @@ impl StudioUi {
             | Update::SeparateFiles(_)
             | Update::CursorTrack(_)
             | Update::VerticalProfile(_)
-            | Update::VerticalStreamProfile(_) => {}
+            | Update::VerticalStreamProfile(_)
+            | Update::BrowserPanel { .. }
+            | Update::BrowserPanels(_)
+            | Update::BrowserPanelSite { .. }
+            | Update::BrowserPanelPopup(_) => {}
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
             Update::TBarReset => self.tbar_resets = self.tbar_resets.wrapping_add(1),
             Update::OpenAddOn(id) => self.open_add_on = Some(id),

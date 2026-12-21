@@ -486,6 +486,13 @@ fn config(app: &App, keys: Arc<dyn KeyStore>, collection: SceneCollection) -> Ho
         rbs_core::warn!(Area::App, "device sends: {why}");
     }
     config.device_sends = sends;
+    // The browser panels belong to this computer too (ADR-0278 decision 2); a file
+    // that cannot be read gives no panels and is left as it is.
+    let panels = rbs_app::browser_panel_settings::load(&app.config);
+    if let Some(why) = panels.problem {
+        rbs_core::warn!(Area::App, "browser panels: {why}");
+    }
+    config.browser_panels = panels.panels;
     // Show loudness, the target and the true-peak limit (ADR-0092; `loudness.toml`).
     let (loudness, note) = rbs_app::loudness_settings::load(&app.config);
     if let Some(why) = note {
