@@ -352,9 +352,13 @@ impl Driver {
         self.connected_at = None;
     }
 
-    /// Ends the session's connection with a shutdown (on stop).
+    /// Ends the session's connection with a shutdown (on stop), and publishes the
+    /// final counts: stats are otherwise written only every [`STATS_EVERY`], so bytes
+    /// released since the last write were missing after a stop (Windows CI,
+    /// 2026-12-21: `bytes_released` read 0 after every byte had arrived).
     pub(crate) fn close(&mut self, now: Duration) {
         self.rx.close(now);
+        self.update_stats(now);
     }
 
     fn update_stats(&mut self, now: Duration) {
