@@ -104,6 +104,13 @@ impl StudioUi {
         self.live.heard = rows;
     }
 
+    /// Builds the Mixer's rows again from the last `Update::Heard` (a language switch).
+    pub(super) fn relabel_heard(&mut self) {
+        let rows = std::mem::take(&mut self.live.heard);
+        self.set_heard(&rows);
+        self.live.heard = rows;
+    }
+
     /// Takes the Sources list's rows (`Update::Sources`).
     pub(super) fn take_rows(&mut self, rows: Vec<SourceRow>, out: &mut Applied) {
         self.set_rows(rows);

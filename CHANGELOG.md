@@ -68,6 +68,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Changing the language now also changes the text the windows had already shown: a source's type and filter names in Properties, the Mixer rows, the Add source list and the choice lists of floating panels and tool windows no longer keep the old language until the next change.
 - Video file: the file picker no longer offers sound-only files (mp3, wav, flac, aac); the new Audio file source plays them.
 - SRT source: a damaged frame no longer freezes the picture until the sender's next keyframe (often 8 seconds or more); decoding goes on and the damage clears at the next keyframe, as in OBS and vMix.
 - Words still shown in English in Turkish now follow the language: the log area names in Settings › Advanced, the profile rows of the OBS import check, the cursor track's refusals and the warning for Shift with a punctuation key in shortcuts.

@@ -76,14 +76,30 @@ fn apply(app: &mut App) {
 }
 
 /// Forgets what was pushed, so the next sync builds every Rust-built string again in
-/// the language now shown (menus, the command list, the settings search, this row).
+/// the language now shown (menus, the command list, the settings search, this row,
+/// the studio's rows: Sources, Properties' type name and filters, Mixer, Add source).
 fn rebuild(app: &mut App) {
     app.menus.forget();
-    // The word lists pushed once per window (option lists, access levels).
+    // The word lists pushed once per window (option lists, access levels), floating
+    // windows included: a panel dragged out shows them too.
     crate::studio_ui::StudioUi::attach_texts(&app.main.globals());
+    for f in &app.floats {
+        crate::studio_ui::StudioUi::attach_texts(&f.window.globals());
+    }
     if let Some(w) = &app.settings {
         crate::studio_ui::StudioUi::attach_texts(&w.globals());
     }
+    if let Some(w) = &app.source_settings {
+        crate::studio_ui::StudioUi::attach_texts(&w.globals());
+    }
+    if let Some(w) = &app.sync_measure {
+        crate::studio_ui::StudioUi::attach_texts(&w.globals());
+    }
+    if let Some(w) = &app.attributes {
+        crate::studio_ui::StudioUi::attach_texts(&w.globals());
+    }
+    // Rows the studio sent are kept as built; build them again in the new language.
+    app.studio.relabel();
     OFFERED.with_borrow_mut(|o| o.pushed = None);
     super::Ctx::push_general(app);
     push(app);
