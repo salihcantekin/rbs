@@ -123,6 +123,9 @@ unsafe extern "C-unwind" fn output_callback(
 pub(super) struct Failure {
     pub(super) error: VideoDecodeError,
     pub(super) drop_session: bool,
+    /// VideoToolbox failed to decode the packet's data (a decode status), not the
+    /// adapter on its own (ADR-0276 decision 2).
+    pub(super) platform: bool,
 }
 
 impl Failure {
@@ -131,6 +134,7 @@ impl Failure {
         Self {
             error: status_error(what, status),
             drop_session: DEVICE_LOST.contains(&status) || NEW_SESSION.contains(&status),
+            platform: true,
         }
     }
 }
@@ -141,6 +145,7 @@ impl From<VideoDecodeError> for Failure {
         Self {
             error,
             drop_session,
+            platform: false,
         }
     }
 }

@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use objc2_core_foundation::CFRetained;
 use objc2_core_video::CVPixelBuffer;
 use rbs_codec::h264::Sps;
-use rbs_codec::{CreateError, DecoderStats, VideoDecodeError, VideoDecoder, VideoDecoderConfig};
+use rbs_codec::{
+    CreateError, DecoderStats, ErrorGate, VideoDecodeError, VideoDecoder, VideoDecoderConfig,
+};
 use rbs_core::log::Area;
 use rbs_core::media::VideoFrame;
 use rbs_core::media::{BitstreamFormat, CodecId, EncodedPacket, MemoryKind, Size, VideoFormat};
@@ -101,6 +103,8 @@ pub struct VtH264Decoder {
     staged: Params,
     max_size: Size,
     gated: bool,
+    /// Whether a platform decode error gates (ADR-0276).
+    errors: ErrorGate,
     next_index: u64,
     pending: VecDeque<Pending>,
     warned_software: bool,
@@ -141,6 +145,7 @@ impl VtH264Decoder {
             staged: Params::default(),
             max_size: config.max_size,
             gated: true,
+            errors: ErrorGate::new(config.after_error),
             next_index: 0,
             pending: VecDeque::with_capacity(QUEUE),
             warned_software: false,
@@ -176,6 +181,26 @@ impl VtH264Decoder {
         self.pending.clear();
         if failure.drop_session {
             self.session = None;
+        }
+    }
+
+    /// [`Self::fail_stream`] for a failure on a packet (`keyframe` when it was one),
+    /// unless the session keeps decoding after a platform error and keeps its
+    /// VideoToolbox session (ADR-0276 decisions 2 to 4). Then nothing is dropped: the
+    /// synchronous decode already left no pending entry for the packet.
+    fn fail_packet(&mut self, failure: &Failure, keyframe: bool) {
+        let keeps = failure.platform
+            && !failure.drop_session
+            && matches!(
+                failure.error,
+                VideoDecodeError::Failed {
+                    recoverable: true,
+                    ..
+                }
+            )
+            && !self.errors.must_gate(keyframe);
+        if !keeps {
+            self.fail_stream(failure);
         }
     }
 
@@ -355,10 +380,11 @@ impl VideoDecoder for VtH264Decoder {
                     self.gated = false;
                     self.stats.need_keyframe.store(false, Ordering::Relaxed);
                 }
+                self.errors.decoded();
                 Ok(())
             }
             Err(failure) => {
-                self.fail_stream(&failure);
+                self.fail_packet(&failure, seen.idr);
                 Err(failure.error)
             }
         }
@@ -368,7 +394,7 @@ impl VideoDecoder for VtH264Decoder {
         let collected = self.collect();
         out.append(&mut self.ready);
         collected.map_err(|failure| {
-            self.fail_stream(&failure);
+            self.fail_packet(&failure, false);
             failure.error
         })
     }

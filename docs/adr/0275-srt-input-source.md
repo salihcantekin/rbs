@@ -357,6 +357,10 @@ SRT facts (Haivision's protocol draft, libsrt documentation):
 - **Secrets in the scene file.** This is simpler, and it is what OBS's media source URL does. But collections are copied and shared, and stream ids and passphrases are credentials, like the stream key.
 - **RIST, HTTP and HLS in the same ADR.** The need check parked or dropped them, and the ingest port leaves room for them.
 
+## Record
+
+- 2026-12-20: [ADR-0276](0276-live-decode-keeps-going-after-a-decode-error.md) supersedes decision 7, "Damaged access units", in part: the SRT source's decoder keeps decoding after a platform decode error instead of gating until the next IDR.
+
 ## Owner decisions (2026-12-20)
 
 1. **Secrets.** The stream id and passphrase are kept like the stream key, in the credential store (decision 5).

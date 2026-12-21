@@ -103,6 +103,70 @@ pub struct VideoDecoderConfig {
     /// [`CreateError::Unsupported`] or [`CreateError::ResourceExhausted`]. Ignored for
     /// system-memory output. Default 3.
     pub min_surfaces: usize,
+    /// What the session does after the platform decoder fails on a packet (ADR-0276).
+    /// Default [`AfterDecodeError::WaitForKeyframe`].
+    pub after_error: AfterDecodeError,
+}
+
+/// What a live decoder session does after the platform decoder fails on a packet
+/// (ADR-0276, backend-ports invariants 3 and 6).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AfterDecodeError {
+    /// Flush and wait for the next keyframe: the caller asks the sender for one (the
+    /// guest source sends a PLI).
+    #[default]
+    WaitForKeyframe,
+    /// Keep the platform session and decode the next packets with the references it
+    /// still holds, for a sender that cannot be asked for a keyframe (the SRT source).
+    /// An error on a keyframe, or [`ErrorGate::IN_A_ROW`] errors in a row, still gate.
+    KeepDecoding,
+}
+
+/// Decides, for an adapter, whether a platform decode error gates (ADR-0276).
+///
+/// The adapter calls [`ErrorGate::decoded`] for each packet the platform decoded and
+/// [`ErrorGate::must_gate`] for each platform failure after which it keeps its platform
+/// session. Errors the adapter raises itself, refused input (invariant 2) and failures
+/// that cost the platform session gate without asking.
+#[derive(Debug, Clone)]
+pub struct ErrorGate {
+    mode: AfterDecodeError,
+    in_a_row: u32,
+}
+
+impl ErrorGate {
+    /// Platform errors in a row, without a decoded packet between, after which a
+    /// `KeepDecoding` session flushes and gates anyway (a decoder stuck in a bad state;
+    /// about one second at 30 fps).
+    pub const IN_A_ROW: u32 = 30;
+
+    /// A gate for sessions created with `mode`.
+    pub fn new(mode: AfterDecodeError) -> Self {
+        Self { mode, in_a_row: 0 }
+    }
+
+    /// The platform decoded a packet.
+    pub fn decoded(&mut self) {
+        self.in_a_row = 0;
+    }
+
+    /// The platform failed on a packet (`keyframe` when the packet was one; false for a
+    /// failure that names no packet). True when the adapter must do what it did before
+    /// ADR-0276: flush and gate on the next keyframe.
+    pub fn must_gate(&mut self, keyframe: bool) -> bool {
+        match self.mode {
+            AfterDecodeError::WaitForKeyframe => true,
+            AfterDecodeError::KeepDecoding => {
+                self.in_a_row += 1;
+                let gate = keyframe || self.in_a_row >= Self::IN_A_ROW;
+                if gate {
+                    self.in_a_row = 0;
+                }
+                gate
+            }
+        }
+    }
 }
 
 impl VideoDecoderConfig {
@@ -115,6 +179,7 @@ impl VideoDecoderConfig {
             max_size,
             target: DecodeOutput::system(),
             min_surfaces: DEFAULT_MIN_SURFACES,
+            after_error: AfterDecodeError::WaitForKeyframe,
         }
     }
 
@@ -128,6 +193,12 @@ impl VideoDecoderConfig {
     /// Sets the surfaces needed in flight (builder).
     pub fn with_min_surfaces(mut self, n: usize) -> Self {
         self.min_surfaces = n;
+        self
+    }
+
+    /// Sets what the session does after a platform decode error (builder, ADR-0276).
+    pub fn with_after_error(mut self, after_error: AfterDecodeError) -> Self {
+        self.after_error = after_error;
         self
     }
 
@@ -197,4 +268,40 @@ pub trait VideoDecoder: Send {
 
     /// Counters, read on a cold thread. Cheap and lock-free for the worker (atomics).
     fn stats(&self) -> DecoderStats;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AfterDecodeError, ErrorGate};
+
+    #[test]
+    fn waiting_for_a_keyframe_gates_on_every_error() {
+        let mut gate = ErrorGate::new(AfterDecodeError::WaitForKeyframe);
+        assert!(gate.must_gate(false));
+        gate.decoded();
+        assert!(gate.must_gate(false));
+    }
+
+    #[test]
+    fn keep_decoding_gates_only_on_a_keyframe_or_a_run_of_errors() {
+        let mut gate = ErrorGate::new(AfterDecodeError::KeepDecoding);
+        assert!(!gate.must_gate(false));
+        assert!(gate.must_gate(true), "an error on a keyframe gates");
+        for _ in 1..ErrorGate::IN_A_ROW {
+            assert!(!gate.must_gate(false));
+        }
+        assert!(gate.must_gate(false), "a run of errors gates");
+        assert!(!gate.must_gate(false), "the run starts again after gating");
+    }
+
+    #[test]
+    fn a_decoded_packet_ends_the_run() {
+        let mut gate = ErrorGate::new(AfterDecodeError::KeepDecoding);
+        for _ in 0..3 {
+            for _ in 1..ErrorGate::IN_A_ROW {
+                assert!(!gate.must_gate(false));
+            }
+            gate.decoded();
+        }
+    }
 }

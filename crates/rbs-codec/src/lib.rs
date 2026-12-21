@@ -35,6 +35,6 @@ pub use encoder::{
 };
 pub use error::{CreateError, EncodeError, VideoDecodeError};
 pub use video_decoder::{
-    DEFAULT_MIN_SURFACES, DecodeOutput, DecoderStats, VideoDecoder, VideoDecoderConfig,
-    VideoDecoderFactory,
+    AfterDecodeError, DEFAULT_MIN_SURFACES, DecodeOutput, DecoderStats, ErrorGate, VideoDecoder,
+    VideoDecoderConfig, VideoDecoderFactory,
 };

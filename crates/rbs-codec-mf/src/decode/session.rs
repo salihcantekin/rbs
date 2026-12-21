@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use bytes::BytesMut;
 
 use rbs_codec::h264::{self, NAL_IDR, NAL_PPS, NAL_SPS, Sps, SpsError};
-use rbs_codec::{CreateError, DecoderStats, VideoDecodeError, VideoDecoder, VideoDecoderConfig};
+use rbs_codec::{
+    CreateError, DecoderStats, ErrorGate, VideoDecodeError, VideoDecoder, VideoDecoderConfig,
+};
 use rbs_core::log::Area;
 use rbs_core::media::{
     BitstreamFormat, Bytes, CodecId, EncodedPacket, MemoryKind, PixelFormat, PlaneLayout, Size,
@@ -148,6 +150,11 @@ pub struct MfH264Decoder {
     /// The last SPS submitted (the stream's current parameters).
     sps: Option<Sps>,
     gated: bool,
+    /// Whether a platform decode error gates (ADR-0276).
+    errors: ErrorGate,
+    /// Set when the last failure came from the MFT decoding a packet (`ProcessInput`
+    /// or `ProcessOutput`), not from the adapter itself; taken by `after_failure`.
+    platform_failure: bool,
     next_index: u64,
     /// Where and with which stamp each submitted packet's picture goes, by submission
     /// index, until its picture comes out.
@@ -240,6 +247,8 @@ impl MfH264Decoder {
             max_size: config.max_size,
             sps: None,
             gated: true,
+            errors: ErrorGate::new(config.after_error),
+            platform_failure: false,
             next_index: 0,
             pending: PendingStamps::new(QUEUE, KEPT_AFTER_PULL),
             stats,
@@ -273,6 +282,25 @@ impl MfH264Decoder {
         self.gate();
         let _ = mft::flush(&self.mft);
         self.pending.clear();
+    }
+
+    /// After a failure while decoding: [`Self::fail_stream`], unless the session keeps
+    /// decoding after a platform error on a packet (ADR-0276 decisions 2 to 4). Then the
+    /// MFT, the pending stamps and the ready pictures are kept.
+    fn after_failure(&mut self, e: &VideoDecodeError, keyframe: bool) {
+        let platform = std::mem::take(&mut self.platform_failure);
+        let keeps = platform
+            && matches!(
+                e,
+                VideoDecodeError::Failed {
+                    recoverable: true,
+                    ..
+                }
+            )
+            && !self.errors.must_gate(keyframe);
+        if !keeps {
+            self.fail_stream();
+        }
     }
 
     /// Reads the current output type and makes the output sample for it.
@@ -329,7 +357,10 @@ impl MfH264Decoder {
                     mft::set_nv12_output(&self.mft).map_err(|e| mft::decode_failed(&e))?;
                     self.adopt_output().map_err(|e| failed("output type", &e))?;
                 }
-                Err(e) => return Err(mft::decode_failed(&e)),
+                Err(e) => {
+                    self.platform_failure = true;
+                    return Err(mft::decode_failed(&e));
+                }
             }
         }
         Err(skipped("the MFT kept producing output"))
@@ -514,19 +545,23 @@ impl MfH264Decoder {
                 }
                 Err(e) if e.code() == MF_E_NOTACCEPTING && attempt == 0 => self.pull()?,
                 Err(e) if e.code() == MF_E_NOTACCEPTING => return Err(VideoDecodeError::Busy),
-                Err(e) => return Err(mft::decode_failed(&e)),
+                Err(e) => {
+                    self.platform_failure = true;
+                    return Err(mft::decode_failed(&e));
+                }
             }
         }
         Err(VideoDecodeError::Busy)
     }
 
-    /// Feeds a packet; an error other than `Busy` gates on the next keyframe.
+    /// Feeds a packet; an error other than `Busy` gates on the next keyframe, unless
+    /// the session keeps decoding after it (`after_failure`).
     fn feed_or_gate(&mut self, data: &[u8], keyframe: bool) -> Result<u64, VideoDecodeError> {
         let index = match self.feed(data, keyframe) {
             Ok(index) => index,
             Err(VideoDecodeError::Busy) => return Err(VideoDecodeError::Busy),
             Err(e) => {
-                self.fail_stream();
+                self.after_failure(&e, keyframe);
                 return Err(e);
             }
         };
@@ -545,6 +580,7 @@ impl VideoDecoder for MfH264Decoder {
             return Err(invalid("not an H.264 Annex B packet"));
         }
         let data = packet.data();
+        self.platform_failure = false;
         let seen = match self.inspect(data) {
             Ok(seen) => seen,
             Err(e) => {
@@ -567,7 +603,7 @@ impl VideoDecoder for MfH264Decoder {
             if seen.sps.is_some() {
                 self.sps = seen.sps;
             }
-            return self.pull().inspect_err(|_| self.fail_stream());
+            return self.pull().inspect_err(|e| self.after_failure(e, false));
         }
         let sps = seen.sps.or(self.sps);
         let Some(sps) =
@@ -583,18 +619,29 @@ impl VideoDecoder for MfH264Decoder {
         if seen.sps.is_some() {
             self.sps = seen.sps;
         }
-        if seen.idr {
-            self.gated = false;
-            self.stats.need_keyframe.store(false, Ordering::Relaxed);
+        match self.pull() {
+            Ok(()) => {
+                // The gate lifts only once the keyframe decoded (ADR-0276 decision 4).
+                if seen.idr {
+                    self.gated = false;
+                    self.stats.need_keyframe.store(false, Ordering::Relaxed);
+                }
+                self.errors.decoded();
+                Ok(())
+            }
+            Err(e) => {
+                self.after_failure(&e, seen.idr);
+                Err(e)
+            }
         }
-        self.pull().inspect_err(|_| self.fail_stream())
     }
 
     fn drain(&mut self, out: &mut Vec<VideoFrame>) -> Result<(), VideoDecodeError> {
+        self.platform_failure = false;
         let pulled = self.pull();
         out.append(&mut self.ready);
-        if pulled.is_err() {
-            self.fail_stream();
+        if let Err(e) = &pulled {
+            self.after_failure(e, false);
         }
         pulled
     }
