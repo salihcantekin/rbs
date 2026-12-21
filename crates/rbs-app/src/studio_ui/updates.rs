@@ -33,16 +33,7 @@ impl StudioUi {
         self.send_vertical_profiles();
         self.refresh_library();
         self.kind_list = kinds;
-        let rows: Vec<KindData> = self
-            .kind_list
-            .iter()
-            .enumerate()
-            .map(|(index, k)| KindData {
-                code: index as i32,
-                label: k.shown_label().into(),
-            })
-            .collect();
-        self.kinds.set_vec(rows);
+        self.label_kinds();
         self.preview_offered = preview.is_some();
         out.preview = Some(preview);
     }
