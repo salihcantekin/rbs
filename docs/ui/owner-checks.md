@@ -14,6 +14,7 @@ New windows, dialogs, panels, Settings pages and cards are merged without the ow
 | Network category in the Sources filter (NDI and SRT under it) | Sources panel › funnel button, with an SRT or NDI source in the scene | SRT input phase B2 | 2026-12-20 |
 | Browser panel (ADR-0278): the page's picture in a dockable panel, the notices instead of it (engine missing with Open Add-ons, another panel running, floating, removed), keyboard to the page after a click and back with F6 or a click elsewhere, the panel menu's Reload, Edit browser panel…, Forget sign-in and Remove browser panel (both ask first) | Window › Browser panels › Add browser panel…, then type a chat address | Browser panels step 5 | 2026-12-21 |
 | Browser panel window (Add and Edit): Name, Address, Keep me signed in, error line, Cancel and Save; Edit shows the address's host as a placeholder | Window › Browser panels › Add browser panel…, or a browser panel's menu › Edit browser panel… | Browser panels step 5 | 2026-12-21 |
+| Floating browser panel (ADR-0279): float a browser panel (its tab menu › Float in its own window), the page shows in the floating window at its size; click and type there; dock it back and it shows in the main window again; open a menu or tooltip in the floating window over the page (clicks stay with the menu); minimise the floating window and restore it | A browser panel open, then its tab menu › Float in its own window | Floating browser panels | 2026-12-21 |
 
 ## Other device checks
 

@@ -293,3 +293,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0276](0276-live-decode-keeps-going-after-a-decode-error.md) | Live decode keeps going after a decode error when the sender cannot send a keyframe | Accepted |
 | [0277](0277-audio-file-source.md) | Audio file source, a sound-only sibling of the media file source | Accepted |
 | [0278](0278-browser-panels.md) | Browser panels show a user's web page, such as a live chat, in a dockable panel | Accepted |
+| [0279](0279-floating-browser-panels-draw-their-page.md) | Floating browser panels draw their page, and a later change resizes the page in place | Accepted |
