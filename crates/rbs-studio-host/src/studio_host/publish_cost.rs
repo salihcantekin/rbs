@@ -11,8 +11,8 @@ use rbs_audio_io_test::TestAudioBackend;
 use rbs_capture_test::TestCaptureFactory;
 use rbs_core::time::TestClock;
 use rbs_engine::EngineConfig;
-use rbs_gpu::{GpuError, GpuRequest};
 use rbs_scene::model::{ItemContent, Layout, SceneScope, Settings};
+use rbs_test_support::gpu::gpu_or_skip;
 
 use super::*;
 
@@ -50,24 +50,6 @@ static COUNTING: Counting = Counting;
 
 fn allocations() -> u64 {
     ALLOCATIONS.with(Cell::get)
-}
-
-fn gpu() -> Option<Arc<GpuContext>> {
-    match GpuContext::new(&GpuRequest {
-        allow_software: true,
-        ..GpuRequest::default()
-    }) {
-        Ok(ctx) => Some(Arc::new(ctx)),
-        Err(GpuError::NoAdapter) => {
-            assert!(
-                std::env::var_os("RBS_REQUIRE_GPU").is_none_or(|v| v.is_empty()),
-                "RBS_REQUIRE_GPU is set but no adapter was found"
-            );
-            rbs_crash::errln!("SKIPPED: no GPU adapter");
-            None
-        }
-        Err(e) => panic!("{e}"),
-    }
 }
 
 /// One canvas whose program scene places `n` sources: half microphones (one device,
@@ -125,7 +107,10 @@ pub(super) fn host_with_document(
     configure: impl FnOnce(&mut SceneCollection),
     engine: impl Fn() -> Engine + 'static,
 ) -> Option<Host> {
-    let gpu = gpu()?;
+    // The process's one device: with a device per test, tests that made and released
+    // them side by side stopped the whole test program on Windows (the D3D12 debug
+    // layer raised 0x87D on a descriptor heap it no longer knew, 2026-12-21).
+    let gpu = gpu_or_skip()?;
     let mut config = HostConfig::canvas(Size::new(1280, 720), FrameRate::FPS_30);
     config.preview = None;
     let mut document = collection(n);
