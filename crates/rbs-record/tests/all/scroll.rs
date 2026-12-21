@@ -1,8 +1,8 @@
 //! Scrolling layers in the studio (ADR-0150 decisions 5 and 7, spec `scene-sources.md`,
 //! "Scrolling layers"): one run per key across program scenes, runs kept while an item
 //! is faded out, ended when no list draws them, carried across a studio restart; the
-//! wrap pipelines are built only once something scrolls. Its own test binary, so the
-//! device has seen nothing scroll before it.
+//! wrap pipelines are built only once something scrolls. The test has a device of its
+//! own: on the shared one a parallel test may already have built them.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
 use std::time::Duration;
@@ -15,7 +15,17 @@ use rbs_scene::model::{ItemContent, Layout, SceneScope, Scroll, ScrollDirection}
 
 #[test]
 fn scroll_runs_follow_the_lists_and_survive_a_restart() {
-    let Some(gpu) = gpu() else { return };
+    // The shared device decides the skip; this one has seen nothing scroll.
+    if gpu().is_none() {
+        return;
+    }
+    let gpu = std::sync::Arc::new(
+        rbs_gpu::GpuContext::new(&rbs_gpu::GpuRequest {
+            allow_software: true,
+            ..rbs_gpu::GpuRequest::default()
+        })
+        .unwrap(),
+    );
     let r = rig();
     let (mut col, canvas) = scene();
     let live = col.canvas(canvas).unwrap().program.unwrap();
