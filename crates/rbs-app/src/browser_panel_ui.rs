@@ -28,8 +28,8 @@ use slint::winit_030::EventResult;
 use slint::winit_030::winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use slint::winit_030::winit::keyboard::{Key as WKey, ModifiersState, NamedKey as WNamed};
 
-use crate::interact;
 use crate::ui::BrowserPanels;
+use crate::{entry, interact};
 
 /// The panel id's base (`rbs.browser?id=<id>`).
 pub(crate) const BASE: &str = "rbs.browser";
@@ -102,6 +102,8 @@ thread_local! {
     /// The panel whose page picture is connected, by definition id.
     static PICTURE: RefCell<Option<String>> = const { RefCell::new(None) };
     static POINTER: RefCell<Pointer> = RefCell::new(Pointer::default());
+    /// The other site each panel's page shows (decision 11), by definition id.
+    static SITES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The definition id of a browser panel's id.
@@ -134,9 +136,51 @@ pub(crate) fn row(id: &str) -> Option<BrowserPanelStatus> {
     ROWS.with(|r| r.borrow().as_ref()?.iter().find(|p| p.id == id).cloned())
 }
 
-/// A browser panel's title: its definition's name.
+/// A browser panel's title: its definition's name, then the site its running page
+/// shows when that is not the saved address's, and "Not secure" for an `http` one
+/// (ADR-0278 decision 11).
 pub(crate) fn name(panel: &PanelId) -> Option<String> {
-    row(definition(panel)?).map(|p| p.name)
+    let id = definition(panel)?;
+    let row = row(id)?;
+    let site = SITES.with(|s| {
+        s.borrow()
+            .iter()
+            .find(|(d, _)| d == id)
+            .map(|(_, s)| s.clone())
+    });
+    Some(
+        match site.filter(|_| row.state == BrowserPanelState::Running) {
+            Some(site) => titled(&row.name, &site),
+            None => row.name,
+        },
+    )
+}
+
+/// `name` with another `site` (`scheme://host[:port]`) after it.
+fn titled(name: &str, site: &str) -> String {
+    use rbs_ui::text::{Message, show};
+    let (secure, host) = match site.split_once("://") {
+        Some(("https", host)) => (true, host),
+        Some((_, host)) => (false, host),
+        None => (true, site),
+    };
+    if secure {
+        show(&Message::panel_browser_on_site(name, host))
+    } else {
+        show(&Message::panel_browser_on_insecure_site(name, host))
+    }
+}
+
+/// Takes the host's word on the other site panel `id`'s page shows; `None` is its
+/// saved site again.
+pub(crate) fn set_site(id: &str, site: Option<&str>) {
+    SITES.with(|s| {
+        let mut s = s.borrow_mut();
+        s.retain(|(d, _)| d != id);
+        if let Some(site) = site {
+            s.push((id.to_owned(), site.to_owned()));
+        }
+    });
 }
 
 /// What panel `panel` draws, given where it is.
@@ -168,22 +212,29 @@ fn view_state(panel: &PanelId, floating: bool, rows: Option<&[BrowserPanelStatus
 /// Answers `BrowserPanels.state` in every window that draws panels.
 pub(crate) fn install(g: &BrowserPanels<'_>, ctx: &crate::Ctx) {
     g.on_state(|id, _rev| {
-        STATES
-            .with(|s| {
-                s.borrow()
-                    .iter()
-                    .find(|(p, _)| p == id.as_str())
-                    .map(|(_, state)| *state)
-            })
-            .unwrap_or_else(|| match PanelId::parse(id.as_str()) {
-                Ok(p) if definition(&p).is_some() => view_state::PAGE,
-                _ => view_state::NONE,
-            })
+        entry::guard_or(
+            || view_state::NONE,
+            || {
+                STATES
+                    .with(|s| {
+                        s.borrow()
+                            .iter()
+                            .find(|(p, _)| p == id.as_str())
+                            .map(|(_, state)| *state)
+                    })
+                    .unwrap_or_else(|| match PanelId::parse(id.as_str()) {
+                        Ok(p) if definition(&p).is_some() => view_state::PAGE,
+                        _ => view_state::NONE,
+                    })
+            },
+        )
     });
     let c = ctx.clone();
     g.on_open_engine(move || {
-        c.update(|app| {
-            app.studio.open_add_on = Some(rbs_app::add_ons::BROWSER_ENGINE.to_owned());
+        entry::guard(|| {
+            c.update(|app| {
+                app.studio.open_add_on = Some(rbs_app::add_ons::BROWSER_ENGINE.to_owned());
+            });
         });
     });
 }
@@ -611,6 +662,18 @@ fn clicks(p: &mut Pointer, button: MouseButton) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_site_follows_the_name_and_http_says_not_secure() {
+        assert_eq!(
+            titled("Chat", "https://accounts.example.com"),
+            "Chat · accounts.example.com"
+        );
+        assert_eq!(
+            titled("Chat", "http://example.com:8080"),
+            "Chat · example.com:8080 · Not secure"
+        );
+    }
 
     fn status(id: &str, state: BrowserPanelState) -> BrowserPanelStatus {
         BrowserPanelStatus {

@@ -1,10 +1,10 @@
 // The Add and Edit browser panel window (ADR-0278 decision 4): Name, Address and Keep
 // me signed in, drawn from the panel's schema by the shared `SettingFieldView`. Add or
 // Save sends them; a refusal (an address that is not http or https, eight panels
-// already) shows under the fields and the window stays open. It has no menu, so it
-// needs no OverlayHost.
+// already) shows under the fields and the window stays open. Its OverlayHost draws
+// the lists and menus a field may open.
 import { Theme, Tokens } from "tokens.slint";
-import { DialogActions, ErrorText } from "components.slint";
+import { DialogActions, ErrorText, OverlayHost } from "components.slint";
 import { SettingsCard } from "settings.slint";
 import { SettingFieldView } from "setting_fields.slint";
 import { BrowserPanelForm } from "base/browser_panels.slint";
@@ -50,4 +50,5 @@ export component BrowserPanelWindow inherits Window {
             }
         }
     }
+    OverlayHost { width: parent.width; height: parent.height; }
 }

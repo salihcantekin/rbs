@@ -434,6 +434,7 @@ impl RunnerBrowserTree {
             supervisor,
             popups,
             popup_seen: 0,
+            site_seen: 0,
             _live: Live::new(&self.live),
             #[cfg(any(windows, target_os = "macos"))]
             slots,
@@ -521,6 +522,7 @@ struct RunnerSession {
     /// A browser panel's pop-up section and the last offer read (ADR-0278 decision 11).
     popups: Option<Arc<rbs_browser_shm::PopupBox>>,
     popup_seen: u32,
+    site_seen: u32,
     _live: Live,
     #[cfg(windows)]
     slots: Option<std::sync::Arc<crate::browser_gpu::PageSlots>>,
@@ -582,6 +584,10 @@ impl BrowserSession for RunnerSession {
 
     fn take_popup(&mut self) -> Option<String> {
         self.popups.as_ref()?.take(&mut self.popup_seen)
+    }
+
+    fn take_site(&mut self) -> Option<String> {
+        self.popups.as_ref()?.take_site(&mut self.site_seen)
     }
 }
 

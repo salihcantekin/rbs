@@ -64,7 +64,7 @@ pub fn slint_text(indent: &str) -> String {
                     line(2, &props);
                     index += 1;
                 }
-                MenuItem::Choices { .. } => {
+                MenuItem::Choices { choices, .. } => {
                     line(2, "Menu {");
                     line(3, &format!("title: Menus.titles[{index}];"));
                     line(3, &format!("icon: Menus.icons[{index}];"));
@@ -75,6 +75,24 @@ pub fn slint_text(indent: &str) -> String {
                             "for c in Menus.choices[{picker}]: MenuItem {{ title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => {{ Menus.run(c.id); }} }}"
                         ),
                     );
+                    // Add browser panel… after a divider (ADR-0278 decision 4).
+                    if choices
+                        .iter()
+                        .any(|(_, id, _)| browser_panel_menu::is_tail(id))
+                    {
+                        line(
+                            3,
+                            &format!(
+                                "for _ in Menus.choices[{picker}].length > 0 ? 1 : 0: MenuSeparator {{ }}"
+                            ),
+                        );
+                        line(
+                            3,
+                            &format!(
+                                "for c in Menus.tails[{picker}]: MenuItem {{ title: c.title; icon: c.icon; activated => {{ Menus.run(c.id); }} }}"
+                            ),
+                        );
+                    }
                     line(2, "}");
                     index += 1;
                     picker += 1;

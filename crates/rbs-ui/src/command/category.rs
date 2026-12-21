@@ -65,6 +65,7 @@ const CATEGORY_RULES: &[(&str, Category)] = &[
     ("ui.area.", Category::Layout),
     ("ui.layout.", Category::Layout),
     ("ui.panel.", Category::Layout),
+    ("ui.browser_panel.", Category::Layout),
     ("ui.projector.", Category::Layout),
     ("ui.preview.", Category::Layout),
     // The Scenes panel's view options (ADR-0251).

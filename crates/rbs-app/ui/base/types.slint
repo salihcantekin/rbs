@@ -853,6 +853,8 @@ export global Menus {
     in property <[bool]> enabled;
     in property <[bool]> checked;
     in property <[[MenuChoice]]> choices;
+    // Each choice submenu's choices after a divider (Add browser panel…), mostly empty.
+    in property <[[MenuChoice]]> tails;
     // Runs a command registry id (ADR-0050).
     callback run(string);
 }

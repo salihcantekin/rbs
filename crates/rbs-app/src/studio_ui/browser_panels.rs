@@ -11,6 +11,10 @@ impl StudioUi {
                 crate::browser_panel_ui::picture(id.clone(), picture.clone());
                 true
             }
+            Update::BrowserPanelSite { id, site } => {
+                crate::browser_panel_ui::set_site(id, site.as_deref());
+                true
+            }
             Update::BrowserPanels(rows) => {
                 crate::browser_panel_ui::set_rows(rows.clone());
                 true

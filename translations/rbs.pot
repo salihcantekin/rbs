@@ -21340,6 +21340,14 @@ msgctxt "panel.browser"
 msgid "Browser panel"
 msgstr ""
 
+msgctxt "panel.browser-on-site"
+msgid "{name} · {host}"
+msgstr ""
+
+msgctxt "panel.browser-on-insecure-site"
+msgid "{name} · {host} · Not secure"
+msgstr ""
+
 msgctxt "panel.status-bar"
 msgid "Status bar"
 msgstr ""

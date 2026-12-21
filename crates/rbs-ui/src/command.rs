@@ -877,7 +877,7 @@ const ENTRIES_MAIN: &[Entry] = &[
         id: "ui.browser_panel.forget_sign_in",
         title: &t::command_ui_browser_panel_forget_sign_in,
         tooltip: &t::command_ui_browser_panel_forget_sign_in_tooltip,
-        icon: None,
+        icon: Some("eraser"),
         shortcut: None,
         menu: Menu::Window,
         kind: action("ui.browser_panel.forget_sign_in"),

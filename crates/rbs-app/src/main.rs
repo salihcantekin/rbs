@@ -45,6 +45,8 @@ mod library_transfer;
 mod look;
 mod measure_ui;
 mod menu_bar;
+mod menu_models;
+use menu_models::MenuModels;
 mod menu_wiring;
 use menu_wiring::*;
 mod meter_bridge;
@@ -374,72 +376,6 @@ struct App {
     /// Settings › Virtual camera (ADR-0066).
     vcam: vcam_page::Camera,
     replay: replay_page::Replay,
-}
-
-/// The `Menus` global's models, shared by every window (`menu_bar`).
-#[derive(Default)]
-struct MenuModels {
-    titles: Rc<VecModel<slint::SharedString>>,
-    icons: Rc<VecModel<slint::Image>>,
-    enabled: Rc<VecModel<bool>>,
-    checked: Rc<VecModel<bool>>,
-    choices: Rc<VecModel<ModelRc<MenuChoice>>>,
-    /// The values shown, so an unchanged menu bar is not rebuilt.
-    shown: Option<menu_bar::Values>,
-}
-
-impl MenuModels {
-    fn update(&mut self, v: menu_bar::Values) {
-        if self.shown.as_ref() == Some(&v) {
-            return;
-        }
-        set_rows(
-            &self.titles,
-            v.titles.iter().map(|t| t.as_str().into()).collect(),
-        );
-        if self.shown.as_ref().map(|s| &s.icons) != Some(&v.icons) {
-            set_rows(
-                &self.icons,
-                v.icons.iter().map(|n| icons::menu_image(n)).collect(),
-            );
-        }
-        set_rows(&self.enabled, v.enabled.clone());
-        set_rows(&self.checked, v.checked.clone());
-        if self.shown.as_ref().map(|s| &s.choices) != Some(&v.choices) {
-            let rows: Vec<ModelRc<MenuChoice>> = v
-                .choices
-                .iter()
-                .map(|list| {
-                    let items: Vec<MenuChoice> = list
-                        .iter()
-                        .map(|(title, id, checked)| {
-                            let icon = CommandId::parse(id)
-                                .ok()
-                                .and_then(|cid| rbs_ui::command::choice_icon(&cid, *checked))
-                                .unwrap_or("");
-                            MenuChoice {
-                                title: title.as_str().into(),
-                                id: id.as_str().into(),
-                                checked: *checked,
-                                icon: icons::menu_image(icon),
-                            }
-                        })
-                        .collect();
-                    ModelRc::from(Rc::new(VecModel::from(items)))
-                })
-                .collect();
-            self.choices.set_vec(rows);
-        }
-        self.shown = Some(v);
-    }
-
-    fn push(&self, g: &Menus<'_>) {
-        g.set_titles(ModelRc::from(self.titles.clone()));
-        g.set_icons(ModelRc::from(self.icons.clone()));
-        g.set_enabled(ModelRc::from(self.enabled.clone()));
-        g.set_checked(ModelRc::from(self.checked.clone()));
-        g.set_choices(ModelRc::from(self.choices.clone()));
-    }
 }
 
 impl App {

@@ -42,6 +42,8 @@ pub(super) struct PanelPage {
     resize: Option<((u32, u32), Timestamp)>,
     /// Why the last start was refused, until one succeeds.
     refused: Option<&'static str>,
+    /// The other site the window was last told the page shows (decision 11).
+    site: Option<String>,
 }
 
 impl PanelPage {
@@ -146,23 +148,36 @@ impl Host {
                     scale: view.scale,
                     resize: None,
                     refused: None,
+                    site: None,
                 }
             }
             None => return,
         };
         self.browser_panels.page = Some(page);
         self.run_browser_panel_page();
-        rbs_core::info!(
-            rbs_core::log::Area::Browser,
-            "browser panel {id} page started at {}x{}",
-            size.0,
-            size.1
-        );
+        if self
+            .browser_panels
+            .page
+            .as_ref()
+            .is_some_and(|p| p.refused.is_none())
+        {
+            rbs_core::info!(
+                rbs_core::log::Area::Browser,
+                "browser panel {id} page started at {}x{}",
+                size.0,
+                size.1
+            );
+        }
     }
 
     /// Grants the slot and starts the page's helper; a refusal is kept for the state.
     fn run_browser_panel_page(&mut self) {
         let now = self.clock.now();
+        // The engine slot is filled at start only for a collection with a browser
+        // source: a panel needs the engine without one (ADR-0278 decision 6).
+        if self.engine_slot.get().is_none() {
+            self.engine_slot.set(self.add_ons.browser_engine());
+        }
         let Some(page) = self.browser_panels.page.as_mut() else {
             return;
         };
@@ -253,6 +268,21 @@ impl Host {
                 notify(Update::BrowserPanelPopup(address));
             }
         }
+        while let Some(site) = page.control.take_site() {
+            let saved = self
+                .browser_panels
+                .panels
+                .get(&page.id)
+                .map(|p| p.url.as_str());
+            let other = off_site(&site, saved);
+            if other != page.site {
+                page.site.clone_from(&other);
+                notify(Update::BrowserPanelSite {
+                    id: page.id.clone(),
+                    site: other,
+                });
+            }
+        }
         if let Some((_, due)) = page.resize
             && now >= due
         {
@@ -277,6 +307,15 @@ impl Host {
             None => PAGE_POLL,
         })
     }
+}
+
+/// The site to name in the panel's title row (decision 11): `site`, the one the page
+/// reports (untrusted), when it is a well-formed `http` or `https` site other than the
+/// saved address's; `None` when they match or the report is not a site.
+fn off_site(site: &str, saved: Option<&str>) -> Option<String> {
+    let reported = rbs_browser_ipc::site_of(site).filter(|s| s == site)?;
+    let home = saved.and_then(rbs_browser_ipc::site_of);
+    (home.as_deref() != Some(reported.as_str())).then_some(reported)
 }
 
 /// The shortest time between two pop-ups the system browser opens (decision 11).
@@ -311,6 +350,24 @@ mod tests {
         assert!(!popup_allowed("https://", None, t0));
         assert!(!popup_allowed("https://example.com/a", Some(t0), half));
         assert!(popup_allowed("https://example.com/a", Some(t0), later));
+    }
+
+    #[test]
+    fn only_another_well_formed_site_is_named() {
+        let saved = Some("https://www.youtube.com/live_chat?v=abc");
+        assert_eq!(off_site("https://www.youtube.com", saved), None);
+        assert_eq!(
+            off_site("https://accounts.google.com", saved).as_deref(),
+            Some("https://accounts.google.com")
+        );
+        assert_eq!(
+            off_site("http://www.youtube.com", saved).as_deref(),
+            Some("http://www.youtube.com")
+        );
+        // Not a bare site (the helper is untrusted): never named.
+        assert_eq!(off_site("https://evil.example/path?token=1", saved), None);
+        assert_eq!(off_site("file:///etc", saved), None);
+        assert_eq!(off_site("https://Upper.example", saved), None);
     }
 
     fn view(width: u32, height: u32, scale: f32) -> PanelView {

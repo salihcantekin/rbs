@@ -1031,6 +1031,12 @@ impl BrowserControlSidecar {
         self.session.lock().ok()?.as_mut()?.take_popup()
     }
 
+    /// The site the running panel page shows, when it changed since the last call
+    /// (ADR-0278 decision 11). Untrusted text. Control path; never waits.
+    pub fn take_site(&self) -> Option<String> {
+        self.session.lock().ok()?.as_mut()?.take_site()
+    }
+
     /// Stops the page and frees its slot (a browser panel that closed). Control path.
     pub fn stop(&self) {
         self.stop_background(false);
@@ -1477,6 +1483,11 @@ pub trait BrowserSession: Send {
     /// call, from a tree started with a pop-up section (a browser panel's, ADR-0278
     /// decision 11). Untrusted text: the caller checks it. Never waits.
     fn take_popup(&mut self) -> Option<String> {
+        None
+    }
+    /// The site (`scheme://host[:port]`) of the page a panel's tree shows, when it
+    /// changed since the last call (ADR-0278 decision 11). Untrusted text. Never waits.
+    fn take_site(&mut self) -> Option<String> {
         None
     }
     /// Copies the latest helper frame into `sink`.

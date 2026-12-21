@@ -32,6 +32,21 @@ pub enum BrowserPanelOp {
     Remove(String),
 }
 
+/// Whether a choice goes after its submenu's divider: Add browser panel… (decision 4).
+pub(super) fn is_tail(id: &CommandId) -> bool {
+    id.base() == "ui.browser_panel.select" && id.param("id") == Some(ADD)
+}
+
+/// The choices the generated menu shape sees: the tail only, so the generator knows
+/// which submenu draws a divider and its tail.
+#[cfg(test)]
+pub(super) fn shape_choices(id: &CommandId) -> Vec<(String, String, bool)> {
+    match id.base() {
+        "ui.browser_panel.select" => vec![(String::new(), ADD.to_owned(), false)],
+        _ => Vec::new(),
+    }
+}
+
 /// Whether `base` is a browser panel entry.
 pub(super) fn owns(base: &str) -> bool {
     matches!(

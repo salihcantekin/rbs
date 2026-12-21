@@ -31,6 +31,11 @@ messages! {
     /// A browser panel (ADR-0278) whose definition is unknown here; a known one shows
     /// its own name.
     panel_browser = "panel.browser": "Browser panel";
+    /// A browser panel whose page shows another site than its saved address's
+    /// (ADR-0278 decision 11): its name, then that site's host.
+    panel_browser_on_site = "panel.browser-on-site": "{name} · {host}", name: Name, host: Name;
+    /// As `panel_browser_on_site`, for an `http` site.
+    panel_browser_on_insecure_site = "panel.browser-on-insecure-site": "{name} · {host} · Not secure", name: Name, host: Name;
     /// The status bar, as a panel.
     panel_status_bar = "panel.status-bar": "Status bar";
     /// The vertical canvas's picture panel (ADR-0093 decision 7).

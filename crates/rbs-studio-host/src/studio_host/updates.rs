@@ -236,6 +236,15 @@ pub enum Update {
     /// decision 11): an `https` address the window opens in the system browser. At
     /// most one a second. Never logged.
     BrowserPanelPopup(String),
+    /// The site a browser panel's page shows when it is not the saved address's
+    /// (ADR-0278 decision 11): `scheme://host[:port]`, never a path or query, `None`
+    /// when the page is back on the saved site. By definition id. Sent when it changes.
+    BrowserPanelSite {
+        /// The panel's definition id.
+        id: String,
+        /// The other site, if any.
+        site: Option<String>,
+    },
     /// The browser panels' rows, as `browser_panel.list` answers them (never an
     /// address), when they change: the first round, a definition added, edited or
     /// removed, or a page's state.

@@ -611,6 +611,125 @@ fn a_collection_switched_in_with_a_browser_source_finds_the_installed_engine() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// A browser panel finds the installed engine with no browser source in the collection
+/// (ADR-0278 decision 6): the engine slot was filled only for a collection with a
+/// browser source, so the panel said the engine was missing (SC-PC, 2026-12-21).
+#[test]
+fn a_browser_panel_finds_the_installed_engine_without_a_browser_source() {
+    use rbs_api::request::{BrowserPanelAdd, BrowserPanelCommand as B, BrowserPanelView};
+    use rbs_studio_host::studio_host::{ApiReply, Command};
+    let Some(gpu) = gpu() else { return };
+    let root = temp_root("engine-panel");
+    let engine = rbs_studio_host::add_ons::BROWSER_ENGINE;
+    let spawn = |trees: Arc<EngineTrees>, gpu| {
+        let (tx, updates) = mpsc::channel();
+        let mut config = HostConfig::desktop();
+        config.preview = None;
+        config.add_ons = Some(AddOnsSetup {
+            catalog: vec![entry(engine, "ok.tar.gz", true)],
+            root: root.clone(),
+            fs: Arc::new(rbs_add_ons_sys::SysFs),
+            fetch: Arc::new(FakeFetch),
+            unpack: Arc::new(FakeUnpack),
+            clock: Arc::new(TestClock::new()),
+            shipped_languages: None,
+        });
+        config.browser = Some(trees);
+        let host = StudioHost::spawn(
+            config,
+            || (RecordAdapters::new(), Vec::new()),
+            move || Ok(gpu),
+            || {
+                Engine::with_clock(
+                    Arc::new(TestClock::new()),
+                    EngineConfig::default().swap_timeout(LIMIT),
+                )
+            },
+            crate::watch::forward(tx),
+        )
+        .unwrap();
+        next(&updates, |u| match u {
+            Update::Started { .. } => Some(()),
+            Update::Failed(e) => panic!("{e}"),
+            _ => None,
+        });
+        (host, updates)
+    };
+    // One run installs the engine on disk.
+    let (host, updates) = spawn(Arc::new(EngineTrees::default()), gpu.clone());
+    host.send(Command::Api {
+        call: Box::new(rbs_api::Command::AddonInstall(rbs_api::request::AddOnRef {
+            id: engine.into(),
+        })),
+        reply: ApiReply::Shown,
+    });
+    next(&updates, |u| match u {
+        Update::AddOnChanged(c) if c.id == engine => {
+            matches!(c.status, rbs_api::types::AddOnStatus::Installed { .. }).then_some(())
+        }
+        _ => None,
+    });
+    drop(host);
+
+    // The next run has no browser source: only the panel needs the engine.
+    let trees = Arc::new(EngineTrees::default());
+    let (host, updates) = spawn(Arc::clone(&trees), gpu);
+    let slot = trees
+        .slot
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the tree is made");
+    assert!(slot.get().is_none(), "no browser source, nothing resolved");
+    let api = |call: B, ticket: u64| {
+        host.send(Command::Api {
+            call: Box::new(rbs_api::Command::BrowserPanel(call)),
+            reply: ApiReply::Ticket(ticket),
+        });
+        next(&updates, |u| match u {
+            Update::ApiAnswer { ticket: t, result } if t == ticket => Some(result),
+            _ => None,
+        })
+    };
+    let added = api(
+        B::Add(BrowserPanelAdd {
+            name: "Chat".into(),
+            url: "https://example.com/chat".into(),
+            keep_signed_in: Some(false),
+        }),
+        1,
+    );
+    let Ok(rbs_api::Response::BrowserPanelAdded(added)) = added else {
+        panic!("{added:?}")
+    };
+    let view = api(
+        B::View(BrowserPanelView {
+            id: added.id.clone(),
+            open: true,
+            shown: true,
+            width: 400,
+            height: 600,
+            scale: 1.0,
+        }),
+        2,
+    );
+    assert!(view.is_ok(), "{view:?}");
+    assert!(
+        slot.get().is_some(),
+        "the panel's start found the installed engine"
+    );
+    let list = api(B::List, 3);
+    let Ok(rbs_api::Response::BrowserPanels(list)) = list else {
+        panic!("{list:?}")
+    };
+    assert_ne!(
+        list.panels[0].state,
+        rbs_api::request::BrowserPanelState::EngineMissing
+    );
+    drop(host);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Turkish, version 2, as the language list serves it (its size and SHA-256 are in
 /// [`LANGUAGE_LIST`]).
 const TR_PO: &str = "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\nmsgid \"Open\"\nmsgstr \"Aç\"\n";

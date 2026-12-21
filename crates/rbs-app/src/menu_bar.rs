@@ -41,6 +41,9 @@ pub struct Values {
     pub enabled: Vec<bool>,
     pub checked: Vec<bool>,
     pub choices: Vec<Vec<(String, String, bool)>>,
+    /// Each choice submenu's choices after its divider (`browser_panel_menu::is_tail`),
+    /// in the same order as `choices`.
+    pub tails: Vec<Vec<(String, String, bool)>>,
 }
 
 /// The values for the shell's state.
@@ -71,12 +74,16 @@ pub fn values(state: &dyn CommandState) -> Values {
                     v.icons.push(item_icon(icon, None));
                     v.enabled.push(disabled.is_none() && !choices.is_empty());
                     v.checked.push(false);
-                    v.choices.push(
-                        choices
-                            .into_iter()
+                    let (tail, head): (Vec<_>, Vec<_>) = choices
+                        .into_iter()
+                        .partition(|(_, id, _)| browser_panel_menu::is_tail(id));
+                    let text = |l: Vec<(String, CommandId, bool)>| {
+                        l.into_iter()
                             .map(|(t, id, current)| (t, id.to_string(), current))
-                            .collect(),
-                    );
+                            .collect()
+                    };
+                    v.choices.push(text(head));
+                    v.tails.push(text(tail));
                 }
                 MenuItem::Separator => {}
             }
@@ -107,8 +114,9 @@ impl CommandState for Shape {
     fn checked(&self, _: &CommandId) -> bool {
         false
     }
-    fn choices(&self, _: &CommandId) -> Vec<(String, String, bool)> {
-        Vec::new()
+    fn choices(&self, id: &CommandId) -> Vec<(String, String, bool)> {
+        // The shape knows which submenus have a divider and a tail.
+        browser_panel_menu::shape_choices(id)
     }
 }
 

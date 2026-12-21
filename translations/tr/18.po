@@ -23208,3 +23208,11 @@ msgstr "Sayfa çalışmıyor."
 msgctxt "panel.browser"
 msgid "Browser panel"
 msgstr "Tarayıcı paneli"
+
+msgctxt "panel.browser-on-site"
+msgid "{name} · {host}"
+msgstr "{name} · {host}"
+
+msgctxt "panel.browser-on-insecure-site"
+msgid "{name} · {host} · Not secure"
+msgstr "{name} · {host} · Güvenli değil"

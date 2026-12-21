@@ -1264,8 +1264,7 @@ impl StudioUi {
         }));
     }
 
-    /// One stored setting of a media file (`loop`, `restart_when_shown`, `path`): one
-    /// undo step.
+    /// One stored setting of a media file (`loop`, `restart_when_shown`, `path`): one undo step.
     pub fn set_media_setting(&mut self, id: i32, key: &str, value: serde_json::Value) {
         self.deleted.clear();
         self.send_settings(id, std::iter::once((key.to_owned(), value)).collect(), 0);
@@ -4561,6 +4560,7 @@ impl StudioUi {
             | Update::VerticalStreamProfile(_)
             | Update::BrowserPanel { .. }
             | Update::BrowserPanels(_)
+            | Update::BrowserPanelSite { .. }
             | Update::BrowserPanelPopup(_) => {}
             Update::ApiAnswer { ticket, result } => self.api_answer(ticket, result, &mut out),
             Update::TBarReset => self.tbar_resets = self.tbar_resets.wrapping_add(1),

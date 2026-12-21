@@ -712,6 +712,14 @@ wrap_load_handler! {
                 return;
             }
             let _ = page.with_cycle(|c| c.committed(page.now()));
+            // A panel's page: tell the studio which site it shows now, never the
+            // address itself (ADR-0278 decision 11).
+            if let Some(popups) = page.popups.as_ref()
+                && let Some(site) =
+                    rbs_browser_ipc::site_of(&CefString::from(&frame.url()).to_string())
+            {
+                let _ = popups.show_site(&site);
+            }
             // Every commit, so a zoom Chromium kept for the host never shows
             // (ADR-0149 decision 4).
             if let Some(host) = browser.host() {

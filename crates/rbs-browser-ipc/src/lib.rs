@@ -91,6 +91,23 @@ pub mod exit {
     }
 }
 
+/// The site of an `http` or `https` address: `scheme://host[:port]`, lower case,
+/// without user name, password, path, query or fragment. `None` for another scheme or
+/// no host. A panel's helper sends only this (ADR-0278 decision 11), never the address itself.
+pub fn site_of(address: &str) -> Option<String> {
+    let (scheme, rest) = address.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    if host.is_empty() || host.starts_with(':') {
+        return None;
+    }
+    Some(format!("{scheme}://{}", host.to_ascii_lowercase()))
+}
+
 /// Configure kind.
 pub const KIND_CONFIGURE: u8 = 1;
 /// Straight-alpha sRGB `Rgba8`.
@@ -563,6 +580,26 @@ fn strip_prefix(bytes: &[u8]) -> Option<&[u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_site_keeps_only_scheme_host_and_port() {
+        assert_eq!(
+            site_of("https://www.YouTube.com/live_chat?v=abc#x").as_deref(),
+            Some("https://www.youtube.com")
+        );
+        assert_eq!(
+            site_of("HTTP://user:pw@example.com:8080/a").as_deref(),
+            Some("http://example.com:8080")
+        );
+        assert_eq!(
+            site_of("https://example.com").as_deref(),
+            Some("https://example.com")
+        );
+        assert_eq!(site_of("file:///etc/passwd"), None);
+        assert_eq!(site_of("about:blank"), None);
+        assert_eq!(site_of("https:///path"), None);
+        assert_eq!(site_of("https://:443/"), None);
+    }
 
     #[test]
     fn configure_round_trips_with_the_frame_section() {
