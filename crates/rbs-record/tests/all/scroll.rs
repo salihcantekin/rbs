@@ -1,8 +1,8 @@
 //! Scrolling layers in the studio (ADR-0150 decisions 5 and 7, spec `scene-sources.md`,
 //! "Scrolling layers"): one run per key across program scenes, runs kept while an item
 //! is faded out, ended when no list draws them, carried across a studio restart; the
-//! wrap pipelines are built only once something scrolls. Its own test binary, so the
-//! device has seen nothing scroll before it.
+//! wrap pipelines are built only once something scrolls (checked when no earlier test
+//! in the process built them on the shared device).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Tests fail by panicking.
 use std::time::Duration;
@@ -35,9 +35,14 @@ fn scroll_runs_follow_the_lists_and_survive_a_restart() {
             &OutputSettings::new("mem://scroll", ContainerId::Matroska),
         )
         .unwrap();
-    // Nothing scrolls: no run and no wrap pipelines on the device (P13).
+    // Nothing scrolls: no run and no wrap pipelines on the device (P13). The device is
+    // shared by the whole test process (`rbs_test_support::gpu`), so the device check
+    // holds only when this test has the process to itself: nextest's process per test.
+    // Under plain `cargo test` other tests on parallel threads may build them first.
     assert!(studio.scroll_runs().is_empty());
-    assert!(!gpu.scrolling_ready());
+    if std::env::var("NEXTEST_EXECUTION_MODE").as_deref() == Ok("process-per-test") {
+        assert!(!gpu.scrolling_ready(), "built without a scroll");
+    }
 
     // The camera's item scrolls: one run, anchored now, and the device gets its wrap
     // pipelines before the list is sent.

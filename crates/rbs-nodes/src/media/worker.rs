@@ -187,8 +187,10 @@ pub(crate) fn run(job: Job) {
         cursor,
         pictures,
         first,
+        first_sound,
         chosen,
     } = opened;
+    let sound_only = job.shared.sound_only;
     // While the control path may still wait on `ready`. A test clock does not move
     // here; a wall clock does. The loop uses this so a test never sleeps out a frame
     // delay.
@@ -205,7 +207,10 @@ pub(crate) fn run(job: Job) {
     }
     // With the sound node prepared, the first sound chunk is decoded before the anchor
     // too, so its decode time does not make the first blocks late.
-    let primed_sound = if has_audio && job.shared.sound_attached.load(Ordering::Acquire) {
+    // An audio file read its first sound at the open (ADR-0277 decision 4).
+    let primed_sound = if sound_only {
+        first_sound
+    } else if has_audio && job.shared.sound_attached.load(Ordering::Acquire) {
         match decoder.next_sound() {
             Ok(sample) => sample,
             Err(error) => {
@@ -240,7 +245,7 @@ pub(crate) fn run(job: Job) {
         offset: Duration::ZERO,
         prev_offset: Duration::ZERO,
         pictures,
-        primed: Some(first),
+        primed: first,
         pictures_tx,
         returns_rx,
         index: 0,
@@ -249,13 +254,14 @@ pub(crate) fn run(job: Job) {
         unseen: std::collections::VecDeque::new(),
         last_picture_bytes: None,
         wall_clock,
+        sound_only,
         job: &job,
         decoder: &mut *decoder,
     };
     job.shared.set_paused_cursor(run.paused.then_some(cursor));
     // A run that starts paused queues its one picture before `wake` returns, so the
     // first tick after it shows the picture.
-    if run.paused && run.next_picture().is_err() {
+    if run.paused && !sound_only && run.next_picture().is_err() {
         let _ = job.ready.send(Err(MediaNodeError::Failed(
             "the paused picture could not be queued".into(),
         )));
@@ -273,19 +279,27 @@ pub(crate) fn run(job: Job) {
         return;
     }
     run.loop_until_done();
+    if sound_only && !job.shutdown.load(Ordering::Acquire) && !run.paused {
+        // The end of the file: the position is the end of the pass (ADR-0277
+        // decision 4; a picture node writes it from the last picture).
+        job.shared.set_cursor(run.pass_end());
+    }
     job.shared.sound_from.store(0, Ordering::Release);
     if let Some(inlet) = run.sound.inlet.take() {
         job.shared.return_inlet(inlet);
     }
 }
 
-/// A decoder sought to the cursor, with its first picture: what the open hands the
-/// run.
+/// A decoder sought to the cursor, with its first picture, or for an audio file its
+/// first sound: what the open hands the run.
 struct Opened {
     decoder: Box<dyn MediaDecoder>,
     cursor: Duration,
     pictures: PictureStream,
-    first: PictureSample,
+    /// `None` for an audio file (ADR-0277 decision 4).
+    first: Option<PictureSample>,
+    /// The first sound of an audio file, read at the open.
+    first_sound: Option<rbs_media_decode::SoundSample>,
     /// Index into [`Job::factories`].
     chosen: usize,
 }
@@ -327,12 +341,14 @@ fn open_one(
     factory: &dyn MediaDecoderFactory,
     target: &DecodeTarget,
 ) -> Result<Opened, Refusal> {
-    let refused = |error: DecodeError| {
-        let rank = match error {
-            DecodeError::Unsupported(_) | DecodeError::AlphaUnsupported => 1,
-            _ => 2,
-        };
-        (rank, MediaNodeError::Failed(error.to_string()))
+    let refused = |error: DecodeError| match error {
+        // A refused setting (ADR-0277 decision 3): no retry on the back-off.
+        DecodeError::NoPicture => (0, MediaNodeError::Invalid(super::picture::NEEDS_PICTURE)),
+        DecodeError::NoSound => (0, MediaNodeError::Invalid(super::picture::NEEDS_SOUND)),
+        DecodeError::Unsupported(_) | DecodeError::AlphaUnsupported => {
+            (1, MediaNodeError::Failed(error.to_string()))
+        }
+        _ => (2, MediaNodeError::Failed(error.to_string())),
     };
     // The probe's decoder, when it was opened for this target and is still fresh,
     // saves an open (ADR-0218 decision 3); a stale or other-target one is dropped
@@ -343,7 +359,7 @@ fn open_one(
         job.shared.spare().take()
     };
     let mut opened = match spare {
-        Some(spare) if *target == DecodeTarget::none() && spare.fresh(job.clock.now()) => {
+        Some(spare) if spare_fits(target) && spare.fresh(job.clock.now()) => {
             match spare.into_decoder() {
                 Some(decoder) => Ok(decoder),
                 None => factory.open_for(&job.path, target),
@@ -367,6 +383,23 @@ fn open_one(
     let cursor = clamp_into(job.shared.in_range(job.cursor), decoder.duration());
     decoder.seek(cursor).map_err(refused)?;
     let mut pictures = PictureStream::new(cursor);
+    if job.shared.sound_only {
+        // The probe's success rule for an audio file: the first sound (ADR-0277
+        // decision 3). No picture is read.
+        pictures.done = true;
+        let first_sound = match decoder.next_sound().map_err(refused)? {
+            Some(sample) => sample,
+            None => return Err(refused(DecodeError::NoSound)),
+        };
+        return Ok(Opened {
+            decoder,
+            cursor,
+            pictures,
+            first: None,
+            first_sound: Some(first_sound),
+            chosen: 0,
+        });
+    }
     let first = pictures
         .first(&mut *decoder, job.shared.range_end())
         .map_err(|error| {
@@ -380,9 +413,17 @@ fn open_one(
         decoder,
         cursor,
         pictures,
-        first,
+        first: Some(first),
+        first_sound: None,
         chosen: 0,
     })
+}
+
+/// Whether the probe's kept decoder serves a run that opens for `target`: the probe
+/// opened with no import device, keeping no alpha, and with the source's
+/// `sound_only` (ADR-0218 decision 3, ADR-0277 decision 3).
+fn spare_fits(target: &DecodeTarget) -> bool {
+    *target == DecodeTarget::none() || *target == DecodeTarget::none().with_sound_only()
 }
 
 struct Run<'a> {
@@ -423,6 +464,9 @@ struct Run<'a> {
     wall_clock: bool,
     /// The first sound chunk, decoded before the anchor was set.
     primed_sound: Option<rbs_media_decode::SoundSample>,
+    /// An audio file (ADR-0277 decision 4): no picture stream, the loop follows the
+    /// sound pass, and the worker writes the cursor.
+    sound_only: bool,
 }
 
 impl Run<'_> {
@@ -499,6 +543,9 @@ impl Run<'_> {
                 job.shared.set_cursor(position);
                 job.shared.set_paused_cursor(Some(position));
                 self.restart_at(position, record.instant)?;
+                if self.sound_only {
+                    return Ok(());
+                }
                 // The picture at the new position, shown from the instant and held.
                 self.next_picture()
                     .map_err(|()| DecodeError::Failed("seek while paused".to_owned()))
@@ -529,6 +576,7 @@ impl Run<'_> {
         self.offset = Duration::ZERO;
         self.prev_offset = Duration::ZERO;
         self.pictures = PictureStream::new(position);
+        self.pictures.done = self.sound_only;
         self.primed = None;
         self.unseen.clear();
         self.primed_sound = None;
@@ -557,6 +605,18 @@ impl Run<'_> {
                     job.progress.failed.store(true, Ordering::Release);
                     return;
                 }
+            }
+            if self.sound_only && !job.shared.sound_attached.load(Ordering::Acquire) {
+                // The sound node is the only node: without it nothing is decoded
+                // until it is back or the control path stops this run.
+                self.wait_idle();
+                continue;
+            }
+            if self.sound_only && !self.paused {
+                // No picture node writes the position: the worker writes what is
+                // heard now, not the sound it cuts one lead ahead (ADR-0277
+                // decision 4).
+                job.shared.set_cursor(self.media_at(now));
             }
             if self.paused {
                 if !(job.shared.sound_attached.load(Ordering::Acquire)) {
@@ -675,7 +735,9 @@ impl Run<'_> {
                 let start = self.range_start();
                 let pass = self.pass_end().saturating_sub(start);
                 let shorter = self.pictures.known.is_some_and(|picture| pass < picture);
-                if self.pictures.count == 0 || (self.pictures.count == 1 && shorter) {
+                if !self.sound_only
+                    && (self.pictures.count == 0 || (self.pictures.count == 1 && shorter))
+                {
                     // A range shorter than one picture, or past the last one: hold
                     // the picture, seek no more (ADR-0108 decision 11).
                     self.held = true;
@@ -689,6 +751,7 @@ impl Run<'_> {
                 self.prev_offset = self.offset;
                 self.offset = self.offset.saturating_add(pass);
                 self.pictures.restart(start);
+                self.pictures.done = self.sound_only;
                 self.sound.restart(start);
                 self.primed_sound = None;
                 continue;
@@ -1244,7 +1307,7 @@ impl PictureStream {
     ) -> Result<PictureSample, MediaNodeError> {
         let sample = match self.first_of_pass(decoder, end) {
             Ok(Some(sample)) => sample,
-            Ok(None) => return Err(MediaNodeError::Invalid("a file with a picture stream")),
+            Ok(None) => return Err(MediaNodeError::Invalid(super::picture::NEEDS_PICTURE)),
             Err(error) => return Err(MediaNodeError::Failed(error.to_string())),
         };
         let picture = &sample.picture;

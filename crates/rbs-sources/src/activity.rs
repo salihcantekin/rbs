@@ -100,7 +100,10 @@ mod activity_tests {
             let temporal = traits.default_run != Run::Placed;
             let expected = matches!(
                 name,
-                types::MEDIA_SOURCE | types::BROWSER_SOURCE | types::SLIDESHOW_SOURCE
+                types::MEDIA_SOURCE
+                    | types::AUDIO_FILE_SOURCE
+                    | types::BROWSER_SOURCE
+                    | types::SLIDESHOW_SOURCE
             );
             assert_eq!(temporal, expected, "{name}");
             let capture = matches!(

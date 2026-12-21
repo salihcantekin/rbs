@@ -112,6 +112,14 @@ messages! {
     menu_center_vertically = "menu.center-vertically": "Center vertically";
     /// Menu text: Existing source
     menu_existing_source = "menu.existing-source": "Existing source";
+    /// Menu text: Network (Add source's submenu of NDI and SRT)
+    menu_network_sources = "menu.network-sources": "Network";
+    #[doc = "Add source submenu of screen, window and application capture"]
+    menu_capture_sources = "menu.capture-sources": "Capture";
+    #[doc = "Add source submenu of audio input, system audio and the like"]
+    menu_audio_sources = "menu.audio-sources": "Audio";
+    #[doc = "Add source submenu of media files, images, slide shows and shapes"]
+    menu_media_sources = "menu.media-sources": "Media";
     /// Menu text: 3 × 3 grid
     menu_grid_3x3 = "menu.grid-3x3": "3 × 3 grid";
     /// Menu text: Stop audio recording

@@ -250,10 +250,11 @@ where
     });
     // The drawn menu: its submenus and the focus it found, kept until the next one.
     let subs: Rc<RefCell<Vec<Vec<MenuRow>>>> = Rc::default();
+    let nested: Rc<RefCell<Vec<Vec<Vec<MenuRow>>>>> = Rc::default();
     let focus: Rc<RefCell<Option<i_slint_core::item_tree::ItemWeak>>> = Rc::default();
     let c = ctx.clone();
     let weak = w.as_weak();
-    let (subs_rows, focus_rows) = (subs.clone(), focus.clone());
+    let (subs_rows, nested_rows, focus_rows) = (subs.clone(), nested.clone(), focus.clone());
     g.on_rows(move |context, target| {
         let items = match c.app.try_borrow_mut() {
             Ok(mut app) => entry::guard_or(Vec::new, || app.context_items(&context, &target)),
@@ -267,7 +268,7 @@ where
                 .and_then(|k| k.label(id))
                 .unwrap_or_default()
         };
-        let (rows, subs) = menu_rows(items, &label);
+        let (rows, subs, inner) = menu_rows(items, &label);
         if let Some(w) = weak.upgrade() {
             *focus_rows.borrow_mut() = Some(rbs_app::popups::focused(w.window()));
             w.global::<ContextMenus>()
@@ -280,6 +281,15 @@ where
             g.set_palette_open(false);
         });
         *subs_rows.borrow_mut() = subs;
+        *nested_rows.borrow_mut() = inner;
+        ModelRc::new(VecModel::from(rows))
+    });
+    g.on_subsubmenu(move |index, row| {
+        let rows = usize::try_from(index)
+            .ok()
+            .zip(usize::try_from(row).ok())
+            .and_then(|(i, j)| nested.borrow().get(i).and_then(|r| r.get(j)).cloned())
+            .unwrap_or_default();
         ModelRc::new(VecModel::from(rows))
     });
     g.on_submenu(move |index| {
@@ -341,44 +351,70 @@ where
 
 /// The rows of a drawn menu (ADR-0137 decision 3) and the rows of each of its
 /// submenus by row index; `label` gives the shortcut bound to an id, or "".
+/// The drawn menu's rows of `items`, the rows of each item's submenu (empty for a
+/// command or separator), and the rows of each submenu row's own submenu (a group of
+/// choices, Add source › Network; empty for other rows), by `[item][row]`.
+#[allow(clippy::type_complexity)] // Rows, submenus and their submenus, by index.
 pub(crate) fn menu_rows(
     items: Vec<context_menu::Item>,
     label: &dyn Fn(&str) -> String,
-) -> (Vec<MenuRow>, Vec<Vec<MenuRow>>) {
+) -> (Vec<MenuRow>, Vec<Vec<MenuRow>>, Vec<Vec<Vec<MenuRow>>>) {
     let mut subs = Vec::with_capacity(items.len());
+    let mut nested = Vec::with_capacity(items.len());
+    let choice_row = |(title, id, checked): &(String, String, bool)| {
+        let cid = CommandId::parse(id).ok();
+        // A boolean setting gets a switch; a picker's choice a check.
+        let toggle = cid.as_ref().is_some_and(|c| {
+            rbs_ui::command::entry(c.base()).is_some_and(|e| {
+                e.checkable && !matches!(e.kind, rbs_ui::command::Kind::Picker { .. })
+            })
+        });
+        let icon = cid
+            .as_ref()
+            .and_then(|c| rbs_ui::command::choice_icon(c, *checked && !toggle))
+            .unwrap_or("");
+        MenuRow {
+            kind: context_menu::Kind::Command as i32,
+            title: title.into(),
+            icon: icon.into(),
+            shortcut: label(id).into(),
+            id: id.into(),
+            enabled: true,
+            checkable: toggle,
+            checked: *checked,
+            reason: Default::default(),
+        }
+    };
     let rows = items
         .into_iter()
         .map(|i| {
-            subs.push(
-                i.choices
-                    .iter()
-                    .map(|(title, id, checked)| {
-                        let cid = CommandId::parse(id).ok();
-                        // A boolean setting gets a switch; a picker's choice a check.
-                        let toggle = cid.as_ref().is_some_and(|c| {
-                            rbs_ui::command::entry(c.base()).is_some_and(|e| {
-                                e.checkable
-                                    && !matches!(e.kind, rbs_ui::command::Kind::Picker { .. })
-                            })
-                        });
-                        let icon = cid
-                            .as_ref()
-                            .and_then(|c| rbs_ui::command::choice_icon(c, *checked && !toggle))
-                            .unwrap_or("");
-                        MenuRow {
-                            kind: context_menu::Kind::Command as i32,
-                            title: title.into(),
-                            icon: icon.into(),
-                            shortcut: label(id).into(),
-                            id: id.into(),
-                            enabled: true,
-                            checkable: toggle,
-                            checked: *checked,
+            let mut sub = Vec::new();
+            let mut inner = Vec::new();
+            for row in rbs_ui::command::choice_rows(i.choices.len(), &i.groups) {
+                match row {
+                    rbs_ui::command::ChoiceRow::Choice(at) => {
+                        sub.push(choice_row(&i.choices[at]));
+                        inner.push(Vec::new());
+                    }
+                    rbs_ui::command::ChoiceRow::Group(g) => {
+                        let members = &i.choices[g.at..(g.at + g.len).min(i.choices.len())];
+                        sub.push(MenuRow {
+                            kind: context_menu::Kind::Choices as i32,
+                            title: g.title.as_str().into(),
+                            icon: g.icon.into(),
+                            shortcut: Default::default(),
+                            id: Default::default(),
+                            enabled: !members.is_empty(),
+                            checkable: false,
+                            checked: false,
                             reason: Default::default(),
-                        }
-                    })
-                    .collect(),
-            );
+                        });
+                        inner.push(members.iter().map(choice_row).collect());
+                    }
+                }
+            }
+            subs.push(sub);
+            nested.push(inner);
             MenuRow {
                 kind: i.kind as i32,
                 shortcut: if i.kind == context_menu::Kind::Command {
@@ -397,7 +433,7 @@ pub(crate) fn menu_rows(
             }
         })
         .collect();
-    (rows, subs)
+    (rows, subs, nested)
 }
 
 pub(crate) fn context_row(i: context_menu::Item) -> ContextItem {
@@ -427,4 +463,47 @@ pub(crate) fn context_row(i: context_menu::Item) -> ContextItem {
         checked: i.checked,
         choices: ModelRc::new(VecModel::from(choices)),
     }
+}
+
+/// The menu bar's rows of one choice list.
+pub(crate) fn menu_choices(list: &[(String, String, bool)]) -> ModelRc<MenuChoice> {
+    let items: Vec<MenuChoice> = list
+        .iter()
+        .map(|(title, id, checked)| {
+            let icon = CommandId::parse(id)
+                .ok()
+                .and_then(|cid| rbs_ui::command::choice_icon(&cid, *checked))
+                .unwrap_or("");
+            MenuChoice {
+                title: title.as_str().into(),
+                id: id.as_str().into(),
+                checked: *checked,
+                icon: icons::menu_image(icon),
+            }
+        })
+        .collect();
+    ModelRc::from(Rc::new(VecModel::from(items)))
+}
+
+/// The menu bar's choice lists, one per picker.
+pub(crate) fn menu_lists(lists: &[Vec<(String, String, bool)>]) -> Vec<ModelRc<MenuChoice>> {
+    lists.iter().map(|list| menu_choices(list)).collect()
+}
+
+/// The menu bar's groups inside pickers (`menu_bar::Values::groups`), one list per picker.
+pub(crate) fn menu_groups(groups: &[Vec<menu_bar::GroupValues>]) -> Vec<ModelRc<MenuGroup>> {
+    groups
+        .iter()
+        .map(|gs| {
+            let items: Vec<MenuGroup> = gs
+                .iter()
+                .map(|(title, icon, list)| MenuGroup {
+                    title: title.as_str().into(),
+                    icon: icons::menu_image(icon),
+                    choices: menu_choices(list),
+                })
+                .collect();
+            ModelRc::from(Rc::new(VecModel::from(items)))
+        })
+        .collect()
 }

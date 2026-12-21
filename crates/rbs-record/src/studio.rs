@@ -240,6 +240,7 @@ pub(crate) enum Watch {
     },
     /// Text node counters (ADR-0129). Render partition.
     Text(Arc<TextNodeStats>),
+    Sound(Arc<LevelMeter>), // A sound file's level only (ADR-0277), audio partition.
 }
 
 /// A source's running instance.
@@ -1906,7 +1907,7 @@ impl Studio {
             Watch::Text(stats) => stats.picture_size(),
             Watch::Sized { size } => Some(*size),
             Watch::Media(stats) => stats.picture_size(),
-            Watch::Audio(_, _) => None,
+            Watch::Audio(_, _) | Watch::Sound(_) => None,
         }
     }
 

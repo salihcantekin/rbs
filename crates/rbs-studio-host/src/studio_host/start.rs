@@ -246,9 +246,9 @@ pub(super) fn start(
     host.finish_held_cues(cues, true);
     // A vertical canvas saved with the collection runs again (ADR-0093 decision 9).
     host.restore_vertical();
-    // Show loudness is saved: the meter runs again from the start.
-    host.restore_loudness();
+    host.restore_loudness(); // Show loudness is saved: the meter runs from the start.
     host.preview_told();
+    host.start_srt_sources(); // SRT on air listens now, not at the first scene change.
     Ok((host, update))
 }
 
@@ -308,8 +308,13 @@ pub(super) fn installed_kinds(
     sources: &rbs_sources::SourceTypes,
 ) -> (Vec<SourceKind>, Vec<NodeTypeId>) {
     let installed = sources.installed();
+    // A sound file is listed right after the audio kinds (ADR-0277 decision 1).
     let kinds = SourceKind::ALL
         .into_iter()
+        .flat_map(|k| match k {
+            SourceKind::ApplicationAudio => vec![k, SourceKind::AudioFile],
+            k => vec![k],
+        })
         .filter(|k| installed.contains(&k.type_id()))
         .chain(
             [

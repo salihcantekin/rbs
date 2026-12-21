@@ -77,13 +77,14 @@ pub use layers::{
     GLIDE, glide_layers, glide_max_duration, gpu_easing, node_layers, resolve_slide, stack_leaving,
 };
 pub use mapping::SourceMapping;
+pub use media_settings::sound_file_extensions;
 /// A message to a running browser page (`browser.reload`, `browser.run_script`, live
 /// page options, input).
 pub use rbs_browser_ipc::control::Control as BrowserMessage;
 pub use registry::{
-    AudioSource, InstanceContext, MonitorDevice, NodeTypeTable, PermissionRequest, SourceError,
-    SourceInstance, SourceMode, SourcePicker, SourceTarget, SourceTypes, StillSource, TextSource,
-    VideoSource, activity_traits, apply_media_live, option_keys, validate_settings,
+    AudioFileSource, AudioSource, InstanceContext, MonitorDevice, NodeTypeTable, PermissionRequest,
+    SourceError, SourceInstance, SourceMode, SourcePicker, SourceTarget, SourceTypes, StillSource,
+    TextSource, VideoSource, activity_traits, apply_media_live, option_keys, validate_settings,
 };
 pub use type_registry::{
     LiveKeys, SourcePort, SourceType, SourceTypeRegistry, Stillness, Tracks, exclusive_device,

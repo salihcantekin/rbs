@@ -596,6 +596,17 @@ impl MediaControl {
             let _ = player.start(&shared);
             return;
         }
+        if shared.sound_only
+            && player.phase == MediaPhase::Playing
+            && !player.is_opening()
+            && player.ended.load(Ordering::Acquire)
+        {
+            // An audio file has no picture node to set the end hold: its worker
+            // returned after cutting the last sound block, and the blocks left in the
+            // sound node's ring still play (ADR-0277 decision 4).
+            player.hold(&shared);
+            return;
+        }
         if player.released
             || player.is_opening()
             || player.worker_joined()
@@ -723,6 +734,37 @@ impl MediaControl {
     /// The media cursor: the picture shown last, or where a pause stopped.
     pub fn cursor(&self) -> Duration {
         self.shared.cursor()
+    }
+
+    /// The latest master time at which the worker found nothing due, as
+    /// `MediaPictureNode::worker_settled_at`: for an audio file, which has no picture
+    /// node (ADR-0277). For tests and diagnostics.
+    pub fn worker_settled_at(&self) -> Option<Timestamp> {
+        match self
+            .shared
+            .player()
+            .progress
+            .settled_at
+            .load(Ordering::Acquire)
+        {
+            0 => None,
+            n => Some(Timestamp::from_nanos(n - 1)),
+        }
+    }
+
+    /// The current worker returned (the end of the file, a fault, or a stop). For
+    /// tests and diagnostics.
+    pub fn worker_ended(&self) -> bool {
+        self.shared.player().ended.load(Ordering::Acquire)
+    }
+
+    /// The worker holds the decoder and the file. For tests and diagnostics.
+    pub fn decoder_held(&self) -> bool {
+        self.shared
+            .player()
+            .progress
+            .decoder_held
+            .load(Ordering::Acquire)
     }
 
     /// The file's stated duration, once a worker has opened it.

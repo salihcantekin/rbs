@@ -75,6 +75,7 @@ pub(super) fn source_icon(kind: Option<SourceKind>) -> &'static str {
         Some(SourceKind::Image | SourceKind::Slideshow) => "image",
         Some(SourceKind::Color) => "palette",
         Some(SourceKind::Media) => "film",
+        Some(SourceKind::AudioFile) => "music",
         // Network sources (NDI, SRT: ADR-0275) share the network globe.
         Some(SourceKind::Browser | SourceKind::Ndi | SourceKind::Srt) => "globe",
         // Until the text UI (ADR-0129 phase (f)) brings its own icon.
@@ -159,12 +160,14 @@ pub(super) fn note_guest_sources(rows: &[SourceRow]) {
 }
 
 /// The row's data with what only a guest source has: whether it can be connected or
-/// replaced (it has no pairing and is not pairing now).
+/// replaced (it has no pairing and is not pairing now), and whether it is an SRT
+/// source (its settings card is on the Source tab, ADR-0275).
 pub(super) fn base_data(r: &SourceRow) -> crate::ui::SourceData {
     let guest = r.kind == Some(SourceKind::Guest);
     crate::ui::SourceData {
         guest,
         guest_loose: guest && crate::guest_page::source_loose(r.id.get()),
+        srt: r.srt.is_some(),
         ..crate::ui::SourceData::default()
     }
 }
@@ -212,6 +215,14 @@ mod tests {
             control: None,
         });
         assert_eq!(source_icon(r.kind), "globe");
+        // It has no kind code, yet its settings card is on the Source tab.
+        assert!(base_data(&r).srt);
+        assert!(
+            !base_data(&crate::studio_ui::multi_select::member_tests::row(
+                42, None, 0.0
+            ))
+            .srt
+        );
         // Before the list is noted, and in Standby (no control yet): connecting.
         assert_eq!(row_status(&r), ("Connecting…".to_owned(), false));
         srt_lines::note(std::slice::from_ref(&r));

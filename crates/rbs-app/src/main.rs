@@ -1214,8 +1214,8 @@ impl App {
                     pick_png();
                     return;
                 }
-                Some(SourceKind::Media) => {
-                    file_calls::pick_media();
+                Some(kind @ (SourceKind::Media | SourceKind::AudioFile)) => {
+                    file_calls::pick_media(kind == SourceKind::AudioFile);
                     return;
                 }
                 Some(SourceKind::Slideshow) => {
@@ -3693,6 +3693,7 @@ mod menu_rows_tests {
             checkable,
             checked,
             choices: Vec::new(),
+            groups: Vec::new(),
             reason: String::new(),
         }
     }
@@ -3714,7 +3715,7 @@ mod menu_rows_tests {
                 String::new()
             }
         };
-        let (rows, subs) = menu_rows(
+        let (rows, subs, _) = menu_rows(
             vec![item(context_menu::Kind::Command, true, true), sub],
             &label,
         );

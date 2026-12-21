@@ -15289,6 +15289,22 @@ msgctxt "menu.existing-source"
 msgid "Existing source"
 msgstr "Var olan kaynak"
 
+msgctxt "menu.network-sources"
+msgid "Network"
+msgstr "Ağ"
+
+msgctxt "menu.capture-sources"
+msgid "Capture"
+msgstr "Yakalama"
+
+msgctxt "menu.audio-sources"
+msgid "Audio"
+msgstr "Ses"
+
+msgctxt "menu.media-sources"
+msgid "Media"
+msgstr "Medya"
+
 msgctxt "menu.stop-audio-recording"
 msgid "Stop audio recording"
 msgstr "Ses kaydını durdur"
@@ -19286,8 +19302,8 @@ msgid "The size asked of the device; absent asks for the canvas size or its own.
 msgstr "Cihazdan istenen boyut; boş bırakılırsa tuval boyutu veya cihazın kendi boyutu istenir."
 
 msgctxt "param.org.rbs.source.color"
-msgid "Colour"
-msgstr "Renk"
+msgid "Shape"
+msgstr "Şekil"
 
 msgctxt "param.org.rbs.source.color.angle"
 msgid "Angle"
@@ -19390,8 +19406,8 @@ msgid "Image"
 msgstr "Resim"
 
 msgctxt "param.org.rbs.source.media"
-msgid "Media file"
-msgstr "Medya dosyası"
+msgid "Video file"
+msgstr "Video dosyası"
 
 msgctxt "param.org.rbs.source.media.end_ms"
 msgid "End"
@@ -21487,30 +21503,6 @@ msgctxt "param.org.rbs.output.device-send.volume"
 msgid "Volume"
 msgstr "Ses düzeyi"
 
-msgctxt "param.org.rbs.panel.browser.keep_signed_in"
-msgid "Keep me signed in"
-msgstr "Oturumu açık tut"
-
-msgctxt "param.org.rbs.panel.browser.keep_signed_in.help"
-msgid "Keeps the page's sign-in and cookies on this computer between runs."
-msgstr "Sayfanın oturumunu ve çerezlerini çalıştırmalar arasında bu bilgisayarda saklar."
-
-msgctxt "param.org.rbs.panel.browser.name"
-msgid "Name"
-msgstr "Ad"
-
-msgctxt "param.org.rbs.panel.browser.name.help"
-msgid "The panel's title, such as Chat."
-msgstr "Panelin başlığı, örneğin Sohbet."
-
-msgctxt "param.org.rbs.panel.browser.url"
-msgid "Address"
-msgstr "Adres"
-
-msgctxt "param.org.rbs.panel.browser.url.help"
-msgid "The page to show, such as your stream's pop-out chat. It is never shown on air."
-msgstr "Gösterilecek sayfa, örneğin yayınınızın ayrı pencere sohbeti. Yayında hiçbir zaman görünmez."
-
 msgctxt "token.color.accent"
 msgid "Accent"
 msgstr "Vurgu"
@@ -22685,9 +22677,9 @@ msgctxt "picker.what.camera"
 msgid "camera"
 msgstr "kamera"
 
-msgctxt "picker.what.colour"
-msgid "colour"
-msgstr "renk"
+msgctxt "picker.what.shape"
+msgid "shape"
+msgstr "şekil"
 
 msgctxt "picker.what.display"
 msgid "display"
@@ -22709,9 +22701,9 @@ msgctxt "picker.what.input"
 msgid "input"
 msgstr "giriş"
 
-msgctxt "picker.what.media-file"
-msgid "media file"
-msgstr "medya dosyası"
+msgctxt "picker.what.video-file"
+msgid "video file"
+msgstr "video dosyası"
 
 msgctxt "picker.what.ndi"
 msgid "ndi"
@@ -22824,6 +22816,10 @@ msgstr "Bağlanıyor…"
 msgctxt "app-srt.listening"
 msgid "Waiting for a sender"
 msgstr "Gönderici bekleniyor"
+
+msgctxt "app-srt.any-interface"
+msgid "All network interfaces (0.0.0.0)"
+msgstr "Tüm ağ arabirimleri (0.0.0.0)"
 
 msgctxt "app-srt.connected"
 msgid "Connected"
@@ -23088,6 +23084,86 @@ msgstr "Yayın oturumu"
 msgctxt "import-note.stream-service"
 msgid "Stream service"
 msgstr "Yayın hizmeti"
+
+msgctxt "app-words.choose-a-sound-file"
+msgid "Choose a sound file"
+msgstr "Bir ses dosyası seçin"
+
+msgctxt "app-words.sound-files"
+msgid "Sound files"
+msgstr "Ses dosyaları"
+
+msgctxt "source-error.no-picture"
+msgid "This file has no picture. To play its sound, add it as an Audio file source."
+msgstr "Bu dosyada görüntü yok. Sesini çalmak için Ses dosyası kaynağı olarak ekleyin."
+
+msgctxt "source-error.no-sound"
+msgid "This file has no sound."
+msgstr "Bu dosyada ses yok."
+
+msgctxt "param.org.rbs.source.audio-file"
+msgid "Audio file"
+msgstr "Ses dosyası"
+
+msgctxt "param.org.rbs.source.audio-file.end_ms"
+msgid "End"
+msgstr "Bitir"
+
+msgctxt "param.org.rbs.source.audio-file.end_ms.help"
+msgid "Greater than the start; absent plays to the end."
+msgstr "Başlangıçtan büyük olmalı; boş bırakılırsa sona kadar oynar."
+
+msgctxt "param.org.rbs.source.audio-file.loop"
+msgid "Loop"
+msgstr "Döngü"
+
+msgctxt "param.org.rbs.source.audio-file.start_ms"
+msgid "Start"
+msgstr "Başlat"
+
+msgctxt "picker.what.audio-file"
+msgid "audio file"
+msgstr "ses dosyası"
+
+msgctxt "param.org.rbs.source.color"
+msgid "Colour"
+msgstr "Renk"
+
+msgctxt "param.org.rbs.source.media"
+msgid "Media file"
+msgstr "Medya dosyası"
+
+msgctxt "param.org.rbs.panel.browser.keep_signed_in"
+msgid "Keep me signed in"
+msgstr "Oturumu açık tut"
+
+msgctxt "param.org.rbs.panel.browser.keep_signed_in.help"
+msgid "Keeps the page's sign-in and cookies on this computer between runs."
+msgstr "Sayfanın oturumunu ve çerezlerini çalıştırmalar arasında bu bilgisayarda saklar."
+
+msgctxt "param.org.rbs.panel.browser.name"
+msgid "Name"
+msgstr "Ad"
+
+msgctxt "param.org.rbs.panel.browser.name.help"
+msgid "The panel's title, such as Chat."
+msgstr "Panelin başlığı, örneğin Sohbet."
+
+msgctxt "param.org.rbs.panel.browser.url"
+msgid "Address"
+msgstr "Adres"
+
+msgctxt "param.org.rbs.panel.browser.url.help"
+msgid "The page to show, such as your stream's pop-out chat. It is never shown on air."
+msgstr "Gösterilecek sayfa, örneğin yayınınızın ayrı pencere sohbeti. Yayında hiçbir zaman görünmez."
+
+msgctxt "picker.what.colour"
+msgid "colour"
+msgstr "renk"
+
+msgctxt "picker.what.media-file"
+msgid "media file"
+msgstr "medya dosyası"
 
 msgctxt "BrowserPanelView"
 msgid "Pages need the browser engine. Install it once in Settings › Add-ons."

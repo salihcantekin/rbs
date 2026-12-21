@@ -485,6 +485,11 @@ impl Rig {
         let held = Arc::clone(&surfaces);
         let make: crate::guest::MakeVideoDecoder = Box::new(move |config: &VideoDecoderConfig| {
             assert_eq!(config.min_surfaces, DECODER_SURFACES);
+            // ADR-0276: SRT cannot ask for a keyframe, so the decoder keeps going.
+            assert_eq!(
+                config.after_error,
+                rbs_codec::AfterDecodeError::KeepDecoding
+            );
             made.fetch_add(1, Ordering::Relaxed);
             Ok(Box::new(FakeVideo {
                 keyed: false,

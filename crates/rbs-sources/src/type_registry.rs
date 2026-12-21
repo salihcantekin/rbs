@@ -140,6 +140,11 @@ pub struct SourceType {
     /// `media.state`, so a media-ended automation rule can name it (ADR-0200
     /// decision 13). The Rule window offers only such sources there.
     pub plays_to_end: bool,
+    /// Whether it is played by the media player (ADR-0108, ADR-0277 decision 5): a
+    /// media file or a sound file. The host keeps a held first play, the playback card
+    /// and the `media.*` commands for such a source; a slide show plays to an end but
+    /// is not one.
+    pub media_player: bool,
     /// Whether one source at most may capture each of its targets: a device that takes
     /// one client at a time, such as a camera, where a second open takes the device
     /// from the first. A second source of the same target is placed as the existing
@@ -175,7 +180,7 @@ impl SourceType {
             _ => SourcePort::None,
         };
         let tracks = match family {
-            SourceClass::Audio(_) => Tracks::SOUND,
+            SourceClass::Audio(_) | SourceClass::AudioFile => Tracks::SOUND,
             SourceClass::Media | SourceClass::Guest => Tracks::BOTH,
             _ => Tracks::PICTURE,
         };
@@ -187,6 +192,7 @@ impl SourceType {
         // The live keys, and whether it plays to an end (`media.*`, `media.state`).
         let (live_keys, plays_to_end) = match family {
             SourceClass::Media => (LiveKeys::Static(&MEDIA_LIVE_KEYS), true),
+            SourceClass::AudioFile => (LiveKeys::Static(&AUDIO_FILE_LIVE_KEYS), true),
             // CSS, zoom, the script and the timers reach the running page over IPC
             // (ADR-0132 decision 4, ADR-0149 decision 1).
             SourceClass::Browser => (LiveKeys::Static(&crate::browser::BROWSER_LIVE_KEYS), false),
@@ -195,7 +201,7 @@ impl SourceType {
             _ => (LiveKeys::NONE, false),
         };
         let activity = match family {
-            SourceClass::Media => MEDIA_ACTIVITY,
+            SourceClass::Media | SourceClass::AudioFile => MEDIA_ACTIVITY,
             SourceClass::Browser => BROWSER_ACTIVITY,
             SourceClass::Capture(_) | SourceClass::Guest => CAPTURE_ACTIVITY,
             SourceClass::Slideshow => SLIDESHOW_ACTIVITY,
@@ -221,6 +227,7 @@ impl SourceType {
                 )
             ),
             plays_to_end,
+            media_player: matches!(family, SourceClass::Media | SourceClass::AudioFile),
             one_source_per_target: family == SourceClass::Capture(TargetKind::Camera),
             network_keys: &[],
             secret_keys: &[],
@@ -272,6 +279,10 @@ static MEDIA_LIVE_KEYS: [&str; 4] = [
     keys::START_MS,
     keys::END_MS,
 ];
+
+/// A sound file takes `loop` and its play range in place (ADR-0277 decision 1); its
+/// return edge is only the activity policy, so it has no `restart_when_shown`.
+static AUDIO_FILE_LIVE_KEYS: [&str; 3] = [keys::LOOP, keys::START_MS, keys::END_MS];
 
 /// Source types by id, in the order the host lists them (Add source's order).
 #[derive(Clone, Default)]
@@ -337,6 +348,12 @@ impl SourceTypeRegistry {
                     "audio",
                     C::Audio(EndpointKind::Application),
                 ),
+                t(
+                    types::AUDIO_FILE_SOURCE,
+                    "Audio file",
+                    "audio",
+                    C::AudioFile,
+                ),
                 t(types::IMAGE_SOURCE, "Image", "picture", C::Still),
                 t(
                     types::SLIDESHOW_SOURCE,
@@ -344,8 +361,11 @@ impl SourceTypeRegistry {
                     "slideshow",
                     C::Slideshow,
                 ),
-                t(types::COLOR_SOURCE, "Colour", "picture", C::Still),
-                t(types::MEDIA_SOURCE, "Media file", "media", C::Media),
+                // Owner, 2026-12-20: shown as "Shape" (it draws the item's shape); the
+                // type id and the API's `color` stay.
+                t(types::COLOR_SOURCE, "Shape", "picture", C::Still),
+                // Owner, 2026-12-20: shown as "Video file" (the type id and `media` stay).
+                t(types::MEDIA_SOURCE, "Video file", "media", C::Media),
                 t(types::BROWSER_SOURCE, "Browser", "browser", C::Browser),
                 t(types::TEXT_SOURCE, "Text", "text", C::Text),
                 t(types::GUEST_SOURCE, "Guest", "other", C::Guest),
@@ -563,16 +583,42 @@ mod tests {
     }
 
     #[test]
-    fn only_media_files_and_slide_shows_play_to_an_end() {
+    fn only_media_files_sound_files_and_slide_shows_play_to_an_end() {
         let reg = SourceTypeRegistry::with_builtins();
-        let fitting: Vec<_> = reg
-            .types()
-            .filter(|t| t.plays_to_end)
-            .map(|t| t.id.as_str())
-            .collect();
-        let mut expected = [types::MEDIA_SOURCE, types::SLIDESHOW_SOURCE];
+        let ids = |f: &dyn Fn(&SourceType) -> bool| -> Vec<&str> {
+            reg.types()
+                .filter(|t| f(t))
+                .map(|t| t.id.as_str())
+                .collect()
+        };
+        let mut expected = [
+            types::MEDIA_SOURCE,
+            types::AUDIO_FILE_SOURCE,
+            types::SLIDESHOW_SOURCE,
+        ];
         expected.sort_by_key(|id| types::ALL.iter().position(|a| a == id));
-        assert_eq!(fitting, expected);
+        assert_eq!(ids(&|t| t.plays_to_end), expected);
+        // The slide show plays to an end but is not played by the media player.
+        assert_eq!(
+            ids(&|t| t.media_player),
+            [types::AUDIO_FILE_SOURCE, types::MEDIA_SOURCE]
+        );
+    }
+
+    #[test]
+    fn a_sound_file_is_an_audio_source_with_the_media_play_keys() {
+        let reg = SourceTypeRegistry::with_builtins();
+        let audio = reg.find(types::AUDIO_FILE_SOURCE).cloned().expect("type");
+        assert_eq!(audio.category, "audio");
+        assert_eq!(audio.tracks, Tracks::SOUND);
+        assert_eq!(audio.port, SourcePort::None);
+        assert_eq!(audio.activity, MEDIA_ACTIVITY);
+        for key in [keys::LOOP, keys::START_MS, keys::END_MS] {
+            assert!(audio.live_keys.contains(key), "{key}");
+        }
+        assert!(!audio.live_keys.contains(keys::RESTART_WHEN_SHOWN));
+        let fields: Vec<_> = audio.schema.fields.iter().map(|f| f.key).collect();
+        assert_eq!(fields, [keys::LOOP, keys::START_MS, keys::END_MS]);
     }
 
     #[test]

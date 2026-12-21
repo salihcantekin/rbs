@@ -14760,6 +14760,10 @@ msgctxt "app-srt.waiting"
 msgid "Waiting for the sender"
 msgstr ""
 
+msgctxt "app-srt.any-interface"
+msgid "All network interfaces (0.0.0.0)"
+msgstr ""
+
 msgctxt "app-srt.refused"
 msgid "Not connected"
 msgstr ""
@@ -15940,6 +15944,14 @@ msgstr ""
 
 msgctxt "app-words.choose-a-media-file"
 msgid "Choose a media file"
+msgstr ""
+
+msgctxt "app-words.choose-a-sound-file"
+msgid "Choose a sound file"
+msgstr ""
+
+msgctxt "app-words.sound-files"
+msgid "Sound files"
 msgstr ""
 
 msgctxt "app-words.all-files"
@@ -20394,6 +20406,22 @@ msgctxt "menu.existing-source"
 msgid "Existing source"
 msgstr ""
 
+msgctxt "menu.network-sources"
+msgid "Network"
+msgstr ""
+
+msgctxt "menu.capture-sources"
+msgid "Capture"
+msgstr ""
+
+msgctxt "menu.audio-sources"
+msgid "Audio"
+msgstr ""
+
+msgctxt "menu.media-sources"
+msgid "Media"
+msgstr ""
+
 msgctxt "menu.grid-3x3"
 msgid "3 × 3 grid"
 msgstr ""
@@ -23028,6 +23056,14 @@ msgctxt "source-error.media-settings"
 msgid "The media settings are not valid: {detail}."
 msgstr ""
 
+msgctxt "source-error.no-picture"
+msgid "This file has no picture. To play its sound, add it as an Audio file source."
+msgstr ""
+
+msgctxt "source-error.no-sound"
+msgid "This file has no sound."
+msgstr ""
+
 msgctxt "source-error.other"
 msgid "The source could not be made: {detail}."
 msgstr ""
@@ -24974,6 +25010,26 @@ msgctxt "param.org.rbs.source.application.window_shadows"
 msgid "Window shadows"
 msgstr ""
 
+msgctxt "param.org.rbs.source.audio-file"
+msgid "Audio file"
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.end_ms"
+msgid "End"
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.end_ms.help"
+msgid "Greater than the start; absent plays to the end."
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.loop"
+msgid "Loop"
+msgstr ""
+
+msgctxt "param.org.rbs.source.audio-file.start_ms"
+msgid "Start"
+msgstr ""
+
 msgctxt "param.org.rbs.source.audio-input"
 msgid "Audio input"
 msgstr ""
@@ -25103,7 +25159,7 @@ msgid "The size asked of the device; absent asks for the canvas size or its own.
 msgstr ""
 
 msgctxt "param.org.rbs.source.color"
-msgid "Colour"
+msgid "Shape"
 msgstr ""
 
 msgctxt "param.org.rbs.source.color.angle"
@@ -25207,7 +25263,7 @@ msgid "Image"
 msgstr ""
 
 msgctxt "param.org.rbs.source.media"
-msgid "Media file"
+msgid "Video file"
 msgstr ""
 
 msgctxt "param.org.rbs.source.media.end_ms"
@@ -25850,6 +25906,10 @@ msgctxt "picker.what.application-capture"
 msgid "application capture"
 msgstr ""
 
+msgctxt "picker.what.audio-file"
+msgid "audio file"
+msgstr ""
+
 msgctxt "picker.what.audio-input"
 msgid "audio input"
 msgstr ""
@@ -25860,10 +25920,6 @@ msgstr ""
 
 msgctxt "picker.what.camera"
 msgid "camera"
-msgstr ""
-
-msgctxt "picker.what.colour"
-msgid "colour"
 msgstr ""
 
 msgctxt "picker.what.display"
@@ -25886,10 +25942,6 @@ msgctxt "picker.what.input"
 msgid "input"
 msgstr ""
 
-msgctxt "picker.what.media-file"
-msgid "media file"
-msgstr ""
-
 msgctxt "picker.what.ndi"
 msgid "ndi"
 msgstr ""
@@ -25904,6 +25956,10 @@ msgstr ""
 
 msgctxt "picker.what.screen-capture"
 msgid "screen capture"
+msgstr ""
+
+msgctxt "picker.what.shape"
+msgid "shape"
 msgstr ""
 
 msgctxt "picker.what.slide-show"
@@ -25924,6 +25980,10 @@ msgstr ""
 
 msgctxt "picker.what.text"
 msgid "text"
+msgstr ""
+
+msgctxt "picker.what.video-file"
+msgid "video file"
 msgstr ""
 
 msgctxt "picker.what.window"

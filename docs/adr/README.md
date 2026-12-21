@@ -290,4 +290,6 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0273](0273-ui-languages-load-po-files-at-run-time.md) | UI languages load `.po` files at run time, with English built in and more from Add-ons | Accepted |
 | [0274](0274-item-background-in-box-space.md) | Item background drawn in box space, replacing the text background | Accepted |
 | [0275](0275-srt-input-source.md) | SRT input source, received in-process through a network ingest port | Accepted |
+| [0276](0276-live-decode-keeps-going-after-a-decode-error.md) | Live decode keeps going after a decode error when the sender cannot send a keyframe | Accepted |
+| [0277](0277-audio-file-source.md) | Audio file source, a sound-only sibling of the media file source | Accepted |
 | [0278](0278-browser-panels.md) | Browser panels show a user's web page, such as a live chat, in a dockable panel | Accepted |

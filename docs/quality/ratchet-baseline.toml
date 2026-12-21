@@ -4,6 +4,6 @@
 [counts]
 app-os-cfgs = 259
 hot-path-locks = 39
-source-class-arms = 58
-source-kind-arms = 102
+source-class-arms = 64
+source-kind-arms = 104
 transition-kind-arms = 39

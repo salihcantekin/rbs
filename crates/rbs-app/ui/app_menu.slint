@@ -97,6 +97,9 @@ export component AppMenu inherits Rectangle {
     property <int> category;
     property <string> picker;
     property <string> picker-title;
+    // Where Back goes from the picker shown: the Back row's target (the picker a group
+    // is in), else the menu.
+    property <string> back-to: shown.length > 0 && shown[0].kind == 5 ? shown[0].id : "";
     property <[AppMenuRow]> shown;
     property <int> current: -1;
     // 0 the item column has the keys, 1 the category column.
@@ -169,7 +172,8 @@ export component AppMenu inherits Rectangle {
             picker = shown[i].id;
             refresh();
         } else if shown[i].kind == 5 {
-            picker = "";
+            // Back: to the picker a group is in, else to the menu.
+            picker = shown[i].id;
             refresh();
         } else if shown[i].kind == 1 {
             AppMenus.run(shown[i].id);
@@ -188,10 +192,10 @@ export component AppMenu inherits Rectangle {
                 if e.text == Key.Return { activate(current); return accept; }
                 if e.text == Key.RightArrow && column == 0 && current >= 0 && shown[current].kind == 4 { activate(current); return accept; }
                 if e.text == Key.RightArrow && column == 1 { column = 0; return accept; }
-                if e.text == Key.LeftArrow && picker != "" { picker = ""; refresh(); return accept; }
+                if e.text == Key.LeftArrow && picker != "" { picker = root.back-to; refresh(); return accept; }
                 if e.text == Key.LeftArrow && query.text == "" && column == 0 { column = 1; return accept; }
                 if e.text == Key.Escape {
-                    if picker != "" { picker = ""; refresh(); return accept; }
+                    if picker != "" { picker = root.back-to; refresh(); return accept; }
                     AppMenus.open = false;
                     return accept;
                 }

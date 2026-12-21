@@ -33,7 +33,10 @@ use text::{Message, m, show, show_entry, txt};
 /// The run-time values of the menu bar, in the generated items' order: one entry
 /// per command or choice submenu in `titles`, `enabled` and `checked`, one list per
 /// choice submenu in `choices` (`(title, id to run, current)`). `icons` names each
-/// item's icon from the set, or is empty while a checkmark takes its place.
+/// item's icon from the set, or is empty while a checkmark takes its place. A picker
+/// of `GROUPED_PICKERS` with groups lists in `choices` only the choices before them,
+/// its groups in `groups` (each a submenu) and the rest in `after`; both are empty
+/// for every other picker.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Values {
     pub titles: Vec<String>,
@@ -41,9 +44,59 @@ pub struct Values {
     pub enabled: Vec<bool>,
     pub checked: Vec<bool>,
     pub choices: Vec<Vec<(String, String, bool)>>,
+    pub groups: Vec<Vec<GroupValues>>,
+    pub after: Vec<Vec<(String, String, bool)>>,
     /// Each choice submenu's choices after its divider (`browser_panel_menu::is_tail`),
     /// in the same order as `choices`.
     pub tails: Vec<Vec<(String, String, bool)>>,
+}
+
+/// One choice of a picker: title, command id and whether it is checked.
+pub type ChoiceValues = (String, String, bool);
+
+/// A submenu inside a picker's submenu: title, icon and choices.
+pub type GroupValues = (String, &'static str, Vec<ChoiceValues>);
+
+/// `choices` split as [`Values`] holds them: before the groups, the groups, after.
+fn split_groups(
+    nest: bool,
+    choices: Vec<(String, CommandId, bool)>,
+    groups: &[rbs_ui::command::ChoiceGroup],
+) -> (Vec<ChoiceValues>, Vec<GroupValues>, Vec<ChoiceValues>) {
+    let flat = |c: (String, CommandId, bool)| (c.0, c.1.to_string(), c.2);
+    let Some(first) = groups.iter().map(|g| g.at).min().filter(|_| nest) else {
+        return (
+            choices.into_iter().map(flat).collect(),
+            Vec::new(),
+            Vec::new(),
+        );
+    };
+    let (mut before, mut nested, mut after) = (Vec::new(), Vec::new(), Vec::new());
+    let mut taken: Vec<Option<(String, CommandId, bool)>> = choices.into_iter().map(Some).collect();
+    for row in rbs_ui::command::choice_rows(taken.len(), groups) {
+        match row {
+            rbs_ui::command::ChoiceRow::Group(g) => nested.push((
+                g.title.clone(),
+                g.icon,
+                taken[g.at..g.at + g.len]
+                    .iter_mut()
+                    .filter_map(Option::take)
+                    .map(flat)
+                    .collect(),
+            )),
+            rbs_ui::command::ChoiceRow::Choice(i) => {
+                if let Some(c) = taken[i].take() {
+                    // Every group shows where the first one is (a fixed shape).
+                    if i < first {
+                        before.push(flat(c))
+                    } else {
+                        after.push(flat(c))
+                    }
+                }
+            }
+        }
+    }
+    (before, nested, after)
 }
 
 /// The values for the shell's state.
@@ -69,21 +122,27 @@ pub fn values(state: &dyn CommandState) -> Values {
                     icon,
                     disabled,
                     choices,
+                    groups,
                 } => {
                     v.titles.push(title);
                     v.icons.push(item_icon(icon, None));
                     v.enabled.push(disabled.is_none() && !choices.is_empty());
                     v.checked.push(false);
-                    let (tail, head): (Vec<_>, Vec<_>) = choices
+                    let (tail, choices): (Vec<_>, Vec<_>) = choices
                         .into_iter()
                         .partition(|(_, id, _)| browser_panel_menu::is_tail(id));
-                    let text = |l: Vec<(String, CommandId, bool)>| {
-                        l.into_iter()
-                            .map(|(t, id, current)| (t, id.to_string(), current))
-                            .collect()
-                    };
-                    v.choices.push(text(head));
-                    v.tails.push(text(tail));
+                    v.tails.push(
+                        tail.into_iter()
+                            .map(|(t, id, on)| (t, id.to_string(), on))
+                            .collect(),
+                    );
+                    let nest = choices
+                        .first()
+                        .is_some_and(|c| rbs_ui::command::GROUPED_PICKERS.contains(&c.1.base()));
+                    let (before, nested, after) = split_groups(nest, choices, &groups);
+                    v.choices.push(before);
+                    v.groups.push(nested);
+                    v.after.push(after);
                 }
                 MenuItem::Separator => {}
             }
@@ -623,6 +682,22 @@ impl CommandState for Shown<'_> {
             }
             _ => Vec::new(),
         }
+    }
+
+    fn choice_group(&self, id: &CommandId, value: &str) -> Option<(String, &'static str)> {
+        // Add source's similar types share a submenu, by the Sources list filter's
+        // category of the type (owner, 2026-12-20): a plugin's type joins its group.
+        if id.base() != "source.add" {
+            return None;
+        }
+        let (title, icon) = match self.studio.add_source_category(value)? {
+            "screen" | "window" => (&m::menu_capture_sources, "monitor"),
+            "audio" => (&m::menu_audio_sources, "speaker"),
+            "picture" | "media" | "slideshow" => (&m::menu_media_sources, "image"),
+            "network" => (&m::menu_network_sources, "globe"),
+            _ => return None,
+        };
+        Some((show_entry(title), icon))
     }
 
     fn context(&self, id: &CommandId) -> Vec<(&'static str, String)> {

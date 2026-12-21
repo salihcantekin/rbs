@@ -87,6 +87,16 @@ pub fn source_error(e: &SourceError) -> Message {
         SourceError::NoAdapter(_) => Message::source_error_no_adapter(),
         SourceError::AdapterUnavailable(a) => Message::source_error_adapter_unavailable(a),
         SourceError::NoTarget(_) => Message::source_error_no_target(),
+        SourceError::InvalidSetting { expected, .. }
+            if *expected == rbs_record::MEDIA_NEEDS_PICTURE =>
+        {
+            Message::source_error_no_picture()
+        }
+        SourceError::InvalidSetting { expected, .. }
+            if *expected == rbs_record::MEDIA_NEEDS_SOUND =>
+        {
+            Message::source_error_no_sound()
+        }
         SourceError::InvalidSetting { key, expected } => {
             Message::source_error_invalid_setting(*key, *expected)
         }
@@ -101,6 +111,14 @@ pub fn source_error(e: &SourceError) -> Message {
 /// A media source's settings or file refused by its node.
 pub fn media_node_error(e: &MediaNodeError) -> Message {
     match e {
+        // A sound file added as a media file, or a file with no sound added as a sound
+        // file: say which source plays it (ADR-0277 decision 6).
+        MediaNodeError::Invalid(why) if *why == rbs_record::MEDIA_NEEDS_PICTURE => {
+            Message::source_error_no_picture()
+        }
+        MediaNodeError::Invalid(why) if *why == rbs_record::MEDIA_NEEDS_SOUND => {
+            Message::source_error_no_sound()
+        }
         MediaNodeError::Invalid(why) => Message::source_error_media_settings(*why),
         MediaNodeError::Failed(why) => Message::source_error_media(why),
     }

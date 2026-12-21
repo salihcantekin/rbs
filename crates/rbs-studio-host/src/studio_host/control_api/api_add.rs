@@ -166,6 +166,41 @@ impl ApiTarget<'_> {
     }
 }
 
+impl ApiTarget<'_> {
+    /// `source.add` of a sound file by `type_id` with its absolute `path` (ADR-0277
+    /// decision 2), placed as the window's Add source places it.
+    pub(super) fn add_audio_file(
+        &mut self,
+        p: rbs_api::request::AddSource,
+    ) -> Result<Response, ApiError> {
+        let invalid = |text: &str| ApiError::new(ErrorKind::InvalidParams, text);
+        let Some(file) = p.path.as_deref() else {
+            return Err(invalid("a sound file source needs a path"));
+        };
+        if p.global
+            || p.with_audio
+            || p.text.is_some()
+            || p.stamp.is_some()
+            || p.url.is_some()
+            || !(p.adapter.is_empty() && p.target.is_empty())
+        {
+            return Err(invalid("a sound file source takes a path, in one scene"));
+        }
+        if std::path::Path::new(file).is_relative() {
+            return Err(invalid("the file needs an absolute path"));
+        }
+        let notify = self.notify;
+        let host = &mut *self.host;
+        let name = p.name.as_deref().filter(|n| !n.trim().is_empty());
+        let id = host.placing_into(p.scene, |h| {
+            h.add_audio_file(std::path::Path::new(file), name)
+                .map_err(|e| refused(&e))
+        })?;
+        host.apply(notify);
+        Ok(Response::SourceAdded(host.source_added(id)))
+    }
+}
+
 /// A `conflict` with `data.reason` (ADR-0164 decision 6).
 fn conflict(reason: &str, text: &str) -> ApiError {
     let mut data = serde_json::Map::new();

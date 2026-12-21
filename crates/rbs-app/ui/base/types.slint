@@ -175,6 +175,8 @@ export enum IconName {
     filter,
     filter-active,
     shield,
+    film,
+    music,
 }
 
 // An icon by its name in the icon set, as Rust passes it (registry and panel icons).
@@ -290,6 +292,8 @@ export global Icons {
         : name == "filter" ? IconName.filter
         : name == "filter-active" ? IconName.filter-active
         : name == "shield" ? IconName.shield
+        : name == "film" ? IconName.film
+        : name == "music" ? IconName.music
         : IconName.none;
     }
 }
@@ -429,6 +433,8 @@ export global ContextMenus {
     callback rows(string /* context */, string /* target */) -> [MenuRow];
     // The rows of the submenu at row `index` of the last menu made.
     callback submenu(int) -> [MenuRow];
+    // The rows of the submenu at row `row` of that submenu (a group of choices).
+    callback subsubmenu(int /* index */, int /* row */) -> [MenuRow];
     // The next row after `from` (wrapping) whose title starts with `letter`
     // (case-insensitive), or -1.
     pure callback find(/* rows */ [MenuRow], /* from */ int, /* letter */ string) -> int;
@@ -456,6 +462,8 @@ export global ContextMenus {
     in-out property <OverlayCover> cover;
     in-out property <bool> sub-open;
     in-out property <OverlayCover> sub-cover;
+    in-out property <bool> sub2-open;
+    in-out property <OverlayCover> sub2-cover;
     // Opens the menu of `context` for `target` under the window point (`x`, `y`), or
     // over it, `above` higher, when there is no room below; a menu that does not fit
     // on the right ends at `x + wide` (a button's right edge). Nothing opens when the
@@ -476,6 +484,7 @@ export global ContextMenus {
         if !root.open { return; }
         root.open = false;
         root.sub-open = false;
+        root.sub2-open = false;
         root.closed();
     }
 }
@@ -845,6 +854,8 @@ export struct Cover {
 // The menu bar's run-time values (menu_bar.rs): titles, enabled and checked states
 // indexed in the generated items' order, and each choice submenu's choices.
 export struct MenuChoice { title: string, id: string, checked: bool, icon: image }
+// A submenu inside a picker's submenu of the menu bar (Add source › Network).
+export struct MenuGroup { title: string, icon: image, choices: [MenuChoice] }
 
 export global Menus {
     in property <[string]> titles;
@@ -853,6 +864,9 @@ export global Menus {
     in property <[bool]> enabled;
     in property <[bool]> checked;
     in property <[[MenuChoice]]> choices;
+    // A grouped picker's submenus and the choices after them (`menu_bar::Values`).
+    in property <[[MenuGroup]]> groups;
+    in property <[[MenuChoice]]> after;
     // Each choice submenu's choices after a divider (Add browser panel…), mostly empty.
     in property <[[MenuChoice]]> tails;
     // Runs a command registry id (ADR-0050).
@@ -1486,7 +1500,7 @@ export struct GroupPropsData { anchor: int, rev: int, group: int, name: string, 
 // swatch and angle in degrees; `gradient` false is a solid border and the end fields are then unused.
 export struct BorderLook { color: string, swatch: color, gradient: bool, color2: string, swatch2: color, angle: float, motion: int, speed: float }
 
-export struct SourceData { id: int, name: string, kind: string, browser: bool, icon: string, status: string, ok: bool, picture: bool, visible: bool, x: float, y: float, w: float, h: float, can-up: bool, can-down: bool, shape: int, radius: float, scroll-on: bool, scroll-dir: int, scroll-speed: float, scroll-gap: float, scroll-repeat: int, scroll-start: int, scroll-return: int, scroll-fade: float, scroll-paused: bool, border: bool, border-width: float, border-look: BorderLook, background: bool, background-look: BorderLook, crop-l: int, crop-t: int, crop-r: int, crop-b: int, pic-w: int, pic-h: int, zoom: float, zoom-cx: float, zoom-cy: float, locked: bool, flip-h: bool, flip-v: bool, rotation: float, opacity: float, audio: bool, muted: bool, volume: float, volume-text: string, filters: [FilterData], selected-filter: int, sync-offset: int, global: bool, also-in: string, in-globals: bool, places: int, kind-code: int, companion: bool, custom-glide: bool, glide-duration: int, glide-easing: int, solid: bool, fill: string, fill-swatch: color, filled: bool, item-id: int, cap-has: bool, cap-l: int, cap-t: int, cap-r: int, cap-b: int, chrome-on: bool, chrome-t: int, chrome-r: int, chrome-b: int, chrome-l: int, chrome-fill: int, has-work-rect: bool, show-for-ms: int, cue-remaining-ms: int, cue-leaving: bool, show-in-kind: int, show-in-ms: int, show-in-dir: int, show-in-ease: int, show-out-kind: int, show-out-ms: int, show-out-dir: int, show-out-ease: int, record-separately: bool, record-choice: int, record-form: int, media: bool, media-path: string, media-loop: bool, act-on: bool, act-run: int, act-return: int, act-linger: int, act-warm-up: string, media-start-ms: int, media-end-ms: int, media-state: int, media-pos-ms: int, media-len-ms: int, scene-level: bool, scene-entry: bool, own-volume-text: string, device-peers: string, peer-count: int, perm-kind: int, perm-action: int, slides: bool, slides-folder: string, slides-note: string, slides-position: string, slides-paused: bool, slides-fields: [FilterFieldData], nested: bool, parent: int, parent-name: string, expandable: bool, open: bool, arrow-room: bool, sound-muted: bool, picked: bool, grouped: bool, group-id: int, group-head: bool, group-open: bool, group-name: string, group-hidden: bool, group-locked: bool, group-styled: bool, group-timed: bool, filtered-out: bool, guest-loose: bool, guest: bool }
+export struct SourceData { id: int, name: string, kind: string, browser: bool, icon: string, status: string, ok: bool, picture: bool, visible: bool, x: float, y: float, w: float, h: float, can-up: bool, can-down: bool, shape: int, radius: float, scroll-on: bool, scroll-dir: int, scroll-speed: float, scroll-gap: float, scroll-repeat: int, scroll-start: int, scroll-return: int, scroll-fade: float, scroll-paused: bool, border: bool, border-width: float, border-look: BorderLook, background: bool, background-look: BorderLook, crop-l: int, crop-t: int, crop-r: int, crop-b: int, pic-w: int, pic-h: int, zoom: float, zoom-cx: float, zoom-cy: float, locked: bool, flip-h: bool, flip-v: bool, rotation: float, opacity: float, audio: bool, muted: bool, volume: float, volume-text: string, filters: [FilterData], selected-filter: int, sync-offset: int, global: bool, also-in: string, in-globals: bool, places: int, kind-code: int, companion: bool, custom-glide: bool, glide-duration: int, glide-easing: int, solid: bool, fill: string, fill-swatch: color, filled: bool, item-id: int, cap-has: bool, cap-l: int, cap-t: int, cap-r: int, cap-b: int, chrome-on: bool, chrome-t: int, chrome-r: int, chrome-b: int, chrome-l: int, chrome-fill: int, has-work-rect: bool, show-for-ms: int, cue-remaining-ms: int, cue-leaving: bool, show-in-kind: int, show-in-ms: int, show-in-dir: int, show-in-ease: int, show-out-kind: int, show-out-ms: int, show-out-dir: int, show-out-ease: int, record-separately: bool, record-choice: int, record-form: int, media: bool, media-path: string, media-loop: bool, act-on: bool, act-run: int, act-return: int, act-linger: int, act-warm-up: string, media-start-ms: int, media-end-ms: int, media-state: int, media-pos-ms: int, media-len-ms: int, scene-level: bool, scene-entry: bool, own-volume-text: string, device-peers: string, peer-count: int, perm-kind: int, perm-action: int, slides: bool, slides-folder: string, slides-note: string, slides-position: string, slides-paused: bool, slides-fields: [FilterFieldData], nested: bool, parent: int, parent-name: string, expandable: bool, open: bool, arrow-room: bool, sound-muted: bool, picked: bool, grouped: bool, group-id: int, group-head: bool, group-open: bool, group-name: string, group-hidden: bool, group-locked: bool, group-styled: bool, group-timed: bool, filtered-out: bool, guest-loose: bool, guest: bool, srt: bool }
 
 // `global`: a global source's row (ADR-0065). `also-in`: the other scenes that place it,
 // by name; `in-globals`: it is a global source too; `places`: how many items place it.

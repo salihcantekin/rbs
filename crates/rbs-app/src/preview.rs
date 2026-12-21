@@ -448,12 +448,16 @@ pub fn covers(window: &MainWindow, out: &mut Vec<Rect>) {
     if overlays.get_picker_open() {
         out.push(overlay(overlays.get_picker_cover()));
     }
-    // The drawn context menu and its submenu (ADR-0137 decision 9).
+    // The drawn context menu, its submenu and a group's submenu inside it (ADR-0137
+    // decision 9).
     let menus = window.global::<crate::ui::ContextMenus>();
     if menus.get_open() {
         out.push(overlay(menus.get_cover()));
         if menus.get_sub_open() {
             out.push(overlay(menus.get_sub_cover()));
+        }
+        if menus.get_sub2_open() {
+            out.push(overlay(menus.get_sub2_cover()));
         }
     }
     let app_menu = window.global::<crate::ui::AppMenus>();
