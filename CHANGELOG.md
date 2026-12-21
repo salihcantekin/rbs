@@ -64,6 +64,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- SRT source: a damaged frame no longer freezes the picture until the sender's next keyframe (often 8 seconds or more); decoding goes on and the damage clears at the next keyframe, as in OBS and vMix.
 - Words still shown in English in Turkish now follow the language: the log area names in Settings › Advanced, the profile rows of the OBS import check, the cursor track's refusals and the warning for Shift with a punctuation key in shortcuts.
 - Automation: an action after Switch scene now waits until the transition has finished, so a rule that switches to an intro scene and then starts recording no longer records the old scene first.
 - Automation: a rule with the Start recording action can be saved again; the action starts the saved recording settings, as the Record button does (it was refused with "missing field `profile`").

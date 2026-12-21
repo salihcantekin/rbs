@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 
 use rbs_codec::conformance::{self, DecodeClip};
 use rbs_codec::{
-    CreateError, DecoderStats, VideoDecodeError, VideoDecoder, VideoDecoderConfig,
-    VideoDecoderFactory,
+    AfterDecodeError, CreateError, DecoderStats, VideoDecodeError, VideoDecoder,
+    VideoDecoderConfig, VideoDecoderFactory,
 };
 use rbs_codec::{caps, h264};
 use rbs_core::capability::{CapabilitySet, CapabilityValue};
@@ -34,6 +34,16 @@ enum Fault {
     PresentationOrder,
     /// Drops the picture of the fourth packet after each keyframe.
     DropsAPicture,
+    /// Gates after a decode error although the session asked to keep decoding.
+    GatesAfterError,
+    /// Never reports an error on a damaged unit (conceals, as some platforms do).
+    Conceals,
+}
+
+/// The fake's stand-in for a platform decode error: a slice the suite damaged ends in
+/// `0xFF` bytes (`conformance::damaged`).
+fn is_damaged(data: &[u8]) -> bool {
+    data.len() > 8 && data[data.len() - 8..].iter().all(|&b| b == 0xFF)
 }
 
 struct FakeFactory(Fault);
@@ -57,6 +67,7 @@ impl VideoDecoderFactory for FakeFactory {
     fn create(&self, config: &VideoDecoderConfig) -> Result<Box<dyn VideoDecoder>, CreateError> {
         Ok(Box::new(Fake {
             fault: self.0,
+            keep_decoding: config.after_error == AfterDecodeError::KeepDecoding,
             max: config.max_size,
             have_key: false,
             size: None,
@@ -69,6 +80,7 @@ impl VideoDecoderFactory for FakeFactory {
 
 struct Fake {
     fault: Fault,
+    keep_decoding: bool,
     max: Size,
     have_key: bool,
     /// The stream's picture size, once a keyframe gave one.
@@ -112,6 +124,14 @@ impl VideoDecoder for Fake {
             self.size = Some(if sps.is_some() { Size::new(w, h) } else { SIZE });
         } else if !self.have_key && self.fault != Fault::DecodesBeforeKeyframe {
             return Err(VideoDecodeError::NeedKeyframe);
+        } else if is_damaged(p.data()) && self.fault != Fault::Conceals {
+            if !self.keep_decoding || self.fault == Fault::GatesAfterError {
+                self.have_key = false;
+            }
+            return Err(VideoDecodeError::Failed {
+                reason: "damaged slice".into(),
+                recoverable: true,
+            });
         }
         self.since_key += 1;
         if self.fault == Fault::DropsAPicture && self.since_key == 4 {
@@ -219,7 +239,40 @@ fn a_correct_decoder_passes() {
         "foreign-codec",
         "max-size",
         "decode-order-stamps",
+        "keeps-decoding-after-damage",
     ]);
+}
+
+#[test]
+fn a_decoder_that_gates_after_an_error_fails_keeps_decoding() {
+    assert_fails(Fault::GatesAfterError, "keeps-decoding-after-damage");
+}
+
+#[test]
+fn a_decoder_that_conceals_skips_keeps_decoding() {
+    let r = conformance::video_decoder(&FakeFactory(Fault::Conceals), &clip());
+    r.assert_passed();
+    assert!(
+        r.skipped().any(|c| c.name == "keeps-decoding-after-damage"),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn the_damaged_unit_keeps_its_slice_header() {
+    let clip = conformance::b_frame_clip();
+    let unit = &clip.packets[conformance::DAMAGED_UNIT];
+    let bad = conformance::damaged(unit).expect("the unit is long enough to damage");
+    assert_eq!(bad.data().len(), unit.data().len());
+    assert!(is_damaged(bad.data()));
+    let nals = h264::nal_units(bad.data()).count();
+    assert_eq!(nals, h264::nal_units(unit.data()).count());
+    let last = h264::nal_units(bad.data()).last().expect("a NAL unit");
+    let kept = h264::nal_units(unit.data()).last().expect("a NAL unit");
+    assert_eq!(
+        last[..conformance::DAMAGE_FROM],
+        kept[..conformance::DAMAGE_FROM]
+    );
 }
 
 #[test]
