@@ -6655,6 +6655,7 @@ dependencies = [
  "rbs-gpu",
  "rbs-graph",
  "rbs-import-obs",
+ "rbs-ingest-test",
  "rbs-input",
  "rbs-manifest",
  "rbs-media-decode-test",

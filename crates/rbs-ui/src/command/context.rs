@@ -596,6 +596,8 @@ impl ContextGroup {
                 None
             },
             choices: self.choices,
+            // A `{Group}`'s submenu lists its pickers' choices flat.
+            groups: Vec::new(),
         })
     }
 }
@@ -676,11 +678,46 @@ pub fn context_menu(
                 });
                 continue;
             }
-            if let MenuItem::Choices { choices, .. } = item(id.clone(), e, state) {
-                for (title, run, current) in choices {
+            if let MenuItem::Choices {
+                mut choices,
+                groups,
+                ..
+            } = item(id.clone(), e, state)
+            {
+                // A group of choices is one submenu of this menu, where its first
+                // choice would be (Add source › Network).
+                let rows: Vec<(usize, Option<usize>)> = choice_rows(choices.len(), &groups)
+                    .into_iter()
+                    .map(|r| match r {
+                        ChoiceRow::Choice(i) => (i, None),
+                        ChoiceRow::Group(g) => (g.at, Some(g.len)),
+                    })
+                    .collect();
+                let mut taken: Vec<Option<(String, CommandId, bool)>> =
+                    choices.drain(..).map(Some).collect();
+                for (at, len) in rows {
                     if items.len() >= MAX_CONTEXT_ITEMS {
                         break;
                     }
+                    if let Some(len) = len {
+                        let Some(g) = groups.iter().find(|g| g.at == at) else {
+                            continue;
+                        };
+                        items.push(MenuItem::Choices {
+                            title: g.title.clone(),
+                            icon: Some(g.icon),
+                            disabled: None,
+                            choices: taken[at..at + len]
+                                .iter_mut()
+                                .filter_map(Option::take)
+                                .collect(),
+                            groups: Vec::new(),
+                        });
+                        continue;
+                    }
+                    let Some((title, run, current)) = taken[at].take() else {
+                        continue;
+                    };
                     items.push(MenuItem::Command {
                         icon: choice_icon(&run, current),
                         id: run,

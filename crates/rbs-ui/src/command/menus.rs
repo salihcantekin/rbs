@@ -30,11 +30,125 @@ pub enum MenuItem {
         /// Why the submenu cannot run; `None` when it can (entries inside may still
         /// be filtered out). Locked transforms set this so the menu greys out.
         disabled: Option<Disabled>,
-        /// `(title, id to run, checked)`.
+        /// `(title, id to run, checked)`, every choice in menu order; the members of
+        /// a group sit together where the group shows.
         choices: Vec<(String, CommandId, bool)>,
+        /// Runs of `choices` that show as one submenu inside this one
+        /// ([`CommandState::choice_group`]: Add source's Network). A menu that cannot
+        /// nest lists `choices` as they are.
+        groups: Vec<ChoiceGroup>,
     },
     /// A separator.
     Separator,
+}
+
+/// A submenu inside a picker's submenu: `choices[at..at + len]` of its
+/// [`MenuItem::Choices`], under one title (Add source › Network › NDI, SRT).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChoiceGroup {
+    /// Title.
+    pub title: String,
+    /// Icon name from the icon set ([`icon`]).
+    pub icon: &'static str,
+    /// Index of its first choice.
+    pub at: usize,
+    /// How many choices it holds (at least one).
+    pub len: usize,
+}
+
+/// One row of a picker's submenu: a choice, or a group of choices shown as a submenu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChoiceRow<'a> {
+    /// `choices[i]`.
+    Choice(usize),
+    /// A group, with the index of its first choice.
+    Group(&'a ChoiceGroup),
+}
+
+/// The rows of a picker's submenu in order: each choice outside a group, and each
+/// group once, where its first choice is.
+pub fn choice_rows(choices_len: usize, groups: &[ChoiceGroup]) -> Vec<ChoiceRow<'_>> {
+    let mut out = Vec::with_capacity(choices_len);
+    let mut i = 0;
+    while i < choices_len {
+        match groups.iter().find(|g| g.at == i && g.len > 0) {
+            Some(g) => {
+                out.push(ChoiceRow::Group(g));
+                i += g.len;
+            }
+            None => {
+                out.push(ChoiceRow::Choice(i));
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Orders `choices` so each group's members sit together where its first member was,
+/// and returns the groups ([`CommandState::choice_group`]; `param` is the picker's
+/// parameter, read from each choice's id).
+fn group_choices(
+    id: &CommandId,
+    param: &str,
+    choices: Vec<(String, CommandId, bool)>,
+    state: &dyn CommandState,
+) -> (Vec<(String, CommandId, bool)>, Vec<ChoiceGroup>) {
+    // Each choice's group (index into `heads`), in the order groups first appear.
+    let mut heads: Vec<(String, &'static str)> = Vec::new();
+    let mut tagged: Vec<(Option<usize>, (String, CommandId, bool))> = Vec::new();
+    for c in choices {
+        let group =
+            c.1.param(param)
+                .and_then(|value| state.choice_group(id, value))
+                .map(
+                    |(title, icon)| match heads.iter().position(|h| h.0 == title) {
+                        Some(at) => at,
+                        None => {
+                            heads.push((title, icon));
+                            heads.len() - 1
+                        }
+                    },
+                );
+        tagged.push((group, c));
+    }
+    // A group of one is no group: its choice stays a plain row.
+    for g in 0..heads.len() {
+        if tagged.iter().filter(|(t, _)| *t == Some(g)).count() < 2 {
+            for t in tagged.iter_mut().filter(|(t, _)| *t == Some(g)) {
+                t.0 = None;
+            }
+        }
+    }
+    if tagged.iter().all(|(t, _)| t.is_none()) {
+        return (tagged.into_iter().map(|(_, c)| c).collect(), Vec::new());
+    }
+    let mut out = Vec::with_capacity(tagged.len());
+    let mut groups = Vec::new();
+    let mut placed = vec![false; heads.len()];
+    for at in 0..tagged.len() {
+        match tagged[at].0 {
+            None => out.push(tagged[at].1.clone()),
+            Some(g) if !placed[g] => {
+                placed[g] = true;
+                let start = out.len();
+                out.extend(
+                    tagged[at..]
+                        .iter()
+                        .filter(|(t, _)| *t == Some(g))
+                        .map(|(_, c)| c.clone()),
+                );
+                groups.push(ChoiceGroup {
+                    title: heads[g].0.clone(),
+                    icon: heads[g].1,
+                    at: start,
+                    len: out.len() - start,
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    (out, groups)
 }
 
 pub(super) fn item(id: CommandId, e: &Entry, state: &dyn CommandState) -> MenuItem {
@@ -58,11 +172,13 @@ pub(super) fn item(id: CommandId, e: &Entry, state: &dyn CommandState) -> MenuIt
             // A choice whose id would pass the length limit cannot be run by id.
             .filter(|(_, run, _)| run.to_string().len() <= MAX_COMMAND_ID_LEN)
             .collect();
+        let (choices, groups) = group_choices(&id, param, choices, state);
         return MenuItem::Choices {
             title: title(&id, e),
             icon: icon(&id, e),
             disabled: state.enabled(&id).err(),
             choices,
+            groups,
         };
     }
     MenuItem::Command {
@@ -136,6 +252,8 @@ pub fn app_menu(state: &dyn CommandState) -> Vec<(Menu, Vec<AppRow>)> {
                             None
                         },
                         choices,
+                        // A `{Group}`'s submenu lists its pickers' choices flat.
+                        groups: Vec::new(),
                     }));
                 }
                 continue;

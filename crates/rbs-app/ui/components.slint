@@ -399,6 +399,7 @@ export component Icon inherits Rectangle {
         : name == IconName.filter ? "M 2.67 3.33 L 13.33 3.33 L 9.33 8.2 L 9.33 12.67 L 6.67 14 L 6.67 8.2 Z"
         : name == IconName.filter-active ? "M 2.67 3.33 L 13.33 3.33 L 9.33 8.2 L 9.33 12.67 L 6.67 14 L 6.67 8.2 Z"
         : name == IconName.shield ? "M 8 2 a 8 8 0 0 0 5.67 2 a 8 8 0 0 1 -5.67 10 a 8 8 0 0 1 -5.67 -10 a 8 8 0 0 0 5.67 -2 Z"
+        : name == IconName.film ? "M 3.33 2 L 12.67 2 C 13.4 2 14 2.6 14 3.33 L 14 12.67 C 14 13.4 13.4 14 12.67 14 L 3.33 14 C 2.6 14 2 13.4 2 12.67 L 2 3.33 C 2 2.6 2.6 2 3.33 2 M 5.33 2 L 5.33 14 M 10.67 2 L 10.67 14 M 2 5.33 L 5.33 5.33 M 2 8 L 14 8 M 2 10.67 L 5.33 10.67 M 10.67 5.33 L 14 5.33 M 10.67 10.67 L 14 10.67"
         : "";
     width: Tokens.size-icon-box;
     height: Tokens.size-icon-box;
@@ -4951,6 +4952,16 @@ export component MenuLayer inherits Rectangle {
     // The row the pointer rests on, waiting `delay.submenu` to open or close a submenu.
     property <int> pending: -1;
     property <length> sub-y;
+    // A submenu row's own submenu (a group of choices, Add source › Network): the
+    // submenu row it belongs to (-1: none), its rows and current row, whether the keys
+    // go to it, the submenu row waiting to open it, and the submenu's current row top.
+    property <[MenuRow]> sub2-rows;
+    property <int> sub2: -1;
+    property <int> sub2-current: -1;
+    property <bool> in-sub2;
+    property <int> pending2: -1;
+    property <length> sub2-y;
+    property <length> sub-current-y;
     property <int> serial: ContextMenus.serial;
     property <OverlayCover> spot: ContextMenus.place(
         { x: ContextMenus.x, y: ContextMenus.y - ContextMenus.above, width: ContextMenus.wide, height: ContextMenus.above },
@@ -4968,6 +4979,7 @@ export component MenuLayer inherits Rectangle {
         root.reset();
     }
     function reset() {
+        root.close-sub2();
         root.sub = -1;
         root.sub-current = -1;
         root.in-sub = false;
@@ -5002,7 +5014,28 @@ export component MenuLayer inherits Rectangle {
         }
         ContextMenus.sub-open = root.sub-rows.length > 0;
     }
+    function open-sub2(j: int) {
+        if root.sub < 0 || !root.live(root.sub-rows, j) || root.sub-rows[j].kind != 3 || !root.sub-rows[j].enabled {
+            root.close-sub2();
+            return;
+        }
+        if root.sub2 != j {
+            root.sub2-rows = ContextMenus.subsubmenu(root.sub, j);
+            root.sub2 = j;
+            root.sub2-y = root.sub-current-y;
+            root.sub2-current = -1;
+        }
+        ContextMenus.sub2-open = root.sub2-rows.length > 0;
+    }
+    function close-sub2() {
+        root.sub2 = -1;
+        root.sub2-current = -1;
+        root.in-sub2 = false;
+        root.pending2 = -1;
+        ContextMenus.sub2-open = false;
+    }
     function close-sub() {
+        root.close-sub2();
         root.sub = -1;
         root.sub-current = -1;
         root.in-sub = false;
@@ -5040,6 +5073,15 @@ export component MenuLayer inherits Rectangle {
     }
     function activate-sub(i: int) {
         if !root.live(root.sub-rows, i) || !root.sub-rows[i].enabled { return; }
+        if root.sub-rows[i].kind == 3 {
+            root.sub-current = i;
+            root.open-sub2(i);
+            if root.sub2 == i {
+                root.in-sub2 = true;
+                root.sub2-current = root.next(root.sub2-rows, -1, 1);
+            }
+            return;
+        }
         if root.sub-rows[i].checkable {
             root.sub-current = i;
             if ContextMenus.run(root.sub-rows[i].id) {
@@ -5050,6 +5092,10 @@ export component MenuLayer inherits Rectangle {
             return;
         }
         root.run(root.sub-rows[i].id);
+    }
+    function activate-sub2(i: int) {
+        if !root.live(root.sub2-rows, i) || !root.sub2-rows[i].enabled { return; }
+        root.run(root.sub2-rows[i].id);
     }
     // Outside the menu: a press closes it and goes no further; the wheel closes it and
     // scrolls what is under it.
@@ -5071,7 +5117,17 @@ export component MenuLayer inherits Rectangle {
             if root.live(root.rows, p) && root.rows[p].kind == 3 { root.open-sub(p); } else { root.close-sub(); }
         }
     }
-    property <MenuRow> spoken: root.in-sub ? (root.live(root.sub-rows, root.sub-current) ? root.sub-rows[root.sub-current] : { kind: 2 })
+    Timer {
+        interval: Tokens.delay-submenu;
+        running: root.pending2 >= 0;
+        triggered => {
+            let p = root.pending2;
+            root.pending2 = -1;
+            if root.live(root.sub-rows, p) && root.sub-rows[p].kind == 3 { root.open-sub2(p); } else { root.close-sub2(); }
+        }
+    }
+    property <MenuRow> spoken: root.in-sub2 ? (root.live(root.sub2-rows, root.sub2-current) ? root.sub2-rows[root.sub2-current] : { kind: 2 })
+        : root.in-sub ? (root.live(root.sub-rows, root.sub-current) ? root.sub-rows[root.sub-current] : { kind: 2 })
         : root.live(root.rows, root.current) ? root.rows[root.current] : { kind: 2 };
     // It takes the keys while open; it has no size, so a press reaches what is under
     // it (the rows, or the outside area above).
@@ -5087,7 +5143,24 @@ export component MenuLayer inherits Rectangle {
         accessible-value: root.spoken.kind == 2 ? "" : root.spoken.reason != "" ? @tr("{}, {}", root.spoken.title, root.spoken.reason) : root.spoken.title;
         key-pressed(e) => {
             if e.text == Key.Tab || e.text == Key.Backtab { ContextMenus.close(); return accept; }
+            if root.in-sub2 {
+                if e.text == Key.DownArrow { root.sub2-current = root.next(root.sub2-rows, root.sub2-current, 1); return accept; }
+                if e.text == Key.UpArrow { root.sub2-current = root.next(root.sub2-rows, root.sub2-current, -1); return accept; }
+                if e.text == Key.Home { root.sub2-current = root.next(root.sub2-rows, -1, 1); return accept; }
+                if e.text == Key.End { root.sub2-current = root.next(root.sub2-rows, -1, -1); return accept; }
+                if e.text == Key.LeftArrow || e.text == Key.Escape { root.close-sub2(); return accept; }
+                if e.text == Key.Return || e.text == " " { root.activate-sub2(root.sub2-current); return accept; }
+                if !e.modifiers.control && !e.modifiers.meta && !e.modifiers.alt {
+                    let f = ContextMenus.find(root.sub2-rows, root.sub2-current, e.text);
+                    if f >= 0 { root.sub2-current = f; }
+                }
+                return accept;
+            }
             if root.in-sub {
+                if e.text == Key.RightArrow && root.live(root.sub-rows, root.sub-current) && root.sub-rows[root.sub-current].kind == 3 {
+                    root.activate-sub(root.sub-current);
+                    return accept;
+                }
                 if e.text == Key.DownArrow { root.sub-current = root.next(root.sub-rows, root.sub-current, 1); return accept; }
                 if e.text == Key.UpArrow { root.sub-current = root.next(root.sub-rows, root.sub-current, -1); return accept; }
                 if e.text == Key.Home { root.sub-current = root.next(root.sub-rows, -1, 1); return accept; }
@@ -5147,6 +5220,8 @@ export component MenuLayer inherits Rectangle {
             self.natural-w, self.natural-h, root.width, root.height, Tokens.space-1, true);
         rows: root.sub-rows;
         current: root.sub-current;
+        expanded: root.sub2;
+        current-y <=> root.sub-current-y;
         x: self.spot.x;
         y: self.spot.y;
         width: self.spot.width;
@@ -5159,9 +5234,37 @@ export component MenuLayer inherits Rectangle {
             root.pending = -1;
             root.current = root.sub;
             root.in-sub = true;
+            root.in-sub2 = false;
+            root.sub2-current = -1;
             root.sub-current = i;
+            root.pending2 = i == root.sub2 ? -1 : i;
         }
         activated(i) => { root.activate-sub(i); }
+    }
+    if root.sub >= 0 && root.sub2 >= 0 && root.sub2-rows.length > 0: sub2-panel := MenuPanel {
+        property <OverlayCover> spot: ContextMenus.place(
+            { x: ContextMenus.sub-cover.x, y: root.sub2-y - Tokens.space-1, width: ContextMenus.sub-cover.width, height: Tokens.size-control-md },
+            self.natural-w, self.natural-h, root.width, root.height, Tokens.space-1, true);
+        rows: root.sub2-rows;
+        current: root.sub2-current;
+        x: self.spot.x;
+        y: self.spot.y;
+        width: self.spot.width;
+        height: self.spot.height;
+        init => { ContextMenus.sub2-cover = self.spot; }
+        changed x => { ContextMenus.sub2-cover = self.spot; }
+        changed y => { ContextMenus.sub2-cover = self.spot; }
+        changed height => { ContextMenus.sub2-cover = self.spot; }
+        hovered(i) => {
+            root.pending = -1;
+            root.pending2 = -1;
+            root.current = root.sub;
+            root.in-sub = true;
+            root.sub-current = root.sub2;
+            root.in-sub2 = true;
+            root.sub2-current = i;
+        }
+        activated(i) => { root.activate-sub2(i); }
     }
 }
 
@@ -5369,6 +5472,9 @@ export component SettingRow inherits Rectangle {
     // keeps its own width at the right edge either way, so the author cannot leave it
     // at the column's left edge (owner decision 2026-11-17).
     in property <bool> fill: true;
+    // The control always goes under the name, across the row (a long box such as a
+    // URL or a password with its button).
+    in property <bool> stack;
     // The value differs from its default (owner decision 2026-11-14): a reset button
     // shows just before the control while the row has room for it (not stacked), and
     // a double-click on the name resets too. Only rows whose default is known set it.
@@ -5379,7 +5485,7 @@ export component SettingRow inherits Rectangle {
     out property <bool> reset-shown: root.changed && !root.stacked;
     property <length> reset-room: root.reset-shown ? Tokens.size-control-sm : 0px;
     // The control is under the name.
-    out property <bool> stacked: root.width < Tokens.size-row-stack-below || controls.min-width > root.width / 2;
+    out property <bool> stacked: root.stack || root.width < Tokens.size-row-stack-below || controls.min-width > root.width / 2;
     property <bool> has-info: root.label != "" || root.summary != "" || root.help != "" || root.hint != "";
     property <bool> hint-focused: info.hint-focused;
     property <bool> hint-open: info.hint-open;
