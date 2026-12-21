@@ -22,6 +22,21 @@ fn is_guest(id: &str) -> bool {
     id.starts_with("ui.guest.")
 }
 
+/// A state whose every picker has one choice, so its submenu names the picker.
+struct OneChoice;
+
+impl CommandState for OneChoice {
+    fn enabled(&self, _: &CommandId) -> Result<(), Disabled> {
+        Ok(())
+    }
+    fn checked(&self, _: &CommandId) -> bool {
+        false
+    }
+    fn choices(&self, _: &CommandId) -> Vec<(String, String, bool)> {
+        vec![(String::new(), "x".into(), false)]
+    }
+}
+
 /// The generated `MenuBar` element, each line indented by `indent`.
 pub fn slint_text(indent: &str) -> String {
     let mut out = String::new();
@@ -37,6 +52,19 @@ pub fn slint_text(indent: &str) -> String {
     line(0, "if Shell.native-menu-bar: MenuBar {");
     let mut index = 0usize;
     let mut picker = 0usize;
+    // Per picker, in order: whether its choices may be grouped (`GROUPED_PICKERS`).
+    let grouped_pickers: Vec<bool> = menus(&OneChoice)
+        .into_iter()
+        .flat_map(|(_, items)| items)
+        .filter_map(|i| match i {
+            MenuItem::Choices { choices, .. } => Some(
+                choices
+                    .first()
+                    .is_some_and(|c| rbs_ui::command::GROUPED_PICKERS.contains(&c.1.base())),
+            ),
+            _ => None,
+        })
+        .collect();
     for (menu, items) in menus(&Shape) {
         line(1, "Menu {");
         line(2, &format!("title: @tr({});", quoted(&menu.title())));
@@ -75,6 +103,22 @@ pub fn slint_text(indent: &str) -> String {
                             "for c in Menus.choices[{picker}]: MenuItem {{ title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => {{ Menus.run(c.id); }} }}"
                         ),
                     );
+                    // A picker whose choices may be grouped: each group a submenu,
+                    // then the choices after it (`Values::groups`, `Values::after`).
+                    if grouped_pickers.get(picker).copied().unwrap_or(false) {
+                        line(
+                            3,
+                            &format!(
+                                "for g in Menus.groups[{picker}]: Menu {{ title: g.title; icon: g.icon; for c in g.choices: MenuItem {{ title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => {{ Menus.run(c.id); }} }} }}"
+                            ),
+                        );
+                        line(
+                            3,
+                            &format!(
+                                "for c in Menus.after[{picker}]: MenuItem {{ title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => {{ Menus.run(c.id); }} }}"
+                            ),
+                        );
+                    }
                     line(2, "}");
                     index += 1;
                     picker += 1;

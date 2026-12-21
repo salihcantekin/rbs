@@ -2934,6 +2934,8 @@ export component MainWindow inherits Window {
                 icon: Menus.icons[23];
                 enabled: Menus.enabled[23];
                 for c in Menus.choices[11]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
+                for g in Menus.groups[11]: Menu { title: g.title; icon: g.icon; for c in g.choices: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } } }
+                for c in Menus.after[11]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
             }
             MenuSeparator { }
             Menu {
@@ -3417,6 +3419,8 @@ export component FloatWindow inherits Window {
                 icon: Menus.icons[23];
                 enabled: Menus.enabled[23];
                 for c in Menus.choices[11]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
+                for g in Menus.groups[11]: Menu { title: g.title; icon: g.icon; for c in g.choices: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } } }
+                for c in Menus.after[11]: MenuItem { title: c.title; icon: c.icon; checkable: true; checked: c.checked; activated => { Menus.run(c.id); } }
             }
             MenuSeparator { }
             Menu {

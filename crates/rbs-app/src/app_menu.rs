@@ -3,7 +3,7 @@
 //! `ui/app_menu.slint`. Built when the menu opens or its view changes, never while it
 //! is closed (P13).
 
-use rbs_ui::command::{AppRow, CommandState, MenuItem, app_menu, search};
+use rbs_ui::command::{AppRow, CommandId, CommandState, MenuItem, app_menu, search};
 
 /// What a row is (`AppMenuRow.kind`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,36 +146,74 @@ fn rows_of(
     let Some((_, menu)) = menus.into_iter().nth(category) else {
         return Vec::new();
     };
-    if let Ok(at) = picker.parse::<usize>() {
+    // `at` is a picker's row; `at/g` its group `g` (Add source › Network).
+    let (at, group) = match picker.split_once('/') {
+        Some((a, g)) => (a.parse::<usize>(), g.parse::<usize>().ok()),
+        None => (picker.parse::<usize>(), None),
+    };
+    if let Ok(at) = at {
         if let Some(AppRow::Item(MenuItem::Choices {
             title,
             icon,
             disabled,
             choices,
+            groups,
         })) = menu.into_iter().nth(at)
         {
-            let mut out = vec![Row::plain(Kind::Back, &title)];
             let open = disabled.is_none();
-            out.extend(choices.into_iter().map(|(t, id, current)| {
-                let row_icon = rbs_ui::command::choice_icon(&id, current)
+            let reason = disabled.map(String::from).unwrap_or_default();
+            let choice = |(t, id, current): &(String, CommandId, bool)| {
+                let row_icon = rbs_ui::command::choice_icon(id, *current)
                     .or(icon)
                     .unwrap_or("");
                 let id = id.to_string();
                 Row {
                     kind: Kind::Command,
-                    title: t,
+                    title: t.clone(),
                     icon: row_icon,
                     shortcut: shortcut(&id).unwrap_or_default(),
                     value: String::new(),
                     id,
                     enabled: open,
                     checkable: true,
-                    checked: current,
-                    reason: disabled.clone().map(String::from).unwrap_or_default(),
+                    checked: *current,
+                    reason: reason.clone(),
                     up: None,
                     down: None,
                 }
-            }));
+            };
+            if let Some(g) = group {
+                let Some(g) = groups.get(g) else {
+                    return Vec::new();
+                };
+                // Back goes to the picker the group is in.
+                let mut out = vec![Row {
+                    id: at.to_string(),
+                    ..Row::plain(Kind::Back, &g.title)
+                }];
+                out.extend(
+                    choices[g.at..(g.at + g.len).min(choices.len())]
+                        .iter()
+                        .map(choice),
+                );
+                return out;
+            }
+            let mut out = vec![Row::plain(Kind::Back, &title)];
+            for row in rbs_ui::command::choice_rows(choices.len(), &groups) {
+                match row {
+                    rbs_ui::command::ChoiceRow::Choice(i) => out.push(choice(&choices[i])),
+                    rbs_ui::command::ChoiceRow::Group(g) => {
+                        let index = groups.iter().position(|x| x == g).unwrap_or(0);
+                        out.push(Row {
+                            icon: g.icon,
+                            id: format!("{at}/{index}"),
+                            enabled: open,
+                            reason: reason.clone(),
+                            ..Row::plain(Kind::Picker, &g.title)
+                        });
+                    }
+                }
+            }
             return out;
         }
         return Vec::new();
@@ -190,6 +228,7 @@ fn rows_of(
                 icon,
                 disabled,
                 choices,
+                ..
             }) => Some(Row {
                 kind: Kind::Picker,
                 value: choices

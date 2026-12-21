@@ -139,3 +139,139 @@ fn a_token_without_the_permission_cannot_add_or_point_an_srt_source() {
         json!({"source": source, "settings": {"latency": 400}}),
     ));
 }
+
+/// An installed video decoder that never makes one: the SRT type only needs one to be
+/// registered (`SrtDecoding::is_complete`).
+struct NoVideo;
+
+impl rbs_core::registry::AdapterFactory for NoVideo {
+    fn id(&self) -> rbs_core::registry::AdapterId {
+        rbs_core::registry::AdapterId::new("test.video-decode")
+    }
+    fn display_name(&self) -> &str {
+        "Test video decoder"
+    }
+    fn probe(&self) -> Result<rbs_core::capability::CapabilitySet, rbs_core::registry::ProbeError> {
+        Ok(rbs_core::capability::CapabilitySet::new())
+    }
+}
+
+impl rbs_codec::VideoDecoderFactory for NoVideo {
+    fn create(
+        &self,
+        _: &rbs_codec::VideoDecoderConfig,
+    ) -> Result<Box<dyn rbs_codec::VideoDecoder>, rbs_codec::CreateError> {
+        Err(rbs_codec::CreateError::ResourceExhausted)
+    }
+}
+
+/// An AAC decoder factory that never makes one either.
+struct NoAac;
+
+impl rbs_core::registry::AdapterFactory for NoAac {
+    fn id(&self) -> rbs_core::registry::AdapterId {
+        rbs_core::registry::AdapterId::new("test.aac-decode")
+    }
+    fn display_name(&self) -> &str {
+        "Test AAC decoder"
+    }
+    fn probe(&self) -> Result<rbs_core::capability::CapabilitySet, rbs_core::registry::ProbeError> {
+        Ok(rbs_core::capability::CapabilitySet::new())
+    }
+}
+
+impl rbs_codec::AudioDecoderFactory for NoAac {
+    fn create(
+        &self,
+        _: &rbs_codec::AudioDecoderConfig,
+    ) -> Result<Box<dyn rbs_codec::AudioDecoder>, rbs_codec::CreateError> {
+        Err(rbs_codec::CreateError::ResourceExhausted)
+    }
+}
+
+/// A collection whose program scene shows one SRT listener.
+fn listener_collection() -> rbs_scene::SceneCollection {
+    use rbs_core::media::Size;
+    use rbs_core::timing::FrameRate;
+    use rbs_scene::model::{ItemContent, Layout, SceneScope, Settings};
+    let mut col = rbs_scene::SceneCollection::new();
+    let (canvas, _) = col
+        .add_canvas("Main", Size::new(1280, 720), FrameRate::FPS_30)
+        .unwrap();
+    let (scene, _) = col.add_scene("Live", SceneScope::Shared).unwrap();
+    let (srt, _) = col
+        .add_source(
+            "SRT",
+            rbs_graph::node::NodeTypeId::new_static(SRT),
+            Settings::new(),
+        )
+        .unwrap();
+    col.add_item(
+        scene,
+        ItemContent::Source(srt),
+        Layout::new([0.0, 0.0], [1.0, 1.0]),
+        None,
+    )
+    .unwrap();
+    col.set_program(canvas, Some(scene)).unwrap();
+    col
+}
+
+/// Owner, Mac 2026-12-20: after the app opened, an SRT source on air said
+/// "Connecting…" and accepted no sender until another scene was picked. Its worker
+/// now starts with the host, without a scene change.
+#[test]
+fn an_srt_source_on_air_listens_when_the_host_starts() {
+    use rbs_capture_test::TestCaptureFactory;
+    use rbs_engine::{Engine, EngineConfig};
+    use rbs_studio_host::studio_host::{HostConfig, StudioHost, Update};
+    use std::sync::{Arc, mpsc};
+    use std::time::{Duration, Instant};
+    // Hang guard only.
+    const LIMIT: Duration = Duration::from_secs(20);
+    let Some(gpu) = crate::gpu() else {
+        return;
+    };
+    let fake = rbs_ingest_test::FakeIngest::new();
+    let control = fake.control();
+    let (tx, updates) = mpsc::channel();
+    let mut config = HostConfig::desktop();
+    config.preview = None;
+    config.collection = Some(listener_collection());
+    let _host = StudioHost::spawn(
+        config,
+        move || {
+            let mut a = rbs_record::RecordAdapters::new();
+            a.sources
+                .register_capture(Arc::new(TestCaptureFactory::new()))
+                .unwrap();
+            a.sources.guest_decoding().add_video(Arc::new(NoVideo));
+            let srt = a.sources.srt_decoding();
+            srt.add_ingest(Arc::new(fake));
+            srt.set_aac(Arc::new(NoAac));
+            (a, Vec::new())
+        },
+        move || Ok(gpu),
+        || {
+            Engine::with_clock(
+                Arc::new(rbs_core::time::TestClock::new()),
+                EngineConfig::default().swap_timeout(LIMIT),
+            )
+        },
+        crate::watch::forward(tx),
+    )
+    .unwrap();
+    let deadline = Instant::now() + LIMIT;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match updates.recv_timeout(left).expect("the host started") {
+            Update::Started { .. } => break,
+            Update::Failed(e) => panic!("{e}"),
+            _ => {}
+        }
+    }
+    // No scene change: the start alone runs the worker (on a thread that reads the
+    // secrets first).
+    rbs_test_support::wait::wait_until("the SRT session started", LIMIT, || control.starts() >= 1);
+    assert_eq!(control.configs()[0].port, 9000, "the default listener");
+}

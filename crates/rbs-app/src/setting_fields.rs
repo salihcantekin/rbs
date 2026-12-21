@@ -352,7 +352,12 @@ fn row(f: &SettingField, values: &Map<String, Value>, lists: &dyn Lists) -> Row 
         } else {
             v.and_then(Value::as_str).unwrap_or_default().to_owned()
         },
-        placeholder: placeholder(&f.kind).to_owned(),
+        // A text box has no "Choose" prompt; its owner may set a hint (SRT address).
+        placeholder: if control == Control::Text {
+            String::new()
+        } else {
+            placeholder(&f.kind)
+        },
         suggest_index: suggested
             .iter()
             .position(|(s, _)| v.and_then(Value::as_str) == Some(s.as_str()))

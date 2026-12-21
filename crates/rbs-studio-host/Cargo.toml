@@ -70,6 +70,8 @@ rbs-audio-io-test = { path = "../rbs-audio-io-test" }
 rbs-vcam-test = { path = "../rbs-vcam-test" }
 rbs-text-test = { path = "../rbs-text-test" }
 rbs-media-decode-test = { path = "../rbs-media-decode-test" }
+# SRT sources that start with the host (tests/studio/srt_sources.rs): a scripted ingest.
+rbs-ingest-test = { path = "../rbs-ingest-test" }
 # Recording and scene tests name these adapters directly.
 rbs-mux-wav = { path = "../rbs-mux-wav" }
 rbs-mux-matroska = { path = "../rbs-mux-matroska" }

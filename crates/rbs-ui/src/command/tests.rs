@@ -935,3 +935,103 @@ fn parameter_titles_come_from_the_catalogue() {
     );
     assert_eq!(title_of("ui.properties.show?tab=audio"), "Audio…");
 }
+
+/// Add source with NDI and SRT grouped in a Network submenu (owner, 2026-12-20).
+struct AddKinds;
+
+impl CommandState for AddKinds {
+    fn enabled(&self, _: &CommandId) -> Result<(), Disabled> {
+        Ok(())
+    }
+    fn checked(&self, _: &CommandId) -> bool {
+        false
+    }
+    fn choices(&self, _: &CommandId) -> Vec<(String, String, bool)> {
+        [
+            ("Screen", "screen"),
+            ("NDI", "ndi"),
+            ("Colour", "color"),
+            ("SRT", "org.rbs.source.srt"),
+        ]
+        .into_iter()
+        .map(|(t, v)| (t.to_owned(), v.to_owned(), false))
+        .collect()
+    }
+    fn choice_group(&self, id: &CommandId, value: &str) -> Option<(String, &'static str)> {
+        match (id.base(), value) {
+            ("source.add", "ndi" | "org.rbs.source.srt") => Some(("Network".to_owned(), "globe")),
+            // A group with one member here: it must stay a plain row.
+            ("source.add", "color") => Some(("Media".to_owned(), "image")),
+            _ => None,
+        }
+    }
+}
+
+#[test]
+fn add_source_puts_grouped_choices_in_one_submenu_where_the_first_one_was() {
+    // Colour's Media group has one member here, so Colour stays a plain row.
+    let items = context_menu(Context::AddSource, &[], &AddKinds);
+    assert_eq!(
+        ids(&items),
+        [
+            "source.add?kind=screen",
+            "[Network]",
+            "source.add?kind=color"
+        ]
+    );
+    let MenuItem::Choices { icon, choices, .. } = &items[1] else {
+        panic!("Network submenu");
+    };
+    assert_eq!(*icon, Some("globe"));
+    let runs: Vec<String> = choices.iter().map(|(_, run, _)| run.to_string()).collect();
+    assert_eq!(
+        runs,
+        ["source.add?kind=ndi", "source.add?kind=org.rbs.source.srt"]
+    );
+    for (_, run, _) in choices {
+        assert_eq!(choice_icon(run, false), Some("globe"));
+    }
+}
+
+#[test]
+fn every_add_source_menu_gets_the_same_network_group() {
+    // The Sources panel's right-click: Add source is a submenu holding the group.
+    let items = context_menu(Context::Sources, &[], &AddKinds);
+    let MenuItem::Choices {
+        choices, groups, ..
+    } = &items[0]
+    else {
+        panic!("Add source submenu");
+    };
+    let titles: Vec<&str> = choices.iter().map(|(t, _, _)| t.as_str()).collect();
+    // The group's members sit together where the first one was.
+    assert_eq!(titles, ["Screen", "NDI", "SRT", "Colour"]);
+    assert_eq!(
+        groups,
+        &[ChoiceGroup {
+            title: "Network".into(),
+            icon: "globe",
+            at: 1,
+            len: 2,
+        }]
+    );
+    assert_eq!(
+        choice_rows(choices.len(), groups),
+        [
+            ChoiceRow::Choice(0),
+            ChoiceRow::Group(&groups[0]),
+            ChoiceRow::Choice(3)
+        ]
+    );
+    // The menu bar's Source › Add source is the same item.
+    let bar = app_menu(&AddKinds);
+    let found = bar.iter().flat_map(|(_, rows)| rows).find_map(|r| match r {
+        AppRow::Item(MenuItem::Choices {
+            choices: c,
+            groups: g,
+            ..
+        }) if c.first().is_some_and(|x| x.1.base() == "source.add") => Some((c, g)),
+        _ => None,
+    });
+    assert_eq!(found, Some((choices, groups)));
+}
