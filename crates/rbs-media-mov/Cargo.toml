@@ -1,0 +1,21 @@
+[package]
+name = "rbs-media-mov"
+description = "Media-file decoder adapter for transparent MOV files in pure Rust: QuickTime Animation and PNG pictures, PCM sound (ADR-0280)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rbs-core = { path = "../rbs-core" }
+rbs-media-decode = { path = "../rbs-media-decode" }
+# Animation pictures are handed out as shared `Bytes`, so a repeated picture is not
+# copied (`Picture::shared`).
+bytes = "1.9"
+# Pure-Rust PNG decoder, already in the workspace lock through rbs-media-anim.
+png = "0.18"
+
+[lints]
+workspace = true

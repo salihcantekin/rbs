@@ -212,26 +212,64 @@ impl SourceTypes {
         restart: bool,
     ) -> Result<(rbs_nodes::MediaPair, AdapterId), SourceError> {
         let mut refusal: Option<(u8, SourceError)> = None;
+        let mut other_failure = false;
+        let mut refused_alpha = Vec::new();
         let mut chosen = None;
         let mut probed = None;
+        let mut opaque = false;
+        let keep = rbs_media_decode::DecodeTarget::none().with_keep_alpha();
         for factory in candidates {
-            match probe_media(factory.as_ref(), &path) {
+            match probe_media(factory.as_ref(), &path, &keep) {
                 Ok(decoder) => {
                     chosen = Some(Arc::clone(factory));
                     probed = factory.reusable_after_probe().then_some(decoder);
                     break;
                 }
-                Err((rank, error)) => {
-                    if refusal.as_ref().is_none_or(|(best, _)| rank < *best) {
-                        refusal = Some((rank, error));
+                Err(refused) => {
+                    other_failure |= refused.rank == 3;
+                    if refused.alpha {
+                        refused_alpha.push(Arc::clone(factory));
+                    }
+                    if refusal
+                        .as_ref()
+                        .is_none_or(|(best, _)| refused.rank < *best)
+                    {
+                        refusal = Some((refused.rank, refused.error));
                     }
                 }
             }
         }
+        // No adapter keeps the file's alpha: play it opaque with the first that
+        // refused only the alpha, and keep no decoder for the first run (ADR-0280
+        // decision 2).
+        if chosen.is_none() {
+            let plain = rbs_media_decode::DecodeTarget::none();
+            for factory in &refused_alpha {
+                if probe_media(factory.as_ref(), &path, &plain).is_ok() {
+                    chosen = Some(Arc::clone(factory));
+                    opaque = true;
+                    break;
+                }
+            }
+        }
         let Some(factory) = chosen else {
-            return Err(refusal
-                .map(|(_, error)| error)
-                .unwrap_or_else(|| SourceError::NoAdapter(source.type_id.clone())));
+            return Err(match refusal {
+                // A codec this build cannot play is a refused setting, unless another
+                // adapter failed for a reason that may pass (ADR-0280 decision 3).
+                Some((1, SourceError::Media(text))) => {
+                    rbs_core::warn!(rbs_core::log::Area::Engine, "media file: {text}");
+                    if other_failure {
+                        SourceError::Media(text)
+                    } else {
+                        SourceError::InvalidSetting {
+                            key: keys::PATH,
+                            expected: rbs_nodes::MEDIA_NEEDS_DECODER,
+                        }
+                    }
+                }
+                Some((_, error)) => error,
+                None => SourceError::NoAdapter(source.type_id.clone()),
+            });
         };
         let pair = rbs_nodes::media_pair(
             factory.clone(),
@@ -241,6 +279,9 @@ impl SourceTypes {
             Arc::clone(&ctx.clock),
             ctx.audio,
         );
+        if opaque {
+            pair.control.mark_opened_opaque();
+        }
         if let Some(decoder) = probed {
             // At most a few are kept process-wide; past that it is dropped here.
             if !pair.control.keep_probe_decoder(decoder) {
@@ -322,42 +363,61 @@ fn probe_sound(
     Err(refusal.map(|(_, error)| error))
 }
 
-/// Opens `path` with `factory` and reads one picture. Returns the decoder, which the
-/// caller keeps for the first run only when the factory allows it (ADR-0218 decision
-/// 3) and drops otherwise. On refusal returns a rank (lower is more specific:
-/// `InvalidSetting`, then a named missing codec, then any other failure) and the error.
+/// A refused probe: a rank (lower is more specific: `InvalidSetting`, then a codec
+/// with no decoder in this build, then a missing codec or alpha, then any other
+/// failure, ADR-0280 decision 3), the error, and whether only the alpha was refused.
+struct ProbeRefusal {
+    rank: u8,
+    error: SourceError,
+    alpha: bool,
+}
+
+/// Opens `path` with `factory` for `target` and reads one picture. Returns the decoder,
+/// which the caller keeps for the first run only when the factory allows it (ADR-0218
+/// decision 3) and drops otherwise.
 fn probe_media(
     factory: &dyn rbs_media_decode::MediaDecoderFactory,
     path: &std::path::Path,
-) -> Result<Box<dyn rbs_media_decode::MediaDecoder>, (u8, SourceError)> {
+    target: &rbs_media_decode::DecodeTarget,
+) -> Result<Box<dyn rbs_media_decode::MediaDecoder>, ProbeRefusal> {
     use rbs_media_decode::DecodeError;
-    let rank = |error: &DecodeError| match error {
-        DecodeError::Unsupported(_) => 1,
-        _ => 2,
+    let refused = |error: DecodeError| ProbeRefusal {
+        rank: match error {
+            DecodeError::CodecNotAvailable(_) => 1,
+            DecodeError::Unsupported(_) | DecodeError::AlphaUnsupported => 2,
+            _ => 3,
+        },
+        alpha: matches!(error, DecodeError::AlphaUnsupported),
+        error: SourceError::Media(error.to_string()),
     };
-    let no_picture = SourceError::InvalidSetting {
-        key: keys::PATH,
-        expected: rbs_nodes::MEDIA_NEEDS_PICTURE,
+    let no_picture = || ProbeRefusal {
+        rank: 0,
+        error: SourceError::InvalidSetting {
+            key: keys::PATH,
+            expected: rbs_nodes::MEDIA_NEEDS_PICTURE,
+        },
+        alpha: false,
     };
-    let mut decoder = factory.open(path).map_err(|error| match error {
-        // A sound file: the Audio file source plays it (ADR-0277 decision 6).
-        DecodeError::NoPicture => (0, no_picture.clone()),
-        _ => (rank(&error), SourceError::Media(error.to_string())),
-    })?;
-    let sample = decoder
-        .next_picture()
-        .map_err(|error| (rank(&error), SourceError::Media(error.to_string())))?;
-    let picture = sample.map(|sample| sample.picture).ok_or((0, no_picture))?;
+    let mut decoder = factory
+        .open_for(path, target)
+        .map_err(|error| match error {
+            // A sound file: the Audio file source plays it (ADR-0277 decision 6).
+            DecodeError::NoPicture => no_picture(),
+            _ => refused(error),
+        })?;
+    let sample = decoder.next_picture().map_err(refused)?;
+    let picture = sample.map(|sample| sample.picture).ok_or_else(no_picture)?;
     if let Some(why) =
         rbs_media_decode::refuse_picture(picture.width, picture.height, picture.system_bytes())
     {
-        return Err((
-            0,
-            SourceError::InvalidSetting {
+        return Err(ProbeRefusal {
+            rank: 0,
+            error: SourceError::InvalidSetting {
                 key: keys::WIDTH,
                 expected: why.expected(),
             },
-        ));
+            alpha: false,
+        });
     }
     Ok(decoder)
 }

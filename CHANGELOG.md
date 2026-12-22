@@ -8,6 +8,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Added
 
+- Transparent videos: MOV files made with the QuickTime Animation or PNG codec (the usual alpha export of After Effects and Premiere) now play with their transparent background on Windows and macOS, and on macOS ProRes 4444 and HEVC files with alpha now play transparent in scenes instead of on black. A ProRes file on Windows now says how to export it so it plays.
 - Audio file source (Windows and macOS): play music and sound effects from mp3, wav, m4a, aac and flac files (aiff too on macOS), with the same Loop, play range and playback controls as a video file. Find it under the audio types in Add source. A sound file added as a video file now says to add it as an Audio file, and an OBS Media Source that plays a sound file imports as one.
 - Browser panels (Windows and macOS): Window › Browser panels › Add browser panel… opens a web page, such as a live chat, in its own dockable panel next to the others, where you can read and type. It can keep you signed in, its pop-ups open in your browser, and its menu reloads, edits, signs out or removes it. One browser panel runs at a time.
 - A floating browser panel now shows its page in its own window, so chat can sit on a second screen.

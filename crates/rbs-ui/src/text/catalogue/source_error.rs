@@ -25,6 +25,8 @@ messages! {
     source_error_no_picture = "source-error.no-picture": "This file has no picture. To play its sound, add it as an Audio file source.";
     #[doc = "This file has no sound."]
     source_error_no_sound = "source-error.no-sound": "This file has no sound.";
+    #[doc = "RBS cannot play this video's codec yet (for example Apple ProRes). To keep its transparency, export it as QuickTime Animation or PNG in a MOV file, or as animated WebP or APNG."]
+    source_error_no_decoder = "source-error.no-decoder": "RBS cannot play this video's codec yet (for example Apple ProRes). To keep its transparency, export it as QuickTime Animation or PNG in a MOV file, or as animated WebP or APNG.";
     #[doc = "The source could not be made: {detail}."]
     source_error_other = "source-error.other": "The source could not be made: {detail}.", detail: Detail;
 }

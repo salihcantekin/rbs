@@ -343,11 +343,6 @@ pub fn foreground_watch() -> Option<Arc<dyn rbs_input::ForegroundWatch>> {
 fn media_factories(demo_sources: bool) -> Vec<Arc<dyn MediaDecoderFactory>> {
     // Animated and still images (GIF, APNG, WebP) in pure Rust. First, so it opens the
     // files it recognizes; it refuses the rest.
-    // On Linux without `demo-sources` nothing is pushed below.
-    #[cfg_attr(
-        not(any(windows, target_os = "macos", feature = "demo-sources")),
-        allow(unused_mut)
-    )]
     let mut factories: Vec<Arc<dyn MediaDecoderFactory>> =
         vec![Arc::new(rbs_media_anim::AnimFactory::new())];
     // Video files through the platform, after the image decoder so an animated image
@@ -356,6 +351,9 @@ fn media_factories(demo_sources: bool) -> Vec<Arc<dyn MediaDecoderFactory>> {
     factories.push(Arc::new(rbs_media_mf::MfMediaFactory::new()));
     #[cfg(target_os = "macos")]
     factories.push(Arc::new(rbs_media_avf::AvfMediaFactory::new()));
+    // Transparent MOV files (QuickTime Animation, PNG) on every platform, after the
+    // platform decoders: it opens only what they refuse (ADR-0280 decision 1).
+    factories.push(Arc::new(rbs_media_mov::MovFactory::new()));
     // Synthetic demo pattern only when `demo-sources` is built in and requested, so
     // shipping builds return a real decode error for unsupported files.
     #[cfg(feature = "demo-sources")]

@@ -21,7 +21,7 @@ Checked against the tree at `ccfa3d5` (2026-12-04). A change that moves a featur
 | Transitions and studio mode | `rbs-sources` (stinger), `rbs-studio-host` | [scene-model](../specs/scene-model.md), [studio-host](../specs/studio-host.md) | 0061, 0063, 0098, 0128, 0135, 0140, 0151, 0153, 0221 |
 | Scrolling and motion | `rbs-sources`, `rbs-gpu` | [gpu-compositor](../specs/gpu-compositor.md) | 0100, 0150, 0177, 0185, 0214 |
 | Text source | `rbs-text`, `rbs-text-parley` | [text-port](../specs/text-port.md) | 0129 |
-| Media files | `rbs-media-decode`, `rbs-media-anim`, `rbs-media-avf`, `rbs-media-mf` | [media-decode-port](../specs/media-decode-port.md) | 0108 |
+| Media files | `rbs-media-decode`, `rbs-media-anim`, `rbs-media-mov`, `rbs-media-avf`, `rbs-media-mf` | [media-decode-port](../specs/media-decode-port.md) | 0108, 0280 |
 | Browser source | `rbs-browser-ipc`, `rbs-browser-shm`, `rbs-browser-runner`, `rbs-browser-frames` (studio-side GPU slots), `rbs-browser-cef` (outside the workspace) | [scene-sources](../specs/scene-sources.md) | 0109, 0132, 0149, 0157, 0167 |
 
 ## Capture, encode and output

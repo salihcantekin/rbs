@@ -23067,6 +23067,10 @@ msgctxt "source-error.no-sound"
 msgid "This file has no sound."
 msgstr ""
 
+msgctxt "source-error.no-decoder"
+msgid "RBS cannot play this video's codec yet (for example Apple ProRes). To keep its transparency, export it as QuickTime Animation or PNG in a MOV file, or as animated WebP or APNG."
+msgstr ""
+
 msgctxt "source-error.other"
 msgid "The source could not be made: {detail}."
 msgstr ""

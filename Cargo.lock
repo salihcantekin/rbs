@@ -6202,6 +6202,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rbs-media-mov"
+version = "0.1.0-beta.2"
+dependencies = [
+ "bytes",
+ "png",
+ "rbs-core",
+ "rbs-media-decode",
+]
+
+[[package]]
 name = "rbs-mpegts"
 version = "0.1.0-beta.2"
 
@@ -6405,6 +6415,7 @@ dependencies = [
  "rbs-media-decode",
  "rbs-media-decode-test",
  "rbs-media-mf",
+ "rbs-media-mov",
  "rbs-mux-flac",
  "rbs-mux-fmp4",
  "rbs-mux-matroska",

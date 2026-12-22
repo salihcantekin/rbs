@@ -325,6 +325,11 @@ pub enum DecodeError {
     /// The open was [`DecodeTarget::sound_only`] and the file has no sound stream
     /// (ADR-0277 decision 3). The host refuses the setting.
     NoSound,
+    /// The adapter recognises the picture codec, named here for the log (for example
+    /// "Apple ProRes 4444"), and this build has no decoder for it (ADR-0280 decision
+    /// 3). The host tries the next adapter; when none opens the file it ranks this
+    /// above `Unsupported` and tells the user how to export the file instead.
+    CodecNotAvailable(String),
 }
 
 impl std::fmt::Display for DecodeError {
@@ -340,6 +345,9 @@ impl std::fmt::Display for DecodeError {
             }
             DecodeError::NoPicture => f.write_str("the file has no picture stream"),
             DecodeError::NoSound => f.write_str("the file has no sound stream"),
+            DecodeError::CodecNotAvailable(codec) => {
+                write!(f, "no decoder for {codec} video in this build")
+            }
         }
     }
 }
@@ -448,12 +456,12 @@ pub trait MediaDecoderFactory: AdapterFactory {
     fn open(&self, path: &Path) -> Result<Box<dyn MediaDecoder>, DecodeError>;
 
     /// Whether a decoder the probe opened may be kept and handed to the first worker
-    /// run that opens with the same target ([`DecodeTarget::none`], or
-    /// `DecodeTarget::none().with_sound_only()` for an audio file, ADR-0277): it
-    /// is then used on another thread, after a `seek`, as if that run had opened it.
-    /// An adapter says yes only when its decoder has no thread affinity (no COM
-    /// apartment) and `open` gives the same decoder `open_for` would with
-    /// [`DecodeTarget::none`]. False by default.
+    /// run that opens with the same target (`DecodeTarget::none().with_keep_alpha()`
+    /// for a media file, ADR-0280 decision 2, or `DecodeTarget::none().with_sound_only()`
+    /// for an audio file, ADR-0277): it is then used on another thread, after a
+    /// `seek`, as if that run had opened it. An adapter says yes only when its decoder
+    /// has no thread affinity (no COM apartment) and `open_for` gives the same decoder
+    /// for the same target. False by default.
     fn reusable_after_probe(&self) -> bool {
         false
     }

@@ -42,6 +42,8 @@ rbs-audio-filters = { path = "../rbs-audio-filters" }
 rbs-codec-opus = { path = "../rbs-codec-opus" }
 rbs-text-parley = { path = "../rbs-text-parley" }
 rbs-media-anim = { path = "../rbs-media-anim" }
+# Transparent MOV files (QuickTime Animation, PNG) in pure Rust, on every platform (ADR-0280).
+rbs-media-mov = { path = "../rbs-media-mov" }
 # Synthetic demo media decoder, only linked when `demo-sources` is enabled so shipping
 # builds never silently play a demo pattern for unsupported files.
 rbs-media-decode-test = { path = "../rbs-media-decode-test", optional = true }

@@ -23,6 +23,10 @@ use super::{MediaStats, Shared, VIDEO_PIN, media_descriptor};
 pub const NEEDS_PICTURE: &str = "a file with a picture stream";
 /// What a sound file must have, when it has no sound (ADR-0277 decision 3).
 pub const NEEDS_SOUND: &str = "a file with a sound stream";
+/// What a media file must have, when its picture codec has no decoder in this build
+/// (`DecodeError::CodecNotAvailable`, ADR-0280 decision 3): the host turns it into a
+/// hint on how to export the file instead.
+pub const NEEDS_DECODER: &str = "a picture codec this build can play";
 
 /// Why wake failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
