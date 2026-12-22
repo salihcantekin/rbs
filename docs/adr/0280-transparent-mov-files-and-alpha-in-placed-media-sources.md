@@ -1,6 +1,6 @@
 # ADR-0280: Transparent MOV files, and alpha kept in placed media sources
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Deciders: Salih (owner)
 - Builds on: ADR-0108 (media file source), ADR-0140 (stinger, alpha in the decode port), ADR-0007 (FFmpeg as an optional adapter), ADR-0218 (probe decoder reuse), ADR-0277 (`NoPicture`, ranks of refusals)
@@ -77,3 +77,5 @@ Round-1 concerns 1 and 3 to 10 resolved; 2 partly. Concerns:
 4. **Nobody writes the codec name to the log.** -> name the `warn!` line.
 
 Author's response (2026-12-22): all four taken in decisions 1 to 3 and Consequences.
+
+Owner approval: Salih, 2026-12-22 (project thread decision card: "Accept ADR-0280").

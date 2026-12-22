@@ -125,7 +125,11 @@ fn queued_native_pictures_stay_within_the_surface_budget() {
         rig.peak()
     );
     assert!(rig.peak() > 0);
-    assert_eq!(rig.opened_for(), Some(DecodeTarget::none()));
+    // Every open asks to keep the alpha (ADR-0280 decision 2).
+    assert_eq!(
+        rig.opened_for(),
+        Some(DecodeTarget::none().with_keep_alpha())
+    );
     rig.pair.picture.standby();
     wait_until(|| rig.pair.picture.worker_joined());
     assert_eq!(rig.live(), 0, "every lease is released after standby");
@@ -156,8 +160,12 @@ fn unseen_native_pictures_stay_within_the_budget_while_only_the_sound_plays() {
     );
     // Unseen pictures are neither copied nor queued.
     assert_eq!(rig.pair.picture.stats().uploaded.load(Ordering::Relaxed), 0);
-    // A run the sound node started opens with no import device.
-    assert_eq!(rig.opened_for(), Some(DecodeTarget::none()));
+    // A run the sound node started opens with no import device, keeping the alpha
+    // as every open does (ADR-0280 decision 2).
+    assert_eq!(
+        rig.opened_for(),
+        Some(DecodeTarget::none().with_keep_alpha())
+    );
     rig.pair.sound.detach();
     wait_until(|| rig.pair.picture.worker_joined());
     assert_eq!(rig.live(), 0);
