@@ -97,6 +97,11 @@ pub fn source_error(e: &SourceError) -> Message {
         {
             Message::source_error_no_sound()
         }
+        SourceError::InvalidSetting { expected, .. }
+            if *expected == rbs_record::MEDIA_NEEDS_DECODER =>
+        {
+            Message::source_error_no_decoder()
+        }
         SourceError::InvalidSetting { key, expected } => {
             Message::source_error_invalid_setting(*key, *expected)
         }
@@ -118,6 +123,10 @@ pub fn media_node_error(e: &MediaNodeError) -> Message {
         }
         MediaNodeError::Invalid(why) if *why == rbs_record::MEDIA_NEEDS_SOUND => {
             Message::source_error_no_sound()
+        }
+        // A codec this build cannot play (ADR-0280 decision 3).
+        MediaNodeError::Invalid(why) if *why == rbs_record::MEDIA_NEEDS_DECODER => {
+            Message::source_error_no_decoder()
         }
         MediaNodeError::Invalid(why) => Message::source_error_media_settings(*why),
         MediaNodeError::Failed(why) => Message::source_error_media(why),

@@ -117,6 +117,19 @@ fn track_description(track: &AVAssetTrack) -> Option<Retained<AnyObject>> {
     descriptions.firstObject()
 }
 
+/// The track's media subtype, its codec's four-character code (0 when unknown).
+fn track_subtype(track: &AVAssetTrack) -> [u8; 4] {
+    let Some(first) = track_description(track) else {
+        return [0; 4];
+    };
+    // SAFETY: `formatDescriptions` holds `CMFormatDescription`s, which are CF objects;
+    // the reference lives as long as `first`.
+    let description: &CMFormatDescription =
+        unsafe { &*(Retained::as_ptr(&first).cast::<CMFormatDescription>()) };
+    // SAFETY: reads the subtype of a live description.
+    unsafe { description.media_sub_type() }.to_be_bytes()
+}
+
 /// Whether the track's format description says it carries alpha
 /// (`ContainsAlphaChannel`, set for ProRes 4444 and HEVC with alpha; ADR-0140
 /// decision 2).
@@ -487,6 +500,16 @@ impl AvfDecoder {
         // SAFETY: framework constants.
         let (video_kind, audio_kind) = unsafe { (AVMediaTypeVideo, AVMediaTypeAudio) };
         let video_track = first_track(&asset, video_kind).ok_or(DecodeError::NoPicture)?;
+        // QuickTime Animation and PNG pictures play through `rbs-media-mov`, which keeps
+        // their alpha; here they would take the native path, which has none, and their
+        // alpha is not tagged (ADR-0280 decision 1).
+        let subtype = track_subtype(&video_track);
+        if matches!(&subtype, b"rle " | b"png ") {
+            return Err(DecodeError::Unsupported(format!(
+                "{} pictures here; the MOV adapter plays them",
+                String::from_utf8_lossy(&subtype).trim_end()
+            )));
+        }
         let audio_track = first_track(&asset, audio_kind);
         // SAFETY: plain property reads of live objects.
         let (length, rate) = unsafe { (asset.duration(), video_track.nominalFrameRate()) };

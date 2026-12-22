@@ -132,6 +132,21 @@ fn a_file_without_the_stream_its_type_plays_says_which_source_plays_it() {
         media_node_error(&MediaNodeError::Invalid(rbs_record::MEDIA_NEEDS_SOUND)).id(),
         "source-error.no-sound"
     );
+    // ADR-0280 decision 3: a codec this build cannot play says how to export instead.
+    let decoder = SourceError::InvalidSetting {
+        key: "path",
+        expected: rbs_record::MEDIA_NEEDS_DECODER,
+    };
+    assert_eq!(source_error(&decoder).id(), "source-error.no-decoder");
+    assert_eq!(
+        media_node_error(&MediaNodeError::Invalid(rbs_record::MEDIA_NEEDS_DECODER)).id(),
+        "source-error.no-decoder"
+    );
+    assert!(
+        source_error(&decoder)
+            .english()
+            .contains("QuickTime Animation")
+    );
 }
 
 #[test]

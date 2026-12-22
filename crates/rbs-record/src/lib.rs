@@ -51,8 +51,8 @@ pub use rbs_nodes::output_delay::DelaySnapshot;
 pub use rbs_nodes::replay::{Clip, ClipBounds, ClipError};
 pub use rbs_nodes::replay_node::{ReplayStatus, RequestError as ReplayRequestError};
 pub use rbs_nodes::{
-    MEDIA_NEEDS_PICTURE, MEDIA_NEEDS_SOUND, MEDIA_PAUSE_RELEASE, MediaControl, MediaNodeError,
-    MediaPlayState,
+    MEDIA_NEEDS_DECODER, MEDIA_NEEDS_PICTURE, MEDIA_NEEDS_SOUND, MEDIA_PAUSE_RELEASE, MediaControl,
+    MediaNodeError, MediaPlayState,
 };
 pub use recording::{
     AUDIO, AUDIO_ENCODER, AUDIO_ENCODER_2, AUDIO_ENCODER_3, AUDIO_ENCODER_4, AUDIO_ENCODER_POOL,

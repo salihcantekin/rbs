@@ -1107,6 +1107,7 @@ fn class(name: &str) -> Option<Class> {
         | "rbs-vcam-test"
         | "rbs-media-decode-test"
         | "rbs-media-anim"
+        | "rbs-media-mov"
         | "rbs-media-avf"
         | "rbs-media-mf"
         | "rbs-text-test"

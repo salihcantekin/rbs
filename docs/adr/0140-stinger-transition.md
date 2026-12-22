@@ -1,6 +1,6 @@
 # ADR-0140: Stinger transition: a media file played over the program change, cut point found from its alpha
 
-- Status: Accepted
+- Status: Accepted; decision 2 superseded in part by [ADR-0280](0280-transparent-mov-files-and-alpha-in-placed-media-sources.md) (placed sources keep alpha)
 - Date: 2026-11-17
 - Deciders: Salih (owner)
 - Supersedes in part: ADR-0108 decision 6 (video with alpha may be `Rgba8` with alpha kept), ADR-0108 decision 10 (an "arm" operation and its state rows), ADR-0128 decision 11 for Stinger only (followers switch at the cut)

@@ -338,6 +338,7 @@ pub struct ScriptFactory {
     /// The clip's picture stream has alpha, and whether this factory keeps it
     /// (ADR-0140 decision 2).
     alpha: Option<bool>,
+    codec_not_available: Option<String>,
     sound_chunk_frames: usize,
     /// [`MediaDecoderFactory::reusable_after_probe`]; false unless
     /// [`ScriptFactory::reusable_after_probe`] is set.
@@ -376,6 +377,7 @@ impl ScriptFactory {
             pixel,
             native: false,
             alpha: None,
+            codec_not_available: None,
             sound_chunk_frames: SOUND_CHUNK_FRAMES,
             reusable: false,
             instant: true,
@@ -421,6 +423,14 @@ impl ScriptFactory {
     #[must_use]
     pub fn with_sound_chunk_frames(mut self, frames: usize) -> Self {
         self.sound_chunk_frames = frames.max(1);
+        self
+    }
+
+    /// Every open fails with `DecodeError::CodecNotAvailable(codec)`, as an adapter
+    /// that recognises a codec this build has no decoder for (ADR-0280 decision 3).
+    #[must_use]
+    pub fn codec_not_available(mut self, codec: &str) -> Self {
+        self.codec_not_available = Some(codec.to_owned());
         self
     }
 
@@ -507,6 +517,9 @@ impl ScriptFactory {
         }
         if let Some(codec) = &self.clip.unsupported {
             return Err(DecodeError::Unsupported(codec.clone()));
+        }
+        if let Some(codec) = &self.codec_not_available {
+            return Err(DecodeError::CodecNotAvailable(codec.clone()));
         }
         Ok(())
     }

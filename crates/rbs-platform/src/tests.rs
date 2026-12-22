@@ -111,13 +111,12 @@ fn the_video_encoder_list_is_the_registry_in_order() {
 #[test]
 fn media_decoders_start_with_images_and_omit_demo_pattern_by_default() {
     let ids: Vec<AdapterId> = media_factories(false).iter().map(|f| f.id()).collect();
-    // On Linux nothing is pushed below.
-    #[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_mut))]
     let mut expected = vec![AdapterId::new(rbs_media_anim::ADAPTER_ID)];
     #[cfg(windows)]
     expected.push(AdapterId::new(rbs_media_mf::ADAPTER_ID));
     #[cfg(target_os = "macos")]
     expected.push(AdapterId::new(rbs_media_avf::ADAPTER_ID));
+    expected.push(AdapterId::new(rbs_media_mov::ADAPTER_ID));
     assert_eq!(ids, expected);
     #[cfg(feature = "demo-sources")]
     {

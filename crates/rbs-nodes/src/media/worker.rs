@@ -91,10 +91,9 @@ impl Drop for NativeSlot {
 pub(crate) struct Ready {
     pub(crate) pictures: rtrb::Consumer<Pending>,
     pub(crate) returns: rtrb::Producer<Pending>,
-    /// Which of [`Job::factories`] opened the file, when the run probed without
-    /// `keep_alpha` (ADR-0108 decision 3). A probe under `keep_alpha` (an armed
-    /// stinger) may pick an adapter only for its alpha, so it chooses nothing for the
-    /// source.
+    /// Which of [`Job::factories`] opened the file (ADR-0108 decision 3), unless the
+    /// source is armed as the stinger: an armed probe may pick an adapter only for its
+    /// alpha, so it chooses nothing for the source.
     pub(crate) chosen: Option<usize>,
 }
 
@@ -272,7 +271,7 @@ pub(crate) fn run(job: Job) {
         .send(Ok(Ready {
             pictures: pictures_rx,
             returns: returns_tx,
-            chosen: (!target.keep_alpha).then_some(chosen),
+            chosen: (!job.shared.armed.load(Ordering::Acquire)).then_some(chosen),
         }))
         .is_err()
     {
@@ -304,34 +303,80 @@ struct Opened {
     chosen: usize,
 }
 
-/// A refused open: a rank (lower is more specific: a refused setting, then a missing
-/// codec or alpha, then any other failure) and the error.
-type Refusal = (u8, MediaNodeError);
+/// A refused open: a rank (lower is more specific: a refused setting, then a codec
+/// with no decoder in this build, then a missing codec or alpha, then any other
+/// failure, ADR-0280 decision 3), the error, and whether it was refused for its alpha.
+struct Refusal {
+    rank: u8,
+    error: MediaNodeError,
+    alpha: bool,
+}
 
 /// Opens the file at the cursor and reads its first picture, on the worker thread.
 /// While the run probes (ADR-0108 decision 3), each candidate is tried in order and
 /// the first that yields a picture wins; when every one refuses, the most specific
 /// error is reported. Otherwise only the source's adapter is opened, then, when it
-/// cannot keep alpha, the alternates (ADR-0140 decision 2).
+/// cannot keep alpha, the alternates (ADR-0140 decision 2). When nothing opened, some
+/// refused only the alpha, and the source is not armed as the stinger, those are
+/// tried once more without `keep_alpha` and the source plays opaque from then on
+/// (ADR-0280 decision 2).
 fn open_first(job: &Job, target: &DecodeTarget) -> Result<Opened, MediaNodeError> {
-    let mut refusal: Option<Refusal> = None;
+    let mut best: Option<Refusal> = None;
+    let mut other_failure = false;
+    let mut refused_alpha = Vec::new();
     for (chosen, factory) in job.factories.iter().enumerate() {
         if job.shutdown.load(Ordering::Acquire) {
             break;
         }
         match open_one(job, factory.as_ref(), target) {
             Ok(opened) => return Ok(Opened { chosen, ..opened }),
-            Err((rank, error)) => {
-                if refusal.as_ref().is_none_or(|(best, _)| rank < *best) {
-                    refusal = Some((rank, error));
+            Err(refusal) => {
+                other_failure |= refusal.rank == 3;
+                if refusal.alpha {
+                    refused_alpha.push(chosen);
+                }
+                if best.as_ref().is_none_or(|b| refusal.rank < b.rank) {
+                    best = Some(refusal);
                 }
             }
         }
     }
-    Err(refusal.map_or_else(
-        || MediaNodeError::Failed("no media decoder opened the file".into()),
-        |(_, error)| error,
-    ))
+    if target.keep_alpha
+        && !refused_alpha.is_empty()
+        && !job.shared.armed.load(Ordering::Acquire)
+        && !job.shutdown.load(Ordering::Acquire)
+    {
+        let mut opaque = target.clone();
+        opaque.keep_alpha = false;
+        for chosen in refused_alpha {
+            if let Ok(opened) = open_one(job, job.factories[chosen].as_ref(), &opaque) {
+                rbs_core::info!(
+                    rbs_core::log::Area::Engine,
+                    "no media decoder keeps this file's transparency; it plays opaque"
+                );
+                job.shared.opened_opaque.store(true, Ordering::Release);
+                return Ok(Opened { chosen, ..opened });
+            }
+        }
+    }
+    Err(match best {
+        None => MediaNodeError::Failed("no media decoder opened the file".into()),
+        // A codec this build cannot play is a refused setting, so the file is not
+        // retried, unless another adapter failed for a reason that may pass.
+        Some(Refusal {
+            rank: 1,
+            error: MediaNodeError::Failed(text),
+            ..
+        }) => {
+            rbs_core::warn!(rbs_core::log::Area::Engine, "media file: {text}");
+            if other_failure {
+                MediaNodeError::Failed(text)
+            } else {
+                MediaNodeError::Invalid(super::picture::NEEDS_DECODER)
+            }
+        }
+        Some(refusal) => refusal.error,
+    })
 }
 
 /// One candidate: open, seek to the cursor, and read the first picture. `chosen` is
@@ -341,14 +386,28 @@ fn open_one(
     factory: &dyn MediaDecoderFactory,
     target: &DecodeTarget,
 ) -> Result<Opened, Refusal> {
-    let refused = |error: DecodeError| match error {
-        // A refused setting (ADR-0277 decision 3): no retry on the back-off.
-        DecodeError::NoPicture => (0, MediaNodeError::Invalid(super::picture::NEEDS_PICTURE)),
-        DecodeError::NoSound => (0, MediaNodeError::Invalid(super::picture::NEEDS_SOUND)),
-        DecodeError::Unsupported(_) | DecodeError::AlphaUnsupported => {
-            (1, MediaNodeError::Failed(error.to_string()))
+    let refused = |error: DecodeError| {
+        let (rank, error) = match error {
+            // A refused setting (ADR-0277 decision 3): no retry on the back-off.
+            DecodeError::NoPicture => (0, MediaNodeError::Invalid(super::picture::NEEDS_PICTURE)),
+            DecodeError::NoSound => (0, MediaNodeError::Invalid(super::picture::NEEDS_SOUND)),
+            // Made a refused setting by `open_first` when nothing else failed.
+            DecodeError::CodecNotAvailable(_) => (1, MediaNodeError::Failed(error.to_string())),
+            DecodeError::AlphaUnsupported => {
+                return Refusal {
+                    rank: 2,
+                    error: MediaNodeError::Failed(error.to_string()),
+                    alpha: true,
+                };
+            }
+            DecodeError::Unsupported(_) => (2, MediaNodeError::Failed(error.to_string())),
+            _ => (3, MediaNodeError::Failed(error.to_string())),
+        };
+        Refusal {
+            rank,
+            error,
+            alpha: false,
         }
-        _ => (2, MediaNodeError::Failed(error.to_string())),
     };
     // The probe's decoder, when it was opened for this target and is still fresh,
     // saves an open (ADR-0218 decision 3); a stale or other-target one is dropped
@@ -359,7 +418,7 @@ fn open_one(
         job.shared.spare().take()
     };
     let mut opened = match spare {
-        Some(spare) if spare_fits(target) && spare.fresh(job.clock.now()) => {
+        Some(spare) if *target == job.shared.probe_target() && spare.fresh(job.clock.now()) => {
             match spare.into_decoder() {
                 Some(decoder) => Ok(decoder),
                 None => factory.open_for(&job.path, target),
@@ -369,7 +428,9 @@ fn open_one(
     };
     // An adapter that cannot keep alpha passes the file to the next one that can
     // (ADR-0140 decision 2). While probing, the next candidate is tried instead.
-    if !job.probing && matches!(opened, Err(DecodeError::AlphaUnsupported)) {
+    // When none opens, this adapter may still play it opaque (ADR-0280 decision 2).
+    let own_alpha = matches!(opened, Err(DecodeError::AlphaUnsupported));
+    if !job.probing && own_alpha {
         for alternate in job.shared.alternates() {
             opened = alternate.open_for(&job.path, target);
             if !matches!(opened, Err(DecodeError::AlphaUnsupported)) {
@@ -377,7 +438,11 @@ fn open_one(
             }
         }
     }
-    let mut decoder = opened.map_err(refused)?;
+    let mut decoder = opened.map_err(|error| {
+        let mut refusal = refused(error);
+        refusal.alpha |= own_alpha;
+        refusal
+    })?;
     // The cursor inside the play range, and a range start past the end of the file
     // clamped to its last picture (ADR-0108 decision 11).
     let cursor = clamp_into(job.shared.in_range(job.cursor), decoder.duration());
@@ -405,9 +470,13 @@ fn open_one(
         .map_err(|error| {
             let rank = match error {
                 MediaNodeError::Invalid(_) => 0,
-                MediaNodeError::Failed(_) => 2,
+                MediaNodeError::Failed(_) => 3,
             };
-            (rank, error)
+            Refusal {
+                rank,
+                error,
+                alpha: false,
+            }
         })?;
     Ok(Opened {
         decoder,
@@ -422,10 +491,6 @@ fn open_one(
 /// Whether the probe's kept decoder serves a run that opens for `target`: the probe
 /// opened with no import device, keeping no alpha, and with the source's
 /// `sound_only` (ADR-0218 decision 3, ADR-0277 decision 3).
-fn spare_fits(target: &DecodeTarget) -> bool {
-    *target == DecodeTarget::none() || *target == DecodeTarget::none().with_sound_only()
-}
-
 struct Run<'a> {
     job: &'a Job,
     decoder: &'a mut dyn MediaDecoder,

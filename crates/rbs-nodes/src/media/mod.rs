@@ -54,7 +54,9 @@ use rbs_core::time::Timestamp;
 use rbs_graph::node::{LinkKind, NodeDescriptor, NodeKind, NodeTypeId, Pin};
 
 pub use control::{MediaControl, PlayState, RECORDS as MEDIA_CONTROL_RECORDS};
-pub use picture::{MediaNodeError, MediaPhase, MediaPictureNode, NEEDS_PICTURE, NEEDS_SOUND};
+pub use picture::{
+    MediaNodeError, MediaPhase, MediaPictureNode, NEEDS_DECODER, NEEDS_PICTURE, NEEDS_SOUND,
+};
 pub use player::PAUSE_RELEASE;
 pub use return_edge::ReturnEdge;
 pub use sound::MediaSoundNode;
@@ -245,9 +247,13 @@ pub(crate) struct Shared {
     range_end: AtomicU64,
     /// Where the worker's pause stopped, in nanoseconds plus one; 0 while playing.
     paused_cursor: AtomicU64,
-    /// The next worker opens keeping alpha: set while the source is armed as the
-    /// stinger (ADR-0140 decisions 2 and 4).
-    pub(crate) keep_alpha: AtomicBool,
+    /// Armed as the stinger (ADR-0140 decision 4): the alpha must be kept, an open
+    /// never falls back to opaque pictures, and the run chooses no adapter.
+    pub(crate) armed: AtomicBool,
+    /// No adapter kept the file's alpha, so it opened without `keep_alpha` (ADR-0280
+    /// decision 2); later runs open opaque at once while not armed. Lives as long as
+    /// the instance (a new path or adapter is a new instance).
+    pub(crate) opened_opaque: AtomicBool,
     /// The newest generation, plus one, whose first picture the worker queued; 0
     /// before any (ADR-0140 decision 4). Set by the worker, read on the control path.
     pub(crate) queued_generation: AtomicU32,
@@ -273,8 +279,8 @@ pub const SPARE_GRACE: Duration = Duration::from_secs(2);
 /// Probe decoders alive now, at most [`MAX_SPARES`].
 static LIVE_SPARES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// A probe's decoder waiting for the first run: opened with `DecodeTarget::none()` at
-/// `at` (master time).
+/// A probe's decoder waiting for the first run: opened with [`Shared::probe_target`]
+/// at `at` (master time).
 pub(crate) struct Spare {
     /// Always `Some` until [`Spare::into_decoder`] moves it out.
     decoder: Option<Box<dyn rbs_media_decode::MediaDecoder>>,
@@ -358,7 +364,8 @@ impl Shared {
             range_start: AtomicU64::new(0),
             range_end: AtomicU64::new(0),
             paused_cursor: AtomicU64::new(0),
-            keep_alpha: AtomicBool::new(false),
+            armed: AtomicBool::new(false),
+            opened_opaque: AtomicBool::new(false),
             queued_generation: AtomicU32::new(0),
             alpha_alternates: Mutex::new(Vec::new()),
             spare: Mutex::new(None),
@@ -635,14 +642,27 @@ fn target_of(slot: u64) -> rbs_media_decode::DecodeTarget {
 }
 
 impl Shared {
-    /// Where the worker's native pictures will be imported (port invariant 11).
+    /// Where the worker's native pictures will be imported (port invariant 11), keeping
+    /// the picture's alpha (ADR-0280 decision 2) unless the file had to open opaque.
     pub(crate) fn decode_target(&self) -> rbs_media_decode::DecodeTarget {
         if self.sound_only {
             // No picture is imported (ADR-0277 decision 3).
             return rbs_media_decode::DecodeTarget::none().with_sound_only();
         }
-        let target = target_of(self.import_luid.load(Ordering::Acquire));
-        if self.keep_alpha.load(Ordering::Acquire) {
+        self.with_alpha(target_of(self.import_luid.load(Ordering::Acquire)))
+    }
+
+    /// The target the inline probe opens with, and so the one a run must have to
+    /// take the probe's decoder (ADR-0218 decision 3).
+    pub(crate) fn probe_target(&self) -> rbs_media_decode::DecodeTarget {
+        if self.sound_only {
+            return rbs_media_decode::DecodeTarget::none().with_sound_only();
+        }
+        self.with_alpha(rbs_media_decode::DecodeTarget::none())
+    }
+
+    fn with_alpha(&self, target: rbs_media_decode::DecodeTarget) -> rbs_media_decode::DecodeTarget {
+        if self.armed.load(Ordering::Acquire) || !self.opened_opaque.load(Ordering::Acquire) {
             target.with_keep_alpha()
         } else {
             target

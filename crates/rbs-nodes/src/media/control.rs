@@ -496,7 +496,7 @@ impl MediaControl {
 
     /// Arms the source as the stinger for one transition (ADR-0140 decision 4): a
     /// runtime override that sets `loop` and `restart_when_shown` false, clears the
-    /// cued and stored-end states, has the next worker open keeping alpha, and writes
+    /// cued and stored-end states, has every open keep the alpha or fail, and writes
     /// a paused record at the start of the play range. Returns that record's
     /// generation: [`Self::picture_ready`] says when its first picture is queued.
     /// Never written to the document. Arming again re-arms in place.
@@ -513,9 +513,14 @@ impl MediaControl {
         player.loop_flag.store(false, Ordering::Release);
         player.set_return_edge(ReturnEdge::Resume);
         player.cued = false;
-        let had_alpha = shared.keep_alpha.swap(true, Ordering::AcqRel);
-        if !had_alpha && player.phase != MediaPhase::Standby && !player.worker_joined() {
-            // A worker opened without alpha: the next one opens keeping it.
+        let was_armed = shared.armed.swap(true, Ordering::AcqRel);
+        if !was_armed
+            && shared.opened_opaque.load(Ordering::Acquire)
+            && player.phase != MediaPhase::Standby
+            && !player.worker_joined()
+        {
+            // A worker that fell back to opaque pictures: the next one must keep the
+            // alpha or fail (ADR-0280 decision 2).
             player.release_worker(&shared);
         }
         let start = shared.range_start();
@@ -544,7 +549,7 @@ impl MediaControl {
     }
 
     /// Ends the stinger override: the saved `loop` and `restart_when_shown` keys come
-    /// back and the next worker opens without alpha. Does nothing when not armed.
+    /// back. Does nothing when not armed.
     pub fn disarm(&self) {
         let shared = Arc::clone(&self.shared);
         let mut player = shared.player();
@@ -553,7 +558,7 @@ impl MediaControl {
         };
         player.loop_flag.store(looped, Ordering::Release);
         player.set_return_edge(edge);
-        shared.keep_alpha.store(false, Ordering::Release);
+        shared.armed.store(false, Ordering::Release);
     }
 
     /// True while armed as the stinger: play, pause and seek from outside are refused
@@ -634,6 +639,17 @@ impl MediaControl {
     pub fn keep_probe_decoder(&self, decoder: Box<dyn rbs_media_decode::MediaDecoder>) -> bool {
         let now = self.shared.player().clock().now();
         self.shared.keep_spare(decoder, now)
+    }
+
+    /// The inline probe found no adapter that keeps the file's alpha and opened it
+    /// opaque: runs open without `keep_alpha` while not armed (ADR-0280 decision 2).
+    pub fn mark_opened_opaque(&self) {
+        self.shared.opened_opaque.store(true, Ordering::Release);
+    }
+
+    /// Whether the file plays opaque because no adapter keeps its alpha.
+    pub fn opened_opaque(&self) -> bool {
+        self.shared.opened_opaque.load(Ordering::Acquire)
     }
 
     /// Whether a probe's decoder waits for the first run.
