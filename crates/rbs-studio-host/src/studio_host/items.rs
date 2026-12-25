@@ -13,7 +13,19 @@ pub(super) const CAMERA_POLL: Duration = Duration::from_millis(250);
 #[derive(Default)]
 pub(super) struct CameraWatch {
     settings: BTreeMap<SourceId, Settings>,
+    /// Cameras whose own settings changed when the watch started: their items were
+    /// re-fitted with the settings (`refit_items`), so the new picture is not
+    /// re-fitted again.
+    by_settings: BTreeSet<SourceId>,
     pub(super) until: Option<Timestamp>,
+}
+
+impl CameraWatch {
+    /// Marks `id` as re-fitted with its own settings. For tests.
+    #[cfg(test)]
+    pub(super) fn mark_refitted_by_settings(&mut self, id: SourceId) {
+        self.by_settings.insert(id);
+    }
 }
 
 impl Host {
@@ -239,17 +251,6 @@ impl Host {
         id: SourceId,
         item: Option<ItemId>,
     ) -> Result<Option<Undo>, Refusal> {
-        self.fit_item(id, item, false)
-    }
-
-    /// [`Self::fit_item_to_visible`], or with `inside` the largest box of the visible
-    /// aspect inside the item's own box (a camera that changed shape).
-    fn fit_item(
-        &mut self,
-        id: SourceId,
-        item: Option<ItemId>,
-        inside: bool,
-    ) -> Result<Option<Undo>, Refusal> {
         let source = self
             .collection
             .source(id)
@@ -273,13 +274,7 @@ impl Host {
             CropRefusal::NoPicture | CropRefusal::Failed(_) => Refusal::Failed(e.text()),
         })?;
         let layout = visible_size(picture, region, old.crop)
-            .and_then(|visible| {
-                if inside {
-                    old.fitted_inside_box(visible)
-                } else {
-                    old.fitted_in_box(visible)
-                }
-            })
+            .and_then(|visible| old.fitted_in_box(visible))
             .ok_or_else(|| Refusal::Invalid(Message::item_region_leaves_picture()))?;
         if layout == old {
             return Ok(None);
@@ -953,17 +948,17 @@ impl Host {
         for source in self.collection.sources() {
             if let Some(size) = self.studio.picture_size(source.id) {
                 let old = self.sizes.insert(source.id, size);
-                if old.is_some_and(|old| !same_shape(old, size))
+                if let Some(old) = old.filter(|old| !same_shape(*old, size))
                     && SourceKind::of(&source.type_id) == Some(SourceKind::Camera)
                 {
-                    reshaped.push(source.id);
+                    reshaped.push((source.id, old, size));
                 }
             }
         }
         // Every camera is re-fitted: no short circuit.
         let mut changed = false;
-        for id in reshaped {
-            changed |= self.refit_reshaped(id);
+        for (id, old, new) in reshaped {
+            changed |= self.refit_reshaped(id, old, new);
         }
         changed
     }
@@ -985,25 +980,38 @@ impl Host {
         if same {
             return;
         }
+        self.camera_watch.by_settings = now
+            .iter()
+            .filter(|(id, settings)| {
+                self.camera_watch
+                    .settings
+                    .get(id)
+                    .is_some_and(|before| before != **settings)
+            })
+            .map(|(id, _)| *id)
+            .collect();
         self.camera_watch.settings = now.into_iter().map(|(id, s)| (id, s.clone())).collect();
         self.camera_watch.until = Some(self.clock.now() + CAMERA_WATCH);
     }
 
-    /// Re-fits every unlocked item of camera `id` to its new picture shape, inside
-    /// its own box (never larger, same centre), as one undo step. A locked item keeps
-    /// its box. `true` when a box changed.
-    pub(super) fn refit_reshaped(&mut self, id: SourceId) -> bool {
-        let items: Vec<ItemId> = self
-            .collection
-            .scenes()
-            .flat_map(|scene| scene.items.iter())
-            .filter(|item| item.content == ItemContent::Source(id) && !item.locked)
-            .map(|item| item.id)
-            .collect();
-        let steps: Vec<Undo> = items
-            .into_iter()
-            .filter_map(|item| self.fit_item(id, Some(item), true).ok().flatten())
-            .collect();
+    /// Re-fits every item of camera `id` after its picture went from `old` to `new`
+    /// pixels because another source of the same device changed its mode: the same
+    /// re-fit as a mode changed in the camera's own settings (`refit_items`,
+    /// `Layout::refit_to_picture`): every box stays where and as large as it is and
+    /// the crop cuts the new picture to its shape, so nothing is stretched and going
+    /// back gives the same picture again. One undo step; `true` when an item changed.
+    pub(super) fn refit_reshaped(
+        &mut self,
+        id: SourceId,
+        old: (u32, u32),
+        new: (u32, u32),
+    ) -> bool {
+        if self.camera_watch.by_settings.contains(&id) {
+            return false;
+        }
+        let Ok(steps) = self.refit_items(id, old, new) else {
+            return false;
+        };
         if steps.is_empty() {
             return false;
         }

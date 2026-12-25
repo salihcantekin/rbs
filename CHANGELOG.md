@@ -68,8 +68,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
-- A camera whose picture changes shape (another mode or device) now fits inside its box with the new shape instead of showing the picture stretched; locked items keep their box.
-- A camera whose picture changes shape (another mode or device) now fits its boxes to the new shape instead of showing the picture stretched.
+- When one camera source changes its mode and another source of the same camera gets a picture of another shape, that source now crops to keep its box, as the changed one does, instead of showing the picture stretched.
 - Changing the language now also changes the text the windows had already shown: a source's type and filter names in Properties, the Mixer rows, the Add source list and the choice lists of floating panels and tool windows no longer keep the old language until the next change.
 - Video file: the file picker no longer offers sound-only files (mp3, wav, flac, aac); the new Audio file source plays them.
 - SRT source: a damaged frame no longer freezes the picture until the sender's next keyframe (often 8 seconds or more); decoding goes on and the damage clears at the next keyframe, as in OBS and vMix.

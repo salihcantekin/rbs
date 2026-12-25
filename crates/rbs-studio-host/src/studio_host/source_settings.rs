@@ -472,7 +472,7 @@ impl Host {
     }
 
     /// Fits every placement of `id` to its new picture size (the same undo step).
-    fn refit_items(
+    pub(super) fn refit_items(
         &mut self,
         id: SourceId,
         old: (u32, u32),
