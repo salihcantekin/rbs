@@ -5235,7 +5235,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-add-ons"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "serde",
@@ -5247,7 +5247,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-add-ons-sys"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bzip2",
  "flate2",
@@ -5264,11 +5264,11 @@ dependencies = [
 
 [[package]]
 name = "rbs-aec"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-aec-sonora"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5278,7 +5278,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-api"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.4.3",
  "jsonschema",
@@ -5292,7 +5292,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-api-ipc"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "rbs-api",
@@ -5302,7 +5302,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-api-ws"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "httparse",
  "polling",
@@ -5318,7 +5318,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "fontique",
@@ -5415,7 +5415,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app-ui"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-app-ui-base",
  "rbs-app-ui-dialogs",
@@ -5429,7 +5429,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app-ui-base"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-ui",
  "slint",
@@ -5438,7 +5438,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app-ui-dialogs"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-app-ui-base",
  "rbs-app-ui-main",
@@ -5448,7 +5448,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app-ui-main"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-app-ui-base",
  "rbs-app-ui-settings",
@@ -5458,7 +5458,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app-ui-probes"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-app-ui-base",
  "rbs-app-ui-dialogs",
@@ -5468,7 +5468,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app-ui-settings"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-app-ui-base",
  "slint",
@@ -5477,7 +5477,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-app-ui-single"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-ui",
  "slint",
@@ -5486,7 +5486,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-audio"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5499,7 +5499,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-audio-filters"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5513,7 +5513,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-audio-io"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5522,7 +5522,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-audio-io-coreaudio"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "block2 0.6.2",
@@ -5542,7 +5542,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-audio-io-pipewire"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5554,7 +5554,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-audio-io-test"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "rbs-audio-io",
@@ -5564,7 +5564,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-audio-io-wasapi"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5577,7 +5577,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-automation"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-api",
  "rbs-core",
@@ -5588,7 +5588,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-browser-frames"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-browser-ipc",
  "rbs-browser-runner",
@@ -5601,11 +5601,11 @@ dependencies = [
 
 [[package]]
 name = "rbs-browser-ipc"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-browser-runner"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-browser-ipc",
  "rbs-browser-shm",
@@ -5615,7 +5615,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-browser-shm"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "loom",
@@ -5624,7 +5624,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-capture"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5633,7 +5633,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-capture-avf"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "block2 0.6.2",
@@ -5653,7 +5653,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-capture-mf"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "bytes",
@@ -5667,7 +5667,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-capture-pipewire"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "bytes",
@@ -5680,7 +5680,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-capture-sck"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "block2 0.6.2",
@@ -5702,7 +5702,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-capture-test"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5712,7 +5712,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-capture-wgc"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "rbs-capture",
@@ -5722,7 +5722,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-cli"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "rbs-api",
@@ -5762,7 +5762,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-codec",
  "rbs-core",
@@ -5770,7 +5770,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-amf"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "libloading 0.8.9",
@@ -5782,7 +5782,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-audiotoolbox"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "objc2-audio-toolbox",
@@ -5794,7 +5794,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-ffmpeg"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "libloading 0.8.9",
@@ -5806,7 +5806,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-flac"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-codec",
@@ -5815,7 +5815,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-hw"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-codec",
@@ -5825,7 +5825,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-mf"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "criterion",
@@ -5840,7 +5840,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-nvenc"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "libloading 0.8.9",
@@ -5852,7 +5852,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-opus"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "cc",
  "criterion",
@@ -5862,7 +5862,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-pcm"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-codec",
@@ -5871,7 +5871,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-qsv"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "libloading 0.8.9",
@@ -5883,7 +5883,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-vaapi"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "libloading 0.8.9",
@@ -5895,7 +5895,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-codec-videotoolbox"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "libc",
@@ -5913,7 +5913,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-core"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "bytes",
@@ -5922,18 +5922,18 @@ dependencies = [
 
 [[package]]
 name = "rbs-crash"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-cursor"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rbs-cursor-render"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "png",
  "rbs-core",
@@ -5944,7 +5944,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-denoise"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -5954,7 +5954,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-engine"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "rbs-core",
@@ -5964,7 +5964,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-filters"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "criterion",
@@ -5981,7 +5981,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-filters-segment"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "bytes",
@@ -5998,7 +5998,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-gpu"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "ash",
  "bytemuck",
@@ -6027,7 +6027,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-graph"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "criterion",
@@ -6036,7 +6036,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-import-obs"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "rbs-graph",
@@ -6048,7 +6048,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-ingest"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "rbs-core",
@@ -6058,7 +6058,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-ingest-test"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "rbs-core",
@@ -6067,7 +6067,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-input"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "rbs-core",
@@ -6075,7 +6075,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-input-mac"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "block2 0.6.2",
@@ -6093,7 +6093,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-input-win"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "rbs-core",
@@ -6103,7 +6103,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-log"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "log",
  "rbs-core",
@@ -6112,14 +6112,14 @@ dependencies = [
 
 [[package]]
 name = "rbs-mach"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "mach2",
 ]
 
 [[package]]
 name = "rbs-manifest"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "toml 0.9.12+spec-1.1.0",
@@ -6127,7 +6127,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mcp"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "jsonschema",
  "rbs-api",
@@ -6139,7 +6139,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-media-anim"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "criterion",
@@ -6152,7 +6152,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-media-avf"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "objc2 0.6.5",
  "objc2-av-foundation",
@@ -6169,7 +6169,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-media-decode"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "rbs-core",
@@ -6177,7 +6177,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-media-decode-test"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "rbs-media-decode",
@@ -6185,14 +6185,14 @@ dependencies = [
 
 [[package]]
 name = "rbs-media-format"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
 ]
 
 [[package]]
 name = "rbs-media-mf"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-capture",
  "rbs-core",
@@ -6203,7 +6203,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-media-mov"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "png",
@@ -6213,11 +6213,11 @@ dependencies = [
 
 [[package]]
 name = "rbs-mpegts"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-mux"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "rbs-mux",
@@ -6225,7 +6225,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mux-flac"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6234,7 +6234,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mux-flv"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6244,7 +6244,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mux-fmp4"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6254,7 +6254,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mux-matroska"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6264,7 +6264,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mux-mpegts"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6275,7 +6275,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mux-wav"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6284,11 +6284,11 @@ dependencies = [
 
 [[package]]
 name = "rbs-ndi-ipc"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-ndi-runner"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "rbs-core",
@@ -6300,7 +6300,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-ndi-shm"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "windows",
@@ -6308,7 +6308,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-nodes"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "bytes",
@@ -6334,15 +6334,15 @@ dependencies = [
 
 [[package]]
 name = "rbs-params"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-peer"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-peer-str0m"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -6374,7 +6374,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-platform"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "rbs-aec-sonora",
@@ -6440,14 +6440,14 @@ dependencies = [
 
 [[package]]
 name = "rbs-plugin-host"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-plugin-sdk",
 ]
 
 [[package]]
 name = "rbs-plugin-sdk"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "serde",
  "toml 0.9.12+spec-1.1.0",
@@ -6455,7 +6455,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-project"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "rbs-manifest",
@@ -6463,7 +6463,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-record"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "png",
  "rbs-audio",
@@ -6499,7 +6499,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-remote-settings"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-api",
  "serde",
@@ -6509,7 +6509,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-scene"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6518,14 +6518,14 @@ dependencies = [
 
 [[package]]
 name = "rbs-segment"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
 ]
 
 [[package]]
 name = "rbs-segment-ort"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "half",
  "ort",
@@ -6535,7 +6535,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-segment-vision"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
@@ -6548,14 +6548,14 @@ dependencies = [
 
 [[package]]
 name = "rbs-shell"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "raw-window-handle",
 ]
 
 [[package]]
 name = "rbs-shell-mac"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
@@ -6566,7 +6566,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-shell-win"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "raw-window-handle",
  "rbs-core",
@@ -6578,7 +6578,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-sources"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "bytes",
@@ -6617,7 +6617,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-srt"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "aes",
  "aes-kw",
@@ -6640,7 +6640,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-studio-host"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "rbs-add-ons",
@@ -6700,7 +6700,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-system-probe"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -6708,7 +6708,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-test-support"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-gpu",
  "rbs-system-probe",
@@ -6717,14 +6717,14 @@ dependencies = [
 
 [[package]]
 name = "rbs-text"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
 ]
 
 [[package]]
 name = "rbs-text-parley"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "parley",
  "png",
@@ -6735,7 +6735,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-text-test"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "rbs-text",
@@ -6743,7 +6743,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-thread-os"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "rbs-core",
@@ -6753,7 +6753,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-transport"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "rbs-transport",
@@ -6761,7 +6761,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-transport-file"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6771,7 +6771,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-transport-rtmp"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "rbs-core",
@@ -6785,7 +6785,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-ui"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6794,7 +6794,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-user-data"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-core",
  "rbs-graph",
@@ -6806,7 +6806,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-vcam"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "bytes",
@@ -6815,7 +6815,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-vcam-mf"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "rbs-core",
@@ -6828,7 +6828,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-vcam-mf-source"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-vcam-ring",
  "windows",
@@ -6837,11 +6837,11 @@ dependencies = [
 
 [[package]]
 name = "rbs-vcam-ring"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-vcam-test"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "bytes",
@@ -6851,7 +6851,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-voice-check"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "rbs-audio",
  "rbs-audio-filters",
@@ -9958,7 +9958,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "png",
  "serde_json",
