@@ -68,6 +68,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- A camera whose picture changes shape (another mode or device) now fits inside its box with the new shape instead of showing the picture stretched; locked items keep their box.
 - A camera whose picture changes shape (another mode or device) now fits its boxes to the new shape instead of showing the picture stretched.
 - Changing the language now also changes the text the windows had already shown: a source's type and filter names in Properties, the Mixer rows, the Add source list and the choice lists of floating panels and tool windows no longer keep the old language until the next change.
 - Video file: the file picker no longer offers sound-only files (mp3, wav, flac, aac); the new Audio file source plays them.
