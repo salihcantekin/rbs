@@ -6320,6 +6320,7 @@ dependencies = [
  "rbs-core",
  "rbs-gpu",
  "rbs-graph",
+ "rbs-media-avf",
  "rbs-media-decode",
  "rbs-media-decode-test",
  "rbs-mux",

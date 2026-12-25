@@ -277,7 +277,9 @@ pub(crate) fn run(job: Job) {
     {
         return;
     }
+    if dbg_on() { eprintln!("DBG W{} start paused={} cursor={:?} gen={} wall={}", job.epoch, run.paused, cursor, run.generation, wall_clock); }
     run.loop_until_done();
+    if dbg_on() { eprintln!("DBG W{} returned shutdown={}", job.epoch, job.shutdown.load(Ordering::Acquire)); }
     if sound_only && !job.shutdown.load(Ordering::Acquire) && !run.paused {
         // The end of the file: the position is the end of the pass (ADR-0277
         // decision 4; a picture node writes it from the last picture).
@@ -589,6 +591,7 @@ impl Run<'_> {
     /// Follows a new control record (ADR-0108 decision 10).
     fn apply(&mut self, record: Record) -> Result<(), DecodeError> {
         let job = self.job;
+        if dbg_on() { eprintln!("DBG W{} apply {:?} now={:?}", job.epoch, (record.generation, record.paused, record.position, record.instant), job.clock.now()); }
         self.generation = record.generation;
         match (record.paused, record.position) {
             (true, None) => {
@@ -674,6 +677,7 @@ impl Run<'_> {
             if self.sound_only && !job.shared.sound_attached.load(Ordering::Acquire) {
                 // The sound node is the only node: without it nothing is decoded
                 // until it is back or the control path stops this run.
+                if dbg_on() { eprintln!("DBG W{} detached wait", job.epoch); }
                 self.wait_idle();
                 continue;
             }
@@ -682,6 +686,7 @@ impl Run<'_> {
                 // heard now, not the sound it cuts one lead ahead (ADR-0277
                 // decision 4).
                 job.shared.set_cursor(self.media_at(now));
+                if dbg_on() { eprintln!("DBG W{} now={:?} anchor={:?} cur={:?} off={:?} media={:?} gen={}", job.epoch, now, self.anchor, self.cursor, self.offset, self.media_at(now), self.generation); }
             }
             if self.paused {
                 if !(job.shared.sound_attached.load(Ordering::Acquire)) {
@@ -833,6 +838,7 @@ impl Run<'_> {
                     let wait = due - horizon;
                     Duration::from_nanos(u64::try_from(wait.max(0)).unwrap_or(u64::MAX))
                 });
+                if dbg_on() { eprintln!("DBG W{} idle next={:?} inlet={} playing={} done={}", job.epoch, next, self.sound.inlet.is_some(), self.sound_playing(), self.sound.done); }
                 match next {
                     Some(wait) if !wait.is_zero() => self.wait_for(wait),
                     Some(_) => {}
@@ -1964,4 +1970,9 @@ mod tests {
         assert_eq!(buffer[..3], [2.0, 3.0, 4.0]);
         assert_eq!(buffer[3..], [-2.0, -3.0, -4.0]);
     }
+}
+
+/// Scratch trace switch (debug branch only).
+fn dbg_on() -> bool {
+    std::env::var_os("RBS_MEDIA_DBG").is_some()
 }

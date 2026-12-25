@@ -88,3 +88,7 @@ workspace = true
 # The hardware checks that wire real adapters (record, native_encode, share_stamps) live
 # in rbs-platform's examples: as dev-dependencies here they were built and linked into
 # every test of this crate on Windows and macOS, and an adapter change rebuilt them all.
+
+# Scratch (debug branch only).
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rbs-media-avf = { path = "../rbs-media-avf" }
