@@ -168,6 +168,29 @@ impl Layout {
         out.is_valid().then_some(out)
     }
 
+    /// The largest box of `picture`'s aspect inside this box, with its centre,
+    /// rotation and flips: never larger than this box on either side (a camera whose
+    /// picture changed shape keeps within the place the user gave it). `picture` is
+    /// the size of the cropped picture. `None` for an empty picture or box.
+    pub fn fitted_inside_box(&self, picture: (u32, u32)) -> Option<Self> {
+        let n = self.normalised();
+        let (bw, bh) = (n.size[0].abs(), n.size[1].abs());
+        if picture.0 == 0 || picture.1 == 0 || bw <= 0.0 || bh <= 0.0 {
+            return None;
+        }
+        let aspect = picture.0 as f32 / picture.1 as f32;
+        let (w, h) = if bw / bh > aspect {
+            (bh * aspect, bh)
+        } else {
+            (bw, bw / aspect)
+        };
+        let sign_w = if n.size[0] < 0.0 { -1.0 } else { 1.0 };
+        let mut out = n;
+        out.size = [w * sign_w, h];
+        let out = out.with_centre(n.centre());
+        out.is_valid().then_some(out)
+    }
+
     /// Placed on a `canvas` (width, height) according to `mode`, centred, with the
     /// rotation and flips kept. `picture` is the size of the cropped picture. `None`
     /// for an empty picture or canvas.
@@ -359,6 +382,13 @@ mod tests {
         assert!(fit.size[0] < 0.0 && near(fit.rotation, 30.0));
         assert!(close(fit.centre(), flipped.centre()));
         assert!(lay().fitted_in_box((0, 10)).is_none());
+        // Inside: a 4:3 picture in a 16:9 box keeps the height, never grows.
+        let inside = lay().fitted_inside_box((640, 480)).unwrap();
+        assert!(inside.size[0].abs() <= lay().size[0].abs() + 0.01);
+        assert!(inside.size[1].abs() <= lay().size[1].abs() + 0.01);
+        assert!((inside.size[0].abs() / inside.size[1] - 4.0 / 3.0).abs() < 0.001);
+        assert!((inside.centre()[0] - lay().centre()[0]).abs() < 0.01);
+        assert!(lay().fitted_inside_box((0, 10)).is_none());
     }
 
     #[test]
