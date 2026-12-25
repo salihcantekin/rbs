@@ -161,6 +161,8 @@ mod arrange;
 mod bus_filters;
 mod buses;
 pub use buses::{BusChainView, TrackView};
+#[cfg(test)]
+mod api_undo_tests;
 mod command;
 mod command_path;
 mod control_loop;
