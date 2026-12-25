@@ -49,15 +49,17 @@ fn a_client_box_is_the_step_edit_undo_takes_back() {
     // An earlier step: another source dragged in the window.
     let moved = layout_of(&host, other);
     let drag = WINDOW_GESTURE | 1;
-    host.set_source_box(other, [40.0, 50.0], moved.size, drag)
+    host.set_source_box(other, None, [40.0, 50.0], moved.size, drag)
         .unwrap();
-    host.set_source_box(other, [50.0, 50.0], moved.size, drag)
+    host.set_source_box(other, None, [50.0, 50.0], moved.size, drag)
         .unwrap();
     let before = layout_of(&host, colour);
     let placed = call(
         &mut host,
         rbs_api::Command::ItemSetBox(SetItemBox {
             source: colour.get(),
+            item: None,
+            scene: None,
             position: [100.0, 40.0],
             size: [320.0, 180.0],
             // The window's drag number from a client is masked: never the same step.
