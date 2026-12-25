@@ -624,8 +624,11 @@ impl Run<'_> {
                 self.paused_at = None;
                 job.shared.set_paused_cursor(None);
                 // The new anchor is one lead after the instant: time to seek and
-                // decode, and the same whenever the worker reads the record.
-                let anchor = record.instant + LEAD;
+                // decode, and the same whenever the worker reads the record. A record
+                // read after its instant (written while the file was still opening)
+                // starts one lead after now instead, so no sound is skipped and the
+                // cursor does not jump ahead by the open time.
+                let anchor = record.instant.max(job.clock.now()) + LEAD;
                 self.restart_at(from, anchor)
             }
         }

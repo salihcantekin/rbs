@@ -806,9 +806,10 @@ impl MediaControl {
         let generation = shared.controls.newest().generation.wrapping_add(1);
         // A worker still opening in the background applies this record (with its
         // position) as newer than the one it started with.
-        let no_worker = player.phase == MediaPhase::Standby || player.released;
-        if let (Some(position), true) = (position, no_worker) {
-            // No worker reads the record: the next start begins here.
+        if let Some(position) = position {
+            // The cursor reads the new position at once: with no worker the next start
+            // begins here, and a worker writes it again when it applies the record, so
+            // `media.seek` and the playback card never show the time before the seek.
             shared.move_cursor(position);
         }
         shared.controls.write(Record {

@@ -69,6 +69,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ### Fixed
 
+- Video and audio files: a seek through the control API or a Stream Deck answers with the new position instead of the time before the seek, and a Play or seek sent while a slow file is still opening starts from where it was asked once the file is open, instead of jumping ahead by the time the open took.
 - When one camera source changes its mode and another source of the same camera gets a picture of another shape, that source now crops to keep its box, as the changed one does, instead of showing the picture stretched.
 - Changing the language now also changes the text the windows had already shown: a source's type and filter names in Properties, the Mixer rows, the Add source list and the choice lists of floating panels and tool windows no longer keep the old language until the next change.
 - Video file: the file picker no longer offers sound-only files (mp3, wav, flac, aac); the new Audio file source plays them.
