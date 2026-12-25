@@ -47,7 +47,7 @@ const fn e(id: &'static str, tab: i32, title: &'static str, words: &'static str)
     }
 }
 
-pub(crate) const ENTRIES: [Entry; 15] = [
+pub(crate) const ENTRIES: [Entry; 14] = [
     e(
         "properties.position",
         0,
@@ -94,10 +94,6 @@ pub(crate) const ENTRIES: [Entry; 15] = [
             "Recording",
             "record separately track",
         )
-    },
-    Entry {
-        sound_only: true,
-        ..e("properties.audio-filters", 2, "Filters", "")
     },
     e(
         "properties.text-outline",

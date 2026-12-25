@@ -734,7 +734,7 @@ impl StudioUi {
     }
 
     /// Add filter: the filter type `type_id` on `source`. The catalogue it comes from
-    /// (picture filters, or audio filters on the Audio tab) is the caller's; an id that
+    /// (picture filters, or audio filters for a source with only sound) is the caller's; an id that
     /// is in neither does nothing.
     pub fn add_filter_type(&mut self, source: i32, type_id: &str) {
         if type_id == VOICE_CHAIN {
@@ -1058,8 +1058,8 @@ fn served() -> rbs_filters::Needs {
         .with(flag(&PERSON_MASK_SERVED, rbs_filters::Needs::PERSON_MASK))
 }
 
-/// The filter types Add filter offers, `(name, type id)`: the audio catalogue for the
-/// Audio tab (`audio`), else the picture types the platform can run (ADR-0082).
+/// The filter types Add filter offers, `(name, type id)`: the audio catalogue for a
+/// sound-only source (`audio`), else the picture types the platform can run (ADR-0082).
 pub fn filter_types(audio: bool) -> Vec<(String, String)> {
     filter_types_for(audio, true)
 }
@@ -1093,7 +1093,7 @@ pub fn filter_types_for(audio: bool, pointer: bool) -> Vec<(String, String)> {
 
 /// What the Filters window of a track or the master shows (protocol 1.166).
 pub struct BusFiltersView {
-    /// The chain as a source's Audio tab takes it.
+    /// The chain as a sound source's Filters tab takes it.
     pub data: crate::ui::SourceData,
     /// The bus by its control API name (`main` for the master).
     pub bus: String,

@@ -1,7 +1,7 @@
 //! The Filters window of a track or the master (recording spec, "Bus filter chains";
 //! protocol 1.166): Filters… in a track strip's menu or the master strip's menu opens
 //! it, centred over the main window; a second Filters… raises it on the other chain.
-//! Its rows, Add filter menu and settings are a source's Audio tab's (`FiltersFields`),
+//! Its rows, Add filter menu and settings are a sound source's Filters tab's (`FiltersFields`),
 //! and every edit goes through the control API's `filter.*` methods.
 //!
 //! Zero cost when unused (P13): nothing here exists until the window opens.

@@ -4205,7 +4205,7 @@ component SlidesFieldView inherits SchemaFieldView {
 // rule B1). The new filter goes at the end of the chain and is selected.
 component AddFilterButton inherits Rectangle {
     in property <SourceData> source;
-    // The audio filter types instead of the picture ones (the Audio tab).
+    // The audio filter types instead of the picture ones (a source with only sound).
     in property <bool> audio;
     height: Tokens.size-control-md;
     Button {
@@ -4361,14 +4361,14 @@ export component FiltersFields inherits VerticalLayout {
     // A track's or the master's chain in the Filters window: its bus by name (empty
     // for a source's chain).
     in property <string> bus;
-    // The Filters section of the Audio tab (ADR-0082): audio filter types, and a note
-    // about the short dip when the chain's tail changes.
+    // The Filters tab of a source with only sound (ADR-0082): audio filter types, and a
+    // note about the short dip when the chain's tail changes.
     in property <bool> audio;
     // False while a closed section around the fields hides them (the gate bar's layer).
     in property <bool> shown: true;
     spacing: Tokens.size-field-gap;
     alignment: start;
-    if !audio: SectionTitle { title: @tr("Filters"); }
+    if root.bus == "": SectionTitle { title: @tr("Filters"); }
     if data.filters.length == 0: Rectangle {
         height: empty.preferred-height;
         empty := EmptyState {
@@ -4611,12 +4611,6 @@ component AudioFields inherits VerticalLayout {
             font-size: Tokens.type-caption-size;
             wrap: word-wrap;
         }
-    }
-    // Audio filters belong to a source with only sound (ADR-0082).
-    if !data.picture: filters := Section {
-        title: @tr("Filters");
-        id: "properties.audio-filters";
-        FiltersFields { data: data; audio: true; shown: filters.open; }
     }
 }
 
@@ -5636,13 +5630,14 @@ component SourceProperties inherits VerticalLayout {
     // is on its Source tab, though SRT has no kind code (it has no target).
     property <bool> has-source: data.kind-code >= 0 || data.media || data.slides || data.guest || data.srt;
     // The tabs before Source: Transform, Filters and Audio for a source with a picture
-    // and sound, without Audio when it has none, only Audio for sound alone.
+    // and sound, without Audio when it has none, Audio and Filters for sound alone (its
+    // audio filters, as a picture source's filters, are on their own tab).
     // The tabs the search may switch to, a bit each (`section_keys::find_tab`), and 64
     // for a picture. A source that is not running keeps the Source tab.
     property <int> shown-tabs: (data.picture ? 64 : 0)
         + (has-source && !data.ok ? 8
-        : (data.picture || is-text || is-browser ? 3 : 0) + (data.audio || !data.picture ? 4 : 0) + (has-source ? 8 : 0) + (is-text ? 16 : 0) + (is-browser ? 32 : 0));
-    property <int> before-source: data.picture ? (data.audio ? 3 : 2) : 1;
+        : (data.picture || is-text || is-browser ? 3 : 2) + (data.audio || !data.picture ? 4 : 0) + (has-source ? 8 : 0) + (is-text ? 16 : 0) + (is-browser ? 32 : 0));
+    property <int> before-source: data.picture ? (data.audio ? 3 : 2) : 2;
     property <int> want: Sources.properties-tab;
     // A text source (ADR-0129 decision 13): Text first, then Transform and Filters.
     property <bool> is-text: Sources.text-props.on && Sources.text-props.id == data.id;
@@ -5651,7 +5646,7 @@ component SourceProperties inherits VerticalLayout {
     property <int> tab: is-text ? (want == 0 || want == 1 ? want : 4)
         : is-browser ? (want == 0 || want == 1 || (want == 2 && data.audio) ? want : 5)
         : has-source && (!data.ok || want == 3) ? 3
-        : !data.picture ? 2
+        : !data.picture ? (want == 1 ? 1 : 2)
         : want == 1 ? 1
         : want == 2 && data.audio ? 2
         : 0;
@@ -5668,7 +5663,7 @@ component SourceProperties inherits VerticalLayout {
         + (tab == 0 && data.picture && Experience.advanced ? "properties.show-hide," : "")
         + (tab == 1 && root.filter-open ? "properties.filter-settings," : "")
         + (tab == 2 ? "properties.sound,properties.sync," : "")
-        + (tab == 2 && !data.picture ? "properties.recording,properties.audio-filters," + (root.filter-open ? "properties.filter-settings," : "") : "")
+        + (tab == 2 && !data.picture ? "properties.recording," : "")
         + (tab == 4 ? "properties.text-outline,properties.text-shadow," : "")
         + (tab == 5 ? "properties.browser-css,properties.browser-automation,properties.browser-behaviour," : "")
         + (data.picture && Experience.advanced ? "properties.timed-show," : "")
@@ -5745,26 +5740,28 @@ component SourceProperties inherits VerticalLayout {
             }
         }
         // Transform, Filters and, for a source with sound, Audio, then Source (ADR-0062, ADR-0076, ADR-0077).
-        if data.picture || has-source: Tabs {
+        // A source with only sound: Audio and Filters, then Source.
+        Tabs {
             label: @tr("Properties of {}", data.name);
             options: is-text ? [@tr("Text"), @tr("Transform"), @tr("Filters")]
                 : is-browser ? (data.audio ? [@tr("Page"), @tr("Transform"), @tr("Filters"), @tr("Audio")] : [@tr("Page"), @tr("Transform"), @tr("Filters")])
                 : has-source
                 ? (data.picture
                     ? (data.audio ? [@tr("Transform"), @tr("Filters"), @tr("Audio"), @tr("Source")] : [@tr("Transform"), @tr("Filters"), @tr("Source")])
-                    : [@tr("Audio"), @tr("Source")])
+                    : [@tr("Audio"), @tr("Filters"), @tr("Source")])
+                : !data.picture ? [@tr("Audio"), @tr("Filters")]
                 : (data.audio ? [@tr("Transform"), @tr("Filters"), @tr("Audio")] : [@tr("Transform"), @tr("Filters")]);
-            index: is-text ? (tab == 4 ? 0 : tab + 1) : is-browser ? (tab == 5 ? 0 : tab + 1) : tab == 3 ? before-source : data.picture ? tab : 0;
+            index: is-text ? (tab == 4 ? 0 : tab + 1) : is-browser ? (tab == 5 ? 0 : tab + 1) : tab == 3 ? before-source : data.picture ? tab : tab == 1 ? 1 : 0;
             selected(i) => {
                 if is-text { Sources.properties-tab = i == 0 ? 4 : i - 1; }
                 else if is-browser { Sources.properties-tab = i == 0 ? 5 : i - 1; }
                 else if has-source && i == before-source { Sources.properties-tab = 3; }
                 else if data.picture { Sources.properties-tab = i; }
-                else { Sources.properties-tab = 2; }
+                else { Sources.properties-tab = i == 1 ? 1 : 2; }
             }
         }
         // Search: a section whose name answers opens and is scrolled to (this tab).
-        if Experience.advanced && (data.picture || has-source): search-row := Rectangle {
+        if Experience.advanced: search-row := Rectangle {
             height: search-field.height;
             search-field := TextField {
                 width: parent.width;
@@ -5788,7 +5785,7 @@ component SourceProperties inherits VerticalLayout {
                 clicked => { Sources.props-query = ""; search-field.focus(); }
             }
         }
-        if Experience.advanced && (data.picture || has-source) && Sources.props-query != "" && Sections.props-find(Sources.props-query, root.tab, root.shown-tabs) < 0: Text {
+        if Experience.advanced && Sources.props-query != "" && Sections.props-find(Sources.props-query, root.tab, root.shown-tabs) < 0: Text {
             text: @tr("Nothing here matches \"{}\".", Sources.props-query);
             color: Theme.text-secondary;
             font-size: Tokens.type-caption-size;
@@ -5885,7 +5882,7 @@ component SourceProperties inherits VerticalLayout {
                 wide: root.two-columns;
                 column-width: root.two-columns ? (root.room - Tokens.size-section-gap) / 2 : root.room;
             }
-            if tab == 1: FiltersFields { data: data; }
+            if tab == 1: FiltersFields { data: data; audio: !data.picture; }
             if tab == 2: AudioFields { data: data; }
         }
     }
@@ -6355,7 +6352,7 @@ component GroupProperties inherits VerticalLayout {
 
 // The selected source's properties (mockup E): its icon, name and type, its name as a
 // field, then the Transform, Filters and Audio tabs (ADR-0062). A source without a
-// picture has only the Audio tab, so no tab control shows. The tab picked last applies
+// picture has the Audio and Filters tabs (and Source). The tab picked last applies
 // to whichever source is selected. `live-state`: 0 nothing goes out, else the program
 // is on air, and Filters and Audio say that their edits show at once.
 export component PropertiesPanel inherits Rectangle {
