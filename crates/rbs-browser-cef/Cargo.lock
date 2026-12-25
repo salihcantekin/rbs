@@ -887,7 +887,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-browser-cef"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "block2",
  "cef",
@@ -907,11 +907,11 @@ dependencies = [
 
 [[package]]
 name = "rbs-browser-ipc"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 
 [[package]]
 name = "rbs-browser-shm"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "libc",
  "windows",
@@ -919,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "rbs-mach"
-version = "0.1.0-beta.2"
+version = "0.2.0"
 dependencies = [
  "mach2",
 ]
