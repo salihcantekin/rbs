@@ -230,8 +230,8 @@ impl Shown<'_> {
         self.running()?;
         let f = self.source(id)?;
         match id.param("tab") {
-            Some("filters") if f.picture => Ok(()),
-            Some("filters") => Err(txt(&m::menu_this_source_has_no_picture_filters)),
+            // Picture filters, or audio filters for a source with only sound.
+            Some("filters") => Ok(()),
             Some("source") if f.reloadable => Ok(()),
             Some("source") => Err(txt(&m::menu_this_source_has_no_target_to)),
             Some("audio") if f.audio => Ok(()),

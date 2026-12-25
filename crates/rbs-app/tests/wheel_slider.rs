@@ -64,7 +64,7 @@ fn one_wheel_gesture_on_a_gate_slider_is_bounded() {
     g.on_filter_levels(|_| Default::default());
     g.set_sources(sources(0.5));
     g.set_properties_source(7);
-    g.set_properties_tab(2);
+    g.set_properties_tab(1);
     w.window().set_size(slint::LogicalSize::new(380.0, 1400.0));
     w.show().expect("show");
     for _ in 0..3 {

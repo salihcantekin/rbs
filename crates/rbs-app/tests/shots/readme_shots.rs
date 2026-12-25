@@ -393,7 +393,7 @@ pub(crate) fn build_window(file: &TokenFile, studio_mode: bool) -> MainWindow {
     sources.set_sources(ModelRc::new(VecModel::from(sample_sources())));
     sources.set_selected_source(1);
     sources.set_properties_source(1);
-    sources.set_properties_tab(2);
+    sources.set_properties_tab(1);
 
     let outputs = m.global::<Outputs>();
     outputs.set_canvas_label("1920 \u{00d7} 1080".into());

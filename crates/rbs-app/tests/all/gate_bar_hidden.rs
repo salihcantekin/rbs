@@ -76,12 +76,22 @@ fn setup(audio_only: bool) -> (PropertiesProbe, Rc<RefCell<HashSet<String>>>, Se
         ..Default::default()
     }])));
     g.set_properties_source(7);
-    // Audio tab (its Filters section) for a sound-only source, Filters tab otherwise.
-    g.set_properties_tab(if audio_only { 2 } else { 1 });
+    // The Filters tab, for a sound-only source as for a picture source.
+    g.set_properties_tab(1);
     w.window().set_size(slint::LogicalSize::new(380.0, 600.0));
     w.show().expect("show");
     settle();
     (w, shut, seen)
+}
+
+/// Walks the item tree over the Properties body, as a redraw does: Slint makes and drops
+/// the elements of an `if` only when the tree is visited.
+fn walk(w: &PropertiesProbe) {
+    w.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(190.0, 500.0),
+        });
+    settle();
 }
 
 fn fold(w: &PropertiesProbe, id: &str, closed: bool) {
@@ -109,17 +119,44 @@ fn the_gate_bar_is_not_shown_while_its_filter_settings_are_folded() {
     );
 }
 
+/// A sound-only source's audio filters are on the Filters tab (owner, 2026-12-25), not in
+/// a section of the Audio tab. Going to the Audio tab drops the bar: the layer is told to
+/// look again, and when the bridge asks every bar for its place no gate bar answers, so
+/// the layer stops drawing it (`meter_bridge::relayout`). Coming back brings it again.
 #[test]
-fn the_gate_bar_is_not_shown_while_the_audio_filters_section_is_folded() {
+fn a_sound_source_gate_bar_leaves_the_layer_with_the_filters_tab() {
     let (w, _shut, seen) = setup(true);
-    assert_eq!(seen.borrow().0, Some(true));
-    fold(&w, "properties.audio-filters", true);
-    assert_eq!(
-        seen.borrow().0,
-        Some(false),
-        "a folded outer section hides the bar too"
+    assert_eq!(seen.borrow().0, Some(true), "the Filters tab shows the bar");
+    let g = w.global::<Sources>();
+    let relayouts: Rc<RefCell<usize>> = Rc::default();
+    let count = relayouts.clone();
+    g.on_gate_relayout(move || *count.borrow_mut() += 1);
+    g.set_properties_tab(2);
+    settle();
+    assert!(
+        *relayouts.borrow() > 0,
+        "leaving the Filters tab asks the layer to look again"
     );
-    fold(&w, "properties.audio-filters", false);
+    // A redraw walks the tree, which drops the bar Slint no longer shows.
+    walk(&w);
+    // What the bridge does after the redraw: every bar still there tells its place.
+    let before = seen.borrow().1;
+    g.set_gate_epoch(g.get_gate_epoch().wrapping_add(1));
+    settle();
+    assert_eq!(
+        seen.borrow().1,
+        before,
+        "no gate bar is left on the Audio tab to answer"
+    );
+    g.set_properties_tab(1);
+    settle();
+    walk(&w);
+    g.set_gate_epoch(g.get_gate_epoch().wrapping_add(1));
+    settle();
+    assert!(
+        seen.borrow().1 > before,
+        "the Filters tab brings the bar back"
+    );
     assert_eq!(seen.borrow().0, Some(true));
 }
 
@@ -134,11 +171,14 @@ fn the_gate_bar_on_the_filters_tab_follows_its_section_too() {
 #[test]
 fn the_gate_bar_tells_its_new_place_when_properties_scrolls() {
     let (w, _shut, seen) = setup(true);
+    // Short enough that the Filters tab's body scrolls.
+    w.window().set_size(slint::LogicalSize::new(380.0, 480.0));
+    settle();
     let before = seen.borrow().2;
     // Scroll the Properties body down with the wheel, over the panel.
     w.window()
         .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
-            position: slint::LogicalPosition::new(190.0, 300.0),
+            position: slint::LogicalPosition::new(190.0, 250.0),
             delta_x: 0.0,
             delta_y: -120.0,
         });

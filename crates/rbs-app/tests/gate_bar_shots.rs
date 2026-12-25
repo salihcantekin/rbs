@@ -68,7 +68,7 @@ fn gate_bar_screenshots() {
             ..Default::default()
         }])));
         g.set_properties_source(7);
-        g.set_properties_tab(2);
+        g.set_properties_tab(1);
         w.window().set_size(slint::LogicalSize::new(380.0, 720.0));
         w.show().expect("show");
         // The bar's timer reads the levels after its first period.

@@ -892,7 +892,10 @@ impl CommandState for Shown<'_> {
                 Err(_) => true,
             },
             "ui.properties.show" => match (id.param("tab"), self.source(id)) {
-                (Some("filters") | Some("transform"), Ok(f)) => f.picture,
+                (Some("transform"), Ok(f)) => f.picture,
+                // Every source has a filter chain: picture filters, or audio filters
+                // for a source with only sound (both on the Filters tab).
+                (Some("filters"), Ok(_)) => true,
                 (Some("source"), Ok(f)) => f.reloadable,
                 (Some("audio"), Ok(f)) => f.audio,
                 (Some("filters" | "transform" | "source" | "audio"), Err(_)) => true,
