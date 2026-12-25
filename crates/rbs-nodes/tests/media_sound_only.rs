@@ -15,7 +15,7 @@ use rbs_audio::AudioGraphConfig;
 use rbs_core::media::AudioFormat;
 use rbs_core::time::{TestClock, Timestamp};
 use rbs_media_decode::{InterleavedPcm, MediaDecoderFactory};
-use rbs_media_decode_test::{ScriptClip, ScriptFactory};
+use rbs_media_decode_test::{OpenGate, ScriptClip, ScriptFactory};
 use rbs_nodes::{MediaPlayState as PlayState, MediaSoundOnly, media_sound_only};
 
 const BLOCK: usize = 480;
@@ -314,4 +314,84 @@ fn an_audio_file_reads_no_picture() {
     assert!(all(rig.block(150), 0.25));
     let target = factory.counts.last_target.lock().unwrap().clone();
     assert!(target.is_some_and(|t| t.sound_only));
+}
+
+#[test]
+fn play_and_seek_sent_while_the_file_opens_start_when_it_has_opened() {
+    // An adapter that reads the file may take seconds to open it (the Mac's took 4 to 9
+    // s in a test process): a play sent meanwhile starts from the cursor once the file
+    // is open, it does not skip what played "during" the open.
+    let gate = OpenGate::new();
+    let factory = Arc::new(ScriptFactory::new(steps()).opens_slowly(gate.clone()));
+    let (nodes, clock) = build(factory, false);
+    let mut rig = Rig {
+        nodes,
+        clock,
+        blocks: BTreeMap::new(),
+    };
+    rig.nodes.control.set_open_in_background(true);
+    // Added while the studio runs: it waits for Play.
+    rig.nodes.control.hold_until_play();
+    rig.nodes.sound.attach().unwrap();
+    let mut l = [0.0f32; BLOCK];
+    let mut r = [0.0f32; BLOCK];
+    rig.nodes
+        .sound
+        .fill(Timestamp::ZERO, &mut [&mut l, &mut r], BLOCK);
+    assert!(gate.wait_for_opens(1));
+    rig.clock.set(ms(20));
+    rig.nodes.control.play().unwrap();
+    // The open takes 400 ms.
+    rig.clock.set(ms(400));
+    gate.release();
+    let control = &rig.nodes.control;
+    wait_until(|| control.worker_settled_at().is_some_and(|s| s >= ms(400)));
+    assert!(
+        rig.nodes.control.cursor() < Duration::from_millis(10),
+        "{:?}",
+        rig.nodes.control.cursor()
+    );
+    rig.run(400, 1_100);
+    // Heard from one lead after the open: the whole file, from its start.
+    assert!(all(rig.block(550), 0.25), "{:?}", &rig.block(550)[..4]);
+    assert_eq!(rig.count(0.25), 10);
+    assert_eq!(rig.count(0.5), 10);
+    assert_eq!(rig.count(0.75), 10);
+    assert_eq!(rig.nodes.control.state(), PlayState::Ended);
+}
+
+#[test]
+fn a_seek_sent_while_the_file_opens_answers_and_plays_from_its_position() {
+    let gate = OpenGate::new();
+    let factory = Arc::new(ScriptFactory::new(steps()).opens_slowly(gate.clone()));
+    let (nodes, clock) = build(factory, false);
+    let mut rig = Rig {
+        nodes,
+        clock,
+        blocks: BTreeMap::new(),
+    };
+    rig.nodes.control.set_open_in_background(true);
+    rig.nodes.control.hold_until_play();
+    rig.nodes.sound.attach().unwrap();
+    let mut l = [0.0f32; BLOCK];
+    let mut r = [0.0f32; BLOCK];
+    rig.nodes
+        .sound
+        .fill(Timestamp::ZERO, &mut [&mut l, &mut r], BLOCK);
+    assert!(gate.wait_for_opens(1));
+    rig.clock.set(ms(20));
+    rig.nodes.control.play().unwrap();
+    rig.nodes.control.seek(Duration::from_millis(100)).unwrap();
+    // No worker has read the seek yet: the answer is the new position, not 0.
+    assert_eq!(rig.nodes.control.cursor(), Duration::from_millis(100));
+    rig.clock.set(ms(400));
+    gate.release();
+    let control = &rig.nodes.control;
+    wait_until(|| control.worker_settled_at().is_some_and(|s| s >= ms(400)));
+    rig.run(400, 1_000);
+    // From 100 ms of the file: the 0.5 part first, nothing of the 0.25 part.
+    assert!(all(rig.block(550), 0.5), "{:?}", &rig.block(550)[..4]);
+    assert_eq!(rig.count(0.25), 0);
+    assert_eq!(rig.count(0.5), 10);
+    assert_eq!(rig.count(0.75), 10);
 }
