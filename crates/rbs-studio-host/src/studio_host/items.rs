@@ -239,6 +239,17 @@ impl Host {
         id: SourceId,
         item: Option<ItemId>,
     ) -> Result<Option<Undo>, Refusal> {
+        self.fit_item(id, item, false)
+    }
+
+    /// [`Self::fit_item_to_visible`], or with `inside` the largest box of the visible
+    /// aspect inside the item's own box (a camera that changed shape).
+    fn fit_item(
+        &mut self,
+        id: SourceId,
+        item: Option<ItemId>,
+        inside: bool,
+    ) -> Result<Option<Undo>, Refusal> {
         let source = self
             .collection
             .source(id)
@@ -262,7 +273,13 @@ impl Host {
             CropRefusal::NoPicture | CropRefusal::Failed(_) => Refusal::Failed(e.text()),
         })?;
         let layout = visible_size(picture, region, old.crop)
-            .and_then(|visible| old.fitted_in_box(visible))
+            .and_then(|visible| {
+                if inside {
+                    old.fitted_inside_box(visible)
+                } else {
+                    old.fitted_in_box(visible)
+                }
+            })
             .ok_or_else(|| Refusal::Invalid(Message::item_region_leaves_picture()))?;
         if layout == old {
             return Ok(None);
@@ -972,19 +989,20 @@ impl Host {
         self.camera_watch.until = Some(self.clock.now() + CAMERA_WATCH);
     }
 
-    /// Re-fits every item of camera `id` to its new picture shape, in its own box
-    /// (ADR-0178), as one undo step. `true` when a box changed.
-    fn refit_reshaped(&mut self, id: SourceId) -> bool {
+    /// Re-fits every unlocked item of camera `id` to its new picture shape, inside
+    /// its own box (never larger, same centre), as one undo step. A locked item keeps
+    /// its box. `true` when a box changed.
+    pub(super) fn refit_reshaped(&mut self, id: SourceId) -> bool {
         let items: Vec<ItemId> = self
             .collection
             .scenes()
             .flat_map(|scene| scene.items.iter())
-            .filter(|item| item.content == ItemContent::Source(id))
+            .filter(|item| item.content == ItemContent::Source(id) && !item.locked)
             .map(|item| item.id)
             .collect();
         let steps: Vec<Undo> = items
             .into_iter()
-            .filter_map(|item| self.fit_item_to_visible(id, Some(item)).ok().flatten())
+            .filter_map(|item| self.fit_item(id, Some(item), true).ok().flatten())
             .collect();
         if steps.is_empty() {
             return false;

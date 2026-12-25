@@ -163,6 +163,8 @@ mod buses;
 pub use buses::{BusChainView, TrackView};
 #[cfg(test)]
 mod api_undo_tests;
+#[cfg(test)]
+mod camera_refit_tests;
 mod command;
 mod command_path;
 mod control_loop;
