@@ -6,6 +6,8 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12
+
 ### Added
 
 - Transparent videos: MOV files made with the QuickTime Animation or PNG codec (the usual alpha export of After Effects and Premiere) now play with their transparent background on Windows and macOS, and on macOS ProRes 4444 and HEVC files with alpha now play transparent in scenes instead of on black. A ProRes file on Windows now says how to export it so it plays.
