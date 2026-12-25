@@ -161,6 +161,8 @@ mod arrange;
 mod bus_filters;
 mod buses;
 pub use buses::{BusChainView, TrackView};
+#[cfg(test)]
+mod api_undo_tests;
 mod command;
 mod command_path;
 mod control_loop;
@@ -712,6 +714,9 @@ struct Host {
     levels: Arc<crate::levels::LevelFeed>,
     /// The last picture size seen per video source (ADR-0058).
     sizes: BTreeMap<SourceId, (u32, u32)>,
+    /// Which camera settings were applied and until when the loop looks for a new picture
+    /// shape (`watch_camera_settings`); idle costs nothing.
+    camera_watch: items::CameraWatch,
     /// What Copy attributes took (ADR-0133 decision 6); `None` costs nothing.
     attribute_clipboard: Option<attributes::AttributeSnapshot>,
     /// The undo history and the steps the window shows.
@@ -1058,6 +1063,7 @@ impl Host {
         if self.edits.deferring_apply {
             return;
         }
+        self.watch_camera_settings();
         self.ensure_browser_engine();
         self.prune_monitor_solo();
         self.mark_scene_changes();
@@ -1177,8 +1183,9 @@ impl Host {
         self.sync_projectors(notify);
         self.sync_interacts(notify);
         self.publish_stream_delay(notify);
-        self.publish_save();
+        // Before the save: a camera that changed shape moves its boxes.
         self.refresh_sizes();
+        self.publish_save();
         if self.verticals.vertical_sent != Some(self.verticals.vertical) {
             self.verticals.vertical_sent = Some(self.verticals.vertical);
             notify(Update::Vertical(self.verticals.vertical));
