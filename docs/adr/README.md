@@ -295,4 +295,4 @@ The title is the ADR's `# ADR-NNNN:` heading and the status is the first word of
 | [0278](0278-browser-panels.md) | Browser panels show a user's web page, such as a live chat, in a dockable panel | Accepted |
 | [0279](0279-floating-browser-panels-draw-their-page.md) | Floating browser panels draw their page, and a later change resizes the page in place | Accepted |
 | [0280](0280-transparent-mov-files-and-alpha-in-placed-media-sources.md) | Transparent MOV files, and alpha kept in placed media sources | Accepted |
-| [0281](0281-a-sound-source-shows-its-audio-filters-on-a-filters-tab.md) | A sound source shows its audio filters on a Filters tab | Proposed |
+| [0281](0281-a-sound-source-shows-its-audio-filters-on-a-filters-tab.md) | A sound source shows its audio filters on a Filters tab | Accepted |

@@ -1,6 +1,6 @@
 # ADR-0281: A sound source shows its audio filters on a Filters tab
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-25
 - Deciders: Salih (owner)
 - Supersedes in part: ADR-0082 decision 10 ("The Audio tab of Properties gains a **Filters** section below Sound"), and in ADR-0062 decision 9 the words "or Filters" of "A source without a picture has no Transform or Filters tab" (it still has no Transform tab)
@@ -33,4 +33,4 @@ The noise gate's level bar in that chain is drawn by the native meter layer in t
 ## Review
 
 - Independent AI session, 2026-12-25: approve. Checked that the gate bar's native layer cannot draw over the Audio tab, a folded section or a scrolled place (the tab change's `gate-relayout` sweep, `shown` bound to the settings section, the scroll's `gate-epoch`), the tab mapping for sound sources with and without a Source tab, and the search and Collapse all lists. Optional points taken: stale "Audio tab" comments in `studio_ui/filters.rs` and `tool_windows/bus_window.rs` fixed; the superseded ADR-0062 words narrowed to "or Filters"; the search change named in decision 2. Not taken: a unit test for the enabled `tab=filters` command (a one-line rule, covered by the spec).
-- Owner's approval: pending (with the dark screenshots, CLAUDE.md rule 16).
+- Owner's approval: Salih, 2026-12-25, after the dark screenshots (CLAUDE.md rule 16): accepted. A real microphone also keeps its Source tab (Audio, Filters, Source); the screenshots' test source had no target.
