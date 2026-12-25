@@ -694,3 +694,14 @@ mod luid_tests {
         );
     }
 }
+
+/// Scratch trace switch (debug branch only): on when `/tmp/rbs-media-dbg` exists.
+pub(crate) fn dbg_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::path::Path::new("/tmp/rbs-media-dbg").exists() || std::env::var_os("RBS_MEDIA_DBG").is_some())
+}
+
+/// Scratch trace line (debug branch only).
+pub(crate) fn dbg_log(line: String) {
+    rbs_core::warn!(rbs_core::log::Area::Engine, "MEDIADBG {line}");
+}

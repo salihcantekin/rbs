@@ -249,6 +249,7 @@ impl Player {
             User::Picture => self.picture_in = true,
             User::Sound => self.sound_in = true,
         }
+        if super::dbg_enabled() && shared.sound_only { super::dbg_log(format!("P@{:p} acquire phase={:?}", Arc::as_ptr(shared), self.phase)); }
         if self.phase == MediaPhase::Standby {
             self.start_shown(shared)
         } else if self.released && matches!(user, User::Picture) {
@@ -348,6 +349,7 @@ impl Player {
     /// Marks `user` as released. With neither node prepared, stops the worker and
     /// frees the decoder and the rings.
     pub(crate) fn release(&mut self, user: User, shared: &Shared) {
+        if super::dbg_enabled() && shared.sound_only { super::dbg_log(format!("P@{:p} release {:?}", shared as *const Shared, matches!(user, User::Sound))); }
         match user {
             User::Picture => self.picture_in = false,
             User::Sound => self.sound_in = false,
@@ -374,6 +376,7 @@ impl Player {
             None
         };
         let was_released = std::mem::replace(&mut self.released, false);
+        if super::dbg_enabled() && shared.sound_only { super::dbg_log(format!("P@{:p} start background={} released={was_released} phase={:?} newest={:?}", Arc::as_ptr(shared), self.background, self.phase, (shared.controls.newest().generation, shared.controls.newest().paused))); }
         shared.offer_rings(None);
         self.phase = MediaPhase::Standby;
         self.ended = Arc::new(AtomicBool::new(false));
@@ -567,6 +570,7 @@ impl Player {
     /// Joins the worker after it ended and moves to Hold. A fault counts towards the
     /// back-off.
     pub(crate) fn hold(&mut self, shared: &Shared) {
+        if super::dbg_enabled() && shared.sound_only { super::dbg_log(format!("P@{:p} hold", shared as *const Shared)); }
         let failed = self.progress.failed.load(Ordering::Acquire);
         self.join_worker();
         shared.offer_rings(None);
@@ -581,6 +585,7 @@ impl Player {
 
     /// Stops the worker and frees the decoder and the rings.
     pub(crate) fn stop(&mut self, shared: &Shared) {
+        if super::dbg_enabled() && shared.sound_only { super::dbg_log(format!("P@{:p} stop phase={:?}", shared as *const Shared, self.phase)); }
         let failed = self.progress.failed.load(Ordering::Acquire);
         let ended = self.phase == MediaPhase::Hold
             || (self.phase == MediaPhase::Playing && self.ended.load(Ordering::Acquire));

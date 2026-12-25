@@ -410,6 +410,7 @@ impl MediaControl {
     pub fn set_on_air(&self, on_air: bool) -> Result<(), MediaNodeError> {
         let shared = Arc::clone(&self.shared);
         let mut player = shared.player();
+        if super::dbg_enabled() && shared.sound_only && player.on_air != on_air { super::dbg_log(format!("C@{:p} set_on_air {on_air}", Arc::as_ptr(&shared))); }
         if player.on_air == on_air {
             return Ok(());
         }
@@ -723,6 +724,7 @@ impl MediaControl {
 
     fn state_of(shared: &Shared, player: &Player) -> PlayState {
         let paused = shared.controls.newest().paused;
+        if super::dbg_enabled() && shared.sound_only { super::dbg_log(format!("C@{:p} state phase={:?} paused={paused} ended={} opening={} stored={} cued={} failed={} on_air={}", shared as *const Shared, player.phase, player.ended.load(Ordering::Acquire), player.is_opening(), player.ended_stored, player.cued, player.progress.failed.load(Ordering::Acquire), player.on_air)); }
         // A failed background open stays reported while it is tried again.
         if player.progress.failed.load(Ordering::Acquire) || player.open_failure.is_some() {
             return PlayState::Unavailable;
@@ -749,6 +751,7 @@ impl MediaControl {
 
     /// The media cursor: the picture shown last, or where a pause stopped.
     pub fn cursor(&self) -> Duration {
+        if super::dbg_enabled() && self.shared.sound_only { super::dbg_log(format!("C@{:p} cursor raw={} paused_cursor={}", Arc::as_ptr(&self.shared), self.shared.cursor.load(Ordering::Relaxed), self.shared.paused_cursor.load(Ordering::Relaxed))); }
         self.shared.cursor()
     }
 
@@ -804,6 +807,7 @@ impl MediaControl {
         player.settle(shared);
         let instant = Self::instant(shared, player.clock().now());
         let generation = shared.controls.newest().generation.wrapping_add(1);
+        if super::dbg_enabled() { super::dbg_log(format!("C@{:p} command gen={generation} paused={paused} pos={position:?} instant={instant:?} now={:?} phase={:?} released={} opening={} worker={}", Arc::as_ptr(shared), player.clock().now(), player.phase, player.released, player.is_opening(), player.worker_joined())); }
         // A worker still opening in the background applies this record (with its
         // position) as newer than the one it started with.
         let no_worker = player.phase == MediaPhase::Standby || player.released;
