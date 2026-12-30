@@ -13,6 +13,7 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 - SRT streams and SRT sources in caller mode try every address of a host name, not only the first, so a server reachable over only one of IPv4 and IPv6 connects.
 - Delayed streams: Back to program after a safe cut could be ignored, and the program then went out without its delay, when the encoder made two keyframes in a row at the cut.
 - With preview and program shown separately, deleting a source out of a group of two no longer puts the changes waiting in preview on air.
+- Windows: fixed crackles in microphone recordings and streams. When Windows timed a piece of the sound 1 to 5 milliseconds late, RBS cut the next 10 ms of good sound. When a sound input closes, the log now says how much of its sound was dropped.
 
 ## [0.2.0] - 2026-12
 
