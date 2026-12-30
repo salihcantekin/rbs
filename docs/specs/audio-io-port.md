@@ -257,12 +257,15 @@ impl Pacing {
     pub fn end(&self) -> Option<Timestamp>;                   // where the last packet ended
 }
 pub struct Stamp { pub timestamp: Timestamp, pub new_run: bool }
+pub const MAX_STEP: Duration;                                 // 1 ms, the largest step inside a run
 ```
 
-- A packet measured within half its length (at least 3 ms, at most 16 ms) of where the run goes on continues it: it starts there, moved a sixteenth of the error and at most 1 ms. So one late packet moves the timestamps by a fraction of a millisecond, opens no hole and leaves room for the next packet.
+- A packet measured within half its length (at least 3 ms, at most 16 ms) of where the run goes on continues it: it starts there, moved a sixteenth of the error and at most 1 ms. So one late packet inside a run moves the timestamps by a fraction of a millisecond, opens no hole and leaves room for the next packet.
 - Further off, it starts a new run at its measured time, never before the previous packet ended.
 - A packet ends at most 0.5 ms after the master time at which it is handled. When it cannot follow the previous packet within that, `stamp` returns `None` and the adapter counts it as lost.
 - A gap shorter than half a packet that the OS does not report is smoothed over, not shown as a gap. Adapters call `break_run` for every gap the OS reports.
+- **Limits.** A packet that starts a run (the first after `start`, after an OS-reported gap or after filler silence) keeps its measured time, so when that is more than about 1.5 ms late the next packet can still be lost; so can the packet after one more than half its length late, and the first on-time packet after about nine late by 3.6 ms in a row. WASAPI's device position could tell late times from lost audio without these limits; it is not used yet because drivers report it with varying quality and the recorded fault stays inside the smoothing.
+- The audio graph's input node bridges timestamp errors up to its `MAP_TOLERANCE` (2 ms). With 10 ms packets a smoothed 5 ms error stays below it (1.9 ms at most); with 20 ms packets a 10 ms error can just pass it.
 - Fixed size, no allocation: safe on the OS callback thread.
 
 ## Pull, not push

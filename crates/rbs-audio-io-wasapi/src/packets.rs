@@ -13,8 +13,8 @@
 //! position of its first frame (`u64QPCPosition`); the port's clock edge maps it to
 //! master time. Those times jitter: packets of a USB microphone were seen 1 to 4 ms late
 //! although their audio continued the previous packet. The port's
-//! [`Pacing`](rbs_audio_io::pacing::Pacing) smooths them, so a late packet neither opens
-//! a hole nor pushes out the packet after it. A new run starts when WASAPI reports a gap
+//! [`Pacing`](rbs_audio_io::pacing::Pacing) smooths them, so a late packet inside a run
+//! neither opens a hole nor pushes out the packet after it. A new run starts when WASAPI reports a gap
 //! or the time is off by more than the pacing smooths (half a packet, at least 3 ms), and
 //! never before the previous packet ended. Packets without a valid time
 //! (`AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR`) follow the previous packet.
@@ -209,7 +209,7 @@ impl Packets {
         }
         let Some(stamp) = self.pacing.stamp(measured, frames, now) else {
             // Cannot follow the previous audio without ending in the future (its time
-            // jumped back by more than the pacing smooths): lost, counted.
+            // jumped back, or a run started late): lost, counted.
             self.producer.lost(frames as u64);
             return;
         };
@@ -487,7 +487,7 @@ mod tests {
         // microphone was timed 1.1 to 3.6 ms late, handled as soon as it was complete.
         // Its audio continued the previous packet. It must neither open a hole nor
         // push out the packet after it.
-        for late_us in [500_u64, 1_100, 2_400, 3_600] {
+        for late_us in [500_u64, 1_100, 2_400, 3_600, 4_900] {
             let (mut packets, mut consumer, _) = path(2, false);
             let samples = vec![0.25_f32; PERIOD_FRAMES * 2];
             for k in 1..=50_u64 {
@@ -506,6 +506,26 @@ mod tests {
             let frames: usize = reads.iter().map(|r| r.frames).sum();
             assert_eq!(frames, 50 * PERIOD_FRAMES, "{late_us} us late");
         }
+    }
+
+    #[test]
+    fn a_time_more_than_half_a_packet_late_still_costs_the_next_packet() {
+        // The limit of the smoothing (spec, "Pacing"): 7 ms late reads as a gap, so the
+        // packet starts a run there and the next one, on time, cannot follow it.
+        let (mut packets, mut consumer, _) = path(2, false);
+        let samples = vec![0.25_f32; PERIOD_FRAMES * 2];
+        for k in 1..=10_u64 {
+            let captured = k * PERIOD + if k == 5 { 7_000_000 } else { 0 };
+            let now = Timestamp::from_nanos(captured + PERIOD);
+            packets.observe(now.as_nanos() + OFFSET, now);
+            packets.push(packet(&samples, captured + OFFSET), now);
+        }
+        assert_eq!(consumer.stats().dropped, PERIOD_FRAMES as u64);
+        let runs = drain(&mut consumer)
+            .iter()
+            .filter(|r| r.discontinuity)
+            .count();
+        assert_eq!(runs, 3);
     }
 
     #[test]

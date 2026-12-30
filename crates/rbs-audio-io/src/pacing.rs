@@ -44,7 +44,7 @@ const MAX_ERROR: Duration = Duration::from_millis(16);
 /// wake-up jitter moves the handling time by a fraction of a millisecond; without
 /// this slack a continuous run would lose packets to it. Well inside the port's
 /// timestamp tolerance (2 ms).
-pub const FUTURE_SLACK: Duration = Duration::from_micros(500);
+pub(crate) const FUTURE_SLACK: Duration = Duration::from_micros(500);
 
 /// Smallest measured error that starts a new run, whatever the packet size, so
 /// wake-up jitter on small quanta does not break runs.
@@ -116,7 +116,7 @@ impl Pacing {
 
     /// Stamps a packet of `frames` frames measured to start at `measured`, handled at
     /// master time `now`. The packet starts at or after the previous packet's end and
-    /// ends at or before `now` plus [`FUTURE_SLACK`]. Returns `None`, and breaks the run, when no such
+    /// ends at or before `now` plus `FUTURE_SLACK`. Returns `None`, and breaks the run, when no such
     /// placement exists; the caller drops the packet and counts it as lost.
     #[must_use]
     pub fn stamp(&mut self, measured: Timestamp, frames: usize, now: Timestamp) -> Option<Stamp> {
