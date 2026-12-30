@@ -6,6 +6,14 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ## [Unreleased]
 
+### Fixed
+
+- An MKV recording no longer ends when the video or audio encoder stalls for more than a second: the late pictures or sound are written at their own time and the recording goes on.
+- An RTMP stream that loses its connection keeps trying when the server still holds the old connection and answers "already publishing", instead of ending. A refusal on the first connection still ends it at once.
+- SRT streams and SRT sources in caller mode try every address of a host name, not only the first, so a server reachable over only one of IPv4 and IPv6 connects.
+- Delayed streams: Back to program after a safe cut could be ignored, and the program then went out without its delay, when the encoder made two keyframes in a row at the cut.
+- With preview and program shown separately, deleting a source out of a group of two no longer puts the changes waiting in preview on air.
+
 ## [0.2.0] - 2026-12
 
 ### Added

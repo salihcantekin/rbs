@@ -155,9 +155,6 @@ pub(crate) struct MatroskaMuxer {
     /// Earliest and latest dts of the blocks in the cluster being collected.
     cluster_start: Option<Timestamp>,
     cluster_end: Timestamp,
-    /// Latest dts written to any stream: packets more than the interleaving bound
-    /// behind it are refused (port invariant 2).
-    newest_dts: Option<Timestamp>,
     cluster_bytes: usize,
     seq: u32,
     last_chunk: Option<Timestamp>,
@@ -522,7 +519,6 @@ impl MatroskaMuxer {
             committed: 0,
             cluster_start: None,
             cluster_end: Timestamp::from_nanos(0),
-            newest_dts: None,
             cluster_bytes: 0,
             seq: 0,
             last_chunk: None,
@@ -690,14 +686,6 @@ impl Muxer for MatroskaMuxer {
                 "dts more than the interleaving bound before the first packet".into(),
             ));
         }
-        if self
-            .newest_dts
-            .is_some_and(|newest| newest.saturating_since(dts) > self.origin_lead)
-        {
-            return Err(MuxError::InvalidPacket(
-                "dts more than the interleaving bound behind another stream".into(),
-            ));
-        }
         if packet.pts().saturating_since(dts) > MAX_COMPOSITION_DELAY {
             return Err(MuxError::InvalidPacket(
                 "pts more than 10 s after dts".into(),
@@ -767,7 +755,8 @@ impl Muxer for MatroskaMuxer {
         // before it would exceed its byte or block bound. A keyframe joins a cluster its
         // track has no blocks in yet, so the cluster starts at it.
         // The span counts the earliest and latest dts with this packet included, so a
-        // late block cannot stretch a cluster either.
+        // late block cannot stretch a cluster either: one from a stream that stalled
+        // for longer than the span starts a cluster of its own.
         if let Some(start) = self.cluster_start {
             let span = self.cluster_end.max(dts).saturating_since(start.min(dts));
             if (video_key && track_in_cluster)
@@ -811,7 +800,6 @@ impl Muxer for MatroskaMuxer {
         } else {
             self.cluster_end.max(dts)
         };
-        self.newest_dts = Some(self.newest_dts.map_or(dts, |n| n.max(dts)));
         Ok(())
     }
 

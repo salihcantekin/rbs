@@ -26,7 +26,7 @@
 "crates/rbs-import-obs/src/build.rs::build" = 262
 "crates/rbs-import-obs/src/profile.rs::read" = 233
 "crates/rbs-mux-fmp4/src/muxer.rs::new" = 323
-"crates/rbs-mux-matroska/src/muxer.rs::new" = 242
+"crates/rbs-mux-matroska/src/muxer.rs::new" = 241
 "crates/rbs-mux-matroska/tests/ffmpeg_interop.rs::run" = 216
 "crates/rbs-platform/examples/record.rs::run" = 243
 "crates/rbs-platform/examples/scene_sources.rs::run" = 321

@@ -353,6 +353,38 @@ fn previewing_another_scene_keeps_the_program_held() {
     assert_eq!(Some(third.scene.id), after);
 }
 
+/// Deleting a source out of a group of two leaves a group that no scene may have: the
+/// copy on air dissolves it as the collection does, and the other edits stay in preview.
+#[test]
+#[allow(clippy::unwrap_used)] // Tests fail by panicking.
+fn a_held_program_survives_a_group_losing_its_second_last_member() {
+    let (mut col, canvas, scene, _) = held_collection();
+    let mut add = |name: &str| {
+        let (src, _) = col
+            .add_source(name, SourceKind::AudioInput.type_id(), Settings::new())
+            .unwrap();
+        let layout = Layout::new([0.0, 0.0], [10.0, 10.0]);
+        col.add_item(scene, ItemContent::Source(src), layout, None)
+            .unwrap()
+            .0
+    };
+    let (gone, kept) = (add("Gone"), add("Kept"));
+    col.group_items(scene, &[gone, kept], Some("Pair")).unwrap();
+    let hidden = col.scene(scene).unwrap().items[0].id;
+    let held = held_copy(&col, canvas, None).unwrap();
+    // An edit that waits in preview, then the source that leaves the group.
+    col.set_item_visible(hidden, false).unwrap();
+    let (removed, _) = col.remove_from_scene(gone).unwrap();
+    assert!(removed.source_deleted);
+    let held = next_held(Some(held), &col, canvas, None).unwrap();
+    let run = run_copy(&col, canvas, &held).expect("the copy on air still fits");
+    let on_air = run.scene(held.scene.id).unwrap();
+    assert!(on_air.groups.is_empty());
+    assert_eq!(on_air.items.len(), 2);
+    assert!(on_air.items.iter().all(|i| i.visible && i.group.is_none()));
+    assert!(!run.item(hidden).unwrap().1.visible, "the edit, in preview");
+}
+
 #[test]
 #[allow(clippy::unwrap_used)] // Tests fail by panicking.
 fn a_held_copy_never_outlives_its_scene_or_its_sources() {

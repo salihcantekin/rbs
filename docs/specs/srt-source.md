@@ -89,7 +89,7 @@ One worker thread per Active source (`rbs-sources/src/srt/worker.rs`), parked on
 
 ## Connection life (decision 9)
 
-- **Caller** connects when the source becomes Active and reconnects after a loss or a transient refusal with ADR-0024's back-off (the port's `Backoff`) while it stays Active. Final refusals (`srt_rejected_passphrase`, `srt_rejected_stream_id`) stop reconnecting until a setting changes.
+- **Caller** connects when the source becomes Active and reconnects after a loss or a transient refusal with ADR-0024's back-off (the port's `Backoff`) while it stays Active. A host name with several addresses is resolved for every attempt, and an attempt calls the first address that has not failed since they last all did; the address of a connection that was lost is called again first. Final refusals (`srt_rejected_passphrase`, `srt_rejected_stream_id`) stop reconnecting until a setting changes.
 - **Listener** binds when Active, serves one caller at a time, rejects a second with 1407, and goes back to listening after a loss. Without a passphrase its status line always says that anyone who can reach this port can send a picture. On Windows the first listener start shows the firewall prompt for RBS; the help text names it.
 - **What the user sees.** A lost connection keeps the last picture for 1 s, then shows *Waiting for the sender* with a blank picture and silent sound. It never fails the scene, a recording or a stream.
 - **Status line:** state, RTT, loss, bit rate, effective latency (from `IngestStats`, read about once a second).

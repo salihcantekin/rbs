@@ -540,28 +540,77 @@ fn a_lagging_stream_never_overflows_block_timestamps() {
     let mut muxer = MatroskaMuxerFactory.create(&config).unwrap();
     let mut chunks = Vec::new();
     muxer.begin(&mut chunks).unwrap();
-    // 40 s of video in one GOP, then audio far behind: refused (interleaving bound).
+    // 40 s of video in one GOP, then audio far behind.
     for i in 0..1200u64 {
         let ms = i * 1000 / 30;
         let t = if i == 0 { 0x65 } else { 0x41 };
         let p = video(ms, ms, i == 0, vec![0, 0, 0, 2, t, 1], LP4);
         muxer.write(StreamIndex(0), &p, &mut chunks).unwrap();
     }
-    assert!(matches!(
-        muxer.write(StreamIndex(1), &audio(0), &mut chunks),
-        Err(MuxError::InvalidPacket(_))
-    ));
-    // Late within the bound: kept, and its cluster's timestamps stay exact.
-    muxer
-        .write(StreamIndex(1), &audio(39_500), &mut chunks)
-        .unwrap();
+    // Kept however late it is, and every cluster's timestamps stay exact.
+    for ms in [0, 39_500] {
+        muxer
+            .write(StreamIndex(1), &audio(ms), &mut chunks)
+            .unwrap();
+    }
     muxer.finish(&mut chunks).unwrap();
     chunks.retain(MuxChunk::is_sequential); // Clusters only, no patches.
     let times = block_times(&chunks);
     let video_times: Vec<i64> = times.iter().filter(|t| t.0 == 1).map(|t| t.1).collect();
     let expected: Vec<i64> = (0..1200i64).map(|i| 1000 + (i * 1000 / 30)).collect();
     assert_eq!(video_times, expected, "every video block at its own time");
+    assert!(times.contains(&(2, 1000)));
     assert!(times.contains(&(2, 1000 + 39_500)));
+}
+
+/// An encoder that stalls longer than the interleaving bound (1 s) while the other
+/// stream goes on must not end the recording: its packets are written with their times.
+#[test]
+fn a_stream_that_stalls_past_the_bound_goes_on_with_its_own_times() {
+    let frame = |ms: u64, key: bool| {
+        let t = if key { 0x65 } else { 0x41 };
+        video(ms, ms, key, vec![0, 0, 0, 2, t, 1], LP4)
+    };
+    for video_stalls in [true, false] {
+        let config = MuxerConfig::new(MKV, vec![h264_stream(), aac_stream()]);
+        let mut muxer = MatroskaMuxerFactory.create(&config).unwrap();
+        let mut chunks = Vec::new();
+        muxer.begin(&mut chunks).unwrap();
+        let mut expected = Vec::new();
+        let mut write = |stream: u16, ms: u64| {
+            let packet = if stream == 0 {
+                frame(ms, ms == 0)
+            } else {
+                audio(ms)
+            };
+            muxer
+                .write(StreamIndex(stream), &packet, &mut chunks)
+                .unwrap();
+            expected.push((u64::from(stream) + 1, 1000 + ms as i64));
+        };
+        let (stalled, other) = if video_stalls { (0, 1) } else { (1, 0) };
+        for ms in (0..2000).step_by(20) {
+            write(0, ms);
+            write(1, ms);
+        }
+        // 5 s of one stream alone, then the stalled one catches up and both go on.
+        for ms in (2000..7000).step_by(20) {
+            write(other, ms);
+        }
+        for ms in (2000..7000).step_by(20) {
+            write(stalled, ms);
+        }
+        for ms in (7000..9000).step_by(20) {
+            write(0, ms);
+            write(1, ms);
+        }
+        muxer.finish(&mut chunks).unwrap();
+        chunks.retain(MuxChunk::is_sequential); // Clusters only, no patches.
+        let mut times = block_times(&chunks);
+        times.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(times, expected, "video stalls: {video_stalls}");
+    }
 }
 
 #[test]
