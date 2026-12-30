@@ -179,6 +179,23 @@ fn lost(what: &str) -> Fail {
     Fail::Error(TransportError::Connection(what.into()))
 }
 
+/// Runs `connect` on each address until one connects. Only a connection error moves on
+/// to the next: a listener that rejects the stream, or an abort, ends it.
+fn first_answer<T>(
+    addrs: &[SocketAddr],
+    connect: impl Fn(SocketAddr) -> Result<T, Fail>,
+) -> Result<(SocketAddr, T), Fail> {
+    let mut last = lost("the host has no address");
+    for &addr in addrs {
+        match connect(addr) {
+            Ok(conn) => return Ok((addr, conn)),
+            Err(Fail::Error(e @ TransportError::Connection(_))) => last = Fail::Error(e),
+            Err(end) => return Err(end),
+        }
+    }
+    Err(last)
+}
+
 /// A read that found nothing within its time. Windows sometimes reports a blocking
 /// `recv` whose `SO_RCVTIMEO` expired as `ERROR_IO_PENDING` (997, "Overlapped I/O
 /// operation is in progress") instead of `WSAETIMEDOUT`; no datagram was consumed,
@@ -598,6 +615,8 @@ pub(crate) struct Io {
     current: Option<Current>,
     /// A connection attempt or connection has failed in this session.
     failed_before: bool,
+    /// The address that answered last: tried first on the next connection.
+    answered: Option<SocketAddr>,
     /// No media chunk was sent on this connection yet.
     fresh_start: bool,
 }
@@ -615,6 +634,7 @@ impl Io {
             headers: Vec::new(),
             current: None,
             failed_before: false,
+            answered: None,
             fresh_start: true,
         }
     }
@@ -728,15 +748,23 @@ impl Io {
         }
     }
 
-    /// Resolves the listener, binds a socket and runs the caller handshake
-    /// (induction, then conclusion with the HSREQ and stream id extensions).
+    /// Resolves the listener and connects to the first of its addresses that answers,
+    /// the one that answered last before the others.
     fn connect(&mut self) -> Result<Conn, Fail> {
         let url = &self.config.url;
-        let addr = (url.host.as_str(), url.port)
+        let mut addrs: Vec<SocketAddr> = (url.host.as_str(), url.port)
             .to_socket_addrs()
             .map_err(|e| connection("resolve", &e))?
-            .next()
-            .ok_or_else(|| lost("the host has no address"))?;
+            .collect();
+        addrs.sort_by_key(|a| Some(*a) != self.answered);
+        let (addr, conn) = first_answer(&addrs, |addr| self.connect_to(addr))?;
+        self.answered = Some(addr);
+        Ok(conn)
+    }
+
+    /// Binds a socket and runs the caller handshake with the listener at `addr`
+    /// (induction, then conclusion with the HSREQ and stream id extensions).
+    fn connect_to(&self, addr: SocketAddr) -> Result<Conn, Fail> {
         if self.shared.abort.load(Ordering::Acquire) {
             return Err(Fail::Aborted);
         }
@@ -1235,6 +1263,56 @@ mod tests {
             assert!(packet::parse_control(&buf[..n]).is_none());
             assert_eq!(buf[..4], seq.to_be_bytes());
             assert_eq!(buf[4] & 0x04, 0x04, "retransmission flag");
+        }
+    }
+
+    fn addrs(n: u8) -> Vec<SocketAddr> {
+        (1..=n)
+            .map(|i| SocketAddr::from(([192, 0, 2, i], 9000)))
+            .collect()
+    }
+
+    #[test]
+    fn a_silent_address_moves_on_to_the_next() {
+        let addrs = addrs(3);
+        let (addr, tried) = first_answer(&addrs, |a| {
+            if a == addrs[0] {
+                Err(lost("silent"))
+            } else {
+                Ok(a)
+            }
+        })
+        .unwrap_or_else(|_| panic!("the second address answers"));
+        assert_eq!((addr, tried), (addrs[1], addrs[1]));
+    }
+
+    #[test]
+    fn a_rejection_or_an_abort_ends_the_search() {
+        let tried = std::cell::Cell::new(0);
+        let rejected = first_answer::<()>(&addrs(3), |_| {
+            tried.set(tried.get() + 1);
+            Err(Fail::Error(TransportError::Rejected("no".into())))
+        });
+        assert!(matches!(
+            rejected,
+            Err(Fail::Error(TransportError::Rejected(_)))
+        ));
+        let aborted = first_answer::<()>(&addrs(3), |_| {
+            tried.set(tried.get() + 1);
+            Err(Fail::Aborted)
+        });
+        assert!(matches!(aborted, Err(Fail::Aborted)));
+        assert_eq!(tried.get(), 2, "one address each");
+    }
+
+    #[test]
+    fn no_answer_at_all_is_a_connection_error() {
+        for n in [0, 2] {
+            let result = first_answer::<()>(&addrs(n), |_| Err(lost("silent")));
+            assert!(matches!(
+                result,
+                Err(Fail::Error(TransportError::Connection(_)))
+            ));
         }
     }
 }

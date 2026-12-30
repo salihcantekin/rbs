@@ -31,7 +31,8 @@
 //!   is, so the sound cannot run ahead of the picture.
 //!
 //! - **Rebuild** (decision 9): while safe, the queue keeps the *safe run*, the original
-//!   packets from the join keyframe up to the next keyframe (one keyframe interval).
+//!   packets from the join keyframe up to the next keyframe (one keyframe interval; a
+//!   keyframe right after the join keyframe belongs to the run, which needs two pictures).
 //!   [`DelayQueue::back_to_program`] joins the program at `R` like a cut joins at `J`,
 //!   queues it with the full delay and, until its first packet is due, loops the safe
 //!   run: video passes start with the run's keyframe and are joined by the video rule,
@@ -510,8 +511,9 @@ impl DelayQueue {
             if !self.capturing {
                 return;
             }
-            if entry.packet.keyframe() && !self.run_v.is_empty() {
-                // The next keyframe ends the run: one keyframe interval.
+            if entry.packet.keyframe() && self.run_v.len() >= 2 {
+                // The next keyframe ends the run: one keyframe interval. One right after
+                // the join keyframe does not: the run could never be returned from.
                 self.capturing = false;
                 self.run_end = pts;
                 return;

@@ -83,6 +83,9 @@ impl Session {
 pub struct Behaviour {
     /// Answer `publish` with this error status (level "error", code, description).
     pub reject_publish: Option<(String, String)>,
+    /// Refuse `publish` as already in use on this many connections after the first: a
+    /// server that still holds the lost session.
+    pub busy: usize,
     /// On the first connection, close after this many media messages.
     pub drop_after_media: Option<usize>,
     /// After `publish`, send a ping request with this timestamp.
@@ -148,11 +151,11 @@ impl TestServer {
                     let _ = closer.shutdown(Shutdown::Both);
                 };
                 let session = match &tls {
-                    None => serve(conn, close, &behaviour, n == 0),
+                    None => serve(conn, close, &behaviour, n),
                     Some(config) => {
                         let server = rustls::ServerConnection::new(Arc::clone(config)).unwrap();
                         let stream = rustls::StreamOwned::new(server, conn);
-                        serve(stream, close, &behaviour, n == 0)
+                        serve(stream, close, &behaviour, n)
                     }
                 };
                 sessions.push(session);
@@ -321,7 +324,7 @@ fn command(name: &str, txn: f64, info: &[(&str, Value<'_>)], extra: Option<f64>)
     body
 }
 
-fn serve<S: Read + Write>(mut conn: S, close: impl Fn(), b: &Behaviour, first: bool) -> Session {
+fn serve<S: Read + Write>(mut conn: S, close: impl Fn(), b: &Behaviour, nth: usize) -> Session {
     let mut session = Session::default();
     // Handshake: C0 C1 in, S0 S1 S2 out, C2 in.
     let mut c0c1 = vec![0; 1537];
@@ -408,7 +411,9 @@ fn serve<S: Read + Write>(mut conn: S, close: impl Fn(), b: &Behaviour, first: b
                 return session;
             }
             Some("publish") => {
+                let busy = nth > 0 && nth <= b.busy;
                 let (level, code, description) = match &b.reject_publish {
+                    _ if busy => ("error", "NetStream.Publish.BadName", "Already publishing"),
                     Some((code, description)) => ("error", code.as_str(), description.as_str()),
                     None => ("status", "NetStream.Publish.Start", "Start publishing"),
                 };
@@ -455,7 +460,7 @@ fn serve<S: Read + Write>(mut conn: S, close: impl Fn(), b: &Behaviour, first: b
         }
         if is_media {
             media += 1;
-            if first && b.drop_after_media == Some(media) {
+            if nth == 0 && b.drop_after_media == Some(media) {
                 close();
                 return session;
             }

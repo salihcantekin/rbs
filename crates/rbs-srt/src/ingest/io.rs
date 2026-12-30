@@ -136,20 +136,19 @@ pub(crate) fn run(
 /// Resolves `host:port` on its own thread so that `stop` never waits for it; the
 /// resolver thread, if still running at `stop`, finishes alone and its answer is
 /// dropped.
-fn resolve(host: &str, port: u16, control: &Control) -> Option<std::io::Result<SocketAddr>> {
+fn resolve(host: &str, port: u16, control: &Control) -> Option<std::io::Result<Vec<SocketAddr>>> {
     if let Ok(ip) = host.parse::<IpAddr>() {
-        return Some(Ok(SocketAddr::new(ip, port)));
+        return Some(Ok(vec![SocketAddr::new(ip, port)]));
     }
     let (tx, rx) = mpsc::channel();
     let name = host.to_owned();
     let spawned = thread::Builder::new()
         .name("rbs-srt-resolve".into())
         .spawn(move || {
-            let addr = (name.as_str(), port).to_socket_addrs().and_then(|mut a| {
-                a.next()
-                    .ok_or_else(|| std::io::Error::new(ErrorKind::NotFound, "no address"))
-            });
-            let _ = tx.send(addr);
+            let addrs = (name.as_str(), port)
+                .to_socket_addrs()
+                .map(Iterator::collect);
+            let _ = tx.send(addrs);
         });
     if spawned.is_err() {
         return Some(Err(std::io::Error::other("resolver thread")));
@@ -166,15 +165,32 @@ fn resolve(host: &str, port: u16, control: &Control) -> Option<std::io::Result<S
     }
 }
 
+/// The address the next attempt calls: the first one not in `failed`, or, once all of
+/// them failed, the first again with `failed` forgotten. By address, not by position,
+/// because a name server may turn the order round between two answers. `None` without
+/// an address.
+fn next_address(addrs: &[SocketAddr], failed: &mut Vec<SocketAddr>) -> Option<SocketAddr> {
+    if let Some(a) = addrs.iter().find(|a| !failed.contains(a)) {
+        return Some(*a);
+    }
+    failed.clear();
+    addrs.first().copied()
+}
+
 fn caller(config: &IoConfig, control: &Control, driver: &mut Driver, backoff: &mut Backoff) {
     let clock = config.clock.as_ref();
     let mut socket: Option<UdpSocket> = None;
+    // Addresses of the host that did not answer; the one that did is called again.
+    let mut failed: Vec<SocketAddr> = Vec::new();
     while !control.stopped() {
         driver.state(IngestState::Connecting);
-        let addr = match resolve(&config.host, config.port, control) {
+        let addrs = match resolve(&config.host, config.port, control) {
             None => return,
-            Some(Ok(addr)) => addr,
-            Some(Err(_)) => {
+            Some(addrs) => addrs.unwrap_or_default(),
+        };
+        let addr = match next_address(&addrs, &mut failed) {
+            Some(addr) => addr,
+            None => {
                 driver.state(IngestState::Refused(RefusalReason::Unreachable));
                 let delay = backoff.failed();
                 if control.wait(delay) {
@@ -200,6 +216,7 @@ fn caller(config: &IoConfig, control: &Control, driver: &mut Driver, backoff: &m
             *lock(&control.local) = socket.as_ref().and_then(|s| s.local_addr().ok());
         }
         let Some(sock) = socket.as_ref() else {
+            failed.push(addr);
             driver.state(IngestState::Refused(RefusalReason::Unreachable));
             if control.wait(backoff.failed()) {
                 return;
@@ -217,7 +234,10 @@ fn caller(config: &IoConfig, control: &Control, driver: &mut Driver, backoff: &m
                 while !control.wait(IDLE_WAIT) {}
                 return;
             }
-            Served::Outcome(Outcome::Refused(_)) => backoff.failed(),
+            Served::Outcome(Outcome::Refused(_)) => {
+                failed.push(addr);
+                backoff.failed()
+            }
             Served::Outcome(_) => {
                 if let Some(at) = driver.connected_at.take() {
                     backoff.connected(timestamp(at));
@@ -234,6 +254,7 @@ fn caller(config: &IoConfig, control: &Control, driver: &mut Driver, backoff: &m
                     }
                     backoff.lost(t)
                 } else {
+                    failed.push(addr);
                     driver.rx.reset_caller();
                     driver.state(IngestState::Refused(RefusalReason::Unreachable));
                     backoff.failed()
@@ -414,4 +435,24 @@ fn is_transient(e: &std::io::Error) -> bool {
             | ErrorKind::HostUnreachable
             | ErrorKind::NetworkUnreachable
     ) || matches!(e.raw_os_error(), Some(WSAEMSGSIZE | ENOBUFS_LINUX))
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_address_is_passed_over_until_all_failed() {
+        let [a, b]: [SocketAddr; 2] = [1, 2].map(|i| SocketAddr::from(([192, 0, 2, i], 9000)));
+        let mut failed = Vec::new();
+        assert_eq!(next_address(&[a, b], &mut failed), Some(a));
+        failed.push(a);
+        assert_eq!(next_address(&[a, b], &mut failed), Some(b));
+        // The other order of the next answer changes nothing.
+        assert_eq!(next_address(&[b, a], &mut failed), Some(b));
+        failed.push(b);
+        assert_eq!(next_address(&[a, b], &mut failed), Some(a));
+        assert!(failed.is_empty(), "all failed: from the start");
+        assert_eq!(next_address(&[], &mut failed), None);
+    }
 }

@@ -203,7 +203,7 @@ pub trait Muxer: Send {
 Invariants:
 
 1. `begin` emits one or more `Header` chunks and nothing else; no `Header` follows a `Media` chunk; `finish` emits held-back `Media`, then `Trailer` and `Patch` chunks only.
-2. Interleaving: a muxer may buffer to interleave streams, but media with dts `t` is emitted by the time a packet with dts `t + max_buffered` is written (`max_buffered` is `fragment_duration`, or 1 s when unset). The suite checks the observable consequence: the newest `Media` chunk never starts more than `2 x max_buffered` plus one packet interval before the packet being written.
+2. Interleaving: a muxer may buffer to interleave streams, but media with dts `t` is emitted by the time a packet with dts `t + max_buffered` is written (`max_buffered` is `fragment_duration`, or 1 s when unset). The suite checks the observable consequence: the newest `Media` chunk never starts more than `2 x max_buffered` plus one packet interval before the packet being written. A stream that falls behind the others by more than that (an encoder that stalled) is not an error: its packets are written with their own timestamps.
 3. A `Media` chunk with `keyframe = true` starts at a point where a reader can begin decoding every stream of the output (fMP4 fragment start, TS packet with random access indicator, FLV video keyframe tag; in an audio-only output, any chunk boundary).
 4. The byte stream of `Header` + `Media` chunks alone is a valid, playable file when the muxer declares `mux.live`. Muxers for fragmented MP4, Matroska, MPEG-TS and FLV must declare it (ADR-0019), so recordings survive a crash.
 5. Packets of codecs the container does not support are refused at `create` with `CreateError::Unsupported`.

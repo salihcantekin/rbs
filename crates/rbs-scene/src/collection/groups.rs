@@ -119,6 +119,35 @@ pub(super) fn validate_scene(scene: &Scene) -> Result<(), SceneError> {
     Ok(())
 }
 
+/// The groups of `s` with fewer than two members.
+fn small_groups(s: &Scene) -> BTreeSet<GroupId> {
+    s.groups
+        .iter()
+        .filter(|g| s.items.iter().filter(|i| i.group == Some(g.id)).count() < 2)
+        .map(|g| g.id)
+        .collect()
+}
+
+/// Takes `groups` out of `s`: their members stay where they are without the tag.
+fn dissolve(s: &mut Scene, groups: &BTreeSet<GroupId>) {
+    for i in &mut s.items {
+        if i.group.is_some_and(|g| groups.contains(&g)) {
+            i.group = None;
+        }
+    }
+    s.groups.retain(|g| !groups.contains(&g.id));
+}
+
+impl Scene {
+    /// Dissolves groups left with fewer than two members, as an edit of a collection does
+    /// (ADR-0182 decision 4). For a copy of a scene kept outside its collection (the held
+    /// program, ADR-0063) whose items were taken out directly.
+    pub fn dissolve_small_groups(&mut self) {
+        let small = small_groups(self);
+        dissolve(self, &small);
+    }
+}
+
 impl SceneCollection {
     pub(super) fn validate_group_scrolls(&self, scene: &Scene) -> Result<(), SceneError> {
         for group in &scene.groups {
@@ -486,25 +515,12 @@ impl SceneCollection {
     pub(super) fn settle_groups(&mut self) -> Vec<Op> {
         let mut undo = Vec::new();
         for s in self.scenes.values_mut() {
-            if s.groups.is_empty() {
-                continue;
-            }
-            let small: BTreeSet<GroupId> = s
-                .groups
-                .iter()
-                .filter(|g| s.items.iter().filter(|i| i.group == Some(g.id)).count() < 2)
-                .map(|g| g.id)
-                .collect();
+            let small = small_groups(s);
             if small.is_empty() {
                 continue;
             }
             let (old_items, old_groups) = (s.items.clone(), s.groups.clone());
-            for i in &mut s.items {
-                if i.group.is_some_and(|g| small.contains(&g)) {
-                    i.group = None;
-                }
-            }
-            s.groups.retain(|g| !small.contains(&g.id));
+            dissolve(s, &small);
             undo.push(Op::SetSceneItems {
                 scene: s.id,
                 expected: s.items.clone(),

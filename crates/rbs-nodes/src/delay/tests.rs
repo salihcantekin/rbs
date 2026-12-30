@@ -394,6 +394,49 @@ fn back_to_program_waits_until_the_safe_run_has_two_pictures() {
     assert_eq!(q.status().mode, DelayMode::Rebuilding);
 }
 
+/// Two keyframes in a row right after the cut (the requested one and the encoder's own
+/// interval): the run still gets its second picture, so Back to program works and
+/// program never goes out without its delay.
+#[test]
+fn a_keyframe_right_after_the_join_does_not_block_back_to_program() {
+    let mut q = queue(1_000, 512, 1 << 20);
+    let mut dropped = Vec::with_capacity(512);
+    q.safe_cut(ms(100), Duration::ZERO, &mut dropped);
+    let mut out = Vec::new();
+    for i in 0..6 {
+        let t = 100 + i * FRAME_MS;
+        let key = i == 0 || i == 1 || i == 4;
+        out.extend(tick(&mut q, t, vec![video(t, key), audio(t)], &mut dropped));
+    }
+    assert_eq!(q.run_v.len(), 4, "100 to 160: up to the keyframe at 180");
+    assert!(q.back_to_program(ms(220), Duration::ZERO, &mut |_| {}));
+    // Program from 220 ms: only the looped safe run leaves until it is 1 s old.
+    let (safe, program) = (100, 90);
+    for i in 0..100_u64 {
+        let t = 220 + i * FRAME_MS;
+        let mut p = video(t, i == 0);
+        p.packet = EncodedPacket::new(
+            CodecId::H264,
+            BitstreamFormat::AnnexB,
+            ms(t),
+            ms(t),
+            i == 0,
+            Bytes::from(vec![0_u8; program]),
+        )
+        .unwrap();
+        let sent = tick(&mut q, t, vec![p, audio(t)], &mut dropped);
+        for e in sent.iter().filter(|e| e.stream == V) {
+            let expected = if t < 1_220 { safe } else { program };
+            assert_eq!(e.packet.data().len(), expected, "at {t} ms");
+        }
+        out.extend(sent);
+    }
+    assert_eq!(q.status().mode, DelayMode::Delayed);
+    assert_eq!(q.status().unstamped, 0);
+    let v = times(&out, V);
+    assert!(v.windows(2).all(|w| w[0].1 < w[1].1), "dts only grows");
+}
+
 #[test]
 fn the_rebuild_loops_the_safe_run_until_the_program_is_due() {
     let mut q = queue(1_000, 512, 1 << 20);

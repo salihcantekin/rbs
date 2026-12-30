@@ -380,6 +380,78 @@ fn rejection_is_reported_once_without_the_key_and_not_retried() {
     assert_eq!(server.finish().len(), 1, "a rejection is not retried");
 }
 
+/// After a lost connection a server can still hold the old session and refuse the key as
+/// already in use: that refusal follows the reconnect policy (the first connection's
+/// does not, see the test above).
+#[test]
+fn a_refusal_after_a_lost_connection_is_retried() {
+    let server = TestServer::start(Behaviour {
+        drop_after_media: Some(7),
+        busy: 1,
+        ..Behaviour::default()
+    });
+    let config = config(&server.url()).with_reconnect(ReconnectPolicy::Backoff {
+        initial: Duration::from_millis(5),
+        max: Duration::from_millis(20),
+        attempts: Some(10),
+    });
+    let mut t = RtmpTransportFactory.create(&config).unwrap();
+    t.start(&streams()).unwrap();
+    let mut events = Vec::new();
+    for i in 0..8 {
+        send(&mut t, VIDEO, &video(1000 + i * 33, i == 0, 200));
+        send(&mut t, AUDIO, &audio(1000 + i * 33));
+    }
+    wait_for(&mut t, &mut events, |e| {
+        matches!(e, TransportEvent::Reconnecting { attempt: 2 })
+    });
+    wait_for(&mut t, &mut events, |e| *e == TransportEvent::Connected);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, TransportEvent::Disconnected { .. })),
+        "{events:?}"
+    );
+    send(&mut t, VIDEO, &video(2000, true, 200));
+    t.finish(Duration::from_secs(5)).unwrap();
+    let sessions = server.finish();
+    assert_eq!(sessions.len(), 3, "lost, refused, taken again");
+    assert!(sessions[1].media().is_empty());
+    assert_eq!(sessions[2].media().len(), 4, "headers and the keyframe");
+}
+
+/// A server that keeps refusing ends the stream with its reason once attempts run out.
+#[test]
+fn refusals_after_a_lost_connection_stop_at_the_attempt_limit() {
+    let server = TestServer::start(Behaviour {
+        drop_after_media: Some(7),
+        busy: usize::MAX,
+        ..Behaviour::default()
+    });
+    let config = config(&server.url()).with_reconnect(ReconnectPolicy::Backoff {
+        initial: Duration::from_millis(1),
+        max: Duration::from_millis(1),
+        attempts: Some(3),
+    });
+    let mut t = RtmpTransportFactory.create(&config).unwrap();
+    t.start(&streams()).unwrap();
+    for i in 0..8 {
+        send(&mut t, VIDEO, &video(1000 + i * 33, i == 0, 200));
+        send(&mut t, AUDIO, &audio(1000 + i * 33));
+    }
+    let mut events = Vec::new();
+    wait_for(&mut t, &mut events, |e| {
+        matches!(
+            e,
+            TransportEvent::Disconnected {
+                error: TransportError::Rejected(_)
+            }
+        )
+    });
+    drop(t);
+    assert_eq!(server.finish().len(), 1 + 3);
+}
+
 #[test]
 fn oversized_server_message_ends_the_connection() {
     let server = TestServer::start(Behaviour {

@@ -224,6 +224,9 @@ impl Write for Wire {
 enum Fail {
     Aborted,
     Error(TransportError),
+    /// The server answered a command with an error (not a certificate the verifier
+    /// refused): final on a first connection, retried once the session has published.
+    Refused(TransportError),
 }
 
 impl From<TransportError> for Fail {
@@ -264,7 +267,7 @@ fn redact(text: &str, key: &str) -> String {
 
 fn rejected(what: &str, status: &command::Status, key: &str) -> Fail {
     let text = format!("{what}: {} {}", status.code, status.description);
-    Fail::Error(TransportError::Rejected(redact(text.trim_end(), key)))
+    Fail::Refused(TransportError::Rejected(redact(text.trim_end(), key)))
 }
 
 /// One connection to the server.
@@ -605,6 +608,7 @@ impl Io {
         };
         let mut attempt = 0_u32;
         let mut delay = initial;
+        let mut ever_published = false;
         loop {
             let mut published = false;
             let result = self.connect().and_then(|conn| {
@@ -614,14 +618,21 @@ impl Io {
             if published {
                 attempt = 0;
                 delay = initial;
+                ever_published = true;
             }
-            let error = match result {
+            let (error, recoverable) = match result {
                 Ok(()) | Err(Fail::Aborted) => break,
                 // An abort shuts the socket down; the error that follows is its echo.
-                Err(Fail::Error(_)) if self.shared.abort.load(Ordering::Acquire) => break,
-                Err(Fail::Error(e)) => e,
+                Err(_) if self.shared.abort.load(Ordering::Acquire) => break,
+                Err(Fail::Error(e)) => {
+                    let recoverable = e.is_recoverable();
+                    (e, recoverable)
+                }
+                // The server took this key before: after a lost connection it may still
+                // hold the old session and refuse the new one until that times out.
+                Err(Fail::Refused(e)) => (e, ever_published),
             };
-            let retry = error.is_recoverable() && attempts.is_none_or(|n| attempt < n);
+            let retry = recoverable && attempts.is_none_or(|n| attempt < n);
             if !retry || self.finishing() || self.shared.ending.load(Ordering::Acquire) {
                 // Also while finishing with nothing queued: no reason to reconnect,
                 // but what was in flight may be lost, so `finish` reports the error.
@@ -1142,7 +1153,7 @@ mod tests {
                 assert!(e.is_recoverable(), "a stall goes to the reconnect policy");
                 assert!(e.to_string().contains("took no data"), "{e}");
             }
-            Err(Fail::Error(e)) => panic!("not a connection error: {e}"),
+            Err(Fail::Error(e) | Fail::Refused(e)) => panic!("not a connection error: {e}"),
             Err(Fail::Aborted) => panic!("aborted"),
             Ok(()) => panic!("1 GiB went into a peer that reads nothing"),
         }

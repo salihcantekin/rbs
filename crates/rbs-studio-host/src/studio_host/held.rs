@@ -105,7 +105,8 @@ pub(super) fn same_picture(
 
 /// What is held after a change (ADR-0063, ADR-0098): nothing outside studio mode; the
 /// copy kept while its scene is on air, whatever the preview scene is, less the items
-/// whose source or nested scene is gone from the collection; a new copy when the
+/// whose source or nested scene is gone from the collection (and less a group that
+/// leaves with fewer than two members, ADR-0182 decision 4); a new copy when the
 /// program scene is also the preview scene and nothing of it is held (the hold starts:
 /// studio mode entered, a transition, or an undo or redo put another scene on air);
 /// nothing otherwise. Only a transition (which drops the copy) or another scene on air
@@ -126,6 +127,9 @@ pub(super) fn next_held(
                 ItemContent::Scene(id) => collection.scene(id).is_some(),
                 _ => true,
             });
+            // Else the copy no longer fits, and the fresh one taken in its place puts
+            // the edits waiting in preview on air.
+            h.scene.dissolve_small_groups();
             Some(h)
         }
         _ if preview == program => held_copy(collection, canvas, after),
