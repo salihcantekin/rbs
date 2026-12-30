@@ -47,7 +47,6 @@
 
 #[cfg(any(target_os = "linux", test))]
 mod graph;
-mod pacing;
 mod packets;
 
 #[doc(hidden)]

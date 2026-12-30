@@ -6,6 +6,10 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: fixed crackles in microphone recordings and streams. When Windows timed a piece of the sound 1 to 5 milliseconds late, RBS cut the next 10 ms of good sound. When a sound input closes, the log now says how much of its sound was dropped.
+
 ## [0.2.0] - 2026-12
 
 ### Added

@@ -840,6 +840,16 @@ impl AudioInputStream for WasapiStream {
         if let Some(thread) = active.thread.take() {
             let _ = thread.join();
         }
+        // Before `close`, which also counts the audio nobody read any more as dropped.
+        let stats = active.consumer.stats();
+        rbs_core::info!(
+            rbs_core::log::Area::Audio,
+            "audio input closed ({}, {} frames captured, {} dropped, {} runs)",
+            crate::ADAPTER_ID,
+            stats.captured,
+            stats.dropped,
+            stats.discontinuities
+        );
         self.totals = self.totals.plus(active.consumer.close());
     }
 

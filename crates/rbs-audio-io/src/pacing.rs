@@ -1,10 +1,14 @@
-//! Timestamps of the packets of one stream: PipeWire cycle times smoothed into runs.
+//! Timestamps of the packets of one stream: measured packet times smoothed into runs.
 //!
-//! PipeWire stamps each graph cycle with the `CLOCK_MONOTONIC` time at which the
-//! driver woke up. That time jitters by the scheduler's wake-up latency (tens of
-//! microseconds, sometimes a millisecond), while the audio it carries is continuous.
-//! Stamping every packet with its raw cycle time would make consecutive reads of one
-//! run disagree by that jitter. [`Pacing`] keeps a run's timestamps continuous: each
+//! Adapter-support module, like [`ring`](crate::ring) and [`edge`](crate::edge).
+//! Contract: "Pacing" in `docs/specs/audio-io-port.md`.
+//!
+//! OS packet times jitter while the audio they carry is continuous. PipeWire stamps
+//! each graph cycle with the time at which the driver woke up (tens of microseconds of
+//! jitter, sometimes a millisecond); WASAPI packets of a USB microphone were seen 1 to
+//! 4 ms late. Stamping every packet with its raw time would break the run at each late
+//! packet and leave no room for the one after it. [`Pacing`] keeps a run's timestamps
+//! continuous: each
 //! packet starts where the previous one ended, pulled a sixteenth of the way towards
 //! its measured time, so the device's drift against the master clock shows as small
 //! steps (at most [`MAX_STEP`]) and never accumulates.
@@ -30,7 +34,7 @@ const PULL: u128 = 16;
 
 /// Largest move of a packet that still continues its run. Half the conformance
 /// suite's default tolerance (2 ms).
-pub(crate) const MAX_STEP: Duration = Duration::from_millis(1);
+pub const MAX_STEP: Duration = Duration::from_millis(1);
 
 /// Largest measured error that is smoothed rather than starting a new run: errors up
 /// to this move a packet by at most [`MAX_STEP`].
@@ -48,7 +52,7 @@ const MIN_GAP: Duration = Duration::from_millis(3);
 
 /// Turns measured packet times into the timestamps of continuous runs.
 #[derive(Debug, Clone)]
-pub(crate) struct Pacing {
+pub struct Pacing {
     rate: SampleRate,
     /// Where the next packet of the current run starts, if a run is open.
     next: Option<Timestamp>,
@@ -58,7 +62,7 @@ pub(crate) struct Pacing {
 
 /// The timestamp of one packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Stamp {
+pub struct Stamp {
     /// Master time of the packet's first frame.
     pub timestamp: Timestamp,
     /// The packet does not continue the previous one.
@@ -70,7 +74,8 @@ fn distance(a: Timestamp, b: Timestamp) -> Duration {
 }
 
 impl Pacing {
-    pub(crate) fn new(rate: SampleRate) -> Self {
+    /// No run is open and nothing was stamped yet.
+    pub fn new(rate: SampleRate) -> Self {
         Self {
             rate,
             next: None,
@@ -80,7 +85,7 @@ impl Pacing {
 
     /// No packet will start before `floor` (where the last packet of an earlier stream
     /// on the same endpoint ended). A zero floor means none.
-    pub(crate) fn with_floor(mut self, floor: Timestamp) -> Self {
+    pub fn with_floor(mut self, floor: Timestamp) -> Self {
         if floor > Timestamp::ZERO {
             self.end = Some(floor);
         }
@@ -88,25 +93,33 @@ impl Pacing {
     }
 
     /// Where the previous packet ended, if any.
-    pub(crate) fn end(&self) -> Option<Timestamp> {
+    pub fn end(&self) -> Option<Timestamp> {
         self.end
     }
 
+    /// Where the next packet of the open run is expected; `None` when no run is open.
+    pub fn expected(&self) -> Option<Timestamp> {
+        self.next
+    }
+
+    /// Audio the caller stamped itself (filler silence) ended at `end`: the next packet
+    /// is expected there.
+    pub fn follow(&mut self, end: Timestamp) {
+        self.end = Some(end);
+        self.next = Some(end);
+    }
+
     /// The next packet starts a new run (audio was lost before it).
-    pub(crate) fn break_run(&mut self) {
+    pub fn break_run(&mut self) {
         self.next = None;
     }
 
     /// Stamps a packet of `frames` frames measured to start at `measured`, handled at
     /// master time `now`. The packet starts at or after the previous packet's end and
-    /// ends at or before `now` plus [`FUTURE_SLACK`]. Returns `None`, and breaks the run, when no such
+    /// ends at or before `now` plus `FUTURE_SLACK`. Returns `None`, and breaks the run, when no such
     /// placement exists; the caller drops the packet and counts it as lost.
-    pub(crate) fn stamp(
-        &mut self,
-        measured: Timestamp,
-        frames: usize,
-        now: Timestamp,
-    ) -> Option<Stamp> {
+    #[must_use]
+    pub fn stamp(&mut self, measured: Timestamp, frames: usize, now: Timestamp) -> Option<Stamp> {
         let duration = self.rate.duration_of(frames as u64);
         let gap = (duration / 2).clamp(MIN_GAP, MAX_ERROR);
         let (wanted, continuing) = match self.next {
