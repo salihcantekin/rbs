@@ -9,11 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rbs_audio_io::edge::EdgeClock;
+use rbs_audio_io::pacing::Pacing;
 use rbs_audio_io::ring::{Push, RingProducer};
 use rbs_core::time::Timestamp;
 use rbs_core::timing::SampleRate;
-
-use crate::pacing::Pacing;
 
 /// Stamps and stores the packets of one Active stream.
 pub(crate) struct Packets {

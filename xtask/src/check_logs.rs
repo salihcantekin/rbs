@@ -28,6 +28,7 @@ pub const HOT: &[&str] = &[
     "rbs-denoise/src/",
     "rbs-audio-io/src/ring.rs",
     "rbs-audio-io/src/edge.rs",
+    "rbs-audio-io/src/pacing.rs",
     "rbs-graph/src/runtime/",
     "rbs-engine/src/worker.rs",
     "rbs-filters/src/node.rs",

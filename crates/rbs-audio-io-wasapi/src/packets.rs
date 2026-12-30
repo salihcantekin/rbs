@@ -11,11 +11,13 @@
 //!
 //! Each packet carries the QPC time at which the audio engine recorded the device
 //! position of its first frame (`u64QPCPosition`); the port's clock edge maps it to
-//! master time. Consecutive packets of a run are expected to follow each other: a
-//! packet whose mapped time is more than [`MAX_STEP`] away from where the previous one
-//! ended starts a new run, and a new run never starts before the previous packet
-//! ended. Packets without a valid time (`AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR`) follow
-//! the previous packet.
+//! master time. Those times jitter: packets of a USB microphone were seen 1 to 4 ms late
+//! although their audio continued the previous packet. The port's
+//! [`Pacing`](rbs_audio_io::pacing::Pacing) smooths them, so a late packet neither opens
+//! a hole nor pushes out the packet after it. A new run starts when WASAPI reports a gap
+//! or the time is off by more than the pacing smooths (half a packet, at least 3 ms), and
+//! never before the previous packet ended. Packets without a valid time
+//! (`AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR`) follow the previous packet.
 //!
 //! # Silence while nothing plays
 //!
@@ -31,13 +33,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use rbs_audio_io::edge::EdgeClock;
+use rbs_audio_io::pacing::{MAX_STEP, Pacing};
 use rbs_audio_io::ring::{I24, Push, RingProducer, Sample};
 use rbs_core::time::Timestamp;
 use rbs_core::timing::SampleRate;
-
-/// Largest distance between a packet's time and the end of the previous one that
-/// still continues the run. Half the conformance suite's default tolerance (2 ms).
-pub(crate) const MAX_STEP: Duration = Duration::from_millis(1);
 
 /// Longest silence filled at once. A capture thread that did not run for longer
 /// (a suspended machine) starts a new run instead of pushing seconds of silence.
@@ -101,16 +100,13 @@ pub(crate) struct Packet<'a> {
 pub(crate) struct Packets {
     producer: RingProducer,
     edge: EdgeClock,
+    /// Where the last audio ended and whether a run is open.
+    pacing: Pacing,
     rate: SampleRate,
     /// Channels per frame in the OS buffers.
     source_channels: usize,
     /// Planar scratch for devices with more channels than the stream delivers.
     scratch: Box<[f32]>,
-    /// Where the last stored audio ended (or, before any, the floor of a restarted
-    /// stream).
-    end: Timestamp,
-    /// A run is open: the next packet may continue it.
-    open: bool,
     /// The last audio stored was filler silence.
     filled: bool,
     /// Fill silence when no audio was stored for this long (loopback kinds).
@@ -146,11 +142,10 @@ impl Packets {
         Self {
             producer,
             edge: EdgeClock::default(),
+            pacing: Pacing::new(rate).with_floor(floor),
             rate,
             source_channels,
             scratch,
-            end: floor,
-            open: false,
             filled: false,
             fill_lag: fill.map(|(lag, _)| lag),
             fill_frames: fill.map_or(0, |(_, frames)| frames.max(1)),
@@ -171,57 +166,61 @@ impl Packets {
             return;
         }
         let mut samples = packet.samples;
-        let mut duration = self.rate.duration_of(frames as u64);
-        let mut latest = now - duration;
+        let duration = self.rate.duration_of(frames as u64);
         let mut measured = match packet.device_time {
             Some(time) => self.edge.to_master(time, duration, now),
             // No valid time: follow the previous packet, unless that falls far
             // behind the clock.
-            None if self.open && self.end + MAX_UNTIMED_LAG >= latest => self.end,
-            None => latest,
-        };
-        let mut new_run = !self.open || packet.discontinuity;
-        if self.filled && self.open && measured + MAX_STEP < self.end {
-            // Audio came back inside silence that was already filled: its head is
-            // dropped (counted) so the rest starts where the silence ended, instead of
-            // every later packet starting a new run after it.
-            let overlap = self.end.saturating_since(measured);
-            let head =
-                usize::try_from(overlap.as_nanos() * u128::from(self.rate.hz()) / 1_000_000_000)
-                    .unwrap_or(usize::MAX)
-                    .min(frames);
-            self.producer.lost(head as u64);
-            self.open = false;
-            if head == frames {
-                return;
+            None => {
+                let latest = now - duration;
+                self.pacing
+                    .expected()
+                    .filter(|&expected| expected + MAX_UNTIMED_LAG >= latest)
+                    .unwrap_or(latest)
             }
-            samples = samples.skip(head, self.source_channels);
-            frames -= head;
-            measured = measured + self.rate.duration_of(head as u64);
-            duration = self.rate.duration_of(frames as u64);
-            latest = now - duration;
-            new_run = true;
+        };
+        if packet.discontinuity {
+            self.pacing.break_run();
         }
-        let mut start = measured;
-        if self.open && distance(measured, self.end) > MAX_STEP {
-            new_run = true;
+        if self.filled
+            && let Some(end) = self.pacing.expected()
+            && distance(measured, end) > MAX_STEP
+        {
+            // Audio does not continue filler silence the way it continues audio, so its
+            // time is taken as it is. When it came back inside silence that was already
+            // filled, its head is dropped (counted) so the rest starts where the
+            // silence ended.
+            self.pacing.break_run();
+            if measured < end {
+                let overlap = end.saturating_since(measured);
+                let head = usize::try_from(
+                    overlap.as_nanos() * u128::from(self.rate.hz()) / 1_000_000_000,
+                )
+                .unwrap_or(usize::MAX)
+                .min(frames);
+                self.producer.lost(head as u64);
+                if head == frames {
+                    return;
+                }
+                samples = samples.skip(head, self.source_channels);
+                frames -= head;
+                measured = measured + self.rate.duration_of(head as u64);
+            }
         }
-        if new_run && start < self.end {
-            // A new run never overlaps the audio before it.
-            start = self.end;
-        }
-        if start > latest + MAX_STEP {
-            // Cannot follow the previous audio without ending in the future (the
-            // device clock runs ahead): lost, counted.
+        let Some(stamp) = self.pacing.stamp(measured, frames, now) else {
+            // Cannot follow the previous audio without ending in the future (its time
+            // jumped back by more than the pacing smooths): lost, counted.
             self.producer.lost(frames as u64);
-            self.open = false;
             return;
-        }
-        if new_run {
+        };
+        if stamp.new_run {
             self.producer.gap();
         }
-        let written = self.store(samples, frames, start);
-        self.stored(start + duration, written);
+        if !self.store(samples, frames, stamp.timestamp) {
+            // The ring starts a new run with the next packet it stores.
+            self.pacing.break_run();
+        }
+        self.keep_end();
         self.filled = false;
     }
 
@@ -232,28 +231,30 @@ impl Packets {
             return;
         };
         let target = now - lag;
-        let mut base = self.end.max(self.started);
+        let end = self.pacing.end().unwrap_or(Timestamp::ZERO);
+        let mut base = end.max(self.started);
         if target <= base {
             return;
         }
         if target.saturating_since(base) > MAX_FILL {
             // The thread did not run for a long time: start over close to now.
             base = target - MAX_FILL;
-            self.open = false;
+            self.pacing.break_run();
         }
         let nanos = u128::from(target.saturating_since(base).as_nanos() as u64);
         let mut frames = usize::try_from(nanos * u128::from(self.rate.hz()) / 1_000_000_000)
             .unwrap_or(usize::MAX);
-        if base > self.end || !self.open {
+        if base > end || self.pacing.expected().is_none() {
             self.producer.gap();
-            self.open = false;
         }
         while frames > 0 {
             let n = frames.min(self.fill_frames);
             let written = self.producer.push_silence(base, n) == Push::Written;
             base = base + self.rate.duration_of(n as u64);
-            self.stored(base, written);
+            self.pacing.follow(base);
+            self.keep_end();
             if !written {
+                self.pacing.break_run();
                 break;
             }
             frames -= n;
@@ -271,14 +272,14 @@ impl Packets {
     /// counted as lost, and the next packet starts a new run.
     pub(crate) fn lose(&mut self, frames: u64) {
         self.producer.lost(frames);
-        self.open = false;
+        self.pacing.break_run();
     }
 
-    fn stored(&mut self, end: Timestamp, written: bool) {
-        self.end = self.end.max(end);
-        // A dropped packet makes the ring start a new run with the next one.
-        self.open = written;
-        self.last_end.store(self.end.as_nanos(), Ordering::Relaxed);
+    /// Publishes where the last audio ended, for a restarted stream.
+    fn keep_end(&self) {
+        if let Some(end) = self.pacing.end() {
+            self.last_end.store(end.as_nanos(), Ordering::Relaxed);
+        }
     }
 
     fn store(&mut self, samples: Samples<'_>, frames: usize, start: Timestamp) -> bool {
@@ -469,15 +470,42 @@ mod tests {
             packets.observe(now(k).as_nanos() + OFFSET, now(k));
             packets.push(packet(&samples, OFFSET + k * PERIOD), now(k));
         }
-        // 2 ms late: a gap.
-        packets.push(packet(&samples, OFFSET + 4 * PERIOD + 2_000_000), now(5));
-        // 3 ms early: overlaps the previous packet, so it starts where that one ended.
+        // 6 ms late: more than half a packet, a gap.
+        packets.push(packet(&samples, OFFSET + 4 * PERIOD + 6_000_000), now(5));
+        // 7 ms before the previous packet's end: it starts where that one ended.
         packets.push(packet(&samples, OFFSET + 5 * PERIOD - 1_000_000), now(6));
         let reads = drain(&mut consumer);
         let flags: Vec<bool> = reads.iter().map(|r| r.discontinuity).collect();
         assert_eq!(flags, [true, true, true]);
-        assert_eq!(reads[1].timestamp.as_nanos(), 4 * PERIOD + 2_000_000);
-        assert_eq!(reads[2].timestamp.as_nanos(), 5 * PERIOD + 2_000_000);
+        assert_eq!(reads[1].timestamp.as_nanos(), 4 * PERIOD + 6_000_000);
+        assert_eq!(reads[2].timestamp.as_nanos(), 5 * PERIOD + 6_000_000);
+    }
+
+    #[test]
+    fn a_late_packet_time_loses_no_audio() {
+        // Recorded on SC-PC, 2026-12-30: about every 1.7 s one packet of a USB
+        // microphone was timed 1.1 to 3.6 ms late, handled as soon as it was complete.
+        // Its audio continued the previous packet. It must neither open a hole nor
+        // push out the packet after it.
+        for late_us in [500_u64, 1_100, 2_400, 3_600] {
+            let (mut packets, mut consumer, _) = path(2, false);
+            let samples = vec![0.25_f32; PERIOD_FRAMES * 2];
+            for k in 1..=50_u64 {
+                let late = if k % 10 == 5 { late_us * 1_000 } else { 0 };
+                let captured = k * PERIOD + late;
+                let now = Timestamp::from_nanos(captured + PERIOD);
+                packets.observe(now.as_nanos() + OFFSET, now);
+                packets.push(packet(&samples, captured + OFFSET), now);
+            }
+            assert_eq!(consumer.stats().dropped, 0, "{late_us} us late");
+            let reads = drain(&mut consumer);
+            assert!(
+                reads[1..].iter().all(|r| !r.discontinuity),
+                "{late_us} us late: {reads:?}"
+            );
+            let frames: usize = reads.iter().map(|r| r.frames).sum();
+            assert_eq!(frames, 50 * PERIOD_FRAMES, "{late_us} us late");
+        }
     }
 
     #[test]
