@@ -4,7 +4,7 @@
 //! Cameras and other sources that deliver CPU buffers (Media Foundation cameras, the
 //! synthetic test adapter) need their pixels on the GPU before the compositor can draw
 //! them. [`SourceUpload`] writes a `System` frame into pool textures with
-//! `Queue::write_texture` and returns a `Texture` frame of the same time:
+//! a buffer-to-texture copy and returns a `Texture` frame of the same time:
 //!
 //! - `Bgra8` and `Rgba8`: one pool texture per frame, sampled directly by the compositor.
 //! - `Nv12` and `P010`: one 4:2:0 pool slot per frame ([`TextureDesc::planar`], a plane
@@ -12,14 +12,16 @@
 //!   audit R-11 step b). The frame keeps the source's pixel format and colour.
 //!
 //! Hot path: [`SourceUpload::upload`] allocates nothing in RBS code for a format and size
-//! it has seen (see [`SourceUpload::prepare_for`]); wgpu stages the bytes internally.
-//! The pool textures of a new size are created on first use.
+//! it has seen (see [`SourceUpload::prepare_for`]). The pool textures of a new size are
+//! created on first use, and the staging buffers of a source ([`StagingRing`]) with its
+//! second frame.
 
 use rbs_core::media::{FramePayload, PixelFormat, SystemFrame, VideoFormat, VideoFrame};
 
 use crate::context::GpuContext;
 use crate::error::GpuError;
 use crate::pool::{TextureDesc, TexturePool};
+use crate::staging::StagingRing;
 use crate::yuv_decode::check_color;
 use rbs_core::media::TextureId;
 
@@ -28,6 +30,7 @@ use rbs_core::media::TextureId;
 #[derive(Default)]
 pub struct SourceUpload {
     uploaded: u64,
+    staging: StagingRing,
 }
 
 /// The pool texture format a single-plane system format is uploaded as, or `None`.
@@ -73,14 +76,23 @@ fn planar_desc(width: u32, height: u32, pf: PixelFormat) -> TextureDesc {
     desc
 }
 
-/// Writes rows `rows` of `bytes_per_row` from plane `index` of `frame` into `texture`.
-fn write_plane(
-    ctx: &GpuContext,
-    pool: &TexturePool,
-    frame: &SystemFrame,
+/// One plane of a system frame and the texture it goes to.
+pub(crate) struct PlaneCopy<'a> {
+    pub(crate) target: &'a wgpu::Texture,
+    /// `rows` rows of `row` bytes, `stride` apart; the last one may end at `row`.
+    pub(crate) data: &'a [u8],
+    pub(crate) stride: u32,
+    pub(crate) row: usize,
+    pub(crate) rows: u32,
+}
+
+/// Plane `index` of `frame` on its way into `texture`.
+fn plane_copy<'a>(
+    pool: &'a TexturePool,
+    frame: &'a SystemFrame,
     index: usize,
     texture: TextureId,
-) -> Result<(), GpuError> {
+) -> Result<PlaneCopy<'a>, GpuError> {
     let tex = pool.get(texture).ok_or(GpuError::StaleTexture(texture))?;
     let (data, stride) = frame
         .plane(index)
@@ -105,22 +117,28 @@ fn write_plane(
         .ok()
         .and_then(|n| data.get(..n))
         .ok_or(GpuError::Unsupported("system frame plane too short"))?;
-    ctx.queue().write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
+    let row = usize::try_from(row).map_err(|_| GpuError::Unsupported("row too long"))?;
+    Ok(PlaneCopy {
+        target,
         data,
+        stride,
+        row,
+        rows,
+    })
+}
+
+/// Writes `plane` through a staging buffer wgpu makes for this call.
+fn write_plane(ctx: &GpuContext, plane: &PlaneCopy<'_>) {
+    ctx.queue().write_texture(
+        plane.target.as_image_copy(),
+        plane.data,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(stride),
-            rows_per_image: Some(rows),
+            bytes_per_row: Some(plane.stride),
+            rows_per_image: Some(plane.rows),
         },
-        target.size(),
+        plane.target.size(),
     );
-    Ok(())
 }
 
 impl SourceUpload {
@@ -179,8 +197,9 @@ impl SourceUpload {
                 // One 4:2:0 slot per frame from the pool's free list; the frame keeps
                 // the source's format and colour and the compositor samples it as it is.
                 let id = pool.acquire(ctx, &planar_desc(w, h, format.pixel_format))?;
-                let written = write_plane(ctx, pool, system, 0, id)
-                    .and_then(|()| write_plane(ctx, pool, system, 1, id))
+                let written = plane_copy(pool, system, 0, id)
+                    .and_then(|luma| Ok([luma, plane_copy(pool, system, 1, id)?]))
+                    .map(|planes| self.write(ctx, &planes))
                     .and_then(|()| pool.frame(id, format, frame.timestamp()));
                 let _ = pool.release(id);
                 written?
@@ -189,7 +208,8 @@ impl SourceUpload {
                 let tex_format =
                     rgb_format(pf).ok_or(GpuError::Unsupported("system frame pixel format"))?;
                 let id = pool.acquire(ctx, &rgb_desc(w, h, tex_format))?;
-                let written = write_plane(ctx, pool, system, 0, id)
+                let written = plane_copy(pool, system, 0, id)
+                    .map(|plane| self.write(ctx, &[plane]))
                     .and_then(|()| pool.frame(id, format, frame.timestamp()));
                 let _ = pool.release(id);
                 written?
@@ -203,10 +223,23 @@ impl SourceUpload {
         Ok(out)
     }
 
-    /// Kept for callers that stop a source: the upload holds no texture between frames
-    /// (each frame's slot is held by the frame alone), so there is nothing to give back.
+    /// Writes the planes of one frame: through the source's own staging buffers, or
+    /// through wgpu's when none is free. The first picture of a size
+    /// always takes wgpu's, so one shown once (a still) keeps no buffer.
+    fn write(&mut self, ctx: &GpuContext, planes: &[PlaneCopy<'_>]) {
+        if !self.staging.write(ctx, planes) {
+            for plane in planes {
+                write_plane(ctx, plane);
+            }
+        }
+    }
+
+    /// Drops the staging buffers, for callers that stop a source. The upload holds no
+    /// texture between frames (each frame's slot is held by the frame alone), so the pool
+    /// gets nothing back.
     pub fn release(&mut self, pool: &mut TexturePool) {
         let _ = pool;
+        self.staging = StagingRing::default();
     }
 }
 
@@ -304,7 +337,7 @@ impl ReservedUpload {
         let Some(&id) = self.ids.iter().find(|id| pool.lease_count(**id) == 0) else {
             return Ok(None);
         };
-        write_plane(ctx, pool, system, 0, id)?;
+        write_plane(ctx, &plane_copy(pool, system, 0, id)?);
         pool.frame(id, format, time).map(Some)
     }
 

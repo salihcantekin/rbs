@@ -503,6 +503,55 @@ fn layouts() {
     }
 }
 
+/// Several sources uploaded in each tick, all on one device: CPU time of all of them.
+fn many() {
+    let cases = [
+        ("6x 1080p nv12", 6, 1920, 1080, PixelFormat::Nv12),
+        ("3x 1080p bgra", 3, 1920, 1080, PixelFormat::Bgra8),
+        ("2x 1440p bgra", 2, 2560, 1440, PixelFormat::Bgra8),
+        ("2x 2160p nv12", 2, 3840, 2160, PixelFormat::Nv12),
+    ];
+    for (name, n, w, h, pf) in cases {
+        let ctx = GpuContext::new(&GpuRequest {
+            allow_software: true,
+            power: power(),
+        })
+        .expect("gpu");
+        let frames: Vec<_> = (0..4).map(|s| frame(w, h, pf, s * 40)).collect();
+        let mut pool = TexturePool::new();
+        let mut ups: Vec<_> = (0..n).map(|_| SourceUpload::new()).collect();
+        for u in &mut ups {
+            u.prepare_for(&ctx, &mut pool, &frames[0].format())
+                .expect("prepare");
+        }
+        let mut leases = Vec::new();
+        let r = paced(|i| {
+            let t = Instant::now();
+            let now: Vec<_> = ups
+                .iter_mut()
+                .map(|u| {
+                    let f = VideoFrame::system(Timestamp::ZERO, frames[i % 4].clone(), None);
+                    u.upload(&ctx, &mut pool, f).expect("upload")
+                })
+                .collect();
+            ctx.queue().submit([]);
+            ctx.poll();
+            let t = t.elapsed();
+            leases = now;
+            t
+        });
+        drop(leases);
+        let reserved = ctx
+            .device()
+            .generate_allocator_report()
+            .map_or(0, |r| r.total_reserved_bytes >> 20);
+        println!(
+            "many {name}: {:.0} / {:.0}, reserved {reserved} MiB",
+            r.0, r.1
+        );
+    }
+}
+
 /// A BGRA source at 30 fps under a 60 Hz tick, each size on a fresh device: the staging
 /// memory of one picture is back before the next one comes.
 fn half() {
@@ -641,6 +690,7 @@ fn main() {
         Some("uploads") => uploads(),
         Some("layouts") => layouts(),
         Some("half") => half(),
+        Some("many") => many(),
         _ => time(),
     }
 }

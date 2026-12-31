@@ -146,6 +146,7 @@ pub struct GpuContext {
     adapter_name: String,
     adapter_luid: Option<u64>,
     metrics: Arc<GpuMetrics>,
+    keeps_staging: bool,
     pub(crate) sampled_layout: wgpu::BindGroupLayout,
     pub(crate) linear_sampler: wgpu::Sampler,
     /// A 4:2:0 picture's planes for the compositor's YUV pipelines (perf audit R-11 step
@@ -170,6 +171,25 @@ pub struct GpuContext {
     pub(crate) background: std::sync::OnceLock<[crate::compositor::GradientSet; 2]>,
     /// The scrolling background pipelines, indexed like `background`.
     pub(crate) background_wrap: std::sync::OnceLock<[crate::compositor::GradientWrapSet; 2]>,
+}
+
+/// First and largest size of the blocks wgpu takes GPU memory in; blocks for buffers the
+/// CPU writes or reads are half of it. wgpu's default (128 to 256 MiB) leaves more than
+/// half of the memory of a usual scene unused. Metal ignores it. Numbers: spec
+/// `docs/specs/gpu-compositor.md`, "Memory settings of the device".
+const MEMORY_BLOCK: std::ops::Range<u64> = (32 << 20)..(64 << 20);
+
+/// Buffers and textures all live bind groups can hold together. D3D12 reserves this many
+/// descriptors (32 bytes each, in CPU and GPU memory) when the device is made, and an
+/// adapter offers 1,000,000.
+const MAX_BINDINGS: u32 = 65_536;
+
+/// The limits the device is made with: the adapter's, with room for [`MAX_BINDINGS`].
+fn device_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
+    wgpu::Limits {
+        max_non_sampler_bindings: adapter.max_non_sampler_bindings.min(MAX_BINDINGS),
+        ..adapter.clone()
+    }
 }
 
 impl GpuContext {
@@ -252,27 +272,27 @@ impl GpuContext {
         ) && renderable(wgpu::TextureFormat::R16Unorm)
             && renderable(wgpu::TextureFormat::Rg16Unorm);
         let limits = adapter.limits();
+        // Measurement branch only: RBS_MEASURE_OLD=1 for the settings and uploads of main,
+        // RBS_MEASURE_BLOCK=<first>:<largest> device block, MiB.
+        let old = std::env::var_os("RBS_MEASURE_OLD").is_some();
         let block = std::env::var("RBS_MEASURE_BLOCK").ok().and_then(|v| {
             let (a, b) = v.split_once(':')?;
-            Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok()?))
+            Some((a.parse::<u64>().ok()? << 20)..(b.parse::<u64>().ok()? << 20))
         });
         let device_desc = wgpu::DeviceDescriptor {
             label: Some("rbs-gpu"),
             required_features: features,
-            // Measurement branch only: RBS_MEASURE_BLOCK=<first>:<largest> device block, MiB.
-            required_limits: wgpu::Limits {
-                max_non_sampler_bindings: if block.is_some() {
-                    65_536
-                } else {
-                    limits.max_non_sampler_bindings
-                },
-                ..limits.clone()
+            required_limits: if old {
+                limits.clone()
+            } else {
+                device_limits(&limits)
             },
-            memory_hints: match block {
-                Some((min, max)) => wgpu::MemoryHints::Manual {
-                    suballocated_device_memory_block_size: (min << 20)..(max << 20),
-                },
-                None => wgpu::MemoryHints::Performance,
+            memory_hints: if old {
+                wgpu::MemoryHints::Performance
+            } else {
+                wgpu::MemoryHints::Manual {
+                    suballocated_device_memory_block_size: block.unwrap_or(MEMORY_BLOCK),
+                }
             },
             ..Default::default()
         };
@@ -390,6 +410,7 @@ impl GpuContext {
 
         let adapter_luid = crate::interop::adapter_luid(&device);
         Ok(Self {
+            keeps_staging: !old && info.backend != wgpu::Backend::Metal,
             #[cfg(target_os = "linux")]
             _exit_drain: crate::exit::ExitDrain::register(&device),
             uid: {
@@ -570,6 +591,12 @@ impl GpuContext {
     /// Whether [`GpuContext::prepare_scrolling`] has built the scrolling pipelines.
     pub fn scrolling_ready(&self) -> bool {
         self.wrap.get().is_some()
+    }
+
+    /// Whether a source keeps its staging buffers between frames: on the backends that
+    /// take memory in blocks of [`MEMORY_BLOCK`]. Metal has no such blocks.
+    pub(crate) fn keeps_staging(&self) -> bool {
+        self.keeps_staging
     }
 
     /// Lets the device retire finished work without blocking. Call once per render tick.
