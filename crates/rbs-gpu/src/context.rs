@@ -252,13 +252,14 @@ impl GpuContext {
         ) && renderable(wgpu::TextureFormat::R16Unorm)
             && renderable(wgpu::TextureFormat::Rg16Unorm);
         let limits = adapter.limits();
-        let block = std::env::var("RBS_MEASURE_BLOCK")
-            .ok()
-            .and_then(|v| v.parse::<u64>().ok());
+        let block = std::env::var("RBS_MEASURE_BLOCK").ok().and_then(|v| {
+            let (a, b) = v.split_once(':')?;
+            Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok()?))
+        });
         let device_desc = wgpu::DeviceDescriptor {
             label: Some("rbs-gpu"),
             required_features: features,
-            // Measurement branch only: RBS_MEASURE_BLOCK=<MiB> of the first device block.
+            // Measurement branch only: RBS_MEASURE_BLOCK=<first>:<largest> device block, MiB.
             required_limits: wgpu::Limits {
                 max_non_sampler_bindings: if block.is_some() {
                     65_536
@@ -268,8 +269,8 @@ impl GpuContext {
                 ..limits.clone()
             },
             memory_hints: match block {
-                Some(mb) => wgpu::MemoryHints::Manual {
-                    suballocated_device_memory_block_size: (mb << 20)..(256 << 20),
+                Some((min, max)) => wgpu::MemoryHints::Manual {
+                    suballocated_device_memory_block_size: (min << 20)..(max << 20),
                 },
                 None => wgpu::MemoryHints::Performance,
             },

@@ -381,6 +381,166 @@ fn uploads() {
     }
 }
 
+/// Reserved and used GPU memory of several kinds of scene, each on a fresh device.
+fn layouts() {
+    // (name, canvas, NV12 sources: count and size, BGRA stills at 4K)
+    let cases = [
+        ("1080p canvas only", (1920, 1080), 0, (1920, 1080), 0),
+        ("1080p, 1 camera", (1920, 1080), 1, (1920, 1080), 0),
+        (
+            "1080p, 2 cameras, 1 still",
+            (1920, 1080),
+            2,
+            (1920, 1080),
+            1,
+        ),
+        (
+            "1080p, 6 cameras, 3 stills",
+            (1920, 1080),
+            6,
+            (1920, 1080),
+            3,
+        ),
+        (
+            "1440p, 1 camera, 2 stills",
+            (2560, 1440),
+            1,
+            (1920, 1080),
+            2,
+        ),
+        (
+            "2160p, 2 cameras 4K, 1 still",
+            (3840, 2160),
+            2,
+            (3840, 2160),
+            1,
+        ),
+    ];
+    for (name, (cw, ch), cams, (w, h), stills) in cases {
+        let ctx = GpuContext::new(&GpuRequest {
+            allow_software: true,
+            power: power(),
+        })
+        .expect("gpu");
+        let mut pool = TexturePool::new();
+        let cam = frame(w, h, PixelFormat::Nv12, 60);
+        let mut ups: Vec<_> = (0..cams).map(|_| SourceUpload::new()).collect();
+        for u in &mut ups {
+            u.prepare_for(&ctx, &mut pool, &cam.format())
+                .expect("prepare");
+        }
+        let still = frame(3840, 2160, PixelFormat::Bgra8, 90);
+        let still_frames: Vec<_> = (0..stills)
+            .map(|_| {
+                let f = VideoFrame::system(Timestamp::ZERO, still.clone(), None);
+                SourceUpload::new()
+                    .upload(&ctx, &mut pool, f)
+                    .expect("still")
+            })
+            .collect();
+        let canvases = [0, 1].map(|_| {
+            pool.acquire(&ctx, &TextureDesc::canvas(cw, ch))
+                .expect("canvas")
+        });
+        let mut comp = Compositor::new(
+            &ctx,
+            CanvasDesc {
+                width: cw,
+                height: ch,
+            },
+            32,
+        )
+        .expect("comp");
+        let mut down = YuvDownload::new(&ctx, YuvFormat::Nv12, cw, ch).expect("download");
+        let id = |f: &VideoFrame| match f.payload() {
+            FramePayload::Texture(t) => *t,
+            _ => unreachable!(),
+        };
+        let start = Instant::now();
+        let mut peak = 0;
+        for i in 0..60usize {
+            let due = start + Duration::from_micros(16_667 * i as u64);
+            std::thread::sleep(due.saturating_duration_since(Instant::now()));
+            let now: Vec<_> = ups
+                .iter_mut()
+                .map(|u| {
+                    let f = VideoFrame::system(Timestamp::ZERO, cam.clone(), None);
+                    u.upload(&ctx, &mut pool, f).expect("upload")
+                })
+                .collect();
+            let layers: Vec<_> = still_frames
+                .iter()
+                .chain(&now)
+                .map(|f| Layer::new(id(f), 0.0, 0.0, cw as f32, ch as f32))
+                .collect();
+            let canvas = canvases[i % 2];
+            comp.render(&ctx, &pool, &layers, canvas).expect("render");
+            let format = VideoFormat::new(
+                Size::new(cw, ch),
+                PixelFormat::Rgba16Float,
+                ColorSpace::LINEAR_BT709,
+            );
+            let f = pool
+                .frame(canvas, format, Timestamp::from_nanos(i as u64))
+                .expect("frame")
+                .with_sequence(i as u64);
+            down.submit(&ctx, &pool, &f).expect("submit");
+            ctx.poll();
+            let _ = down.take_ready(&ctx).expect("take");
+            if let Some(r) = ctx.device().generate_allocator_report() {
+                peak = peak.max(r.total_reserved_bytes);
+            }
+        }
+        if let Some(r) = ctx.device().generate_allocator_report() {
+            println!(
+                "layout {name}: used {} reserved {} peak {} MiB in {} blocks",
+                r.total_allocated_bytes >> 20,
+                r.total_reserved_bytes >> 20,
+                peak >> 20,
+                r.blocks.len()
+            );
+        }
+    }
+}
+
+/// A BGRA source at 30 fps under a 60 Hz tick, each size on a fresh device: the staging
+/// memory of one picture is back before the next one comes.
+fn half() {
+    for (name, w, h) in [("1080p", 1920, 1080), ("2160p", 3840, 2160)] {
+        let ctx = GpuContext::new(&GpuRequest {
+            allow_software: true,
+            power: power(),
+        })
+        .expect("gpu");
+        let frames: Vec<_> = (0..4)
+            .map(|s| frame(w, h, PixelFormat::Bgra8, s * 40))
+            .collect();
+        let mut pool = TexturePool::new();
+        let mut up = SourceUpload::new();
+        up.prepare_for(&ctx, &mut pool, &frames[0].format())
+            .expect("prepare");
+        let mut lease = None;
+        let mut cost = Vec::new();
+        let _ = paced(|i| {
+            if i % 2 == 1 {
+                ctx.poll();
+                return Duration::ZERO;
+            }
+            let f = VideoFrame::system(Timestamp::ZERO, frames[i / 2 % 4].clone(), None);
+            let t = Instant::now();
+            lease = Some(up.upload(&ctx, &mut pool, f).expect("upload"));
+            ctx.queue().submit([]);
+            ctx.poll();
+            if i > WARM {
+                cost.push(t.elapsed());
+            }
+            Duration::ZERO
+        });
+        let r = stats(cost);
+        println!("half rate {name} bgra: {:.0} / {:.0}", r.0, r.1);
+    }
+}
+
 fn hold(step: &str, d: &wgpu::Device) {
     println!("STEP {step}");
     let until = Instant::now() + Duration::from_secs(6);
@@ -479,6 +639,8 @@ fn main() {
         Some("mem") => mem(a.get(1).map_or("full", String::as_str)),
         Some("scene") => scene(),
         Some("uploads") => uploads(),
+        Some("layouts") => layouts(),
+        Some("half") => half(),
         _ => time(),
     }
 }
