@@ -514,6 +514,84 @@ fn upload_writes_bgra_with_padded_rows() {
     assert_eq!(up.uploaded(), 1);
 }
 
+/// Pictures uploaded one after another without waiting, each kept: more than the staging
+/// buffers of a source, in rows that are and are not aligned for the GPU copy.
+#[test]
+fn every_uploaded_picture_keeps_its_own_pixels() {
+    let Some(ctx) = common::gpu() else { return };
+    let row = W as usize * 4;
+    for stride in [row, row + 12, row.next_multiple_of(256), 512] {
+        let mut pool = TexturePool::new();
+        let mut up = SourceUpload::new().keep_staging_above(0);
+        let format = VideoFormat::new(Size::new(W, H), PixelFormat::Bgra8, ColorSpace::SRGB);
+        let pixel = |n: usize, x: usize, y: usize| [n as u8 * 10, x as u8, y as u8, 255];
+        let frames: Vec<_> = (0..8)
+            .map(|n| {
+                // The last row ends at its last pixel.
+                let mut data = vec![0u8; stride * (H as usize - 1) + row];
+                for (y, line) in data.chunks_mut(stride).enumerate() {
+                    for (x, px) in line[..row].chunks_mut(4).enumerate() {
+                        px.copy_from_slice(&pixel(n, x, y));
+                    }
+                }
+                let frame = system(format, data, &[PlaneLayout { offset: 0, stride }]);
+                up.upload(ctx, &mut pool, frame).unwrap()
+            })
+            .collect();
+        for (n, frame) in frames.iter().enumerate() {
+            let FramePayload::Texture(id) = *frame.payload() else {
+                panic!("not a texture");
+            };
+            let bytes = readback::read_bytes(ctx, &pool, id).unwrap();
+            for (i, px) in bytes.chunks(4).enumerate() {
+                let (x, y) = (i % W as usize, i / W as usize);
+                assert_eq!(px, pixel(n, x, y), "stride {stride} picture {n} at {x},{y}");
+            }
+        }
+    }
+}
+
+/// The second NV12 picture goes through the source's own staging buffer: both planes
+/// land in their textures.
+#[test]
+fn a_later_nv12_picture_has_its_own_luma_and_chroma() {
+    let Some(ctx) = common::gpu() else { return };
+    let mut pool = TexturePool::new();
+    let mut up = SourceUpload::new().keep_staging_above(0);
+    let mut rgb = rbs_gpu::yuv_decode::YuvToRgb::new();
+    let (w, h) = (W as usize, H as usize);
+    let format = VideoFormat::new(
+        Size::new(W, H),
+        PixelFormat::Nv12,
+        ColorSpace::BT709_LIMITED,
+    );
+    let mut shown = |cb: u8, cr: u8| {
+        let mut data = vec![126u8; w * h];
+        data.extend([cb, cr].repeat(w * h / 4));
+        let planes = [0, w * h].map(|offset| PlaneLayout { offset, stride: w });
+        let out = up
+            .upload(ctx, &mut pool, system(format, data, &planes))
+            .unwrap();
+        let decoded = rgb.rgb(ctx, &mut pool, &out).unwrap();
+        let FramePayload::Texture(id) = *decoded.payload() else {
+            panic!("not a texture");
+        };
+        readback::read_linear(ctx, &pool, id).unwrap()
+    };
+    let grey = shown(128, 128);
+    let red = shown(110, 200);
+    let blue = shown(200, 110);
+    for px in &red {
+        assert!(px[0] > grey[0][0] + 0.1 && px[2] < grey[0][2], "red {px:?}");
+    }
+    for px in &blue {
+        assert!(
+            px[2] > grey[0][2] + 0.1 && px[0] < grey[0][0],
+            "blue {px:?}"
+        );
+    }
+}
+
 #[test]
 fn upload_keeps_nv12_and_decodes_on_demand() {
     let Some(ctx) = common::gpu() else { return };

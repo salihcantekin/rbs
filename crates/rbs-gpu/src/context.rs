@@ -146,6 +146,7 @@ pub struct GpuContext {
     adapter_name: String,
     adapter_luid: Option<u64>,
     metrics: Arc<GpuMetrics>,
+    keeps_staging: bool,
     pub(crate) sampled_layout: wgpu::BindGroupLayout,
     pub(crate) linear_sampler: wgpu::Sampler,
     /// A 4:2:0 picture's planes for the compositor's YUV pipelines (perf audit R-11 step
@@ -170,6 +171,25 @@ pub struct GpuContext {
     pub(crate) background: std::sync::OnceLock<[crate::compositor::GradientSet; 2]>,
     /// The scrolling background pipelines, indexed like `background`.
     pub(crate) background_wrap: std::sync::OnceLock<[crate::compositor::GradientWrapSet; 2]>,
+}
+
+/// First and largest size of the blocks wgpu takes GPU memory in; blocks for buffers the
+/// CPU writes or reads are half of it. wgpu's default (128 to 256 MiB) leaves more than
+/// half of the memory of a usual scene unused. Metal ignores it. Numbers: spec
+/// `docs/specs/gpu-compositor.md`, "Memory settings of the device".
+const MEMORY_BLOCK: std::ops::Range<u64> = (32 << 20)..(64 << 20);
+
+/// Buffers and textures all live bind groups can hold together. D3D12 reserves this many
+/// descriptors (32 bytes each, in CPU and GPU memory) when the device is made, and an
+/// adapter offers 1,000,000.
+const MAX_BINDINGS: u32 = 65_536;
+
+/// The limits the device is made with: the adapter's, with room for [`MAX_BINDINGS`].
+fn device_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
+    wgpu::Limits {
+        max_non_sampler_bindings: adapter.max_non_sampler_bindings.min(MAX_BINDINGS),
+        ..adapter.clone()
+    }
 }
 
 impl GpuContext {
@@ -255,7 +275,10 @@ impl GpuContext {
         let device_desc = wgpu::DeviceDescriptor {
             label: Some("rbs-gpu"),
             required_features: features,
-            required_limits: limits.clone(),
+            required_limits: device_limits(&limits),
+            memory_hints: wgpu::MemoryHints::Manual {
+                suballocated_device_memory_block_size: MEMORY_BLOCK,
+            },
             ..Default::default()
         };
         let (device, queue, sync_file) = request_device(&adapter, &device_desc)?;
@@ -372,6 +395,7 @@ impl GpuContext {
 
         let adapter_luid = crate::interop::adapter_luid(&device);
         Ok(Self {
+            keeps_staging: info.backend != wgpu::Backend::Metal,
             #[cfg(target_os = "linux")]
             _exit_drain: crate::exit::ExitDrain::register(&device),
             uid: {
@@ -554,6 +578,12 @@ impl GpuContext {
         self.wrap.get().is_some()
     }
 
+    /// Whether a source keeps its staging buffers between frames: on the backends that
+    /// take memory in blocks of [`MEMORY_BLOCK`]. Metal has no such blocks.
+    pub(crate) fn keeps_staging(&self) -> bool {
+        self.keeps_staging
+    }
+
     /// Lets the device retire finished work without blocking. Call once per render tick.
     pub fn poll(&self) {
         // A poll error only means the device is lost, which the lost callback reports.
@@ -676,6 +706,24 @@ fn rank(info: &wgpu::AdapterInfo, power: PowerPreference) -> u8 {
 mod tests {
     use super::*;
     use wgpu::Backends as B;
+
+    #[test]
+    fn the_device_asks_for_few_bindings_and_the_adapter_s_other_limits() {
+        let adapter = wgpu::Limits {
+            max_non_sampler_bindings: 1_000_000,
+            max_texture_dimension_2d: 16_384,
+            ..wgpu::Limits::default()
+        };
+        let limits = device_limits(&adapter);
+        assert_eq!(limits.max_non_sampler_bindings, MAX_BINDINGS);
+        assert_eq!(limits.max_texture_dimension_2d, 16_384);
+        // Never more than the adapter has: the device would be refused.
+        let small = wgpu::Limits {
+            max_non_sampler_bindings: 1_000,
+            ..adapter
+        };
+        assert_eq!(device_limits(&small).max_non_sampler_bindings, 1_000);
+    }
 
     #[test]
     fn every_loss_reason_sets_the_flag() {
