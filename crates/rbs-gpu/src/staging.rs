@@ -61,6 +61,14 @@ impl StagingRing {
             return false;
         }
         let size = planes.iter().fold(0, |at, plane| place(at, plane).1);
+        // Measurement branch only: pictures of at most RBS_MEASURE_KEEP MiB take wgpu's.
+        static KEEP: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+            let v = std::env::var("RBS_MEASURE_KEEP").ok();
+            v.and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) << 20
+        });
+        if size <= *KEEP {
+            return false;
+        }
         if self.size != size {
             // Maybe the only picture of this size (a still, a window being resized).
             self.buffers.clear();
