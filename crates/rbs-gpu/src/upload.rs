@@ -14,7 +14,7 @@
 //! Hot path: [`SourceUpload::upload`] allocates nothing in RBS code for a format and size
 //! it has seen (see [`SourceUpload::prepare_for`]). The pool textures of a new size are
 //! created on first use, and the staging buffers of a source with large pictures
-//! ([`StagingRing`]) with its second frame.
+//! (`staging`) with its second frame.
 
 use rbs_core::media::{FramePayload, PixelFormat, SystemFrame, VideoFormat, VideoFrame};
 
