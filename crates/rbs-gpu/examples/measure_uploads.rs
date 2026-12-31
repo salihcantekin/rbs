@@ -257,7 +257,7 @@ fn time() {
 }
 
 /// A scene like a recording's: two 1080p NV12 cameras and a 4K still composed at 1080p,
-/// converted to NV12 and read back, 60 Hz for 20 s. `RBS_MEASURE_LEAN=1` for the lean device.
+/// converted to NV12 and read back, 60 Hz for 12 s. `RBS_MEASURE_BLOCK=72` for a 72 MiB first block.
 fn scene() {
     let ctx = GpuContext::new(&GpuRequest {
         allow_software: true,
@@ -265,9 +265,9 @@ fn scene() {
     })
     .expect("gpu");
     println!(
-        "PID {} lean {}",
+        "PID {} block {:?}",
         std::process::id(),
-        std::env::var_os("RBS_MEASURE_LEAN").is_some()
+        std::env::var("RBS_MEASURE_BLOCK")
     );
     let mut pool = TexturePool::new();
     let cams: Vec<_> = (0..4)
@@ -310,7 +310,7 @@ fn scene() {
     let (mut cpu, mut taken) = (Vec::new(), 0u32);
     let mut last: Vec<VideoFrame> = Vec::new();
     println!("STEP scene");
-    for i in 0..1200usize {
+    for i in 0..720usize {
         let due = start + Duration::from_micros(16_667 * i as u64);
         std::thread::sleep(due.saturating_duration_since(Instant::now()));
         let t = Instant::now();
@@ -348,9 +348,37 @@ fn scene() {
     drop(last);
     let s = stats(cpu);
     println!(
-        "scene CPU per frame median {:.0} p95 {:.0} us, {taken} read back of 1200",
+        "scene CPU per frame median {:.0} p95 {:.0} us, {taken} read back of 720",
         s.0, s.1
     );
+}
+
+/// Only today's upload path, for comparing device settings.
+fn uploads() {
+    let ctx = GpuContext::new(&GpuRequest {
+        allow_software: true,
+        power: power(),
+    })
+    .expect("gpu");
+    for (name, w, h) in [("1080p", 1920, 1080), ("2160p", 3840, 2160)] {
+        for (fmt, pf) in [("nv12", PixelFormat::Nv12), ("bgra", PixelFormat::Bgra8)] {
+            let frames: Vec<_> = (0..4).map(|s| frame(w, h, pf, s * 40)).collect();
+            let mut pool = TexturePool::new();
+            let mut up = SourceUpload::new();
+            up.prepare_for(&ctx, &mut pool, &frames[0].format())
+                .expect("prepare");
+            let mut lease = None;
+            let r = paced(|i| {
+                let f = VideoFrame::system(Timestamp::ZERO, frames[i % 4].clone(), None);
+                let t = Instant::now();
+                lease = Some(up.upload(&ctx, &mut pool, f).expect("upload"));
+                ctx.queue().submit([]);
+                ctx.poll();
+                t.elapsed()
+            });
+            println!("upload {name} {fmt}: {:.0} / {:.0}", r.0, r.1);
+        }
+    }
 }
 
 fn hold(step: &str, d: &wgpu::Device) {
@@ -450,6 +478,7 @@ fn main() {
     match a.first().map(String::as_str) {
         Some("mem") => mem(a.get(1).map_or("full", String::as_str)),
         Some("scene") => scene(),
+        Some("uploads") => uploads(),
         _ => time(),
     }
 }
