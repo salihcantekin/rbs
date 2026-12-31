@@ -50,6 +50,7 @@ pub mod rgba;
 pub mod scroll;
 pub mod share;
 pub mod slide;
+mod staging;
 pub mod upload;
 pub mod yuv;
 pub mod yuv_decode;

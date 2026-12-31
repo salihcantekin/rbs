@@ -4,7 +4,7 @@
 //! Cameras and other sources that deliver CPU buffers (Media Foundation cameras, the
 //! synthetic test adapter) need their pixels on the GPU before the compositor can draw
 //! them. [`SourceUpload`] writes a `System` frame into pool textures with
-//! `Queue::write_texture` and returns a `Texture` frame of the same time:
+//! a buffer-to-texture copy and returns a `Texture` frame of the same time:
 //!
 //! - `Bgra8` and `Rgba8`: one pool texture per frame, sampled directly by the compositor.
 //! - `Nv12` and `P010`: one 4:2:0 pool slot per frame ([`TextureDesc::planar`], a plane
@@ -12,14 +12,16 @@
 //!   audit R-11 step b). The frame keeps the source's pixel format and colour.
 //!
 //! Hot path: [`SourceUpload::upload`] allocates nothing in RBS code for a format and size
-//! it has seen (see [`SourceUpload::prepare_for`]); wgpu stages the bytes internally.
-//! The pool textures of a new size are created on first use.
+//! it has seen (see [`SourceUpload::prepare_for`]). The pool textures of a new size are
+//! created on first use, and the staging buffers of a source with large pictures
+//! (`staging`) with its second frame.
 
 use rbs_core::media::{FramePayload, PixelFormat, SystemFrame, VideoFormat, VideoFrame};
 
 use crate::context::GpuContext;
 use crate::error::GpuError;
 use crate::pool::{TextureDesc, TexturePool};
+use crate::staging::StagingRing;
 use crate::yuv_decode::check_color;
 use rbs_core::media::TextureId;
 
@@ -28,6 +30,7 @@ use rbs_core::media::TextureId;
 #[derive(Default)]
 pub struct SourceUpload {
     uploaded: u64,
+    staging: StagingRing,
 }
 
 /// The pool texture format a single-plane system format is uploaded as, or `None`.
@@ -73,14 +76,23 @@ fn planar_desc(width: u32, height: u32, pf: PixelFormat) -> TextureDesc {
     desc
 }
 
-/// Writes rows `rows` of `bytes_per_row` from plane `index` of `frame` into `texture`.
-fn write_plane(
-    ctx: &GpuContext,
-    pool: &TexturePool,
-    frame: &SystemFrame,
+/// One plane of a system frame and the texture it goes to.
+pub(crate) struct PlaneCopy<'a> {
+    pub(crate) target: &'a wgpu::Texture,
+    /// `rows` rows of `row` bytes, `stride` apart; the last one may end at `row`.
+    pub(crate) data: &'a [u8],
+    pub(crate) stride: u32,
+    pub(crate) row: usize,
+    pub(crate) rows: u32,
+}
+
+/// Plane `index` of `frame` on its way into `texture`.
+fn plane_copy<'a>(
+    pool: &'a TexturePool,
+    frame: &'a SystemFrame,
     index: usize,
     texture: TextureId,
-) -> Result<(), GpuError> {
+) -> Result<PlaneCopy<'a>, GpuError> {
     let tex = pool.get(texture).ok_or(GpuError::StaleTexture(texture))?;
     let (data, stride) = frame
         .plane(index)
@@ -105,28 +117,42 @@ fn write_plane(
         .ok()
         .and_then(|n| data.get(..n))
         .ok_or(GpuError::Unsupported("system frame plane too short"))?;
-    ctx.queue().write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
+    let row = usize::try_from(row).map_err(|_| GpuError::Unsupported("row too long"))?;
+    Ok(PlaneCopy {
+        target,
         data,
+        stride,
+        row,
+        rows,
+    })
+}
+
+/// Writes `plane` through a staging buffer wgpu makes for this call.
+fn write_plane(ctx: &GpuContext, plane: &PlaneCopy<'_>) {
+    ctx.queue().write_texture(
+        plane.target.as_image_copy(),
+        plane.data,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(stride),
-            rows_per_image: Some(rows),
+            bytes_per_row: Some(plane.stride),
+            rows_per_image: Some(plane.rows),
         },
-        target.size(),
+        plane.target.size(),
     );
-    Ok(())
 }
 
 impl SourceUpload {
     /// An upload with nothing allocated.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Keeps staging buffers for pictures of more than `bytes`, so a test can use small
+    /// pictures on the path of large ones.
+    #[doc(hidden)]
+    pub fn keep_staging_above(mut self, bytes: u64) -> Self {
+        self.staging.keep_above = bytes;
+        self
     }
 
     /// Frames uploaded so far.
@@ -179,8 +205,9 @@ impl SourceUpload {
                 // One 4:2:0 slot per frame from the pool's free list; the frame keeps
                 // the source's format and colour and the compositor samples it as it is.
                 let id = pool.acquire(ctx, &planar_desc(w, h, format.pixel_format))?;
-                let written = write_plane(ctx, pool, system, 0, id)
-                    .and_then(|()| write_plane(ctx, pool, system, 1, id))
+                let written = plane_copy(pool, system, 0, id)
+                    .and_then(|luma| Ok([luma, plane_copy(pool, system, 1, id)?]))
+                    .map(|planes| self.write(ctx, &planes))
                     .and_then(|()| pool.frame(id, format, frame.timestamp()));
                 let _ = pool.release(id);
                 written?
@@ -189,7 +216,8 @@ impl SourceUpload {
                 let tex_format =
                     rgb_format(pf).ok_or(GpuError::Unsupported("system frame pixel format"))?;
                 let id = pool.acquire(ctx, &rgb_desc(w, h, tex_format))?;
-                let written = write_plane(ctx, pool, system, 0, id)
+                let written = plane_copy(pool, system, 0, id)
+                    .map(|plane| self.write(ctx, &[plane]))
                     .and_then(|()| pool.frame(id, format, frame.timestamp()));
                 let _ = pool.release(id);
                 written?
@@ -203,10 +231,23 @@ impl SourceUpload {
         Ok(out)
     }
 
-    /// Kept for callers that stop a source: the upload holds no texture between frames
-    /// (each frame's slot is held by the frame alone), so there is nothing to give back.
+    /// Writes the planes of one frame: through the source's own staging buffers, or
+    /// through wgpu's when none is free. The first picture of a size
+    /// always takes wgpu's, so one shown once (a still) keeps no buffer.
+    fn write(&mut self, ctx: &GpuContext, planes: &[PlaneCopy<'_>]) {
+        if !self.staging.write(ctx, planes) {
+            for plane in planes {
+                write_plane(ctx, plane);
+            }
+        }
+    }
+
+    /// Drops the staging buffers, for callers that stop a source. The upload holds no
+    /// texture between frames (each frame's slot is held by the frame alone), so the pool
+    /// gets nothing back.
     pub fn release(&mut self, pool: &mut TexturePool) {
         let _ = pool;
+        self.staging.clear();
     }
 }
 
@@ -304,7 +345,7 @@ impl ReservedUpload {
         let Some(&id) = self.ids.iter().find(|id| pool.lease_count(**id) == 0) else {
             return Ok(None);
         };
-        write_plane(ctx, pool, system, 0, id)?;
+        write_plane(ctx, &plane_copy(pool, system, 0, id)?);
         pool.frame(id, format, time).map(Some)
     }
 
@@ -314,6 +355,61 @@ impl ReservedUpload {
         for id in self.ids {
             let _ = pool.release(id);
             pool.forget_texture(id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rbs_core::media::{Bytes, ColorSpace, PlaneLayout, Size};
+    use rbs_core::time::Timestamp;
+
+    use super::*;
+    use crate::context::GpuRequest;
+
+    fn picture(w: u32, h: u32) -> VideoFrame {
+        let stride = w as usize * 4;
+        let format = VideoFormat::new(Size::new(w, h), PixelFormat::Bgra8, ColorSpace::SRGB);
+        let data = Bytes::from(vec![9u8; stride * h as usize]);
+        let system = SystemFrame::new(format, data, &[PlaneLayout { offset: 0, stride }]);
+        VideoFrame::system(Timestamp::ZERO, system.unwrap(), None)
+    }
+
+    #[test]
+    fn staging_buffers_come_with_the_second_picture_and_are_reused() {
+        let request = GpuRequest {
+            allow_software: true,
+            ..GpuRequest::default()
+        };
+        let Ok(ctx) = GpuContext::new(&request) else {
+            return;
+        };
+        if !ctx.keeps_staging() {
+            return;
+        }
+        let mut pool = TexturePool::new();
+        let mut up = SourceUpload::new().keep_staging_above(0);
+        let mut upload = |up: &mut SourceUpload, w, h| {
+            up.upload(&ctx, &mut pool, picture(w, h)).unwrap();
+            up.staging.len()
+        };
+        assert_eq!(upload(&mut up, 64, 32), 0, "a still keeps no buffer");
+        assert_eq!(upload(&mut up, 64, 32), 1);
+        for _ in 0..4 {
+            ctx.wait_idle().unwrap();
+            assert_eq!(upload(&mut up, 64, 32), 1, "the finished buffer is reused");
+        }
+        // However far the GPU is behind: at most three, then wgpu's own staging.
+        for _ in 0..6 {
+            assert!(upload(&mut up, 64, 32) <= 3);
+        }
+        assert_eq!(upload(&mut up, 64, 16), 0, "a new size starts over");
+        assert_eq!(upload(&mut up, 64, 16), 1);
+        up.release(&mut TexturePool::new());
+        assert_eq!(up.staging.len(), 0);
+        let mut small = SourceUpload::new();
+        for _ in 0..3 {
+            assert_eq!(upload(&mut small, 64, 32), 0, "a small picture keeps none");
         }
     }
 }

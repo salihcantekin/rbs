@@ -121,14 +121,15 @@ impl SourceUpload {
         -> Result<VideoFrame, GpuError>;
     pub fn prepare_for(&mut self, ctx: &GpuContext, pool: &mut TexturePool, format: &VideoFormat)
         -> Result<(), GpuError>;                        // optional: creates what `upload` would on first use
-    pub fn release(&mut self, pool: &mut TexturePool);  // nothing to return since R-11 step b; kept for callers
+    pub fn release(&mut self, pool: &mut TexturePool);  // drops the staging buffers; the pool gets nothing back
     pub fn uploaded(&self) -> u64;
 }
 ```
 
-- `Bgra8` / `Rgba8`: written with `Queue::write_texture` (any row stride) into a pool texture acquired per frame (`Bgra8Unorm` / `Rgba8Unorm`, sampled, `COPY_DST | COPY_SRC`) and released at once, so the frame's lease keeps it, as for the canvas. The frame keeps its own format and colour space; the compositor applies the sRGB transfer when the colour space says so.
+- `Bgra8` / `Rgba8`: written (any row stride) into a pool texture acquired per frame (`Bgra8Unorm` / `Rgba8Unorm`, sampled, `COPY_DST | COPY_SRC`) and released at once, so the frame's lease keeps it, as for the canvas. The frame keeps its own format and colour space; the compositor applies the sRGB transfer when the colour space says so.
 - `Nv12` / `P010` (perf audit R-11 step b): both planes are written into a 4:2:0 pool slot (`TextureDesc::planar` plus `COPY_SRC`, a plane pair) acquired per frame and released at once, like the single-plane formats. The frame keeps the source's pixel format and colour space; the compositor samples it as it is, and RGB consumers decode it (`YuvToRgb`). Colour spaces the decode cannot handle are refused before anything is written (`check_color`). `prepare_for` leaves a ring of three such slots on the free list.
-- Not real-time on first use: a new size or format creates its pool slots. Later frames of that size allocate nothing in RBS code; wgpu stages the bytes internally.
+- **Staging buffers.** A picture of up to 8 MiB (1080p in every format), and the first one of any size, goes through `Queue::write_texture`, for which wgpu makes a staging buffer and drops it; so a still keeps none. From the second picture on, a source with larger pictures writes all planes into a mapped buffer of its own (rows padded to 256 bytes, planes at multiples of 512), submits the copies to the textures and maps the buffer again. It keeps the buffers until the size changes or `release`: one per frame still on its way to the GPU, at most three. When none is free the picture goes through `write_texture`; the upload never waits. A new buffer of that size every frame would need a memory block of its own every frame ([memory settings of the device](../gpu-compositor.md#device)); for small pictures the extra submission costs more than it saves. Metal, which has no such blocks, always uses `write_texture`.
+- Not real-time on first use: a new size or format creates its pool slots, and the next large pictures may create staging buffers. Later frames of that size allocate nothing in RBS code.
 - Other system formats (YUY2, I420, ...) are `GpuError::Unsupported`.
 
 ### Reserved upload textures and the upload budget (ADR-0129)

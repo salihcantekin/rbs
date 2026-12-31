@@ -6,6 +6,10 @@ Every pull request that changes something a user can notice (a feature, a fix, a
 
 ## [Unreleased]
 
+### Changed
+
+- Windows: RBS takes less memory for the graphics card, about 120 to 175 MB less of the PC's memory in a scene with two cameras and a 4K picture.
+
 ### Fixed
 
 - An MKV recording no longer ends when the video or audio encoder stalls for more than a second: the late pictures or sound are written at their own time and the recording goes on.

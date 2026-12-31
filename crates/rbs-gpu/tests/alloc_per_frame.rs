@@ -14,8 +14,13 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use common::solid;
+use rbs_core::media::{
+    Bytes, ColorSpace, PixelFormat, PlaneLayout, Size, SystemFrame, VideoFormat, VideoFrame,
+};
+use rbs_core::time::Timestamp;
 use rbs_gpu::{
-    CanvasDesc, Compositor, Layer, TextureDesc, TexturePool, YuvConverter, YuvFormat, yuv,
+    CanvasDesc, Compositor, Layer, SourceUpload, TextureDesc, TexturePool, YuvConverter, YuvFormat,
+    yuv,
 };
 
 struct Counting;
@@ -292,4 +297,39 @@ fn a_group_span_allocates_a_bounded_constant_more() {
         span_b <= plain + 96.0,
         "span {span_b} against plain {plain}"
     );
+}
+
+/// A source's uploads allocate only what wgpu does to record and submit a copy, whatever
+/// the size of the picture (spec "System-memory upload").
+#[test]
+fn uploads_allocate_a_bounded_constant() {
+    let Some(ctx) = common::gpu() else { return };
+    let per_upload = |w: u32, h: u32| {
+        let stride = w as usize * 4;
+        let format = VideoFormat::new(Size::new(w, h), PixelFormat::Bgra8, ColorSpace::SRGB);
+        let data = Bytes::from(vec![7u8; stride * h as usize]);
+        let picture = SystemFrame::new(format, data, &[PlaneLayout { offset: 0, stride }]).unwrap();
+        let mut pool = TexturePool::new();
+        let mut up = SourceUpload::new().keep_staging_above(0);
+        let mut window = || {
+            let before = ALLOCS.load(Ordering::Relaxed);
+            for _ in 0..FRAMES {
+                let frame = VideoFrame::system(Timestamp::ZERO, picture.clone(), None);
+                up.upload(ctx, &mut pool, frame).unwrap();
+                ctx.wait_idle().unwrap();
+            }
+            (ALLOCS.load(Ordering::Relaxed) - before) as f64 / FRAMES as f64
+        };
+        window();
+        (window(), window())
+    };
+    let (small_a, small_b) = per_upload(64, 32);
+    let (large, _) = per_upload(W, H);
+    eprintln!("allocations per upload: small {small_a:.1} / {small_b:.1}, large {large:.1}");
+    assert!(small_b <= small_a * 1.1 + 1.0, "{small_a} then {small_b}");
+    assert!(
+        large <= small_a * 1.1 + 1.0,
+        "small {small_a}, large {large}"
+    );
+    assert!(small_a < 80.0, "{small_a} allocations per upload");
 }

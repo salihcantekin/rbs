@@ -60,6 +60,8 @@ impl GpuContext {
 - Only the primary backends are used (Vulkan, Metal, D3D12); the adapter must support storage buffers in the vertex stage. `WGPU_BACKEND` can narrow them further.
 - On Windows the instance is created with D3D12 alone first; only when no D3D12 adapter fits the request is a second instance created with Vulkan alone. A launch on a machine with a working D3D12 driver so never loads the Vulkan loader or its implicit layers (perf audit D-02). Other platforms create one instance with the primary backends.
 - `GpuError::NoAdapter` is returned when no adapter satisfies the request. Callers and tests treat it as "hardware absent", not as a crash.
+- **Memory settings of the device.** wgpu takes GPU memory in blocks. The device asks for blocks of 32 to 64 MiB (`MemoryHints::Manual`; blocks for buffers the CPU writes or reads are half of that) instead of wgpu's 128 to 256 MiB, of which a usual scene left more than half unused. On D3D12 it also asks for 65,536 bindings (`max_non_sampler_bindings`, never more than the adapter offers) instead of the adapter's 1,000,000: D3D12 reserves 32 bytes for each when the device is made. A buffer or texture in a live bind group takes one binding, so this is far more than the 256 pool slots, their plane pairs and all filters use; running out is an out-of-memory error from wgpu. Metal ignores both.
+  - A resource larger than the current block gets a block of its own, freed with it, and an emptied block is freed too unless it is the last. Large memory that is made and dropped every frame is therefore slow with small blocks: keep it, as [System-memory upload](gpu-compositor/conversion-and-transfer.md#system-memory-upload) does with its staging buffers.
 
 ### Texture pool
 
