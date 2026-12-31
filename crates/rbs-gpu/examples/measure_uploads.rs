@@ -16,11 +16,15 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rbs_core::media::{
-    Bytes, ColorSpace, PixelFormat, PlaneLayout, Size, SystemFrame, VideoFormat, VideoFrame,
+    Bytes, ColorSpace, FramePayload, PixelFormat, PlaneLayout, Size, SystemFrame, VideoFormat,
+    VideoFrame,
 };
 use rbs_core::time::Timestamp;
 use rbs_gpu::context::PowerPreference;
-use rbs_gpu::{GpuContext, GpuRequest, SourceUpload, TexturePool};
+use rbs_gpu::{
+    CanvasDesc, Compositor, GpuContext, GpuRequest, Layer, SourceUpload, TextureDesc, TexturePool,
+    YuvDownload, YuvFormat,
+};
 
 fn power() -> PowerPreference {
     match std::env::var("RBS_BENCH_POWER").as_deref() {
@@ -252,6 +256,103 @@ fn time() {
     }
 }
 
+/// A scene like a recording's: two 1080p NV12 cameras and a 4K still composed at 1080p,
+/// converted to NV12 and read back, 60 Hz for 20 s. `RBS_MEASURE_LEAN=1` for the lean device.
+fn scene() {
+    let ctx = GpuContext::new(&GpuRequest {
+        allow_software: true,
+        power: power(),
+    })
+    .expect("gpu");
+    println!(
+        "PID {} lean {}",
+        std::process::id(),
+        std::env::var_os("RBS_MEASURE_LEAN").is_some()
+    );
+    let mut pool = TexturePool::new();
+    let cams: Vec<_> = (0..4)
+        .map(|s| frame(1920, 1080, PixelFormat::Nv12, s * 40))
+        .collect();
+    let mut ups = [
+        SourceUpload::new(),
+        SourceUpload::new(),
+        SourceUpload::new(),
+    ];
+    for u in &mut ups[..2] {
+        u.prepare_for(&ctx, &mut pool, &cams[0].format())
+            .expect("prepare");
+    }
+    let still = VideoFrame::system(
+        Timestamp::ZERO,
+        frame(3840, 2160, PixelFormat::Bgra8, 90),
+        None,
+    );
+    let still = ups[2].upload(&ctx, &mut pool, still).expect("still");
+    let mut comp = Compositor::new(
+        &ctx,
+        CanvasDesc {
+            width: 1920,
+            height: 1080,
+        },
+        32,
+    )
+    .expect("comp");
+    let canvases = [0, 1].map(|_| {
+        pool.acquire(&ctx, &TextureDesc::canvas(1920, 1080))
+            .expect("canvas")
+    });
+    let mut down = YuvDownload::new(&ctx, YuvFormat::Nv12, 1920, 1080).expect("download");
+    let id = |f: &VideoFrame| match f.payload() {
+        FramePayload::Texture(t) => *t,
+        _ => unreachable!(),
+    };
+    let start = Instant::now();
+    let (mut cpu, mut taken) = (Vec::new(), 0u32);
+    let mut last: Vec<VideoFrame> = Vec::new();
+    println!("STEP scene");
+    for i in 0..1200usize {
+        let due = start + Duration::from_micros(16_667 * i as u64);
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+        let t = Instant::now();
+        let mut now = Vec::with_capacity(2);
+        for (k, u) in ups[..2].iter_mut().enumerate() {
+            let f = VideoFrame::system(Timestamp::ZERO, cams[(i + k) % 4].clone(), None);
+            now.push(u.upload(&ctx, &mut pool, f).expect("upload"));
+        }
+        let layers = [
+            Layer::new(id(&still), 0.0, 0.0, 1920.0, 1080.0),
+            Layer::new(id(&now[0]), 0.0, 0.0, 960.0, 540.0),
+            Layer::new(id(&now[1]), 960.0, 540.0, 960.0, 540.0),
+        ];
+        let canvas = canvases[i % 2];
+        comp.render(&ctx, &pool, &layers, canvas).expect("render");
+        let format = VideoFormat::new(
+            Size::new(1920, 1080),
+            PixelFormat::Rgba16Float,
+            ColorSpace::LINEAR_BT709,
+        );
+        let f = pool
+            .frame(canvas, format, Timestamp::from_nanos(i as u64))
+            .expect("frame")
+            .with_sequence(i as u64);
+        down.submit(&ctx, &pool, &f).expect("submit");
+        ctx.poll();
+        if down.take_ready(&ctx).expect("take").is_some() {
+            taken += 1;
+        }
+        last = now;
+        if i >= 60 {
+            cpu.push(t.elapsed());
+        }
+    }
+    drop(last);
+    let s = stats(cpu);
+    println!(
+        "scene CPU per frame median {:.0} p95 {:.0} us, {taken} read back of 1200",
+        s.0, s.1
+    );
+}
+
 fn hold(step: &str, d: &wgpu::Device) {
     println!("STEP {step}");
     let until = Instant::now() + Duration::from_secs(6);
@@ -348,6 +449,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("mem") => mem(a.get(1).map_or("full", String::as_str)),
+        Some("scene") => scene(),
         _ => time(),
     }
 }
